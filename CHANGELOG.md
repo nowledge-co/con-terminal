@@ -4,6 +4,14 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.195` - 2026-12-03
+
+### Added
+
+**Terminal**
+
+- Select the bundled OpenMono Nerd font in Appearance without installing it into the OS. It includes regular, bold, italic, and bold italic, with single-cell Nerd Font icons. _(PR [#583](https://github.com/nowledge-co/con-terminal/pull/583) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.194` - 2026-11-29
 
 ### Fixed
