@@ -75,6 +75,13 @@ con.network.https_proxy = "http://127.0.0.1:1086"
 con.experimental.handoff = true
 ```
 
+**OpenMono Nerd** ships with con on macOS, Windows, and Linux. Select it in the
+terminal font picker, or set `font-family = "OpenMono Nerd"`. The four bundled
+faces include single-cell Nerd Font symbols and are available without a system
+font installation. See the [upstream release](https://github.com/anomalyco/openmono/releases/tag/v1.001)
+and the [SIL Open Font License](../../assets/fonts/openmono/OFL.txt).
+
+
 `con.version = 1` is the current Con schema marker. Native-owned values must use
 their Ghostty names rather than aliases such as `con.terminal.font_size`.
 

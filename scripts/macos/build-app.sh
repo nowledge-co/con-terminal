@@ -33,6 +33,7 @@ cli_binary_path="$REPO_ROOT/target/$CON_RUST_TARGET/release/con-cli"
 
 rm -rf "$app_root"
 mkdir -p "$macos_dir" "$resources_dir"
+cp "$REPO_ROOT/assets/fonts/openmono/OFL.txt" "$resources_dir/OpenMono-OFL.txt"
 
 log "Creating app bundle at $app_root"
 rsync -a "$binary_path" "$macos_dir/con"

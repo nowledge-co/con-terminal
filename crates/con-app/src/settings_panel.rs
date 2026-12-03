@@ -505,6 +505,7 @@ impl SettingsPanel {
         let sanitized_terminal_family = sanitize_terminal_font_family(&config.terminal.font_family);
         for family in [
             DEFAULT_TERMINAL_FONT_FAMILY,
+            con_ghostty::openmono::FAMILY,
             sanitized_terminal_family.as_str(),
         ]
         .into_iter()

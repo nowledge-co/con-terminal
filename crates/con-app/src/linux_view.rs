@@ -78,7 +78,10 @@ static LINUX_FONT_DATABASE: LazyLock<fontdb::Database> = LazyLock::new(|| {
         include_bytes!("../../../assets/fonts/IoskeleyMono-Bold.ttf").as_slice(),
         include_bytes!("../../../assets/fonts/IoskeleyMono-Italic.ttf").as_slice(),
         include_bytes!("../../../assets/fonts/IoskeleyMono-BoldItalic.ttf").as_slice(),
-    ] {
+    ]
+    .into_iter()
+    .chain(con_ghostty::openmono::FACES)
+    {
         database.load_font_data(font.to_vec());
     }
     database

@@ -163,6 +163,8 @@ pub fn init_theme(
     ui_font_size: f32,
 ) {
     register_command_prompt_language();
+    #[cfg(target_os = "macos")]
+    con_ghostty::openmono::register_with_core_text();
     cx.text_system()
         .add_fonts(vec![
             Cow::Borrowed(FONT_REGULAR),
@@ -173,6 +175,14 @@ pub fn init_theme(
             Cow::Borrowed(FONT_SEMIBOLD),
         ])
         .expect("Failed to register IoskeleyMono fonts");
+    if let Err(error) = cx.text_system().add_fonts(
+        con_ghostty::openmono::FACES
+            .into_iter()
+            .map(Cow::Borrowed)
+            .collect(),
+    ) {
+        log::warn!("Could not register OpenMono Nerd for text rendering: {error}");
+    }
 
     for theme_json in [
         CON_DARK_THEME,
