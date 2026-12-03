@@ -170,6 +170,7 @@ PYIDENTITY
 
 # Docs.
 [[ -f LICENSE ]] && cp LICENSE "${stage_dir}/"
+cp assets/fonts/openmono/OFL.txt "${stage_dir}/OpenMono-OFL.txt"
 [[ -f README.md ]] && cp README.md "${stage_dir}/"
 
 # Desktop entry. The filename, StartupWMClass, and runtime GPUI app_id must stay

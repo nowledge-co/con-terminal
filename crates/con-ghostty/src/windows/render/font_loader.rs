@@ -82,7 +82,10 @@ pub fn build_bundled_collection(dwrite: &IDWriteFactory) -> Result<Option<IDWrit
         ("bold", FONT_BOLD),
         ("italic", FONT_ITALIC),
         ("bold_italic", FONT_BOLD_ITALIC),
-    ] {
+    ]
+    .into_iter()
+    .chain(crate::openmono::FACES.map(|face| (crate::openmono::FAMILY, face)))
+    {
         // SAFETY: bytes are `&'static` (from `include_bytes!`), so the
         // pointer stays valid for the process lifetime. `None` owner
         // is fine when the caller guarantees the data outlives the

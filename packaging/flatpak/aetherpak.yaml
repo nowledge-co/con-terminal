@@ -75,6 +75,8 @@ apps:
           dest: /app/bin/con
         - path: target/release/con-cli
           dest: /app/bin/con-cli
+        - path: assets/fonts/openmono/OFL.txt
+          dest: /app/share/licenses/con/OpenMono-OFL.txt
       desktop: packaging/flatpak/co.nowledge.con.desktop
       metainfo: packaging/flatpak/co.nowledge.con.metainfo.xml
       # Derived from assets/app-icons/con-raccoon-tail-A6.png at a standard

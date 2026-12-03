@@ -311,6 +311,7 @@ jobs:
           if (Test-Path "README.md")  { Copy-Item "README.md"  $StagingDir }
           if (Test-Path "LICENSE")    { Copy-Item "LICENSE"    $StagingDir }
           if (Test-Path "LICENSE.md") { Copy-Item "LICENSE.md" $StagingDir }
+          Copy-Item "assets/fonts/openmono/OFL.txt" "$StagingDir/OpenMono-OFL.txt"
           $Zip = "dist\con-$Version-windows-x86_64.zip"
           Compress-Archive -Path "$StagingDir\*" -DestinationPath $Zip -Force
           $Sha = (Get-FileHash -Algorithm SHA256 $Zip).Hash.ToLower()
