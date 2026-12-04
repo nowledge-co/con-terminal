@@ -11,7 +11,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use con_terminal::remote_stream::{Kind, Record};
+use con_terminal::remote_stream::{Kind, Record, SurfaceOutput};
 use serde::Deserialize;
 use tokio::sync::{OwnedSemaphorePermit, watch};
 use uuid::Uuid;
@@ -21,17 +21,6 @@ use super::{Capability, DeviceId, RemoteOrigin, device_cookie};
 const STREAM_LIFETIME: Duration = Duration::from_secs(30);
 const REPLAY_BATCH: usize = 8;
 const CONTENT_TYPE: &str = "application/vnd.con.terminal-records.v1";
-
-#[derive(Debug)]
-pub struct SurfaceReadError;
-
-/// The checkpoint and replay methods must share the parser's mutation boundary.
-/// Notify after committing output, resize, or a replay invalidation.
-pub trait SurfaceOutput: Send + Sync {
-    fn changes(&self) -> watch::Receiver<()>;
-    fn checkpoint(&self) -> Result<Record, SurfaceReadError>;
-    fn replay_after(&self, sequence: u64, limit: usize) -> Option<Vec<Record>>;
-}
 
 #[derive(Clone)]
 pub(super) struct PublishedOutput {

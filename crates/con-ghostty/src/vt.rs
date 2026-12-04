@@ -51,6 +51,8 @@ use image::{ImageFormat, ImageReader, Limits};
 use parking_lot::Mutex;
 
 mod program_resume;
+mod remote;
+pub use remote::RemoteVtOutput;
 mod search;
 pub use search::SearchProgress;
 
@@ -2108,7 +2110,7 @@ struct VtInner {
     rows: u16,
     generation: u64,
     output_generation: u64,
-    remote: Option<con_terminal::remote_stream::Journal>,
+    remote: Option<remote::RemoteJournal>,
     required_full_snapshot_generation: u64,
 }
 
@@ -3636,59 +3638,6 @@ impl VtScreen {
         if let Some(remote) = &mut inner.remote {
             remote.output(bytes);
         }
-    }
-
-    /// Start or resynchronize a remote observer. Checkpoint encoding and the
-    /// replay watermark are sampled under the same lock used by feed/resize.
-    /// Call only after the host has granted access to this surface.
-    pub fn remote_checkpoint(&self) -> anyhow::Result<con_terminal::remote_stream::Record> {
-        use con_terminal::remote_stream::Journal;
-
-        let mut inner = self.inner.lock();
-        let terminal = inner.terminal;
-        if inner.remote.is_none() {
-            set_snapshot_continuation_limit(terminal, 4096)?;
-            inner.remote = Some(Journal::new(512 * 1024));
-        }
-
-        let mut bytes = Vec::<u8>::new();
-        let writer = GhosttyWriter {
-            write: Some(remote_snapshot_write),
-            userdata: (&raw mut bytes).cast(),
-        };
-        // The writer and its stack context are used only synchronously.
-        let rc = unsafe { ghostty_snapshot_encode(terminal, writer) };
-        if rc != GHOSTTY_SUCCESS {
-            anyhow::bail!("terminal checkpoint is unavailable or exceeds its budget: rc={rc}");
-        }
-        inner
-            .remote
-            .as_mut()
-            .expect("journal enabled above")
-            .checkpoint(bytes)
-            .ok_or_else(|| anyhow::anyhow!("terminal checkpoint has an invalid size"))
-    }
-
-    pub fn remote_replay_after(
-        &self,
-        sequence: u64,
-        limit: usize,
-    ) -> Option<Vec<con_terminal::remote_stream::Record>> {
-        self.inner
-            .lock()
-            .remote
-            .as_ref()?
-            .replay_after(sequence, limit)
-    }
-
-    /// Stop recording when the last authorized observer disconnects.
-    /// The caller must use a new wire epoch if sharing is enabled again.
-    pub fn stop_remote_stream(&self) -> anyhow::Result<()> {
-        let mut inner = self.inner.lock();
-        if inner.remote.take().is_some() {
-            set_snapshot_continuation_limit(inner.terminal, 0)?;
-        }
-        Ok(())
     }
 
     pub fn render_hold_deadline(&self) -> Option<Instant> {
@@ -6288,7 +6237,8 @@ impl Drop for VtScreen {
         // Free tracked search pins while terminal access is exclusive, even
         // when a PTY callback still owns an inner Arc.
         {
-            let _inner = self.inner.lock();
+            let mut inner = self.inner.lock();
+            inner.remote.take();
             self.search.get_mut().take();
         }
         if let Some(mutex) = Arc::get_mut(&mut self.inner) {
@@ -6339,26 +6289,32 @@ mod tests {
 
     #[test]
     fn remote_checkpoint_orders_real_vt_output_and_resize() {
-        use con_terminal::remote_stream::Kind;
+        use con_terminal::remote_stream::{Kind, SurfaceOutput};
 
-        let screen = VtScreen::new(100, 36, None).unwrap();
+        let screen = Arc::new(VtScreen::new(100, 36, None).unwrap());
         screen.feed(b"\x1b[?1049h\x1b[31mready");
-        let checkpoint = screen.remote_checkpoint().unwrap();
+        let output = screen.open_remote_output().unwrap();
+        let mut changes = output.changes();
+        let checkpoint = output.checkpoint().unwrap();
         assert_eq!(checkpoint.kind, Kind::Checkpoint);
         assert!(!checkpoint.payload().is_empty());
         screen.feed("你好".as_bytes());
         screen.resize(80, 28, 8, 16).unwrap();
-        let replay = screen.remote_replay_after(checkpoint.sequence, 2).unwrap();
+        assert!(changes.has_changed().unwrap());
+        changes.borrow_and_update();
+        let replay = output.replay_after(checkpoint.sequence, 2).unwrap();
         assert_eq!(replay.len(), 2);
         assert_eq!(replay[0].sequence, checkpoint.sequence + 1);
         assert_eq!(replay[0].payload(), "你好".as_bytes());
         assert_eq!(replay[1].kind, Kind::Resize);
-        assert_eq!(
-            screen.remote_checkpoint().unwrap().sequence,
-            replay[1].sequence
-        );
-        screen.stop_remote_stream().unwrap();
-        assert!(screen.remote_replay_after(checkpoint.sequence, 2).is_none());
+        assert_eq!(output.checkpoint().unwrap().sequence, replay[1].sequence);
+        assert!(screen.open_remote_output().is_err());
+        drop(output);
+        assert!(changes.has_changed().is_err());
+        let reopened = screen.open_remote_output().unwrap();
+        assert_eq!(reopened.checkpoint().unwrap().sequence, 1);
+        drop(screen);
+        assert!(reopened.checkpoint().is_err());
     }
 
     #[test]

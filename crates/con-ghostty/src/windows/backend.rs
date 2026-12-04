@@ -226,6 +226,13 @@ impl WindowsGhosttyTerminal {
         Ok(false)
     }
 
+    /// Open a view of this live PTY. It will not follow a replacement parser.
+    pub fn open_remote_output(&self) -> anyhow::Result<crate::vt::RemoteVtOutput> {
+        self.search_screen()
+            .ok_or_else(|| anyhow::anyhow!("terminal is not ready"))?
+            .open_remote_output()
+    }
+
     pub(crate) fn search_screen(&self) -> Option<Arc<crate::vt::VtScreen>> {
         self.inner
             .lock()

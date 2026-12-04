@@ -1510,6 +1510,7 @@ dependencies = [
  "cc",
  "con-paths",
  "con-process",
+ "con-remote",
  "con-terminal",
  "core-foundation 0.10.0",
  "dispatch",
@@ -1521,9 +1522,11 @@ dependencies = [
  "parking_lot",
  "portable-pty",
  "raw-window-handle",
+ "reqwest 0.12.28",
  "serde_json",
  "sha2",
  "shell-words",
+ "tokio",
  "uuid",
  "windows 0.61.3",
  "windows-numerics 0.2.0",
@@ -1575,6 +1578,7 @@ dependencies = [
  "serde",
  "sha2",
  "subtle",
+ "tokio",
  "uuid",
 ]
 

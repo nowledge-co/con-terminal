@@ -34,7 +34,7 @@ use crate::{
 };
 
 mod output;
-pub use output::{SurfaceOutput, SurfaceReadError};
+pub use con_terminal::remote_stream::{SurfaceOutput, SurfaceReadError};
 
 const DEVICE_COOKIE: &str = "__Host-con-remote";
 
@@ -50,7 +50,7 @@ pub struct SurfaceWriteError;
 
 struct Surface {
     owner: InputOwner,
-    endpoint: Box<dyn SurfaceInput>,
+    endpoint: Option<Box<dyn SurfaceInput>>,
     output: Option<output::PublishedOutput>,
 }
 
@@ -136,6 +136,14 @@ impl RemoteOrigin {
     }
 
     pub fn register_surface(&self, endpoint: impl SurfaceInput + 'static) -> Uuid {
+        self.register(Some(Box::new(endpoint)))
+    }
+
+    pub fn register_view(&self) -> Uuid {
+        self.register(None)
+    }
+
+    fn register(&self, endpoint: Option<Box<dyn SurfaceInput>>) -> Uuid {
         let id = Uuid::new_v4();
         self.0
             .desktop
@@ -146,7 +154,7 @@ impl RemoteOrigin {
                 id,
                 Surface {
                     owner: InputOwner::new(id),
-                    endpoint: Box::new(endpoint),
+                    endpoint,
                     output: None,
                 },
             );
@@ -331,6 +339,9 @@ async fn take_control(
     headers: HeaderMap,
 ) -> Result<Response, StatusCode> {
     origin.authorized(&headers, id, |authority, surface, device, now| {
+        if surface.endpoint.is_none() {
+            return Err(StatusCode::FORBIDDEN);
+        }
         let lease = surface
             .owner
             .take_control(authority, device, now)
@@ -346,11 +357,12 @@ async fn dispatch(
     body: Bytes,
 ) -> Result<Response, StatusCode> {
     origin.authorized(&headers, id, |authority, surface, device, now| {
+        let endpoint = surface.endpoint.as_mut().ok_or(StatusCode::FORBIDDEN)?;
         let command = InputCommand::parse(&body).ok_or(StatusCode::BAD_REQUEST)?;
         let status = surface
             .owner
             .dispatch(authority, device, command, now, |input| {
-                surface.endpoint.apply(input)
+                endpoint.apply(input)
             })
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
         let http_status = match status {

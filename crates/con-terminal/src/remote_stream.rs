@@ -3,6 +3,19 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+use tokio::sync::watch;
+
+#[derive(Debug)]
+pub struct SurfaceReadError;
+
+/// A live parser's ordered output. Subscribe before taking the checkpoint
+/// or checking replay, so an update during either operation wakes the reader.
+pub trait SurfaceOutput: Send + Sync {
+    fn changes(&self) -> watch::Receiver<()>;
+    fn checkpoint(&self) -> Result<Record, SurfaceReadError>;
+    fn replay_after(&self, sequence: u64, limit: usize) -> Option<Vec<Record>>;
+}
+
 const HEADER_BYTES: usize = 16;
 pub const MAX_CHECKPOINT_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_OUTPUT_BYTES: usize = 64 * 1024;

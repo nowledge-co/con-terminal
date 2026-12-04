@@ -76,6 +76,9 @@ cursor. The origin bounds concurrent streams and replay batches, honors
 response backpressure, checks the view grant before each record, and wakes
 idle subscribers on revocation or source replacement. A desktop output
 source wakes subscribers only after committing the matching parser update.
+On the portable backend, a share owns the replay journal for a single
+live parser. It holds a weak reference to that parser and cannot keep a
+closed terminal alive. Creating another share starts a new journal.
 
 The input endpoint must complete writes synchronously and avoid a callback into
 the origin. Integration with the desktop must observe these semantics at
@@ -102,7 +105,8 @@ Image staging holds size-bounded encoded bytes for a single device and
 surface, with one-use tickets and expiry. The loopback origin connects
 Access verification, pairing and ordered input to a registered fixture.
 The origin also streams output from a registered source and the browser
-client passes those records to the Ghostty renderer. Desktop surface
+client passes those records to the Ghostty renderer. Native VT output
+has been exercised through a paired loopback subscription. Desktop workspace
 integration, automatic Access key refresh,
 persistent device grants, live push and mobile end-to-end tests remain. The macOS
 embedded toolkit needs an authoritative surface checkpoint and ordered output
