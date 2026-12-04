@@ -5,6 +5,8 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+con-terminal.workspace = true
+futures.workspace = true
 base64 = "0.22"
 getrandom = "0.4"
 sha2 = "0.10"

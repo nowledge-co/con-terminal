@@ -19,16 +19,22 @@ use axum::{
     routing::post,
 };
 use serde::Deserialize;
-use tokio::net::TcpListener;
+use tokio::{
+    net::TcpListener,
+    sync::{Semaphore, watch},
+};
 use url::Url;
 use uuid::Uuid;
 
 use crate::{
     Authority, Capability, Credential, DeviceId, Principal, Scope,
-    cloudflare::AccessVerifier,
+    cloudflare::{AccessVerifier, VerifiedAssertion},
     control::{InputOwner, InputStatus},
     input::{Input, InputCommand, MAX_INPUT_JSON_BYTES},
 };
+
+mod output;
+pub use output::{SurfaceOutput, SurfaceReadError};
 
 const DEVICE_COOKIE: &str = "__Host-con-remote";
 
@@ -45,6 +51,7 @@ pub struct SurfaceWriteError;
 struct Surface {
     owner: InputOwner,
     endpoint: Box<dyn SurfaceInput>,
+    output: Option<output::PublishedOutput>,
 }
 
 struct DesktopState {
@@ -62,6 +69,8 @@ struct OriginState {
     verifier: AccessVerifier,
     keys: Mutex<Option<AccessKeys>>,
     desktop: Mutex<DesktopState>,
+    output_changed: watch::Sender<()>,
+    stream_slots: Arc<Semaphore>,
 }
 
 #[derive(Clone)]
@@ -87,6 +96,8 @@ impl RemoteOrigin {
                 authority: Authority::new(device_lifetime),
                 surfaces: HashMap::new(),
             }),
+            output_changed: watch::Sender::new(()),
+            stream_slots: Arc::new(Semaphore::new(16)),
         })))
     }
 
@@ -111,12 +122,17 @@ impl RemoteOrigin {
     }
 
     pub fn revoke(&self, device: DeviceId) -> bool {
-        self.0
+        let removed = self
+            .0
             .desktop
             .lock()
             .expect("remote desktop state")
             .authority
-            .revoke(device)
+            .revoke(device);
+        if removed {
+            self.0.output_changed.send_replace(());
+        }
+        removed
     }
 
     pub fn register_surface(&self, endpoint: impl SurfaceInput + 'static) -> Uuid {
@@ -131,6 +147,7 @@ impl RemoteOrigin {
                 Surface {
                     owner: InputOwner::new(id),
                     endpoint: Box::new(endpoint),
+                    output: None,
                 },
             );
         id
@@ -143,6 +160,7 @@ impl RemoteOrigin {
             .expect("remote desktop state")
             .surfaces
             .remove(&surface);
+        self.0.output_changed.send_replace(());
     }
 
     /// Invalidate the phone's lease and serialize the local write with any
@@ -170,6 +188,10 @@ impl RemoteOrigin {
             .route("/api/pair", post(pair).layer(DefaultBodyLimit::max(256)))
             .route("/api/surfaces/{id}/control", post(take_control))
             .route(
+                "/api/surfaces/{id}/output",
+                post(output::subscribe).layer(DefaultBodyLimit::max(256)),
+            )
+            .route(
                 "/api/surfaces/{id}/input",
                 post(dispatch).layer(DefaultBodyLimit::max(MAX_INPUT_JSON_BYTES)),
             )
@@ -181,7 +203,7 @@ impl RemoteOrigin {
             .await
     }
 
-    fn principal(&self, headers: &HeaderMap) -> Result<Principal, StatusCode> {
+    fn assertion(&self, headers: &HeaderMap) -> Result<VerifiedAssertion, StatusCode> {
         if single_header(headers, header::ORIGIN.as_str()) != Some(&self.0.public_origin) {
             return Err(StatusCode::FORBIDDEN);
         }
@@ -195,7 +217,6 @@ impl RemoteOrigin {
         self.0
             .verifier
             .verify(assertion, &keys.bytes)
-            .map(|signed| signed.principal)
             .ok_or(StatusCode::UNAUTHORIZED)
     }
 
@@ -210,7 +231,7 @@ impl RemoteOrigin {
             Instant,
         ) -> Result<Response, StatusCode>,
     ) -> Result<Response, StatusCode> {
-        let principal = self.principal(headers)?;
+        let principal = self.assertion(headers)?.principal;
         let credential = device_cookie(headers).ok_or(StatusCode::UNAUTHORIZED)?;
         let mut desktop = self.0.desktop.lock().expect("remote desktop state");
         let DesktopState {
@@ -285,7 +306,7 @@ async fn pair(
     headers: HeaderMap,
     Json(request): Json<PairRequest>,
 ) -> Result<Response, StatusCode> {
-    let principal = origin.principal(&headers)?;
+    let principal = origin.assertion(&headers)?.principal;
     let mut desktop = origin.0.desktop.lock().expect("remote desktop state");
     let (device, credential) = desktop
         .authority

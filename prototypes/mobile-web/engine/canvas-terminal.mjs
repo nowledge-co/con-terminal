@@ -220,6 +220,7 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
   }
 
   return {
+    get sequence() { return stream.sequence; },
     accept: frame => {
       if (disposed) throw new Error("Terminal mirror has been disposed");
       return stream.accept(frame);

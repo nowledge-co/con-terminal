@@ -180,3 +180,226 @@ async fn signed_access_pairing_input_retries_and_revocation_over_loopback() {
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 }
+
+struct RecordingOutput {
+    journal: Mutex<con_terminal::remote_stream::Journal>,
+    change: tokio::sync::watch::Sender<()>,
+}
+
+impl RecordingOutput {
+    fn new() -> Self {
+        Self {
+            journal: Mutex::new(con_terminal::remote_stream::Journal::new(32)),
+            change: tokio::sync::watch::Sender::new(()),
+        }
+    }
+
+    fn append(&self, bytes: &[u8]) {
+        self.journal.lock().unwrap().output(bytes);
+        self.change.send_replace(());
+    }
+}
+
+impl con_remote::http::SurfaceOutput for RecordingOutput {
+    fn checkpoint(
+        &self,
+    ) -> Result<con_terminal::remote_stream::Record, con_remote::http::SurfaceReadError> {
+        Ok(self.journal.lock().unwrap().checkpoint(vec![0x9a]).unwrap())
+    }
+
+    fn changes(&self) -> tokio::sync::watch::Receiver<()> {
+        self.change.subscribe()
+    }
+
+    fn replay_after(
+        &self,
+        sequence: u64,
+        limit: usize,
+    ) -> Option<Vec<con_terminal::remote_stream::Record>> {
+        self.journal.lock().unwrap().replay_after(sequence, limit)
+    }
+}
+
+async fn read_record(
+    response: &mut reqwest::Response,
+    buffered: &mut Vec<u8>,
+) -> (u8, u64, Vec<u8>) {
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            if buffered.len() >= 16 {
+                let len = u32::from_be_bytes(buffered[4..8].try_into().unwrap()) as usize;
+                if buffered.len() >= 16 + len {
+                    let frame = buffered.drain(..16 + len).collect::<Vec<_>>();
+                    let sequence = u64::from_be_bytes(frame[8..16].try_into().unwrap());
+                    return (frame[0], sequence, frame[16..].to_vec());
+                }
+            }
+            buffered.extend(
+                response
+                    .chunk()
+                    .await
+                    .unwrap()
+                    .expect("stream ended before record"),
+            );
+        }
+    })
+    .await
+    .expect("record arrived promptly")
+}
+
+#[tokio::test]
+async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
+    let fixture: Value = serde_json::from_str(include_str!("../src/fixtures/access.json")).unwrap();
+    let verifier = AccessVerifier::new("con-fixture", "con-test").unwrap();
+    let origin = RemoteOrigin::new(ORIGIN, verifier, Duration::from_mins(10)).unwrap();
+    origin.replace_access_keys(
+        serde_json::to_vec(&fixture["keys"]).unwrap(),
+        Instant::now() + Duration::from_mins(1),
+    );
+    let surface = origin.register_surface(RecordingTerminal(Arc::default()));
+    let output = Arc::new(RecordingOutput::new());
+    let epoch = origin.publish_output(surface, output.clone()).unwrap();
+    let code = origin
+        .begin_pairing(
+            Principal {
+                issuer: "https://con-fixture.cloudflareaccess.com".into(),
+                subject: "fixture-user".into(),
+            },
+            Scope::Surface(surface),
+            Capability::View,
+        )
+        .unwrap();
+
+    let listener = RemoteOrigin::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(origin.clone().serve(listener, async move {
+        let _ = shutdown.await;
+    }));
+    let client = Client::builder().no_proxy().build().unwrap();
+    let post = |path: &str| {
+        client
+            .post(format!("http://{address}{path}"))
+            .header(header::ORIGIN, ORIGIN)
+            .header(
+                "cf-access-jwt-assertion",
+                fixture["valid"].as_str().unwrap(),
+            )
+    };
+    let paired = post("/api/pair")
+        .json(&json!({ "code": code.expose() }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let cookie = paired.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let device: Value = paired.json().await.unwrap();
+    let device = DeviceId::from_uuid(device["device_id"].as_str().unwrap().parse().unwrap());
+    let subscribe = |resume: Value| {
+        post(&format!("/api/surfaces/{surface}/output"))
+            .header(header::COOKIE, &cookie)
+            .json(&json!({ "resume": resume }))
+    };
+    let cursor = |sequence: &str| json!({ "epoch": epoch, "sequence": sequence });
+
+    let mut first = subscribe(Value::Null)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(first.headers()["con-terminal-epoch"], epoch.to_string());
+    assert_eq!(first.headers()[header::CACHE_CONTROL], "no-store");
+    let mut buffer = Vec::new();
+    assert_eq!(
+        read_record(&mut first, &mut buffer).await,
+        (1, 1, vec![0x9a])
+    );
+    output.append(b"A");
+    assert_eq!(
+        read_record(&mut first, &mut buffer).await,
+        (2, 2, b"A".to_vec())
+    );
+    drop(first);
+
+    output.append(b"B");
+    let mut resumed = subscribe(cursor("2"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(
+        read_record(&mut resumed, &mut buffer).await,
+        (2, 3, b"B".to_vec())
+    );
+    drop(resumed);
+
+    // Evict the prior cursor while the device is disconnected.
+    output.append(b"C");
+    output.append(b"D");
+    let mut recovered = subscribe(cursor("3"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(
+        read_record(&mut recovered, &mut buffer).await,
+        (1, 5, vec![0x9a])
+    );
+    let new_epoch = origin
+        .publish_output(surface, Arc::new(RecordingOutput::new()))
+        .unwrap();
+    assert_ne!(new_epoch, epoch);
+    assert!(
+        tokio::time::timeout(Duration::from_secs(3), recovered.chunk())
+            .await
+            .unwrap()
+            .unwrap()
+            .is_none()
+    );
+
+    let mut reattached = subscribe(cursor("5"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(
+        reattached.headers()["con-terminal-epoch"],
+        new_epoch.to_string()
+    );
+    assert_eq!(
+        read_record(&mut reattached, &mut buffer).await,
+        (1, 1, vec![0x9a])
+    );
+    let control = post(&format!("/api/surfaces/{surface}/control"))
+        .header(header::COOKIE, &cookie)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(control.status(), StatusCode::FORBIDDEN);
+
+    assert!(origin.revoke(device));
+    assert!(
+        tokio::time::timeout(Duration::from_secs(3), reattached.chunk())
+            .await
+            .unwrap()
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        subscribe(Value::Null).send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}

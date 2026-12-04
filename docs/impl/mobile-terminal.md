@@ -67,7 +67,17 @@ input. A failed endpoint write invalidates the lease because its effect
 may be uncertain. HTTP retries use the same sequence and lease and receive
 a duplicate acknowledgment without applying the input twice.
 
-The endpoint must complete writes synchronously and avoid a callback into
+The binary output endpoint accepts a cursor with an epoch and decimal
+sequence. It streams a checkpoint for a new epoch or an expired cursor,
+then emits ordered output and resize records. The browser retains the
+last applied cursor across connections and validates each record before
+passing it to libghostty. An interrupted record never advances that
+cursor. The origin bounds concurrent streams and replay batches, honors
+response backpressure, checks the view grant before each record, and wakes
+idle subscribers on revocation or source replacement. A desktop output
+source wakes subscribers only after committing the matching parser update.
+
+The input endpoint must complete writes synchronously and avoid a callback into
 the origin. Integration with the desktop must observe these semantics at
 the point of terminal input, including local paste and key handling.
 
@@ -91,7 +101,9 @@ selection. Loss of the old lease separates ambiguous and unsent input.
 Image staging holds size-bounded encoded bytes for a single device and
 surface, with one-use tickets and expiry. The loopback origin connects
 Access verification, pairing and ordered input to a registered fixture.
-Desktop surface integration, automatic Access key refresh, output transport,
+The origin also streams output from a registered source and the browser
+client passes those records to the Ghostty renderer. Desktop surface
+integration, automatic Access key refresh,
 persistent device grants, live push and mobile end-to-end tests remain. The macOS
 embedded toolkit needs an authoritative surface checkpoint and ordered output
 boundary. The embedded C header currently exposes screen text and size.

@@ -61,8 +61,11 @@ requires a visible-first checkpoint path before production rollout.
 con-remote issues single-use pairing credentials, binds devices to the
 verified external identity, and checks view and control grants per action.
 The Cloudflare assertion verifier checks the signature, issuer, audience and
-lifetime against a trusted key set. The host still needs to connect these
-boundaries to its workspace service, key cache and secure cookie transport.
+lifetime against a trusted key set. The loopback origin exchanges pairing
+codes for secure cookies and streams records from registered sources.
+The Fetch adapter reconstructs records across arbitrary HTTP chunk
+boundaries and reconnects with the last applied epoch and sequence.
+The host still needs to wire the workspace and refresh Access keys.
 
 ## Integration boundary
 

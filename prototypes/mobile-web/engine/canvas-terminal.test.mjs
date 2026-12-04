@@ -11,11 +11,35 @@ const context = {
   fillText(...glyph) { draws.push(["glyph", this.fillStyle, ...glyph]); },
 };
 const canvas = { width: 0, height: 0, getContext: () => context };
-const mirror = await openCanvasTerminal(await readFile(wasmPath), canvas, {
-  cellWidth: 8, cellHeight: 16, baseline: 12, font: "14px monospace",
+const { TerminalOutput } = await import("./terminal-output.mjs");
+const wasm = await readFile(wasmPath);
+const snapshot = await readFile(checkpointPath);
+let mirror;
+const output = new TerminalOutput("810ac448-f356-40ec-a1ac-912dc0c89ce1", async () => {
+  mirror = await openCanvasTerminal(wasm, canvas, {
+    cellWidth: 8, cellHeight: 16, baseline: 12, font: "14px monospace",
+  });
+  return mirror;
+});
+const receive = (frame, sequence) => output.connect({
+  fetchImpl: async (_, request) => {
+    assert.equal(JSON.parse(request.body).resume?.sequence, sequence);
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(frame.subarray(0, 5));
+        controller.enqueue(frame.subarray(5));
+        controller.close();
+      },
+    }), {
+      headers: {
+        "content-type": "application/vnd.con.terminal-records.v1",
+        "con-terminal-epoch": "0282066d-f111-4b31-8f22-6c148e1b7179",
+      },
+    });
+  },
 });
 try {
-  assert.equal(mirror.accept(encodeRecord(CHECKPOINT, 1n, await readFile(checkpointPath))), "applied");
+  assert.equal(await receive(encodeRecord(CHECKPOINT, 1n, snapshot)), "disconnected");
   assert.equal(mirror.paint(), 36);
   assert.deepEqual([canvas.width, canvas.height], [800, 576]);
   const wide = draws.find(draw => draw[0] === "glyph" && draw[2] === "你");
@@ -27,12 +51,12 @@ try {
   assert.equal(mirror.paint(), 0);
   assert.deepEqual(draws, []);
   const edit = new TextEncoder().encode("\u001b[8;1HChanged");
-  assert.equal(mirror.accept(encodeRecord(OUTPUT, 2n, edit)), "applied");
+  assert.equal(await receive(encodeRecord(OUTPUT, 2n, edit), "1"), "disconnected");
   assert.equal(mirror.paint(), 2);
   assert.ok(draws.some(draw => draw[0] === "glyph" && draw[2] === "C" && draw[4] === 124));
-  assert.equal(mirror.accept(encodeRecord(CHECKPOINT, 3n, await readFile(checkpointPath))), "applied");
+  assert.equal(await receive(encodeRecord(CHECKPOINT, 3n, snapshot), "2"), "disconnected");
   assert.equal(mirror.paint(), 36);
   console.log("Canvas adapter verified against native Ghostty checkpoint and WASM dirty rows");
 } finally {
-  mirror.dispose();
+  mirror?.dispose();
 }
