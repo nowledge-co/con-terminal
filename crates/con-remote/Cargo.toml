@@ -1,0 +1,15 @@
+[package]
+name = "con-remote"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.4"
+sha2 = "0.10"
+subtle = "2.6"
+uuid.workspace = true
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs"] }
+serde.workspace = true
+serde_json.workspace = true

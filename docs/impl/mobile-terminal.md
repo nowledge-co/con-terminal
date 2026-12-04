@@ -1,0 +1,80 @@
+# Remote terminal on mobile
+
+Opening con on a paired phone should return to the same surface without
+moving desktop focus. The phone can view an entire workspace from an
+explicit host-level grant, while the desktop can also grant access to one
+surface. Reading, typing and inspecting a pane's files are distinct
+capabilities. A terminal-control grant operates with the same privileges
+as that terminal's shell.
+
+## Live session
+
+- Desktop pairing issues a short-lived one-time code. The browser redeems
+  the code after Cloudflare Access verifies the person. The host validates
+  the Access assertion and issues its own secure session credential with
+  a scope and expiry. Disable the service by default and keep the existing
+  con control socket private.
+- Use stable IDs for windows, tabs, panes and surfaces. Reordering and
+  moving a pane preserve its identity. A new PTY incarnation gets a new
+  stream epoch. Session metadata is separate from terminal bytes.
+- A binary checkpoint comes from the same native parser and lock as the
+  next observed PTY output. Frame order covers bytes and resize events.
+  A reconnect uses a short replay ring when possible. A gap or new epoch
+  sends a new checkpoint. A phone never sends terminal query replies to
+  the PTY. The desktop owns those effects.
+- Browser libghostty-vt reads the checkpoint and provides render state.
+  Batch VT feeds by time and size. Paint on the frame clock, using dirty
+  rows and batched glyphs, with selection and accessibility presented as
+  local state. Snapshot version negotiation is independent of library ABI.
+  Use a visible-first checkpoint for deep history, subject to a bounded
+  encoded and decoded size. Large Kitty assets and user attachments have
+  their own limits and scheduling.
+- The cover screen favors one surface. iPad or a wide inner display can
+  show more than one. Use viewport segments where supported and a native
+  layout bridge for folding features where needed. Moving into compact,
+  split-screen or tabletop layout preserves selection and stream. Viewing
+  never resizes the desktop PTY.
+
+## Interactive ownership
+
+Desktop key activity takes control immediately. A paired device can take
+control by an explicit action and receives a lease bound to its device and
+the live surface. The desktop performs the target and lease check at
+dispatch. A reconnect retains that lease when the desktop still owns the
+same state, with input IDs providing idempotent acknowledgments. When a
+write cannot be confirmed across a lease or process change, show its
+uncertain status. Preserve pending drafts on the phone.
+
+Report semantic keys, committed text, paste, selection and terminal mouse
+as different operations. Control and password entry require the full
+terminal keyboard behavior. Transfer images through a bounded per-surface
+upload. Deliver an image only through an integration that supports it,
+or offer a temporary host file whose path the user can explicitly insert.
+Neither action should mutate the desktop's global clipboard.
+
+## Notifications
+
+Events such as an agent waiting for input originate on the host. Deduplicate
+per surface and event, and suppress notifications already visible on that
+device. Default push text omits the terminal transcript and project paths.
+A notification opens a surface address and runs normal authentication again.
+Safari Home Screen apps and supported Android browsers can use Web Push.
+Native shells can bridge APNs and other platform delivery later. Tunnel
+connectivity and notification delivery are independent.
+
+## Implementation status
+
+The current work has a shared frame journal, a VT checkpoint and replay
+adapter for the portable backend, a libghostty-vt WASM replay experiment,
+and device and input-lease state machines with fixture tests. Host routing,
+persistent device grants, origin authentication, browser rendering, live
+push and mobile end-to-end tests are still integration work. The macOS
+embedded toolkit needs an authoritative surface checkpoint and ordered output
+boundary. The embedded C header currently exposes screen text and size.
+
+When those boundaries are available, exercise a live full-screen TUI over a
+real tunnel. Pair and reconnect after sleeping, resizing and network changes,
+paste text and an image while an agent is waiting, and revoke a connected
+device during output and during input. Measure first usable frame, bytes
+sent, and input-to-paint p50/p95 separately. Include iPhone, iPad split view,
+and the narrow, book and tabletop postures of Android foldables.

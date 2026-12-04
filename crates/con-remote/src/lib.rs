@@ -1,0 +1,291 @@
+//! Host-side authorization for a remote con session.
+//!
+//! The transport is responsible for authenticating the external identity,
+//! using TLS, and enforcing same-origin browser requests. Callers must recheck
+//! the grant before delivering terminal data or dispatching a remote action.
+pub mod cloudflare;
+pub mod control;
+
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
+use uuid::Uuid;
+
+const PAIRING_LIFETIME: Duration = Duration::from_secs(120);
+const MAX_DEVICES: usize = 16;
+const CREDENTIAL_LENGTH: usize = 43;
+
+/// The issuer and stable subject from the transport's validated identity.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Principal {
+    pub issuer: String,
+    pub subject: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Capability {
+    View,
+    Control,
+}
+
+/// Scope approved by the person at the desktop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    Host,
+    Surface(Uuid),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DeviceId(Uuid);
+
+/// A secret handed to the browser once for use as a session credential.
+/// It intentionally has no Debug, Display, or serialization implementation.
+pub struct Credential(String);
+
+impl Credential {
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+
+    fn generate() -> Result<Self, getrandom::Error> {
+        let mut bytes = [0; 32];
+        getrandom::fill(&mut bytes)?;
+        Ok(Self(URL_SAFE_NO_PAD.encode(bytes)))
+    }
+}
+
+struct Pairing {
+    secret: [u8; 32],
+    principal: Principal,
+    scope: Scope,
+    capability: Capability,
+    expires: Instant,
+}
+
+struct Device {
+    credential: [u8; 32],
+    principal: Principal,
+    scope: Scope,
+    capability: Capability,
+    expires: Instant,
+}
+
+pub struct Authority {
+    pairing: Option<Pairing>,
+    devices: HashMap<DeviceId, Device>,
+    device_lifetime: Duration,
+}
+
+impl Authority {
+    pub fn new(device_lifetime: Duration) -> Self {
+        Self {
+            pairing: None,
+            devices: HashMap::new(),
+            device_lifetime,
+        }
+    }
+
+    /// Called only by the desktop pairing flow. Issuing a new code invalidates
+    /// the old one, while keeping already approved devices connected.
+    pub fn begin_pairing(
+        &mut self,
+        principal: Principal,
+        scope: Scope,
+        capability: Capability,
+        now: Instant,
+    ) -> Result<Credential, getrandom::Error> {
+        let code = Credential::generate()?;
+        self.pairing = Some(Pairing {
+            secret: digest(code.expose()),
+            principal,
+            scope,
+            capability,
+            expires: now + PAIRING_LIFETIME,
+        });
+        Ok(code)
+    }
+
+    /// Exchange a single-use code after external identity verification. The
+    /// transport should return a private, HttpOnly session cookie.
+    pub fn redeem(
+        &mut self,
+        code: &str,
+        principal: &Principal,
+        now: Instant,
+    ) -> Result<Option<(DeviceId, Credential)>, getrandom::Error> {
+        let Some(pairing) = self.pairing.as_ref() else {
+            return Ok(None);
+        };
+        if pairing.expires <= now
+            || &pairing.principal != principal
+            || !matches_secret(code, &pairing.secret)
+        {
+            return Ok(None);
+        }
+        self.devices.retain(|_, device| device.expires > now);
+        if self.devices.len() >= MAX_DEVICES {
+            return Ok(None);
+        }
+
+        let credential = Credential::generate()?;
+        let id = DeviceId(Uuid::new_v4());
+        let pairing = self.pairing.take().expect("validated pending pairing");
+        let Some(expires) = now.checked_add(self.device_lifetime) else {
+            return Ok(None);
+        };
+        self.devices.insert(
+            id,
+            Device {
+                credential: digest(credential.expose()),
+                principal: pairing.principal,
+                scope: pairing.scope,
+                capability: pairing.capability,
+                expires,
+            },
+        );
+        Ok(Some((id, credential)))
+    }
+
+    /// Authenticate a request or a new stream. Existing streams should retain
+    /// the returned ID and call permits before each protected operation.
+    pub fn authenticate(
+        &self,
+        secret: &str,
+        principal: &Principal,
+        now: Instant,
+    ) -> Option<DeviceId> {
+        if secret.len() != CREDENTIAL_LENGTH {
+            return None;
+        }
+        let supplied = digest(secret);
+        self.devices.iter().find_map(|(id, device)| {
+            (device.expires > now
+                && &device.principal == principal
+                && bool::from(device.credential.ct_eq(&supplied)))
+            .then_some(*id)
+        })
+    }
+
+    pub fn permits(
+        &self,
+        id: DeviceId,
+        surface: Uuid,
+        capability: Capability,
+        now: Instant,
+    ) -> bool {
+        self.devices.get(&id).is_some_and(|device| {
+            device.expires > now
+                && (device.scope == Scope::Host || device.scope == Scope::Surface(surface))
+                && (device.capability == Capability::Control || capability == Capability::View)
+        })
+    }
+
+    pub fn revoke(&mut self, id: DeviceId) -> bool {
+        self.devices.remove(&id).is_some()
+    }
+
+    pub fn disable(&mut self) {
+        self.pairing = None;
+        self.devices.clear();
+    }
+}
+
+fn digest(secret: &str) -> [u8; 32] {
+    Sha256::digest(secret.as_bytes()).into()
+}
+
+fn matches_secret(supplied: &str, expected: &[u8; 32]) -> bool {
+    supplied.len() == CREDENTIAL_LENGTH && bool::from(digest(supplied).ct_eq(expected))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn principal(subject: &str) -> Principal {
+        Principal {
+            issuer: "https://identity.example".into(),
+            subject: subject.into(),
+        }
+    }
+
+    #[test]
+    fn code_is_single_use_and_bound_to_the_verified_identity() {
+        let now = Instant::now();
+        let identity = principal("local-user");
+        let mut authority = Authority::new(Duration::from_secs(600));
+        let surface = Uuid::new_v4();
+        let code = authority
+            .begin_pairing(
+                identity.clone(),
+                Scope::Surface(surface),
+                Capability::View,
+                now,
+            )
+            .unwrap();
+        assert!(
+            authority
+                .redeem(code.expose(), &principal("other-user"), now)
+                .unwrap()
+                .is_none()
+        );
+        let (id, credential) = authority
+            .redeem(code.expose(), &identity, now)
+            .unwrap()
+            .unwrap();
+        assert!(
+            authority
+                .redeem(code.expose(), &identity, now)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            authority.authenticate(credential.expose(), &identity, now),
+            Some(id)
+        );
+        assert!(authority.permits(id, surface, Capability::View, now));
+        assert!(!authority.permits(id, surface, Capability::Control, now));
+        assert!(!authority.permits(id, Uuid::new_v4(), Capability::View, now));
+        assert!(authority.revoke(id));
+        assert!(!authority.permits(id, surface, Capability::View, now));
+        assert!(
+            authority
+                .authenticate(credential.expose(), &identity, now)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn expired_pairings_and_device_grants_fail_closed() {
+        let now = Instant::now();
+        let identity = principal("local-user");
+        let mut authority = Authority::new(Duration::from_secs(600));
+        let code = authority
+            .begin_pairing(identity.clone(), Scope::Host, Capability::Control, now)
+            .unwrap();
+        let later = now + PAIRING_LIFETIME;
+        assert!(
+            authority
+                .redeem(code.expose(), &identity, later)
+                .unwrap()
+                .is_none()
+        );
+        let code = authority
+            .begin_pairing(identity.clone(), Scope::Host, Capability::Control, later)
+            .unwrap();
+        let (id, credential) = authority
+            .redeem(code.expose(), &identity, later)
+            .unwrap()
+            .unwrap();
+        let expires = later + Duration::from_secs(600);
+        assert!(!authority.permits(id, Uuid::new_v4(), Capability::Control, expires));
+        assert!(
+            authority
+                .authenticate(credential.expose(), &identity, expires)
+                .is_none()
+        );
+    }
+}
