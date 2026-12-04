@@ -2,8 +2,6 @@ use anyhow::Result;
 use crossbeam_channel::Sender;
 use futures::StreamExt;
 use http::{HeaderMap, HeaderValue};
-use rig::agent::{MultiTurnStreamItem, StreamingResult};
-use rig::client::CompletionClient;
 use rig::client::Nothing;
 use rig::http_client::{
     self, HttpClientExt, LazyBody, MultipartForm, Request, Response, StreamingResponse,
@@ -12,8 +10,11 @@ use rig::providers::{
     anthropic, chatgpt, cohere, copilot, deepseek, gemini, groq, minimax, mistral, moonshot,
     ollama, openai, openrouter, perplexity, together, xai, zai,
 };
-use rig::streaming::{StreamedAssistantContent, StreamingPrompt};
+use rig::streaming::StreamedAssistantContent;
 use rig::wasm_compat::WasmCompatSend;
+use rig_agent::agent::{MultiTurnStreamItem, StreamingResult};
+use rig_agent::client::AgentClientExt;
+use rig_agent::streaming::StreamingPrompt;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::path::PathBuf;
@@ -2151,8 +2152,8 @@ pub(crate) fn build_tool_server(
     terminal_exec_tx: Sender<TerminalExecRequest>,
     pane_tx: Sender<PaneRequest>,
     cancelled: Arc<AtomicBool>,
-) -> rig::tool::server::ToolServerHandle {
-    rig::tool::server::ToolServer::new()
+) -> rig_agent::tool::server::ToolServerHandle {
+    rig_agent::tool::server::ToolServer::new()
         .tool(TerminalExecTool::new(terminal_exec_tx.clone()))
         .tool(ShellExecTool)
         .tool(FileReadTool::new(root.clone()))
@@ -2220,7 +2221,7 @@ macro_rules! build_and_stream {
         let mut builder = $client
             .agent($cfg.effective_model(&$kind))
             .preamble($system_prompt)
-            .tool_server_handle(tools)
+            .tool_server_handle(tools.clone())
             .default_max_turns(rig_model_call_budget($cfg.max_turns));
 
         if let Some(max_tokens) = $cfg.effective_max_tokens(&$kind) {
@@ -2243,7 +2244,7 @@ macro_rules! build_and_stream {
         let agent = builder.build();
 
         // Diagnostic: log registered tools by querying the tool server
-        match agent.tool_server_handle.get_tool_defs(None).await {
+        match tools.get_tool_defs(None).await {
             Ok(defs) => {
                 let names: Vec<&str> = defs.iter().map(|d| d.name.as_str()).collect();
                 log::info!(
@@ -2828,8 +2829,9 @@ impl AgentProvider {
         max_tokens: u64,
     ) -> Result<String> {
         use futures::StreamExt;
-        use rig::agent::MultiTurnStreamItem;
-        use rig::streaming::{StreamedAssistantContent, StreamingPrompt};
+        use rig::streaming::StreamedAssistantContent;
+        use rig_agent::agent::MultiTurnStreamItem;
+        use rig_agent::streaming::StreamingPrompt;
 
         let kind = &self.config.provider;
 
@@ -2866,7 +2868,7 @@ impl AgentProvider {
         }
 
         async fn drive_streaming_completion<M>(
-            agent: &rig::agent::Agent<M>,
+            agent: &rig_agent::agent::Agent<M>,
             prompt: &str,
         ) -> Result<String>
         where

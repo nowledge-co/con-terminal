@@ -43,7 +43,8 @@ gpui-component = "=0.7.0"
 gpui-kit-assets = "=0.7.0"
 
 # AI Agent
-rig = { package = "rig-core", version = "0.40.0", default-features = false, features = ["rustls"] }
+rig = { package = "rig-core", version = "=0.41.0", default-features = false, features = ["rustls"] }
+rig-agent = { version = "=0.41.0", default-features = false }
 
 # Async
 tokio = { version = "1", features = ["full"] }

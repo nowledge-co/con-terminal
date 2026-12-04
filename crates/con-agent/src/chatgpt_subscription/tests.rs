@@ -278,6 +278,7 @@ async fn reasoning_reaches_responses_wire_request_with_subscription_invariants()
             tool_choice: None,
             additional_params: request_parameters(&config, DEFAULT_MODEL).unwrap(),
             output_schema: None,
+            record_telemetry_content: false,
         })
         .await;
     assert!(result.is_err());
