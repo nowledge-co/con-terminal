@@ -84,7 +84,7 @@ async fn run_with_config(
         vec![],
         "question",
         Path::new("/tmp"),
-        rig::tool::server::ToolServer::new().run(),
+        rig_agent::tool::server::ToolServer::new().run(),
         hook,
         &events,
         &cancelled,
@@ -123,7 +123,7 @@ async fn jsonl_turn_preserves_pre_response_text_and_declines_native_execution() 
 async fn dynamic_tool_request_returns_rig_output_on_the_wire() {
     let (server, peer) = transport();
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let tools = rig::tool::server::ToolServer::new()
+    let tools = rig_agent::tool::server::ToolServer::new()
         .tool(super::tests::CountingTool(calls.clone()))
         .run();
     let mock = tokio::spawn(async move {

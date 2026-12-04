@@ -1,5 +1,6 @@
 use super::*;
 use crate::ProviderConfig;
+use rig_agent::tool::ToolContext;
 
 #[test]
 fn thread_keeps_codex_model_default_and_disables_hidden_execution() {
@@ -93,7 +94,7 @@ fn completed_messages_backfill_a_missing_unicode_suffix_once() {
 #[tokio::test(flavor = "multi_thread")]
 async fn cancelling_a_pending_approval_does_not_execute_the_tool() {
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let tools = rig::tool::server::ToolServer::new()
+    let tools = rig_agent::tool::server::ToolServer::new()
         .tool(CountingTool(calls.clone()))
         .run();
     let (event_tx, events) = crossbeam_channel::unbounded();
@@ -139,10 +140,10 @@ fn history_keeps_roles_without_replaying_actions() {
 pub(super) struct CountingTool(pub(super) Arc<std::sync::atomic::AtomicUsize>);
 #[derive(serde::Deserialize)]
 pub(super) struct EmptyArgs {}
-impl rig::tool::Tool for CountingTool {
+impl rig_agent::tool::Tool for CountingTool {
     const NAME: &'static str = "terminal_exec";
     type Args = EmptyArgs;
-    type Output = String;
+    type Output = Value;
     type Error = std::io::Error;
     fn description(&self) -> String {
         "Test visible execution".into()
@@ -150,16 +151,20 @@ impl rig::tool::Tool for CountingTool {
     fn parameters(&self) -> Value {
         json!({"type": "object"})
     }
-    async fn call(&self, _: EmptyArgs) -> std::result::Result<String, std::io::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        _: EmptyArgs,
+    ) -> std::result::Result<Value, std::io::Error> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        Ok("visible result".into())
+        Ok(json!({"text": "visible result"}))
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn dynamic_tools_share_con_approval_and_rig_execution() {
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let tools = rig::tool::server::ToolServer::new()
+    let tools = rig_agent::tool::server::ToolServer::new()
         .tool(CountingTool(calls.clone()))
         .run();
     let (event_tx, events) = crossbeam_channel::unbounded();
@@ -201,4 +206,11 @@ async fn dynamic_tools_share_con_approval_and_rig_execution() {
     assert_eq!(allowed["id"], "server-1");
     assert_eq!(allowed["result"]["success"], true);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
+    let content = allowed["result"]["contentItems"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(content).unwrap(),
+        json!({"text": "visible result"})
+    );
 }

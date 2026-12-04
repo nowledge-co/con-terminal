@@ -1,5 +1,5 @@
 use crossbeam_channel::Sender;
-use rig::tool::Tool;
+use rig_agent::tool::{Tool, ToolContext};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -256,7 +256,11 @@ impl Tool for TerminalExecTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let (response_tx, response_rx) = crossbeam_channel::bounded(1);
 
         self.request_tx
@@ -336,7 +340,11 @@ impl Tool for ShellExecTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string());
         let mut cmd = con_paths::host_command(&shell);
         cmd.arg("-c").arg(&args.command);
@@ -402,7 +410,11 @@ impl Tool for FileReadTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let path = validate_path(&args.path, &self.allowed_root)?;
         let content = std::fs::read_to_string(&path)?;
         let lines: Vec<&str> = content.lines().collect();
@@ -466,7 +478,11 @@ impl Tool for FileWriteTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let path = validate_path_for_write(&args.path, &self.allowed_root)?;
         std::fs::write(&path, &args.content)?;
         Ok(format!(
@@ -529,7 +545,11 @@ impl Tool for EditFileTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let path = validate_path(&args.path, &self.allowed_root)?;
         let content = std::fs::read_to_string(&path)?;
 
@@ -609,7 +629,11 @@ impl Tool for ListFilesTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let dir = match &args.path {
             Some(p) => validate_path(p, &self.allowed_root)?,
             None => self.allowed_root.clone(),
@@ -737,7 +761,11 @@ impl Tool for SearchTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let search_dir = match &args.path {
             Some(p) => validate_path(p, &self.allowed_root)?,
             None => self.allowed_root.clone(),
@@ -2563,7 +2591,11 @@ impl Tool for ListPanesTool {
         })
     }
 
-    async fn call(&self, _args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        _args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         log::info!("[list_panes] Tool called, sending PaneQuery::List");
         let (response_tx, response_rx) = crossbeam_channel::bounded(1);
         self.pane_tx
@@ -2626,7 +2658,11 @@ impl Tool for ListTabWorkspacesTool {
         })
     }
 
-    async fn call(&self, _args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        _args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let panes = pane_query_list(&self.pane_tx)?;
         let workspaces = tab_workspaces_from_panes(&panes);
         serde_json::to_value(&workspaces).map_err(|e| ToolError::CommandFailed(e.to_string()))
@@ -2678,7 +2714,11 @@ impl Tool for TmuxInspectTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let target = require_pane_target(args.pane_index, args.pane_id, Self::NAME)?;
         let (response_tx, response_rx) = crossbeam_channel::bounded(1);
         self.pane_tx
@@ -2749,7 +2789,11 @@ impl Tool for TmuxListTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let target = require_pane_target(args.pane_index, args.pane_id, Self::NAME)?;
         let (response_tx, response_rx) = crossbeam_channel::bounded(1);
         self.pane_tx
@@ -2835,7 +2879,11 @@ impl Tool for TmuxCaptureTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let pane = require_pane_target(args.pane_index, args.pane_id, Self::NAME)?;
         let (response_tx, response_rx) = crossbeam_channel::bounded(1);
         self.pane_tx
@@ -2933,7 +2981,11 @@ impl Tool for TmuxSendKeysTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let pane = require_pane_target(args.pane_index, args.pane_id, Self::NAME)?;
         let (response_tx, response_rx) = crossbeam_channel::bounded(1);
         self.pane_tx
@@ -3044,7 +3096,11 @@ impl Tool for TmuxRunCommandTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let pane = require_pane_target(args.pane_index, args.pane_id, Self::NAME)?;
         let (response_tx, response_rx) = crossbeam_channel::bounded(1);
         self.pane_tx
@@ -3150,7 +3206,11 @@ impl Tool for TmuxFindTargetsTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let pane = require_pane_target(args.pane_index, args.pane_id, Self::NAME)?;
         let snapshot = pane_query_tmux_list(&self.pane_tx, pane)?;
         let kind = args.kind.unwrap_or(TmuxTargetKindFilter::Any);
@@ -3292,7 +3352,11 @@ impl Tool for TmuxEnsureShellTargetTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let pane = require_pane_target(args.pane_index, args.pane_id, Self::NAME)?;
         let panes = pane_query_list(&self.pane_tx)?;
         let requested_session =
@@ -3593,7 +3657,11 @@ impl Tool for EnsureLocalAgentTargetTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let mut result = ensure_local_agent_target_impl(&self.pane_tx, args)?;
         let target = selector_from(Some(result.pane_index), result.pane_id);
         let output = if result.created {
@@ -3814,7 +3882,11 @@ impl Tool for EnsureLocalCodingWorkspaceTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let mut result = ensure_local_coding_workspace_impl(&self.pane_tx, args)?;
         if result.agent_target.created {
             result.agent_target.output = wait_for_pane_initial_output(
@@ -3924,7 +3996,11 @@ impl Tool for AgentCliTurnTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let Some(agent_name) = canonical_agent_cli_name(&args.agent_name) else {
             return Err(ToolError::CommandFailed(format!(
                 "Unsupported agent_name `{}`. Expected codex, claude, or opencode.",
@@ -4117,7 +4193,11 @@ impl Tool for TmuxShellTurnTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let pane = require_pane_target(args.pane_index, args.pane_id, Self::NAME)?;
         let snapshot = pane_query_tmux_list(&self.pane_tx, pane)?;
         let target = snapshot
@@ -4263,7 +4343,11 @@ impl Tool for TmuxEnsureAgentTargetTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let Some(agent_name) = canonical_agent_cli_name(&args.agent_name) else {
             return Err(ToolError::CommandFailed(format!(
                 "Unsupported agent_name `{}`. Expected codex, claude, or opencode.",
@@ -4435,7 +4519,11 @@ impl Tool for ResolveWorkTargetTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let panes = pane_query_list(&self.pane_tx)?;
         let result = resolve_work_target_candidates(
             &self.pane_tx,
@@ -4497,7 +4585,11 @@ impl Tool for ProbeShellContextTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let target = require_pane_target(args.pane_index, args.pane_id, Self::NAME)?;
         let (response_tx, response_rx) = crossbeam_channel::bounded(1);
         self.pane_tx
@@ -4763,7 +4855,11 @@ impl Tool for ReadPaneTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let target = require_pane_target(args.pane_index, args.pane_id, Self::NAME)?;
         let (response_tx, response_rx) = crossbeam_channel::bounded(1);
         self.pane_tx
@@ -4843,7 +4939,11 @@ impl Tool for SendKeysTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let target = require_pane_target(args.pane_index, args.pane_id, Self::NAME)?;
         // Decode escape sequences in the keys string
         let decoded = decode_key_escapes(&args.keys);
@@ -4977,7 +5077,11 @@ impl Tool for BatchExecTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         if args.commands.is_empty() {
             return Ok(serde_json::Value::Array(vec![]));
         }
@@ -5101,7 +5205,11 @@ impl Tool for SearchPanesTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let (response_tx, response_rx) = crossbeam_channel::bounded(1);
         self.pane_tx
             .send(PaneRequest {
@@ -5235,7 +5343,11 @@ impl Tool for WaitForTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let target = require_pane_target(args.pane_index, args.pane_id, Self::NAME)?;
         let timeout_secs = args.timeout_secs.unwrap_or(30).min(120);
 
@@ -5831,7 +5943,11 @@ impl Tool for EnsureLocalShellTargetTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let result = ensure_local_shell_target_impl(&self.pane_tx, args)?;
         let output = if result.created {
             wait_for_pane_initial_output(
@@ -6152,7 +6268,11 @@ impl Tool for EnsureRemoteShellTargetTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let result = ensure_remote_shell_target_impl(&self.pane_tx, args)?;
         let output = if result.created {
             wait_for_pane_initial_output(
@@ -6211,7 +6331,11 @@ impl Tool for EnsureRemoteTmuxWorkspaceTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         ensure_remote_tmux_workspace_impl(&self.pane_tx, &self.request_tx, args).await
     }
 }
@@ -6281,7 +6405,11 @@ impl Tool for EnsureRemoteTmuxShellTargetTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let workspace = ensure_remote_tmux_workspace_impl(
             &self.pane_tx,
             &self.request_tx,
@@ -6478,7 +6606,11 @@ impl Tool for RemoteExecTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         let mut hosts = Vec::new();
         for host in args.hosts {
             let trimmed = host.trim();
@@ -6815,7 +6947,11 @@ impl Tool for CreatePaneTool {
         })
     }
 
-    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+    async fn call(
+        &self,
+        _context: &mut ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
         log::info!("[create_pane] Tool called, command: {:?}", args.command);
         let has_command = args.command.is_some();
         let (response_tx, response_rx) = crossbeam_channel::bounded(1);

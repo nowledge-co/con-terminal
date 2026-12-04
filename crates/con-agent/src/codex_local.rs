@@ -3,7 +3,8 @@
 
 use anyhow::{Context, Result, bail};
 use crossbeam_channel::Sender;
-use rig::{agent::Flow, message::Message, tool::server::ToolServerHandle};
+use rig::message::Message;
+use rig_agent::tool::server::ToolServerHandle;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, VecDeque},
@@ -21,6 +22,7 @@ use tokio::{
     process::{Child, Command},
 };
 
+use crate::hook::ToolDispatchDecision;
 use crate::{AgentConfig, AgentEvent, ConHook, ProviderKind};
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(30);
@@ -480,18 +482,14 @@ async fn run_tool(
         .context("Codex tool call ID missing")?;
     let name = params["tool"].as_str().context("Codex tool name missing")?;
     let args = serde_json::to_string(&params["arguments"])?;
-    let (text, success) = match hook.on_tool_call(name, call_id, &args).await {
-        Flow::Continue => {
+    let (text, success) = match hook.approve_tool_call(name, call_id, &args).await {
+        ToolDispatchDecision::Allow => {
             let result = tools
-                .call_tool_structured(name, &args, &rig::tool::ToolCallExtensions::default())
+                .execute(name, &args, &mut rig_agent::tool::ToolContext::default())
                 .await;
-            (
-                result.model_output().to_owned(),
-                matches!(result.outcome(), rig::tool::ToolOutcome::Success),
-            )
+            (result.output().render(), result.is_success())
         }
-        Flow::Skip { reason } => (reason, false),
-        _ => ("Con stopped this tool call".into(), false),
+        ToolDispatchDecision::Deny(reason) => (reason, false),
     };
     let _ = event_tx.send(AgentEvent::ToolCallComplete {
         call_id: call_id.into(),
@@ -637,7 +635,7 @@ pub(crate) async fn complete(config: &AgentConfig, prompt: &str, system: &str) -
         vec![],
         prompt,
         &cwd,
-        rig::tool::server::ToolServer::new().run(),
+        rig_agent::tool::server::ToolServer::new().run(),
         hook,
         &event_tx,
         &cancelled,
