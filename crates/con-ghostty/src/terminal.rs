@@ -1235,6 +1235,9 @@ impl Drop for GhosttyApp {
 unsafe impl Send for GhosttyApp {}
 unsafe impl Sync for GhosttyApp {}
 
+#[cfg(test)]
+mod remote_capture;
+
 // ── GhosttyTerminal — a single terminal surface ─────────────
 
 /// A single ghostty terminal surface backed by GPU-accelerated Metal rendering.

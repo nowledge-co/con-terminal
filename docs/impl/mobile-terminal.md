@@ -345,9 +345,21 @@ output had advanced and restored the older checkpoint followed by its replay.
 Applying the palette also emitted
 a resize at the existing grid size. The reset checkpoint carried the actual
 native cursor after that resize rather than an inferred next sequence. The
-fixture relays the native captures in distinct phases. The current macOS host
-keeps Mobile Access unavailable while the embedding API and native integration
-are pending.
+fixture relays the native captures in distinct phases.
+
+The Rust capture adapter owns the native registration while the terminal is
+alive. A checkpoint call holds the surface lifetime guard without taking the
+journal lock. The native output callback takes only the journal lock. Closing
+the terminal waits for an in-flight native read, synchronously unregisters
+the callbacks and clears the handle before Ghostty can free the surface. An
+older client observes closure without retaining the native terminal. Native
+event cursors are preserved when resizing, invalidating or dropping an
+oversized event. The next eligible replay or checkpoint covers the gap.
+
+The adapter is covered by lifecycle and snapshot-budget tests and was linked
+against the embedded API prototype for output, resize, reset and detach on a
+real PTY. The release build keeps Mobile Access unavailable on macOS while
+the approved embedding API and application integration are pending.
 
 [Ghostty embedding C API](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty.h)
 · [Ghostty VT snapshot API](https://lib.ghostty.org/vt/group__snapshot.html)

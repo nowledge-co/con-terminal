@@ -165,7 +165,31 @@ impl Journal {
 
     /// Invalidate replay after an out-of-band desktop mutation.
     pub fn invalidate(&mut self) {
-        self.sequence = self.sequence.saturating_add(1);
+        self.invalidate_at(self.sequence.saturating_add(1));
+    }
+
+    /// Native capture provides one cursor per callback. Keep an oversized
+    /// event as a replay gap instead of assigning invented cursors to chunks.
+    pub fn output_at(&mut self, sequence: u64, bytes: &[u8]) {
+        self.append_at(sequence, Kind::Output, bytes);
+    }
+
+    pub fn resize_at(&mut self, sequence: u64, size: TerminalSize) {
+        if let Some(bytes) = size.encode() {
+            self.append_at(sequence, Kind::Resize, &bytes);
+        } else {
+            self.invalidate_at(sequence);
+        }
+    }
+
+    pub fn invalidate_at(&mut self, sequence: u64) {
+        if sequence >= self.sequence {
+            self.sequence = sequence;
+            self.clear_replay();
+        }
+    }
+
+    fn clear_replay(&mut self) {
         self.records.clear();
         self.bytes = 0;
     }
@@ -175,11 +199,20 @@ impl Journal {
             self.invalidate();
             return;
         };
+        self.append_at(sequence, kind, payload);
+    }
+
+    fn append_at(&mut self, sequence: u64, kind: Kind, payload: &[u8]) {
+        if sequence <= self.sequence {
+            return;
+        }
+        if sequence - self.sequence != 1 {
+            self.clear_replay();
+        }
         self.sequence = sequence;
         let size = HEADER_BYTES + payload.len();
         if !kind.accepts(payload.len()) || size > self.budget {
-            self.records.clear();
-            self.bytes = 0;
+            self.clear_replay();
             return;
         }
         while self.bytes > self.budget - size {
@@ -280,6 +313,34 @@ mod tests {
                 .checkpoint_at(4, Kind::Checkpoint, snapshot)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn native_events_keep_their_cursors_across_replay_gaps() {
+        let mut journal = Journal::new(2 * MAX_OUTPUT_BYTES);
+        journal.invalidate_at(1);
+        journal.output_at(2, &vec![b'x'; MAX_OUTPUT_BYTES + 1]);
+        journal.output_at(3, b"after the large write");
+        journal.output_at(2, b"late callback");
+        assert!(journal.replay_after(1, 8).is_none());
+        assert_eq!(journal.replay_after(2, 8).unwrap()[0].sequence, 3);
+
+        journal.invalidate_at(4);
+        journal.resize_at(
+            5,
+            TerminalSize {
+                columns: 80,
+                rows: 24,
+                cell_width: 8,
+                cell_height: 16,
+            },
+        );
+        assert!(journal.replay_after(3, 8).is_none());
+        assert_eq!(journal.replay_after(4, 8).unwrap()[0].kind, Kind::Resize);
+
+        journal.output_at(7, b"after a missing callback");
+        assert!(journal.replay_after(5, 8).is_none());
+        assert_eq!(journal.replay_after(6, 8).unwrap()[0].sequence, 7);
     }
 
     #[test]
