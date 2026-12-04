@@ -3,8 +3,10 @@
 //! The transport is responsible for authenticating the external identity,
 //! using TLS, and enforcing same-origin browser requests. Callers must recheck
 //! the grant before delivering terminal data or dispatching a remote action.
+pub mod attachment;
 pub mod cloudflare;
 pub mod control;
+pub mod input;
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};

@@ -4,12 +4,26 @@ use std::time::Instant;
 
 use uuid::Uuid;
 
-use crate::{Authority, Capability, DeviceId};
+use crate::{
+    Authority, Capability, DeviceId,
+    input::{Input, InputCommand},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LeaseId(Uuid);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+impl LeaseId {
+    pub fn from_uuid(id: Uuid) -> Self {
+        Self(id)
+    }
+
+    pub fn as_uuid(self) -> Uuid {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum InputStatus {
     Applied,
     Duplicate,
@@ -58,6 +72,24 @@ impl InputOwner {
 
     pub fn desktop_input(&mut self) {
         self.lease = None;
+    }
+
+    pub fn dispatch<E>(
+        &mut self,
+        authority: &Authority,
+        owner: DeviceId,
+        command: InputCommand,
+        now: Instant,
+        write: impl FnOnce(Input) -> Result<(), E>,
+    ) -> Result<InputStatus, E> {
+        self.apply(
+            authority,
+            owner,
+            command.lease_id,
+            command.sequence,
+            now,
+            || write(command.input),
+        )
     }
 
     /// Apply one batch under the desktop owner's serialization. A failed write

@@ -66,7 +66,11 @@ connectivity and notification delivery are independent.
 
 The current work has a shared frame journal, a VT checkpoint and replay
 adapter for the portable backend, a libghostty-vt WASM replay and Canvas renderer prototype,
-and device and input-lease state machines with fixture tests. Host routing,
+and device and input-lease state machines with fixture tests. The browser
+input adapter separates committed text, control keys, paste and image
+selection. Loss of the old lease separates ambiguous and unsent input.
+Image staging holds size-bounded encoded bytes for a single device and
+surface, with one-use tickets and expiry. Host routing,
 persistent device grants, origin authentication, browser rendering, live
 push and mobile end-to-end tests are still integration work. The macOS
 embedded toolkit needs an authoritative surface checkpoint and ordered output
