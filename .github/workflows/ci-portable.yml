@@ -228,6 +228,7 @@ jobs:
         run: |
           node --test \
             crates/con-remote/web/input-queue.test.mjs \
+            crates/con-remote/web/mobile-worker.test.mjs \
             crates/con-remote/web/terminal-control.test.mjs \
             crates/con-remote/web/terminal-input.test.mjs \
             crates/con-remote/web/terminal-output.test.mjs \

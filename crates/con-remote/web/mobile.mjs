@@ -400,6 +400,16 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pageshow", event => {
   if (event.persisted) void refreshWorkspace();
 });
+navigator.serviceWorker?.addEventListener("message", event => {
+  const worker = new URL("/mobile-worker.mjs", location.origin).href;
+  if (event.source?.scriptURL !== worker || event.data?.type !== "open-surface") return;
+  const { surface } = event.data;
+  if (typeof surface !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(surface)) return;
+  selectedId = surface;
+  showSurface(findSurface(snapshot, surface));
+  drawTree();
+  void refreshWorkspace();
+});
 window.addEventListener("online", () => void refreshWorkspace());
 setInterval(() => {
   if (!document.hidden && !ui.workspace.hidden) void refreshWorkspace();

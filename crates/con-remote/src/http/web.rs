@@ -49,6 +49,16 @@ pub(super) async fn index(State(origin): State<RemoteOrigin>) -> Response {
     )
 }
 
+pub(super) async fn notification_worker(State(origin): State<RemoteOrigin>) -> Response {
+    if origin.0.web.engine.get().is_none() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    static_asset(
+        "text/javascript; charset=utf-8",
+        include_bytes!("../../web/mobile-worker.mjs"),
+    )
+}
+
 pub(super) async fn asset(
     State(origin): State<RemoteOrigin>,
     Path(path): Path<String>,

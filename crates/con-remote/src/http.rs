@@ -284,6 +284,7 @@ impl RemoteOrigin {
     ) -> std::io::Result<()> {
         let app = Router::new()
             .route("/", get(web::index))
+            .route("/mobile-worker.mjs", get(web::notification_worker))
             .route("/assets/{path}", get(web::asset))
             .route("/api/pair", post(pair).layer(DefaultBodyLimit::max(256)))
             .route("/api/workspace", post(workspace::list_workspace))
