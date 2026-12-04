@@ -98,3 +98,34 @@ test("a toolbar key does not overtake committed text or an active composition", 
   f.tick();
   assert.deepEqual(f.ops, [{ kind: "text", text: "你" }, { kind: "key", key: "Enter" }]);
 });
+
+test("one-shot Control flushes older text, modifies only the next key and does not alter paste or IME", () => {
+  const f = fixture();
+  f.field.value = "before";
+  f.send("input", { inputType: "insertText" });
+  f.stop.toggleControl();
+  f.field.value = "C";
+  f.send("input", { inputType: "insertText" });
+  f.tick();
+  f.stop.sendKey("Enter");
+
+  f.stop.toggleControl();
+  f.send("paste", { clipboardData: { files: [], getData: () => "c" } });
+  f.stop.toggleControl();
+  f.send("compositionstart");
+  f.field.value = "你";
+  f.send("compositionend");
+  f.tick();
+
+  f.stop.toggleControl();
+  f.stop.clearControl();
+  f.stop.sendKey("Escape");
+  assert.deepEqual(f.ops, [
+    { kind: "text", text: "before" },
+    { kind: "key", key: "c", modifiers: { ctrl: true } },
+    { kind: "key", key: "Enter" },
+    { kind: "paste", text: "c" },
+    { kind: "text", text: "你" },
+    { kind: "key", key: "Escape" },
+  ]);
+});

@@ -9,7 +9,7 @@ const ui = Object.fromEntries([
   "workspace", "setup", "connection", "sessions-toggle", "session-list", "refresh",
   "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
   "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
-  "input", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
+  "input", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
   "pair-confirmation", "pair-number", "pair-cancel",
   "choose-image", "image-file",
@@ -168,6 +168,7 @@ function notice(message) {
 }
 
 function setControl(allowed, active) {
+  if (!active) terminalInput.clearControl();
   ui["control-bar"].hidden = !allowed;
   ui["take-control"].hidden = active;
   ui.composer.hidden = !active;
@@ -422,7 +423,8 @@ document.addEventListener("keydown", event => {
   if (event.key === "Escape" && ui.workspace.hasAttribute("data-navigating")) navigate(false, true);
 });
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) void refreshWorkspace();
+  if (document.hidden) terminalInput.clearControl();
+  else void refreshWorkspace();
 });
 window.addEventListener("pageshow", event => {
   if (event.persisted) void refreshWorkspace();
@@ -460,14 +462,19 @@ ui["take-control"].addEventListener("click", async () => {
   if (current.controlled) ui.input.focus();
 });
 ui.composer.addEventListener("pointerdown", event => {
-  if (event.target.closest("[data-key]")) event.preventDefault();
+  if (event.target.closest("[data-key], [data-modifier]")) event.preventDefault();
 });
 ui.composer.addEventListener("click", event => {
   const key = event.target.closest("[data-key]")?.dataset.key;
   if (key) terminalInput.sendKey(key);
 });
+ui["keyboard-control"].addEventListener("click", () => {
+  terminalInput.toggleControl();
+  ui.input.focus({ preventScroll: true });
+});
 const terminalInput = bindTerminalInput(ui.input, {
   onInput: enqueue,
+  onControlChanged: active => ui["keyboard-control"].setAttribute("aria-pressed", String(active)),
   onRejected: text => {
     if (session) setDrafts(session.id, { unsent: [{ text }] });
     notice("This input was kept as a draft.");

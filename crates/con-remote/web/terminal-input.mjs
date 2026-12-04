@@ -31,17 +31,30 @@ export function terminalKey(event) {
  * staged-upload workflow. It never inserts a path or submits a key.
  */
 export function bindTerminalInput(textarea, {
-  onInput, onImage, onRejected,
+  onInput, onImage, onRejected, onControlChanged,
   schedule = callback => requestAnimationFrame(callback),
   cancel = handle => cancelAnimationFrame(handle),
 }) {
   let composing = false;
+  let control = false;
   let pending = null;
   let pendingKind = "text";
   const bindings = [];
   function listen(type, callback) {
     textarea.addEventListener(type, callback);
     bindings.push([type, callback]);
+  }
+  function setControl(active) {
+    if (control === active) return;
+    control = active;
+    onControlChanged?.(active);
+  }
+  function emitKey(operation) {
+    if (control) {
+      setControl(false);
+      operation = { ...operation, modifiers: { ...operation.modifiers, ctrl: true } };
+    }
+    onInput(operation);
   }
   function emitText(kind, text) {
     if (!text) return;
@@ -59,7 +72,12 @@ export function bindTerminalInput(textarea, {
     textarea.value = "";
     const kind = pendingKind;
     pendingKind = "text";
-    emitText(kind, text);
+    if (control && kind === "text" && /^[a-z]$/i.test(text)) {
+      emitKey({ kind: "key", key: text.toLowerCase() });
+    } else {
+      if (text) setControl(false);
+      emitText(kind, text);
+    }
   }
   function queue(kind = "text") {
     if (kind === "paste") pendingKind = kind;
@@ -70,7 +88,10 @@ export function bindTerminalInput(textarea, {
     flush();
   }
 
-  listen("compositionstart", () => { composing = true; });
+  listen("compositionstart", () => {
+    setControl(false);
+    composing = true;
+  });
   listen("compositionend", () => {
     composing = false;
     // Safari and Chromium place the final committed input on different sides
@@ -79,6 +100,7 @@ export function bindTerminalInput(textarea, {
   });
   listen("input", event => {
     if (!event.isComposing && !composing) {
+      if (event.inputType !== "insertText") setControl(false);
       queue(["insertFromPaste", "insertFromDrop"].includes(event.inputType) ? "paste" : "text");
     }
   });
@@ -88,7 +110,7 @@ export function bindTerminalInput(textarea, {
     if (!operation) return;
     event.preventDefault();
     flushBeforeOperation();
-    onInput(operation);
+    emitKey(operation);
   });
   listen("beforeinput", event => {
     if (composing || event.isComposing || event.defaultPrevented || !event.cancelable) return;
@@ -96,7 +118,7 @@ export function bindTerminalInput(textarea, {
     if (!key) return;
     event.preventDefault();
     flushBeforeOperation();
-    onInput({ kind: "key", key });
+    emitKey({ kind: "key", key });
   });
   listen("paste", event => {
     if (composing || event.defaultPrevented || !event.clipboardData) return;
@@ -105,6 +127,7 @@ export function bindTerminalInput(textarea, {
     if (!file && !text) return;
     event.preventDefault();
     flushBeforeOperation();
+    setControl(false);
     if (file && onImage) onImage(file);
     else emitText("paste", text);
   });
@@ -115,7 +138,13 @@ export function bindTerminalInput(textarea, {
   detach.sendKey = key => {
     if (composing) return;
     flushBeforeOperation();
-    onInput({ kind: "key", key });
+    emitKey({ kind: "key", key });
   };
+  detach.toggleControl = () => {
+    if (composing) return;
+    flushBeforeOperation();
+    setControl(!control);
+  };
+  detach.clearControl = () => setControl(false);
   return detach;
 }
