@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { openCanvasTerminal } from "./canvas-terminal.mjs";
-import { CHECKPOINT, OUTPUT, encodeRecord } from "./records.mjs";
+import { CHECKPOINT, OUTPUT, VIEWPORT_CHECKPOINT, encodeRecord } from "./records.mjs";
 
-const [wasmPath, checkpointPath] = process.argv.slice(2);
+const [wasmPath, checkpointPath, viewportPath] = process.argv.slice(2);
 const draws = [];
 const context = {
   setTransform(...transform) { draws.push(["transform", ...transform]); },
@@ -98,6 +98,16 @@ try {
   mirror.paint();
   assert.deepEqual(mirror.viewport(), tail);
   assert.match(mirror.visibleText(), /history 74/);
+  if (viewportPath) {
+    const prefix = await readFile(viewportPath);
+    assert.equal(await receive(encodeRecord(VIEWPORT_CHECKPOINT, 7n, prefix), "6"), "disconnected");
+    const continuation = new TextEncoder().encode("1mContinued");
+    assert.equal(await receive(encodeRecord(OUTPUT, 8n, continuation), "7"), "disconnected");
+    draws.length = 0;
+    mirror.paint();
+    assert.match(mirror.visibleText(), /Live prefix\nContinued/);
+    assert.ok(draws.some(draw => draw[0] === "glyph" && draw[1] === "#cc6666" && draw[2] === "C"));
+  }
   console.log("Canvas adapter verified against native Ghostty checkpoint and WASM dirty rows");
 } finally {
   mirror?.dispose();

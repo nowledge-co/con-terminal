@@ -3,8 +3,10 @@
 export const CHECKPOINT = 1;
 export const OUTPUT = 2;
 export const RESIZE = 3;
+export const VIEWPORT_CHECKPOINT = 4;
 const HEADER = 16;
-const limits = { [CHECKPOINT]: 4 * 1024 * 1024, [OUTPUT]: 64 * 1024, [RESIZE]: 12 };
+const checkpointLimit = 4 * 1024 * 1024;
+const limits = { [CHECKPOINT]: checkpointLimit, [VIEWPORT_CHECKPOINT]: checkpointLimit, [OUTPUT]: 64 * 1024, [RESIZE]: 12 };
 
 export function encodeRecord(type, sequence, payload) {
   if (!limits[type] || payload.byteLength > limits[type] || !payload.byteLength) {
@@ -114,8 +116,8 @@ export class SurfaceStream {
   accept(frame) {
     const { kind, sequence, payload } = decodeRecord(frame);
     if (sequence <= this.#sequence) return "duplicate";
-    if (kind === CHECKPOINT) {
-      this.#restore(payload);
+    if (kind === CHECKPOINT || kind === VIEWPORT_CHECKPOINT) {
+      this.#restore(payload, kind === VIEWPORT_CHECKPOINT);
       this.#sequence = sequence;
       this.#needsSnapshot = false;
       return "applied";

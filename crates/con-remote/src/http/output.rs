@@ -14,7 +14,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use con_terminal::remote_stream::{Kind, Record, SurfaceOutput};
+use con_terminal::remote_stream::{Record, SurfaceOutput};
 use serde::Deserialize;
 use tokio::sync::{OwnedSemaphorePermit, watch};
 use uuid::Uuid;
@@ -221,7 +221,7 @@ async fn start(
                 .source
                 .checkpoint()
                 .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-            if snapshot.kind != Kind::Checkpoint {
+            if !snapshot.kind.is_checkpoint() {
                 return Err(StatusCode::SERVICE_UNAVAILABLE);
             }
             (snapshot.sequence, vec![snapshot])

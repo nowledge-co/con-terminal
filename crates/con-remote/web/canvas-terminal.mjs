@@ -122,7 +122,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
   }
 
   const stream = new SurfaceStream(
-    payload => {
+    (payload, viewportOnly) => {
       const next = withBytes(payload, (ptr, len) => {
         const reader = receive(out => api.ghostty_snapshot_decoder_new_buf(0, out, ptr, len));
         try {
@@ -130,7 +130,8 @@ export async function openCanvasTerminal(module, canvas, metrics) {
           check(api.ghostty_snapshot_decoder_set(
             reader, types.GhosttySnapshotDecoderOption.values.MAX_CONTINUATION_BYTES, scratch,
           ));
-          return receive(out => api.ghostty_snapshot_decoder_decode(reader, out));
+          const decode = viewportOnly ? api.ghostty_snapshot_decoder_ready : api.ghostty_snapshot_decoder_decode;
+          return receive(out => decode(reader, out));
         } finally {
           api.ghostty_snapshot_decoder_free(reader);
         }

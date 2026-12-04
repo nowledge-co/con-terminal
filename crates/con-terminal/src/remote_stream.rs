@@ -26,12 +26,19 @@ pub enum Kind {
     Checkpoint = 1,
     Output = 2,
     Resize = 3,
+    ViewportCheckpoint = 4,
 }
 
 impl Kind {
+    pub fn is_checkpoint(self) -> bool {
+        matches!(self, Self::Checkpoint | Self::ViewportCheckpoint)
+    }
+
     fn accepts(self, size: usize) -> bool {
         match self {
-            Self::Checkpoint => (1..=MAX_CHECKPOINT_BYTES).contains(&size),
+            Self::Checkpoint | Self::ViewportCheckpoint => {
+                (1..=MAX_CHECKPOINT_BYTES).contains(&size)
+            }
             Self::Output => (1..=MAX_OUTPUT_BYTES).contains(&size),
             Self::Resize => size == RESIZE_BYTES,
         }
@@ -108,7 +115,15 @@ impl Journal {
     /// A checkpoint is valid at this exact point in the journal. It isn't
     /// retained in the replay buffer and does not invalidate other readers.
     pub fn checkpoint(&mut self, bytes: Vec<u8>) -> Option<Record> {
-        if !Kind::Checkpoint.accepts(bytes.len()) {
+        self.checkpoint_with_kind(Kind::Checkpoint, bytes)
+    }
+
+    pub fn viewport_checkpoint(&mut self, bytes: Vec<u8>) -> Option<Record> {
+        self.checkpoint_with_kind(Kind::ViewportCheckpoint, bytes)
+    }
+
+    fn checkpoint_with_kind(&mut self, kind: Kind, bytes: Vec<u8>) -> Option<Record> {
+        if !kind.accepts(bytes.len()) {
             return None;
         }
         if self.sequence == 0 {
@@ -116,7 +131,7 @@ impl Journal {
         }
         Some(Record {
             sequence: self.sequence,
-            kind: Kind::Checkpoint,
+            kind,
             payload: bytes.into(),
         })
     }

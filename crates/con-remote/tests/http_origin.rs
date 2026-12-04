@@ -232,6 +232,7 @@ async fn signed_access_pairing_input_retries_and_revocation_over_loopback() {
 }
 
 struct RecordingOutput {
+    viewport_only: bool,
     journal: Mutex<con_terminal::remote_stream::Journal>,
     change: tokio::sync::watch::Sender<()>,
 }
@@ -239,6 +240,7 @@ struct RecordingOutput {
 impl RecordingOutput {
     fn new() -> Self {
         Self {
+            viewport_only: false,
             journal: Mutex::new(con_terminal::remote_stream::Journal::new(32)),
             change: tokio::sync::watch::Sender::new(()),
         }
@@ -254,7 +256,13 @@ impl con_remote::http::SurfaceOutput for RecordingOutput {
     fn checkpoint(
         &self,
     ) -> Result<con_terminal::remote_stream::Record, con_remote::http::SurfaceReadError> {
-        Ok(self.journal.lock().unwrap().checkpoint(vec![0x9a]).unwrap())
+        let mut journal = self.journal.lock().unwrap();
+        let record = if self.viewport_only {
+            journal.viewport_checkpoint(vec![0x9a])
+        } else {
+            journal.checkpoint(vec![0x9a])
+        };
+        Ok(record.unwrap())
     }
 
     fn changes(&self) -> tokio::sync::watch::Receiver<()> {
@@ -423,7 +431,10 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
         subscribe(cursor("5")).send().await.unwrap().status(),
         StatusCode::NOT_FOUND
     );
-    let replacement = Arc::new(RecordingOutput::new());
+    let replacement = Arc::new(RecordingOutput {
+        viewport_only: true,
+        ..RecordingOutput::new()
+    });
     let new_epoch = origin.publish_output(surface, replacement.clone()).unwrap();
     assert_ne!(new_epoch, epoch);
 
@@ -439,7 +450,7 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
     );
     assert_eq!(
         read_record(&mut reattached, &mut buffer).await,
-        (1, 1, vec![0x9a])
+        (4, 1, vec![0x9a])
     );
     let control = post(&format!("/api/surfaces/{surface}/control"))
         .header(header::COOKIE, &cookie)

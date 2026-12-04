@@ -1,14 +1,119 @@
 //! Share the live VT state without retaining its parser after the PTY closes.
-use std::sync::{Arc, Weak};
+use std::{
+    ffi::{c_int, c_void},
+    ptr,
+    sync::{Arc, Weak},
+};
 
-use con_terminal::remote_stream::{Journal, Record, SurfaceOutput, SurfaceReadError, TerminalSize};
+use con_terminal::remote_stream::{
+    Journal, MAX_CHECKPOINT_BYTES, Record, SurfaceOutput, SurfaceReadError, TerminalSize,
+};
 use tokio::sync::watch;
 
 use super::{
-    GHOSTTY_SUCCESS, GhosttyWriter, PtyWriteClass, VtKeyAction, VtKeyEvent, VtPasteResult,
-    VtPasteSource, VtScreen, ghostty_snapshot_encode, remote_snapshot_write,
-    set_snapshot_continuation_limit,
+    GHOSTTY_IO_ERROR, GHOSTTY_SUCCESS, GhosttyResult, GhosttyTerminal, GhosttyWriter,
+    PtyWriteClass, VtKeyAction, VtKeyEvent, VtPasteResult, VtPasteSource, VtScreen,
+    ghostty_snapshot_encode, ghostty_terminal_free, set_snapshot_continuation_limit,
 };
+
+const CONTINUATION_LIMIT: usize = 4096;
+const MAX_CONTINUATION_BYTES_OPTION: c_int = 1;
+const SOURCE_OFFSET_DATA: c_int = 2;
+
+type SnapshotDecoder = *mut c_void;
+
+unsafe extern "C" {
+    fn ghostty_snapshot_decoder_new_buf(
+        allocator: *const c_void,
+        decoder: *mut SnapshotDecoder,
+        source: *const u8,
+        length: usize,
+    ) -> GhosttyResult;
+    fn ghostty_snapshot_decoder_free(decoder: SnapshotDecoder);
+    fn ghostty_snapshot_decoder_set(
+        decoder: SnapshotDecoder,
+        option: c_int,
+        data: *const c_void,
+    ) -> GhosttyResult;
+    fn ghostty_snapshot_decoder_ready(
+        decoder: SnapshotDecoder,
+        terminal: *mut GhosttyTerminal,
+    ) -> GhosttyResult;
+    fn ghostty_snapshot_decoder_get(
+        decoder: SnapshotDecoder,
+        key: c_int,
+        out: *mut c_void,
+    ) -> GhosttyResult;
+}
+
+#[derive(Default)]
+struct SnapshotCapture {
+    bytes: Vec<u8>,
+    exceeded_budget: bool,
+}
+
+unsafe extern "C" fn capture_snapshot(
+    userdata: *mut c_void,
+    data: *const u8,
+    length: usize,
+) -> bool {
+    // Ghostty only calls this synchronously with its immutable source bytes.
+    let capture = unsafe { &mut *userdata.cast::<SnapshotCapture>() };
+    let kept = length.min(MAX_CHECKPOINT_BYTES - capture.bytes.len());
+    let required = capture.bytes.len() + kept;
+    if required > capture.bytes.capacity()
+        && capture
+            .bytes
+            .try_reserve_exact(required.next_power_of_two() - capture.bytes.len())
+            .is_err()
+    {
+        return false;
+    }
+    if kept != 0 {
+        capture
+            .bytes
+            .extend_from_slice(unsafe { std::slice::from_raw_parts(data, kept) });
+    }
+    capture.exceeded_budget = kept != length;
+    !capture.exceeded_budget
+}
+
+fn viewport_prefix(source: &[u8]) -> Option<usize> {
+    let mut decoder = ptr::null_mut();
+    let mut terminal = ptr::null_mut();
+    let mut consumed = 0_usize;
+    // Borrow the source until the decoder is freed, and drop the decoder
+    // before freeing the terminal it borrowed at READY.
+    unsafe {
+        if ghostty_snapshot_decoder_new_buf(
+            ptr::null(),
+            &mut decoder,
+            source.as_ptr(),
+            source.len(),
+        ) != GHOSTTY_SUCCESS
+        {
+            return None;
+        }
+        let configured = ghostty_snapshot_decoder_set(
+            decoder,
+            MAX_CONTINUATION_BYTES_OPTION,
+            ptr::from_ref(&CONTINUATION_LIMIT).cast(),
+        ) == GHOSTTY_SUCCESS;
+        let ready =
+            configured && ghostty_snapshot_decoder_ready(decoder, &mut terminal) == GHOSTTY_SUCCESS;
+        let valid = ready
+            && ghostty_snapshot_decoder_get(
+                decoder,
+                SOURCE_OFFSET_DATA,
+                (&raw mut consumed).cast(),
+            ) == GHOSTTY_SUCCESS;
+        ghostty_snapshot_decoder_free(decoder);
+        if !terminal.is_null() {
+            ghostty_terminal_free(terminal);
+        }
+        (valid && (1..=source.len()).contains(&consumed)).then_some(consumed)
+    }
+}
 
 pub(super) struct RemoteJournal {
     journal: Option<Journal>,
@@ -176,30 +281,40 @@ impl SurfaceOutput for RemoteVtOutput {
             .journal
             .is_none();
         if needs_journal {
-            set_snapshot_continuation_limit(inner.terminal, 4096).map_err(|_| SurfaceReadError)?;
+            set_snapshot_continuation_limit(inner.terminal, CONTINUATION_LIMIT)
+                .map_err(|_| SurfaceReadError)?;
         }
-        let mut bytes = Vec::<u8>::new();
+        let mut capture = SnapshotCapture::default();
         let writer = GhosttyWriter {
-            write: Some(remote_snapshot_write),
-            userdata: (&raw mut bytes).cast(),
+            write: Some(capture_snapshot),
+            userdata: (&raw mut capture).cast(),
         };
-        // SAFETY: the terminal is alive under the lock; the callback is
-        // synchronous and borrows the buffer only for this call.
+        // SAFETY: the terminal is alive under the lock. The journal cursor
+        // has to be assigned before any next write or resize takes this lock.
         let rc = unsafe { ghostty_snapshot_encode(inner.terminal, writer) };
-        if rc != GHOSTTY_SUCCESS {
+        let prefix = (rc == GHOSTTY_IO_ERROR && capture.exceeded_budget)
+            .then(|| viewport_prefix(&capture.bytes))
+            .flatten();
+        if rc != GHOSTTY_SUCCESS && prefix.is_none() {
             if needs_journal {
                 let _ = set_snapshot_continuation_limit(inner.terminal, 0);
             }
             return Err(SurfaceReadError);
         }
-        inner
+        let journal = inner
             .remote
             .as_mut()
             .ok_or(SurfaceReadError)?
             .journal
-            .get_or_insert_with(|| Journal::new(512 * 1024))
-            .checkpoint(bytes)
-            .ok_or(SurfaceReadError)
+            .get_or_insert_with(|| Journal::new(512 * 1024));
+        let checkpoint = if let Some(prefix) = prefix {
+            capture.bytes.truncate(prefix);
+            // Keep the allocation bounded by the payload once shared with clients.
+            journal.viewport_checkpoint(capture.bytes)
+        } else {
+            journal.checkpoint(capture.bytes)
+        };
+        checkpoint.ok_or(SurfaceReadError)
     }
 
     fn replay_after(&self, sequence: u64, limit: usize) -> Option<Vec<Record>> {

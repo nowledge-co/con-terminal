@@ -31,9 +31,12 @@ as that terminal's shell.
   Batch VT feeds by time and size. Paint on the frame clock, using dirty
   rows and batched glyphs, with selection and accessibility presented as
   local state. Snapshot version negotiation is independent of library ABI.
-  Use a visible-first checkpoint for deep history, subject to a bounded
-  encoded and decoded size. Large Kitty assets and user attachments have
-  their own limits and scheduling.
+  A full checkpoint includes scrollback within the transport budget. If it
+  would exceed the budget, the host sends the validated renderable prefix
+  through Ghostty's READY marker. This preserves the active grid, cursor and
+  unfinished parser state. In that case, the phone can scroll through new
+  output and older scrollback stays on the desktop. Large Kitty assets and
+  user attachments have their own limits and scheduling.
 - The cover screen favors one surface. iPad or a wide inner display keeps
   the session list beside the selected terminal. Where the browser reports
   viewport segments, book posture places the list and terminal on opposite

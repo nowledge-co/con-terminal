@@ -230,6 +230,7 @@ pub enum GhosttyTerminalOption {
     Selection = 22,
     PwdChanged = 26,
     ClipboardWrite = 27,
+    ScrollbackMaxBytes = 28,
     ScrollbackMaxLines = 29,
     DesktopNotification = 30,
     ProgressReport = 31,
@@ -5730,29 +5731,6 @@ fn selection_text_locked(inner: &VtInner) -> anyhow::Result<Option<String>> {
     Ok(Some(String::from_utf8(bytes?)?))
 }
 
-unsafe extern "C" fn remote_snapshot_write(
-    userdata: *mut c_void,
-    data: *const u8,
-    len: usize,
-) -> bool {
-    use con_terminal::remote_stream::MAX_CHECKPOINT_BYTES;
-
-    // Ghostty supplies an immutable, non-null buffer for this callback.
-    let bytes = unsafe { &mut *userdata.cast::<Vec<u8>>() };
-    if len > MAX_CHECKPOINT_BYTES - bytes.len() {
-        return false;
-    }
-    let required = bytes.len() + len;
-    if required > bytes.capacity() {
-        let capacity = required.next_power_of_two();
-        if bytes.try_reserve_exact(capacity - bytes.len()).is_err() {
-            return false;
-        }
-    }
-    bytes.extend_from_slice(unsafe { std::slice::from_raw_parts(data, len) });
-    true
-}
-
 fn set_snapshot_continuation_limit(terminal: GhosttyTerminal, bytes: usize) -> anyhow::Result<()> {
     let rc = unsafe {
         ghostty_terminal_set(
@@ -6357,6 +6335,46 @@ mod tests {
         assert_eq!(reopened.checkpoint().unwrap().sequence, 1);
         drop(screen);
         assert!(reopened.checkpoint().is_err());
+    }
+
+    #[test]
+    fn oversized_history_uses_a_viewport_checkpoint_and_keeps_the_replay_cursor() {
+        use con_terminal::remote_stream::{Kind, SurfaceOutput};
+
+        let screen = Arc::new(VtScreen::new(600, 30, None).unwrap());
+        let limit = 64 * 1024 * 1024_usize;
+        {
+            let inner = screen.inner.lock();
+            assert_eq!(
+                unsafe {
+                    ghostty_terminal_set(
+                        inner.terminal,
+                        GhosttyTerminalOption::ScrollbackMaxBytes,
+                        (&raw const limit).cast(),
+                    )
+                },
+                GHOSTTY_SUCCESS,
+            );
+        }
+        let mut block = Vec::new();
+        for row in 0..1000 {
+            for index in 0..595 {
+                block.push(b'!' + ((row * 29 + index * 17) % 82) as u8);
+            }
+            block.extend_from_slice(b"\r\n");
+        }
+        for _ in 0..12 {
+            screen.feed(&block);
+        }
+        screen.feed(b"Visible checkpoint");
+        let output = screen.open_remote_output().unwrap();
+        let record = output.checkpoint().unwrap();
+        assert_eq!(record.kind, Kind::ViewportCheckpoint);
+        assert!(record.payload().len() < 128 * 1024);
+        screen.feed(b" and new output");
+        let replay = output.replay_after(record.sequence, 1).unwrap();
+        assert_eq!(replay[0].sequence, record.sequence + 1);
+        assert_eq!(replay[0].payload(), b" and new output");
     }
 
     #[test]
