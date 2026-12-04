@@ -71,11 +71,43 @@ impl Credential {
 }
 
 struct Pairing {
+    id: Uuid,
     secret: [u8; 32],
-    principal: Principal,
+    approval: PairingApproval,
     scope: Scope,
     capability: Capability,
     expires: Instant,
+}
+
+enum PairingApproval {
+    Bound(Principal),
+    Desktop(Option<DeviceClaim>),
+}
+
+struct DeviceClaim {
+    request: PairingRequest,
+    principal: Principal,
+    proof: [u8; 32],
+    approved: bool,
+}
+
+pub struct PairingOffer {
+    pub id: Uuid,
+    pub code: Credential,
+}
+
+#[derive(Clone)]
+pub struct PairingRequest {
+    pub id: Uuid,
+    pub email: String,
+    pub confirmation: String,
+    pub scope: Scope,
+    pub capability: Capability,
+}
+
+pub(crate) enum ClaimResult {
+    Waiting(String),
+    Paired(DeviceId, Credential),
 }
 
 struct Device {
@@ -110,15 +142,39 @@ impl Authority {
         capability: Capability,
         now: Instant,
     ) -> Result<Credential, getrandom::Error> {
+        self.start_pairing(PairingApproval::Bound(principal), scope, capability, now)
+            .map(|offer| offer.code)
+    }
+
+    /// Start a pairing that requires a local approval after an authenticated
+    /// browser claims the invitation.
+    pub fn offer_pairing(
+        &mut self,
+        scope: Scope,
+        capability: Capability,
+        now: Instant,
+    ) -> Result<PairingOffer, getrandom::Error> {
+        self.start_pairing(PairingApproval::Desktop(None), scope, capability, now)
+    }
+
+    fn start_pairing(
+        &mut self,
+        approval: PairingApproval,
+        scope: Scope,
+        capability: Capability,
+        now: Instant,
+    ) -> Result<PairingOffer, getrandom::Error> {
         let code = Credential::generate()?;
+        let id = Uuid::new_v4();
         self.pairing = Some(Pairing {
+            id,
             secret: digest(code.expose()),
-            principal,
+            approval,
             scope,
             capability,
             expires: now + PAIRING_LIFETIME,
         });
-        Ok(code)
+        Ok(PairingOffer { id, code })
     }
 
     /// Exchange a single-use code after external identity verification. The
@@ -129,31 +185,123 @@ impl Authority {
         principal: &Principal,
         now: Instant,
     ) -> Result<Option<(DeviceId, Credential)>, getrandom::Error> {
-        let Some(pairing) = self.pairing.as_ref() else {
+        if !self.pairing.as_ref().is_some_and(|pairing| {
+            pairing.expires > now
+                && matches!(&pairing.approval, PairingApproval::Bound(bound) if bound == principal)
+                && matches_secret(code, &pairing.secret)
+        }) {
+            return Ok(None);
+        }
+        self.issue_device(principal, now)
+    }
+
+    pub(crate) fn claim_pairing(
+        &mut self,
+        code: &str,
+        proof: &str,
+        principal: &Principal,
+        email: &str,
+        now: Instant,
+    ) -> Result<Option<ClaimResult>, getrandom::Error> {
+        let Some(pairing) = self.pairing.as_mut() else {
             return Ok(None);
         };
         if pairing.expires <= now
-            || &pairing.principal != principal
             || !matches_secret(code, &pairing.secret)
+            || proof.len() != CREDENTIAL_LENGTH
         {
             return Ok(None);
         }
+        let PairingApproval::Desktop(claim) = &mut pairing.approval else {
+            return Ok(None);
+        };
+        let claim = claim.get_or_insert_with(|| {
+            let id = pairing.id;
+            let value = u32::from_be_bytes(id.as_bytes()[..4].try_into().expect("UUID prefix"));
+            DeviceClaim {
+                request: PairingRequest {
+                    id,
+                    email: email.into(),
+                    confirmation: format!("{:06}", value % 1_000_000),
+                    scope: pairing.scope,
+                    capability: pairing.capability,
+                },
+                principal: principal.clone(),
+                proof: digest(proof),
+                approved: false,
+            }
+        });
+        if &claim.principal != principal || !matches_secret(proof, &claim.proof) {
+            return Ok(None);
+        }
+        if !claim.approved {
+            return Ok(Some(ClaimResult::Waiting(
+                claim.request.confirmation.clone(),
+            )));
+        }
+        self.issue_device(principal, now)
+            .map(|issued| issued.map(|(id, credential)| ClaimResult::Paired(id, credential)))
+    }
+
+    pub fn pairing_is_current(&self, id: Uuid, now: Instant) -> bool {
+        self.pairing
+            .as_ref()
+            .is_some_and(|pairing| pairing.id == id && pairing.expires > now)
+    }
+
+    pub fn pending_pairing(&self, id: Uuid, now: Instant) -> Option<PairingRequest> {
+        let pairing = self
+            .pairing
+            .as_ref()
+            .filter(|pairing| pairing.id == id && pairing.expires > now)?;
+        match &pairing.approval {
+            PairingApproval::Desktop(Some(claim)) if !claim.approved => Some(claim.request.clone()),
+            _ => None,
+        }
+    }
+
+    pub fn resolve_pairing(&mut self, id: Uuid, approve: bool, now: Instant) -> bool {
+        let Some(pairing) = self
+            .pairing
+            .as_mut()
+            .filter(|pairing| pairing.expires > now)
+        else {
+            return false;
+        };
+        let PairingApproval::Desktop(Some(claim)) = &mut pairing.approval else {
+            return false;
+        };
+        if claim.request.id != id || claim.approved {
+            return false;
+        }
+        if approve {
+            claim.approved = true;
+        } else {
+            self.pairing = None;
+        }
+        true
+    }
+
+    fn issue_device(
+        &mut self,
+        principal: &Principal,
+        now: Instant,
+    ) -> Result<Option<(DeviceId, Credential)>, getrandom::Error> {
         self.devices.retain(|_, device| device.expires > now);
         if self.devices.len() >= MAX_DEVICES {
             return Ok(None);
         }
-
         let credential = Credential::generate()?;
         let id = DeviceId(Uuid::new_v4());
-        let pairing = self.pairing.take().expect("validated pending pairing");
         let Some(expires) = now.checked_add(self.device_lifetime) else {
             return Ok(None);
         };
+        let pairing = self.pairing.take().expect("validated pending pairing");
         self.devices.insert(
             id,
             Device {
                 credential: digest(credential.expose()),
-                principal: pairing.principal,
+                principal: principal.clone(),
                 scope: pairing.scope,
                 capability: pairing.capability,
                 expires,

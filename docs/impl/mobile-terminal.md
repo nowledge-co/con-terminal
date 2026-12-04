@@ -9,11 +9,13 @@ as that terminal's shell.
 
 ## Live session
 
-- Desktop pairing issues a short-lived one-time code. The browser redeems
-  the code after Cloudflare Access verifies the person. The host validates
-  the Access assertion and issues its own secure session credential with
-  a scope and expiry. Disable the service by default and keep the existing
-  con control socket private.
+- The desktop issues a short-lived one-time invitation. The phone signs in
+  through Cloudflare Access and requests pairing. The desktop shows the
+  verified account email, requested permission and the same six digits
+  as the phone. Confirm that the codes match and allow access on the
+  desktop. Only the original browser can exchange that approved invitation
+  for a scoped, expiring session credential. The service is off by default
+  and the existing con control socket stays private.
 - Use stable IDs for windows, tabs, panes and surfaces. Reordering and
   moving a pane preserve its identity. A new PTY incarnation gets a new
   stream epoch. Session metadata is separate from terminal bytes.
@@ -70,8 +72,11 @@ with redirects disabled and a bounded response and deadline. Concurrent
 cache misses share a refresh. Unknown key IDs can trigger a refresh at
 most once per cooldown. An unsuccessful refresh preserves the last
 valid set only until its existing expiry. A stream cannot outlive the
-key set used for its initial verification. Exchanging a one-use pairing code sets a Secure, HttpOnly,
-SameSite=Strict cookie. Responses use `Cache-Control: no-store`.
+key set used for its initial verification. An invitation binds its first
+authenticated claimant to the signed subject and to a random browser proof.
+The desktop approval applies to that claim and permission alone. The phone
+then receives a Secure, HttpOnly, SameSite=Strict cookie. Responses use
+`Cache-Control: no-store`.
 
 The workspace endpoint returns the published window, tab, pane and surface
 order for the authenticated device. It omits closed and unpublished
@@ -134,11 +139,12 @@ confirmation is held as a draft on the phone.
 | `CON_MOBILE_ORIGIN` | Public HTTPS address of the Cloudflare Access application |
 | `CON_MOBILE_ACCESS_TEAM` | Team name used in the Access issuer hostname |
 | `CON_MOBILE_ACCESS_AUDIENCE` | Audience of this Access application |
-| `CON_MOBILE_ACCESS_SUBJECT` | Verified Access subject allowed to redeem the link |
 | `CON_MOBILE_PORT` | Loopback listener port, defaults to `7846` |
 
 The command starts the loopback listener and creates a one-use pairing link.
-All ordinary windows contribute their live terminal surfaces. Detached panes
+Open it on the phone, sign in through Access and choose **Pair this device**.
+The desktop asks you to check the account and matching code before granting
+access. All ordinary windows contribute their live terminal surfaces. Detached panes
 and tabs retain surface IDs. A replaced PTY retains its surface ID and starts
 a new output epoch. **Stop Mobile Access** closes the listener, revokes
 devices and releases all capture journals. The mobile service does not start
@@ -166,7 +172,9 @@ tickets scoped to the device, surface and input lease. The loopback origin conne
 Access verification, pairing and ordered input to a registered fixture.
 The origin also streams output from a registered source and the browser
 client passes those records to the Ghostty renderer. Native VT output
-has been exercised through a paired loopback subscription. The portable desktop preview publishes live workspaces. Desktop pairing UX, persistent device grants, live push and mobile end-to-end tests remain. The macOS
+has been exercised through a paired loopback subscription. The portable desktop preview publishes live workspaces and supports
+desktop-approved pairing. First-run connection setup, persistent device
+grants, live push and mobile end-to-end tests remain. The macOS
 embedded toolkit needs an authoritative surface checkpoint and ordered output
 boundary. The embedded C header currently exposes screen text and size.
 

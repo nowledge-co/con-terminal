@@ -793,7 +793,7 @@ async fn image_upload_is_lease_bound_and_inserts_one_private_path() {
     let original = include_bytes!("../web/icon-192.png");
     let first = claim().await;
     assert_eq!(
-        upload(&view_cookie, &first, original)
+        upload(&view_cookie, &first, b"")
             .send()
             .await
             .unwrap()
@@ -833,11 +833,7 @@ async fn image_upload_is_lease_bound_and_inserts_one_private_path() {
             }))
     };
     assert_eq!(
-        upload(&cookie, &first, original)
-            .send()
-            .await
-            .unwrap()
-            .status(),
+        upload(&cookie, &first, b"").send().await.unwrap().status(),
         StatusCode::CONFLICT
     );
     assert_eq!(
@@ -876,6 +872,122 @@ async fn image_upload_is_lease_bound_and_inserts_one_private_path() {
     assert_eq!(std::fs::read(&file).unwrap(), original);
     assert!(origin.revoke(owner));
     assert!(!file.exists());
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_signed_phone_claim_requires_desktop_approval_and_the_original_browser() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("../src/fixtures/pairing.json")).unwrap();
+    let host = RemoteOrigin::new(
+        ORIGIN,
+        AccessVerifier::new("con-fixture", "con-test").unwrap(),
+        Duration::from_mins(10),
+    )
+    .unwrap();
+    host.replace_access_keys(
+        serde_json::to_vec(&fixture["keys"]).unwrap(),
+        Instant::now() + Duration::from_mins(1),
+    );
+    let offer = host.offer_pairing(Scope::Host, Capability::View).unwrap();
+    let listener = RemoteOrigin::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(host.clone().serve(listener, async move {
+        let _ = shutdown.await;
+    }));
+    let client = Client::builder().no_proxy().build().unwrap();
+    let proof = "A".repeat(43);
+    let stolen_offer_proof = "B".repeat(43);
+    let attempt = |token: &str, code: &str, proof: Option<&str>| {
+        client
+            .post(format!("http://{address}/api/pair"))
+            .header(header::ORIGIN, ORIGIN)
+            .header("cf-access-jwt-assertion", fixture[token].as_str().unwrap())
+            .json(&match proof {
+                Some(proof) => json!({ "code": code, "proof": proof }),
+                None => json!({ "code": code }),
+            })
+    };
+    assert_eq!(
+        attempt("no_email", offer.code.expose(), Some(&proof))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert!(host.pending_pairing(offer.id).is_none());
+    let reply = attempt("browser", offer.code.expose(), Some(&proof))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reply.status(), StatusCode::ACCEPTED);
+    assert!(!reply.headers().contains_key(header::SET_COOKIE));
+    let response: Value = reply.json().await.unwrap();
+    let request = host.pending_pairing(offer.id).unwrap();
+    assert_eq!(request.email, "person@example.test");
+    assert_eq!(
+        request.confirmation,
+        response["confirmation"].as_str().unwrap()
+    );
+    assert_eq!(request.capability, Capability::View);
+    assert!(!host.resolve_pairing(Uuid::new_v4(), true));
+    assert_eq!(
+        attempt("browser", offer.code.expose(), None)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert!(host.resolve_pairing(request.id, true));
+    for (token, supplied) in [("browser", &stolen_offer_proof), ("other", &proof)] {
+        assert_eq!(
+            attempt(token, offer.code.expose(), Some(supplied))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    let approved = attempt("browser", offer.code.expose(), Some(&proof))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(approved.status(), StatusCode::OK);
+    assert!(approved.headers().contains_key(header::SET_COOKIE));
+    assert!(!host.pairing_is_current(request.id));
+    assert_eq!(
+        attempt("browser", offer.code.expose(), Some(&proof))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    let rejected = host
+        .offer_pairing(Scope::Host, Capability::Control)
+        .unwrap();
+    assert_eq!(
+        attempt("browser", rejected.code.expose(), Some(&proof))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::ACCEPTED
+    );
+    assert!(host.resolve_pairing(rejected.id, false));
+    assert_eq!(
+        attempt("browser", rejected.code.expose(), Some(&proof))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 }

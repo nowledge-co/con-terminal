@@ -11,14 +11,14 @@ use std::{
 use anyhow::{Context as _, Result};
 use con_ghostty::GhosttyTerminal;
 use con_remote::{
-    Capability, Principal, Scope,
+    Capability, Scope,
     cloudflare::AccessVerifier,
     http::{
         RemoteOrigin, WorkspaceLayout, WorkspacePane, WorkspaceSurface, WorkspaceTab,
         WorkspaceWindow,
     },
 };
-use gpui::BorrowAppContext;
+use gpui::{BorrowAppContext, PromptButton, PromptLevel};
 use gpui_component::{WindowExt, notification::Notification};
 use uuid::Uuid;
 
@@ -32,7 +32,6 @@ const DEVICE_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 struct MobileConfig {
     origin: url::Url,
     verifier: AccessVerifier,
-    principal: Principal,
     port: u16,
 }
 
@@ -57,16 +56,6 @@ impl MobileConfig {
             .context("Set the Cloudflare Access audience.")?;
         let verifier = AccessVerifier::new(&team, &audience)
             .context("The Cloudflare Access team or audience is invalid.")?;
-        let subject = std::env::var("CON_MOBILE_ACCESS_SUBJECT")
-            .context("Set the Cloudflare Access user subject.")?;
-        anyhow::ensure!(
-            !subject.is_empty() && subject.len() <= 256,
-            "The Access user subject is invalid."
-        );
-        let principal = Principal {
-            issuer: format!("https://{team}.cloudflareaccess.com"),
-            subject,
-        };
         let port = std::env::var("CON_MOBILE_PORT")
             .unwrap_or_else(|_| "7846".into())
             .parse()
@@ -78,7 +67,6 @@ impl MobileConfig {
         Ok(Self {
             origin,
             verifier,
-            principal,
             port,
         })
     }
@@ -93,7 +81,6 @@ struct DesktopRemote {
     incarnation: Uuid,
     app_url: url::Url,
     origin: RemoteOrigin,
-    principal: Principal,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
     _runtime: Arc<tokio::runtime::Runtime>,
     registry: SurfaceRegistry,
@@ -291,7 +278,6 @@ impl DesktopRemote {
             incarnation: Uuid::new_v4(),
             app_url: config.origin,
             origin,
-            principal: config.principal,
             stop: Some(stop),
             _runtime: runtime,
             registry: SurfaceRegistry::default(),
@@ -299,15 +285,15 @@ impl DesktopRemote {
         })
     }
 
-    fn copy_link(&self, capability: Capability, cx: &mut App) -> Result<()> {
-        let code = self
+    fn copy_link(&self, capability: Capability, cx: &mut App) -> Result<(RemoteOrigin, Uuid)> {
+        let offer = self
             .origin
-            .begin_pairing(self.principal.clone(), Scope::Host, capability)
+            .offer_pairing(Scope::Host, capability)
             .map_err(|_| anyhow::anyhow!("Could not create a pairing code."))?;
         let mut link = self.app_url.clone();
-        link.set_fragment(Some(&format!("pair={}", code.expose())));
+        link.set_fragment(Some(&format!("pair={}", offer.code.expose())));
         cx.write_to_clipboard(ClipboardItem::new_string(link.into()));
-        Ok(())
+        Ok((self.origin.clone(), offer.id))
     }
 
     fn publish(&mut self, windows: Vec<LocalWindow>) {
@@ -383,17 +369,73 @@ impl ConWorkspace {
             })
         });
         let notification = match result {
-            Ok(()) => Notification::new()
-                .title(match capability {
-                    Capability::View => "Mobile view link copied",
-                    Capability::Control => "Mobile control link copied",
-                })
-                .message("Open the link within two minutes to pair a device."),
+            Ok((origin, id)) => {
+                Self::watch_mobile_pairing(origin, id, window, cx);
+                Notification::new()
+                    .title(match capability {
+                        Capability::View => "Mobile view link copied",
+                        Capability::Control => "Mobile control link copied",
+                    })
+                    .message(
+                        "Open the link on your phone within two minutes, then match the codes.",
+                    )
+            }
             Err(error) => Notification::new()
                 .title("Mobile access unavailable")
                 .message(error.to_string()),
         };
         window.push_notification(notification, cx);
+    }
+
+    fn watch_mobile_pairing(
+        origin: RemoteOrigin,
+        id: Uuid,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn_in(window, async move |workspace, window| {
+            while origin.pairing_is_current(id) {
+                if let Some(request) = origin.pending_pairing(id) {
+                    let permission = match request.capability {
+                        Capability::View => "View terminals",
+                        Capability::Control => "View terminals and type in them",
+                    };
+                    let detail = format!(
+                        "{}\n{}\n\nMatch {} on your phone before allowing access.",
+                        request.email, permission, request.confirmation
+                    );
+                    let prompt = window.update(|window, cx| {
+                        workspace.update(cx, |workspace, cx| {
+                            if workspace.close_confirmation.is_some()
+                                || workspace.program_resume_review.is_some()
+                            {
+                                return None;
+                            }
+                            Some(window.prompt(
+                                PromptLevel::Info,
+                                "Pair this device?",
+                                Some(&detail),
+                                &[PromptButton::cancel("Cancel"), PromptButton::new("Allow")],
+                                cx,
+                            ))
+                        })
+                    });
+                    match prompt {
+                        Ok(Ok(Some(answer))) => {
+                            origin.resolve_pairing(id, matches!(answer.await, Ok(1)));
+                            return;
+                        }
+                        Ok(Ok(None)) => {}
+                        _ => {
+                            origin.resolve_pairing(id, false);
+                            return;
+                        }
+                    }
+                }
+                window.background_executor().timer(LAYOUT_REFRESH).await;
+            }
+        })
+        .detach();
     }
 
     fn ensure_mobile_host(&self, cx: &mut Context<Self>) -> Result<()> {
@@ -462,10 +504,6 @@ mod tests {
                 DEVICE_LIFETIME,
             )
             .unwrap(),
-            principal: Principal {
-                issuer: "https://fixture.cloudflareaccess.com".into(),
-                subject: "fixture-user".into(),
-            },
             stop: None,
             _runtime: runtime,
             registry: SurfaceRegistry::default(),

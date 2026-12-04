@@ -130,6 +130,9 @@ textarea { resize: none; }
 .pair input { font-size: 16px; min-height: 46px; }
 .pair form button { margin-top: 5px; }
 .pair #pair-error { margin: 12px 0 0; }
+.pair-confirmation { display: grid; gap: 4px; padding: 14px 16px; margin-top: 12px; border-radius: 12px; background: var(--fill); color: var(--muted); }
+.pair-confirmation strong { font: 620 26px/1.2 ui-monospace, monospace; letter-spacing: 0.16em; color: var(--ink); }
+.pair #pair-cancel { margin-top: 12px; }
 @media (min-width: 720px) {
   .workspace { grid-template-columns: clamp(206px, 25vw, 278px) minmax(0, 1fr); }
   .session-list { display: block; position: static; background: var(--paper); backdrop-filter: none; }

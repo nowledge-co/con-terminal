@@ -27,7 +27,8 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::{
-    Authority, Capability, Credential, DeviceId, Principal, Scope,
+    Authority, Capability, ClaimResult, Credential, DeviceId, PairingOffer, PairingRequest,
+    Principal, Scope,
     attachment::ImageStaging,
     cloudflare::{AccessKeyCache, AccessVerifier, KeyError, VerifiedAssertion},
     control::{InputOwner, InputStatus},
@@ -147,6 +148,46 @@ impl RemoteOrigin {
             .expect("remote desktop state")
             .authority
             .begin_pairing(principal, scope, capability, Instant::now())
+    }
+
+    pub fn offer_pairing(
+        &self,
+        scope: Scope,
+        capability: Capability,
+    ) -> Result<PairingOffer, getrandom::Error> {
+        self.0
+            .desktop
+            .lock()
+            .expect("remote desktop state")
+            .authority
+            .offer_pairing(scope, capability, Instant::now())
+    }
+
+    pub fn pairing_is_current(&self, id: Uuid) -> bool {
+        self.0
+            .desktop
+            .lock()
+            .expect("remote desktop state")
+            .authority
+            .pairing_is_current(id, Instant::now())
+    }
+
+    pub fn pending_pairing(&self, id: Uuid) -> Option<PairingRequest> {
+        self.0
+            .desktop
+            .lock()
+            .expect("remote desktop state")
+            .authority
+            .pending_pairing(id, Instant::now())
+    }
+
+    pub fn resolve_pairing(&self, id: Uuid, approve: bool) -> bool {
+        self.0
+            .desktop
+            .lock()
+            .expect("remote desktop state")
+            .authority
+            .resolve_pairing(id, approve, Instant::now())
     }
 
     pub fn revoke(&self, device: DeviceId) -> bool {
@@ -380,6 +421,7 @@ async fn no_store(mut response: Response) -> Response {
 #[serde(deny_unknown_fields)]
 struct PairRequest {
     code: String,
+    proof: Option<String>,
 }
 
 async fn pair(
@@ -389,11 +431,31 @@ async fn pair(
 ) -> Result<Response, StatusCode> {
     let (assertion, _) = origin.assertion(&headers).await?;
     let mut desktop = origin.0.desktop.lock().expect("remote desktop state");
-    let (device, credential) = desktop
-        .authority
-        .redeem(&request.code, &assertion.principal, Instant::now())
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .ok_or(StatusCode::FORBIDDEN)?;
+    let now = Instant::now();
+    let (device, credential) = if let Some(proof) = request.proof {
+        let email = assertion.email.as_deref().ok_or(StatusCode::FORBIDDEN)?;
+        match desktop
+            .authority
+            .claim_pairing(&request.code, &proof, &assertion.principal, email, now)
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        {
+            Some(ClaimResult::Waiting(confirmation)) => {
+                return Ok((
+                    StatusCode::ACCEPTED,
+                    Json(serde_json::json!({ "confirmation": confirmation })),
+                )
+                    .into_response());
+            }
+            Some(ClaimResult::Paired(device, credential)) => (device, credential),
+            None => return Err(StatusCode::FORBIDDEN),
+        }
+    } else {
+        desktop
+            .authority
+            .redeem(&request.code, &assertion.principal, now)
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .ok_or(StatusCode::FORBIDDEN)?
+    };
     let cookie = format!(
         "{DEVICE_COOKIE}={}; Secure; HttpOnly; SameSite=Strict; Path=/",
         credential.expose()

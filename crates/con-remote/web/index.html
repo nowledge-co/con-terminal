@@ -81,13 +81,18 @@
   <main id="setup" class="setup">
     <section class="pair">
       <span class="icon terminal-icon" aria-hidden="true"></span>
-      <h1>Connect to con</h1>
-      <p>Open remote access on your desktop and enter the pairing code.</p>
+      <h1 id="pair-title">Connect to con</h1>
+      <p id="pair-intro">Open a mobile access link from your desktop, or enter its pairing code.</p>
       <form id="pair-form">
         <label for="code">Pairing code</label>
         <input id="code" name="code" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="43" required>
         <button class="primary-button" id="pair-button" type="submit">Pair this device</button>
       </form>
+      <div id="pair-confirmation" class="pair-confirmation" role="status" hidden>
+        <strong id="pair-number"></strong>
+        <span>Allow access only if the desktop shows the same code.</span>
+      </div>
+      <button class="quiet-button" id="pair-cancel" type="button" hidden>Cancel pairing</button>
       <p id="pair-error" role="status" hidden></p>
     </section>
   </main>

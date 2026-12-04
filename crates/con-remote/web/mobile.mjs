@@ -9,7 +9,9 @@ const ui = Object.fromEntries([
   "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
   "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
   "input", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
-  "code", "pair-button", "pair-error", "choose-image", "image-file",
+  "code", "pair-button", "pair-error", "pair-title", "pair-intro",
+  "pair-confirmation", "pair-number", "pair-cancel",
+  "choose-image", "image-file",
   "image-preview", "image-thumb", "image-name", "image-size", "image-insert", "image-remove",
 ].map(id => [id, document.getElementById(id)]));
 const screen = ui.screen;
@@ -19,9 +21,13 @@ const keyboardBreakpoint = matchMedia("(min-width: 720px), (horizontal-viewport-
 const fragment = new URLSearchParams(location.hash.slice(1));
 const pairingCode = fragment.get("pair");
 let selectedId = fragment.get("surface");
+let showingInvitation = Boolean(pairingCode);
+let pairRequest;
+let browserClaim;
 if (pairingCode) {
   history.replaceState(null, "", location.pathname + location.search);
   ui.code.value = pairingCode;
+  ui["pair-cancel"].hidden = false;
 }
 try { selectedId ??= localStorage.getItem(storeKey); } catch { /* Storage can be disabled. */ }
 
@@ -344,10 +350,12 @@ function showSurface(entry) {
 }
 
 async function refreshWorkspace({ retry = true } = {}) {
+  if (showingInvitation) return;
   if (workspaceTask) return workspaceTask;
   workspaceTask = (async () => {
     try {
       const result = await readWorkspace();
+      if (showingInvitation) return;
       if (result.status === 401 || result.status === 403) {
         clearSession();
         ui.setup.hidden = false;
@@ -460,32 +468,100 @@ ui["image-insert"].addEventListener("click", async () => {
     : "The image could not be queued. Try again.");
 });
 
+function showPairConfirmation(confirmation) {
+  const waiting = Boolean(confirmation);
+  ui["pair-title"].textContent = waiting ? "Confirm on your desktop" : "Connect to con";
+  ui["pair-number"].textContent = confirmation ?? "";
+  ui["pair-intro"].hidden = waiting;
+  ui["pair-form"].hidden = waiting;
+  ui["pair-confirmation"].hidden = !waiting;
+}
+
+function clearPairingView() {
+  showingInvitation = false;
+  ui.code.value = "";
+  showPairConfirmation();
+  ui["pair-cancel"].hidden = true;
+  ui["pair-error"].hidden = true;
+  browserClaim = undefined;
+}
+
+ui["pair-cancel"].addEventListener("click", () => {
+  const request = pairRequest;
+  pairRequest = undefined;
+  request?.abort();
+  clearPairingView();
+  ui["pair-button"].disabled = false;
+  void refreshWorkspace();
+});
+
 ui["pair-form"].addEventListener("submit", async event => {
   event.preventDefault();
+  if (pairRequest) return;
+  const request = new AbortController();
+  pairRequest = request;
+  showingInvitation = true;
   ui["pair-button"].disabled = true;
   ui["pair-error"].hidden = true;
+  ui["pair-cancel"].hidden = false;
+  const deadline = setTimeout(() => request.abort(), 125_000);
   try {
-    const response = await fetch("/api/pair", {
-      method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: ui.code.value.trim() }),
-    });
-    if (!response.ok) {
-      ui["pair-error"].textContent = response.status === 403
-        ? "This code has expired or was already used. Get a new code from the desktop."
-        : "Pairing is temporarily unavailable. Try again.";
-      ui["pair-error"].hidden = false;
+    const code = ui.code.value.trim();
+    if (browserClaim?.code !== code) {
+      const entropy = crypto.getRandomValues(new Uint8Array(32));
+      const proof = btoa(String.fromCharCode(...entropy)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      browserClaim = { code, proof };
+    }
+    const body = JSON.stringify(browserClaim);
+    while (!request.signal.aborted) {
+      const response = await fetch("/api/pair", {
+        method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body,
+        signal: request.signal,
+      });
+      request.signal.throwIfAborted();
+      if (response.status === 202) {
+        const { confirmation } = await response.json();
+        request.signal.throwIfAborted();
+        if (typeof confirmation !== "string" || !/^\d{6}$/.test(confirmation)) throw new Error("Invalid pairing response");
+        showPairConfirmation(confirmation);
+        connection("pair", "Awaiting desktop");
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        continue;
+      }
+      if (!response.ok) {
+        ui["pair-error"].textContent = response.status === 403
+          ? "Pairing ended. Copy a fresh link from the desktop to try again."
+          : "Pairing is temporarily unavailable. Try again.";
+        ui["pair-error"].hidden = false;
+        return;
+      }
+      clearPairingView();
+      selectedId = fragment.get("surface");
+      try { localStorage.removeItem(storeKey); } catch { /* Selection was reset. */ }
+      await refreshWorkspace();
       return;
     }
-    ui.code.value = "";
-    selectedId = fragment.get("surface");
-    try { localStorage.removeItem(storeKey); } catch { /* Selection was reset. */ }
-    await refreshWorkspace();
+    throw new Error("Pairing expired");
   } catch {
-    ui["pair-error"].textContent = "The desktop could not be reached. Try again.";
+    if (pairRequest !== request) return;
+    ui["pair-error"].textContent = request.signal.aborted
+      ? "Pairing expired. Copy a fresh link from the desktop."
+      : "The desktop could not be reached. Try again.";
     ui["pair-error"].hidden = false;
   } finally {
-    ui["pair-button"].disabled = false;
+    clearTimeout(deadline);
+    if (pairRequest === request) {
+      pairRequest = undefined;
+      showPairConfirmation();
+      ui["pair-button"].disabled = false;
+      if (showingInvitation) connection("pair", "Pairing required");
+    }
   }
 });
-void refreshWorkspace();
+if (showingInvitation) {
+  connection("pair", "Pairing required");
+} else {
+  void refreshWorkspace();
+}

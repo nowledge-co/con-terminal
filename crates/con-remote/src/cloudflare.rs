@@ -18,10 +18,12 @@ pub struct AccessVerifier {
 struct Claims {
     sub: String,
     exp: u64,
+    email: Option<String>,
 }
 
 pub struct VerifiedAssertion {
     pub principal: Principal,
+    pub(crate) email: Option<String>,
     /// An existing connection cannot outlive this Access assertion.
     pub expires_unix_seconds: u64,
 }
@@ -76,6 +78,13 @@ impl AccessVerifier {
                 issuer: self.issuer.clone(),
                 subject: verified.claims.sub,
             },
+            email: verified.claims.email.filter(|email| {
+                email.len() <= 254
+                    && email.bytes().all(|byte| byte.is_ascii_graphic())
+                    && email
+                        .rsplit_once('@')
+                        .is_some_and(|(user, domain)| !user.is_empty() && !domain.is_empty())
+            }),
             expires_unix_seconds: verified.claims.exp,
         })
     }
