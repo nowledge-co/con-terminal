@@ -284,11 +284,18 @@ checkpoint operation on an embedded surface:
   re-enter Ghostty or perform network I/O. Serialize detach with callbacks,
   remove the observer before releasing its userdata, and keep off-thread
   consumers on owned records rather than a raw surface pointer.
-- Dispatch input through the owning window to the same key, IME and paste
-  paths used on the desktop. Recheck the device grant, lease, live surface
-  instance and desktop input generation at dispatch. The HTTP handler
-  releases its state mutex before waiting for the window. Acknowledge only
-  after the input is applied or rejected at the native boundary.
+- Dispatch input on the owning window. Use the existing UTF-8 key text
+  path for committed text so bracketed-paste mode does not wrap each typed
+  chunk. Send semantic key press and release through the native encoder.
+  Check for window or surface bindings before dispatch, and keep pending
+  desktop key sequences outside the remote input path. Explicit paste and
+  image paths use the protected paste entry point. A denied paste is a
+  rejected operation.
+- Recheck the device grant, lease, live surface instance and desktop input
+  generation at dispatch. Move the operation before acquiring the state
+  mutex on the owning window. Never hold the mutex while waiting for that
+  window. Acknowledge only after the input is applied or rejected at the
+  native boundary.
 
 Validate against one embedded surface emitting an incomplete CSI or UTF-8
 sequence across the checkpoint boundary, concurrent output and resize,
@@ -308,8 +315,14 @@ color and cleared screen from replacement snapshots. A synchronous writer
 cancellation returned the corresponding cursor without advancing it.
 Detaching the observer stopped callbacks. The WebSocket integration test
 covers reconnecting from an invalidated cursor within the same surface epoch,
-even with no later PTY output. The current macOS host keeps Mobile Access
-unavailable while the embedding API and native input integration are pending.
+even with no later PTY output. A separate native PTY probe checked the
+exact bytes for committed Chinese text, application cursor mode, Return,
+Kitty key press and release, and bracketed paste. It also verified that
+unsafe multiline paste was denied outside bracketed-paste mode and a
+configured close-surface binding could be identified before sending a key.
+The probe exercises the native input calls in isolation. The current macOS
+host keeps Mobile Access unavailable while the embedding API and native
+input integration are pending.
 
 [Ghostty embedding C API](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty.h)
 · [Ghostty VT snapshot API](https://lib.ghostty.org/vt/group__snapshot.html)
