@@ -161,6 +161,11 @@ a new output epoch. **Stop Mobile Access** closes the listener, revokes
 devices and releases all capture journals. The mobile service does not start
 automatically. Saving changed connection settings stops the previous listener.
 
+Open **Mobile Devices…** in the desktop command palette to review active
+pairings. The list shows the verified account, what the device can access,
+and the matching code shown during pairing. **Revoke access** ends that
+device's output and input without disconnecting other paired devices.
+
 ## Notifications
 
 Events such as an agent waiting for input originate on the host. Deduplicate

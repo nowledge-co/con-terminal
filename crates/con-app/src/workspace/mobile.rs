@@ -27,6 +27,8 @@ use super::{
     App, ClipboardItem, ConWorkspace, Context, EntityId, Global, Window, WorkspaceContinuity,
 };
 
+mod devices;
+
 const LAYOUT_REFRESH: Duration = Duration::from_millis(400);
 const DEVICE_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 
@@ -471,6 +473,23 @@ impl ConWorkspace {
         })
         .detach();
         Ok(())
+    }
+
+    pub(super) fn open_mobile_devices(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(origin) = cx
+            .try_global::<MobileHost>()
+            .and_then(|state| state.0.as_ref())
+            .map(|host| host.origin.clone())
+        else {
+            return;
+        };
+        if let Err(error) = devices::open(origin, cx) {
+            log::warn!("Could not open mobile devices: {error}");
+            window.push_notification(
+                Notification::new().title("Could not open Mobile Devices"),
+                cx,
+            );
+        }
     }
 
     pub(super) fn mobile_host_running(cx: &App) -> bool {

@@ -78,6 +78,13 @@ const PALETTE_ACTIONS: &[PaletteAction] = &[
     },
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     PaletteAction {
+        id: "mobile-devices",
+        label: "Mobile Devices…",
+        shortcut: "",
+        category: "Workspace",
+    },
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    PaletteAction {
         id: "stop-mobile-access",
         label: "Stop Mobile Access",
         shortcut: "",
@@ -442,7 +449,7 @@ impl CommandPalette {
             #[cfg(any(target_os = "windows", target_os = "linux"))]
             "copy-mobile-view-link" | "copy-mobile-control-link" => self.mobile_configured,
             #[cfg(any(target_os = "windows", target_os = "linux"))]
-            "stop-mobile-access" => self.mobile_running,
+            "mobile-devices" | "stop-mobile-access" => self.mobile_running,
             _ => true,
         };
         if self.query_text.is_empty() {
