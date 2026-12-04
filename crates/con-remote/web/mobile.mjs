@@ -7,7 +7,7 @@ import { findSurface, readWorkspace } from "./workspace.mjs";
 
 const ui = Object.fromEntries([
   "workspace", "setup", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
-  "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
+  "masthead", "terminal-header", "terminal-view", "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
   "live-output", "terminal-buffer",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
@@ -83,11 +83,25 @@ function rememberSelection(id) {
   try { localStorage.setItem(storeKey, id); } catch { /* Selection still applies. */ }
 }
 
+function layoutTerminalHeader() {
+  const phone = !ui.workspace.hidden && !wideLayout.matches && !tabletopLayout.matches;
+  document.body.toggleAttribute("data-phone-terminal", phone);
+  const parent = phone ? ui.masthead : ui["terminal-view"];
+  const header = ui["terminal-header"];
+  if (header.parentElement !== parent) {
+    const focused = header.contains(document.activeElement) ? document.activeElement : null;
+    if (phone) parent.insertBefore(header, ui.connection);
+    else parent.prepend(header);
+    focused?.focus({ preventScroll: true });
+  }
+}
+
 function navigate(open, restoreFocus = false) {
   const show = open && !sidebarDocked();
   ui.workspace.toggleAttribute("data-navigating", show);
   ui["sessions-toggle"].setAttribute("aria-expanded", String(show));
   ui.terminal.inert = show;
+  layoutTerminalHeader();
   if (show) (ui.tree.querySelector('[aria-current="true"]') ?? ui.refresh).focus();
   if (restoreFocus) ui["sessions-toggle"].focus();
 }
@@ -569,6 +583,7 @@ function showAccessGate() {
   notifications.reset();
   ui.setup.hidden = false;
   ui.workspace.hidden = true;
+  navigate(false);
   ui["sessions-toggle"].hidden = true;
   ui["pair-panel"].hidden = true;
   ui["access-gate"].hidden = false;
@@ -596,6 +611,7 @@ async function refreshWorkspace({ retry = true } = {}) {
         notifications.reset();
         ui.setup.hidden = false;
         ui.workspace.hidden = true;
+        navigate(false);
         ui["sessions-toggle"].hidden = true;
         connection("pair", "Pairing required");
         return;
@@ -606,6 +622,7 @@ async function refreshWorkspace({ retry = true } = {}) {
       snapshot = result.workspace;
       ui.setup.hidden = true;
       ui.workspace.hidden = false;
+      layoutTerminalHeader();
       ui["sessions-toggle"].hidden = false;
       showSurface(findSurface(snapshot, selectedId));
       if (changed || wasClosed) drawTree();

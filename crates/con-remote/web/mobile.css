@@ -173,6 +173,12 @@ h1 { margin: 0; font-size: 19px; line-height: 1.25; font-weight: 650; letter-spa
 .heading > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .heading p { color: var(--muted); margin: 3px 0 0; font-size: 12px; line-height: 1.3; }
 .heading p:empty { display: none; }
+.view-tools {
+  display: flex; flex: none; align-items: center;
+  background: var(--fill); border-radius: 999px;
+}
+.view-tools:not(:has(> :not([hidden]))) { display: none; }
+.view-tools .icon-button { border-radius: 50%; }
 .terminal-header button { flex: none; }
 .terminal-header .quiet-button { padding-inline: 9px; }
 .terminal-header .icon { width: 18px; height: 18px; color: var(--muted); }
@@ -197,7 +203,7 @@ h1 { margin: 0; font-size: 19px; line-height: 1.25; font-weight: 650; letter-spa
 .screen[data-fit] .terminal-buffer { width: 100%; }
 .screen[data-fit] canvas { max-width: 100%; height: auto !important; }
 #live-output { color: var(--accent); white-space: nowrap; }
-.terminal:has(#live-output:not([hidden])) #fit { display: none; }
+body:has(#live-output:not([hidden])) #fit { display: none; }
 .screen-message { min-height: 100%; display: grid; place-items: center; padding: 24px; text-align: center; }
 .text-selection {
   flex: 1; min-height: 140px; display: flex; flex-direction: column;
@@ -215,8 +221,8 @@ h1 { margin: 0; font-size: 19px; line-height: 1.25; font-weight: 650; letter-spa
 .text-selection textarea:focus-visible { outline-offset: -2px; }
 .selection-bottom p { margin: 0; color: var(--muted); font-size: 12px; }
 .selection-bottom button { color: var(--accent); }
-.terminal:has(.text-selection:not([hidden])) :is(
-  .screen, .terminal-actions, #select-text, #fit, #live-output
+body:has(.text-selection:not([hidden])) :is(
+  .screen, .terminal-actions, .view-tools
 ) { display: none; }
 .control-bar { flex: none; padding: 6px 0 0; }
 .primary-button { background: var(--accent); color: var(--on-accent); font-weight: 610; padding: 0 16px; }
@@ -336,3 +342,93 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .image-meta { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .image-meta strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .image-meta small { color: var(--muted); font-size: 11px; }
+
+
+/* A single navigation bar on phones. Docked and tabletop layouts keep the
+   terminal header inside its own pane. */
+body[data-phone-terminal] .masthead {
+  position: relative;
+  gap: 8px;
+  padding-inline: var(--side) var(--right);
+  background: var(--base);
+}
+body[data-phone-terminal]:not(:has(.workspace[data-navigating])) .masthead .brand,
+body[data-phone-terminal] .sessions-label,
+body[data-phone-terminal]:has(.workspace[data-navigating]) .terminal-header {
+  display: none;
+}
+body[data-phone-terminal] .session-switch {
+  flex: none;
+  width: 44px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--fill);
+}
+body[data-phone-terminal] .session-switch .icon { width: 19px; height: 19px; }
+body[data-phone-terminal] .terminal-header {
+  flex: 1; min-width: 0; min-height: 52px;
+  padding: 0;
+}
+body[data-phone-terminal] .terminal-header h1 { font-size: 17px; }
+body[data-phone-terminal] .terminal-header p { margin-top: 2px; }
+body[data-phone-terminal]:not(:has(.workspace[data-navigating])) .connection:is([data-state="live"], [data-state="ready"]) {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden; clip-path: inset(50%);
+}
+body[data-phone-terminal] .connection[data-state="retry"] { font-size: 11px; }
+body[data-phone-terminal] .workspace { padding: 0; }
+body[data-phone-terminal] .terminal {
+  padding: 0;
+  border-radius: 0;
+  background: var(--base);
+}
+body[data-phone-terminal] .screen {
+  border-radius: 0;
+  padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+}
+body[data-phone-terminal] .terminal-actions {
+  padding: 0 var(--right) env(safe-area-inset-bottom) var(--side);
+  background: var(--base);
+}
+body[data-phone-terminal] .terminal-actions:has(> :not([hidden])) {
+  padding-bottom: max(5px, env(safe-area-inset-bottom));
+}
+body[data-phone-terminal] .session-list {
+  inset: 0 0 env(safe-area-inset-bottom);
+  padding-inline: var(--side) var(--right);
+  border-radius: var(--panel-radius) var(--panel-radius) 0 0;
+}
+body[data-phone-terminal] .key-row {
+  width: 100%;
+  border-radius: var(--console-radius);
+  background: transparent;
+}
+body[data-phone-terminal] .key.enter { border-radius: var(--control-radius); }
+body[data-phone-terminal] .compose-row {
+  background: var(--paper);
+  border-radius: 18px;
+  padding-inline: 3px;
+}
+body[data-phone-terminal] .compose-row:focus-within {
+  background: color-mix(in srgb, var(--paper) 94%, var(--accent));
+}
+body[data-phone-terminal] .compose-row textarea {
+  padding-inline-start: 12px;
+  border-radius: 15px;
+}
+body[data-phone-terminal] .compose-row textarea:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
+}
+body[data-phone-terminal] .compose-row .icon-button {
+  border-radius: 50%;
+  margin-inline-end: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.icon-button, .session-switch, .key, .primary-button) {
+    transition: background-color 120ms ease-out, color 120ms ease-out, scale 120ms ease-out;
+  }
+  :is(.icon-button, .session-switch, .key, .primary-button):active { scale: .95; }
+}
