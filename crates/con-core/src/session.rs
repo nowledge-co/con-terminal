@@ -153,6 +153,9 @@ pub enum PaneSplitDirection {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SurfaceState {
+    /// Private navigation identity for a restored mobile terminal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mobile_id: Option<uuid::Uuid>,
     /// Reference into the current user's private program-resume store.
     /// Workspace profiles must never export this reference.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -291,6 +294,7 @@ mod tests {
             active_surface_id: Some(12),
             surfaces: vec![
                 SurfaceState {
+                    mobile_id: None,
                     program_resume: None,
                     native_agent_session: None,
                     surface_id: 11,
@@ -301,6 +305,7 @@ mod tests {
                     screen_text: vec!["$ pwd".to_string(), "/tmp/project".to_string()],
                 },
                 SurfaceState {
+                    mobile_id: None,
                     program_resume: None,
                     native_agent_session: None,
                     surface_id: 12,

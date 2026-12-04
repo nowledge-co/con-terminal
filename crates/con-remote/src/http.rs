@@ -282,23 +282,36 @@ impl RemoteOrigin {
         self.register(None)
     }
 
+    /// Reuse a navigation ID from a private desktop session snapshot.
+    /// Existing registrations retain their endpoint and lease.
+    pub fn register_view_as(&self, id: Uuid) -> bool {
+        self.reserve(id, None)
+    }
+
     fn register(&self, endpoint: Option<Box<dyn SurfaceInput>>) -> Uuid {
         let id = Uuid::new_v4();
-        self.0
-            .desktop
-            .lock()
-            .expect("remote desktop state")
-            .surfaces
-            .insert(
-                id,
-                Surface {
-                    owner: InputOwner::new(id),
-                    endpoint,
-                    output: None,
-                    last_notice: None,
-                },
-            );
+        assert!(
+            self.reserve(id, endpoint),
+            "generated unique terminal identity"
+        );
         id
+    }
+
+    fn reserve(&self, id: Uuid, endpoint: Option<Box<dyn SurfaceInput>>) -> bool {
+        if id.is_nil() {
+            return false;
+        }
+        let mut desktop = self.0.desktop.lock().expect("remote desktop state");
+        let std::collections::hash_map::Entry::Vacant(entry) = desktop.surfaces.entry(id) else {
+            return false;
+        };
+        entry.insert(Surface {
+            owner: InputOwner::new(id),
+            endpoint,
+            output: None,
+            last_notice: None,
+        });
+        true
     }
 
     pub fn unregister_surface(&self, surface: Uuid) {
@@ -554,8 +567,25 @@ async fn take_control(
     Path(id): Path<Uuid>,
     headers: HeaderMap,
 ) -> Result<Response, StatusCode> {
+    let requested_epoch = if headers.contains_key("con-output-epoch") {
+        Some(
+            single_header(&headers, "con-output-epoch")
+                .and_then(|value| Uuid::parse_str(value).ok())
+                .ok_or(StatusCode::BAD_REQUEST)?,
+        )
+    } else {
+        None
+    };
     origin
         .authorized(&headers, id, |authority, staging, surface, device, now| {
+            if let Some(epoch) = requested_epoch
+                && surface
+                    .output
+                    .as_ref()
+                    .is_none_or(|output| output.epoch != epoch)
+            {
+                return Err(StatusCode::CONFLICT);
+            }
             let endpoint = surface.endpoint.as_mut().ok_or(StatusCode::FORBIDDEN)?;
             endpoint
                 .claim()

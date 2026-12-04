@@ -4063,6 +4063,7 @@ impl PaneTree {
                             cx,
                         );
                         SurfaceState {
+                            mobile_id: Some(surface.terminal.mobile_id.get()),
                             program_resume: surface.terminal.saved_program_resume(),
                             native_agent_session: surface.terminal.saved_native_session(cx),
                             surface_id: surface.id,
@@ -4170,6 +4171,9 @@ impl PaneTree {
                         surface_id,
                         make_terminal(restore_cwd, restored_text, force_restored_screen_text),
                     );
+                    if let Some(id) = state.mobile_id.filter(|id| !id.is_nil()) {
+                        surface.terminal.mobile_id.set(id);
+                    }
                     if let Some(reference) = state.native_agent_session.clone() {
                         surface
                             .terminal
@@ -5811,6 +5815,16 @@ mod tests {
                 &mut |_, _, _| terminal(cx),
             );
             let restored_stack = restored.surface_infos(Some(restored.focused_pane_id()));
+            assert_eq!(
+                restored_stack[0].terminal.mobile_id.get(),
+                first.mobile_id.get()
+            );
+            assert_eq!(
+                restored_stack[1].terminal.mobile_id.get(),
+                second.mobile_id.get()
+            );
+            assert_ne!(restored_stack[0].terminal.entity_id(), first.entity_id());
+
             assert_eq!(restored_stack[0].terminal.saved_program_resume(), None);
             assert_eq!(
                 restored_stack[1].terminal.saved_program_resume(),

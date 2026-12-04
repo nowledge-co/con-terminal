@@ -3,7 +3,9 @@
 #![cfg_attr(target_os = "macos", allow(dead_code))]
 
 use std::{
+    cell::Cell,
     collections::{HashMap, HashSet},
+    rc::Rc,
     sync::{Arc, Weak},
     time::Duration,
 };
@@ -108,11 +110,27 @@ impl SurfaceRegistry {
         &mut self,
         origin: &RemoteOrigin,
         id: EntityId,
+        identity: &Cell<Uuid>,
         terminal: Option<Weak<GhosttyTerminal>>,
     ) -> Uuid {
-        let entry = self.entries.entry(id).or_insert_with(|| RegisteredSurface {
-            id: origin.register_view(),
-            source: None,
+        let wanted = identity.get();
+        if self
+            .entries
+            .get(&id)
+            .is_some_and(|entry| entry.id != wanted)
+            && let Some(stale) = self.entries.remove(&id)
+        {
+            origin.unregister_surface(stale.id);
+        }
+        let entry = self.entries.entry(id).or_insert_with(|| {
+            let id = if origin.register_view_as(wanted) {
+                wanted
+            } else {
+                let fresh = origin.register_view();
+                identity.set(fresh);
+                fresh
+            };
+            RegisteredSurface { id, source: None }
         });
         let instance = terminal
             .and_then(|terminal| terminal.upgrade())
@@ -165,6 +183,7 @@ fn publish_terminal(_: &RemoteOrigin, _: Uuid, _: &GhosttyTerminal) -> Option<Uu
 
 struct LocalSurface {
     entity: EntityId,
+    identity: Rc<Cell<Uuid>>,
     terminal: Option<Weak<GhosttyTerminal>>,
     title: String,
 }
@@ -220,6 +239,7 @@ fn snapshot(cx: &App) -> Vec<LocalWindow> {
                             .surfaces
                             .push(LocalSurface {
                                 entity: term.entity_id(),
+                                identity: Rc::clone(&term.mobile_id),
                                 terminal: term
                                     .is_alive(cx)
                                     .then(|| term.surface_instance(cx))
@@ -244,6 +264,29 @@ fn snapshot(cx: &App) -> Vec<LocalWindow> {
             })
         })
         .collect()
+}
+
+fn local_surfaces(windows: &[LocalWindow]) -> impl Iterator<Item = &LocalSurface> {
+    windows
+        .iter()
+        .flat_map(|window| &window.tabs)
+        .flat_map(|tab| &tab.panes)
+        .flat_map(|pane| &pane.surfaces)
+}
+
+fn reject_duplicate_surface_ids(windows: &[LocalWindow]) {
+    let mut seen = HashSet::new();
+    let duplicate: HashSet<_> = local_surfaces(windows)
+        .map(|surface| surface.identity.get())
+        .filter(|&id| !seen.insert(id))
+        .collect();
+    if !duplicate.is_empty() {
+        for surface in
+            local_surfaces(windows).filter(|surface| duplicate.contains(&surface.identity.get()))
+        {
+            surface.identity.set(Uuid::new_v4());
+        }
+    }
 }
 
 impl DesktopRemote {
@@ -306,7 +349,11 @@ impl DesktopRemote {
 
     fn publish(&mut self, windows: Vec<LocalWindow>) {
         let mut live_windows = HashSet::new();
-        let mut live_surfaces = HashSet::new();
+        reject_duplicate_surface_ids(&windows);
+        let live_surfaces = local_surfaces(&windows)
+            .map(|surface| surface.entity)
+            .collect();
+        self.registry.remove_absent(&live_surfaces, &self.origin);
         let layout = WorkspaceLayout {
             windows: windows
                 .into_iter()
@@ -333,16 +380,14 @@ impl DesktopRemote {
                                         surfaces: pane
                                             .surfaces
                                             .into_iter()
-                                            .map(|surface| {
-                                                live_surfaces.insert(surface.entity);
-                                                WorkspaceSurface {
-                                                    id: self.registry.observe(
-                                                        &self.origin,
-                                                        surface.entity,
-                                                        surface.terminal,
-                                                    ),
-                                                    title: surface.title,
-                                                }
+                                            .map(|surface| WorkspaceSurface {
+                                                id: self.registry.observe(
+                                                    &self.origin,
+                                                    surface.entity,
+                                                    &surface.identity,
+                                                    surface.terminal,
+                                                ),
+                                                title: surface.title,
                                             })
                                             .collect(),
                                     })
@@ -353,7 +398,6 @@ impl DesktopRemote {
                 })
                 .collect(),
         };
-        self.registry.remove_absent(&live_surfaces, &self.origin);
         self.window_ids.retain(|id, _| live_windows.contains(id));
         if let Err(error) = self.origin.publish_workspace(layout) {
             log::warn!("Mobile workspace publication failed: {error:?}");
@@ -555,7 +599,7 @@ mod tests {
         let terminal_entity = EntityId::from(111_u64);
         let pane_id = Uuid::new_v4();
         let tab_id = Uuid::new_v4();
-        let location = |window_id| LocalWindow {
+        let location = |window_id, terminal_entity, identity| LocalWindow {
             entity: EntityId::from(window_id),
             tabs: vec![LocalTab {
                 id: tab_id,
@@ -564,21 +608,37 @@ mod tests {
                     id: pane_id,
                     surfaces: vec![LocalSurface {
                         entity: terminal_entity,
+                        identity,
                         terminal: None,
                         title: "Terminal".into(),
                     }],
                 }],
             }],
         };
-        desktop.publish(vec![location(1)]);
+        let identity = Rc::new(Cell::new(Uuid::new_v4()));
+        desktop.publish(vec![location(1, terminal_entity, Rc::clone(&identity))]);
         let id = desktop.registry.entries[&terminal_entity].id;
-        desktop.publish(vec![location(2)]);
+        desktop.publish(vec![location(2, terminal_entity, Rc::clone(&identity))]);
         assert_eq!(desktop.registry.entries[&terminal_entity].id, id);
         assert!(!desktop.window_ids.contains_key(&EntityId::from(1_u64)));
         desktop.publish(Vec::new());
         assert!(!desktop.registry.entries.contains_key(&terminal_entity));
-        desktop.publish(vec![location(2)]);
-        assert_ne!(desktop.registry.entries[&terminal_entity].id, id);
+
+        let restored = EntityId::from(222_u64);
+        desktop.publish(vec![location(2, restored, Rc::new(Cell::new(id)))]);
+        assert_eq!(desktop.registry.entries[&restored].id, id);
+
+        // A duplicate in an imported/corrupt snapshot must not resolve an
+        // old phone link to whichever restored terminal appeared first.
+        desktop.publish(vec![
+            location(2, restored, Rc::new(Cell::new(id))),
+            location(3, terminal_entity, Rc::new(Cell::new(id))),
+        ]);
+        let first = desktop.registry.entries[&restored].id;
+        let second = desktop.registry.entries[&terminal_entity].id;
+        assert_ne!(first, id);
+        assert_ne!(second, id);
+        assert_ne!(first, second);
     }
 }
 

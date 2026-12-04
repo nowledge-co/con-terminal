@@ -25,6 +25,7 @@ pub struct TerminalPane {
     program_resume_record: std::rc::Rc<std::cell::Cell<Option<uuid::Uuid>>>,
     pub(crate) program_resume_tracking: std::rc::Rc<std::cell::RefCell<ProgramResumeTracking>>,
     entity: Entity<GhosttyView>,
+    pub(crate) mobile_id: std::rc::Rc<std::cell::Cell<uuid::Uuid>>,
     subscriptions: std::rc::Rc<std::cell::RefCell<Vec<Subscription>>>,
     presentation_icon: std::rc::Rc<std::cell::Cell<&'static str>>,
     #[cfg(target_os = "macos")]
@@ -38,6 +39,7 @@ impl TerminalPane {
             program_resume_record: Default::default(),
             program_resume_tracking: Default::default(),
             entity,
+            mobile_id: std::rc::Rc::new(std::cell::Cell::new(uuid::Uuid::new_v4())),
             subscriptions: Default::default(),
             presentation_icon: std::rc::Rc::new(std::cell::Cell::new(
                 crate::terminal_identity::TERMINAL,

@@ -18,7 +18,10 @@ as that terminal's shell.
   and the existing con control socket stays private.
 - Use stable IDs for windows, tabs, panes and surfaces. Reordering and
   moving a pane preserve its identity. A new PTY incarnation gets a new
-  stream epoch. Session metadata is separate from terminal bytes.
+  stream epoch. The selected surface ID is saved in the private desktop session
+  snapshot. Workspace profiles omit it. Restarting a PTY or restoring a workspace
+  keeps the navigation identity but requires a fresh takeover. Session metadata
+  is separate from terminal bytes.
 - A binary checkpoint comes from the same native parser and lock as the
   next observed PTY output. Frame order covers bytes and resize events.
   A reconnect uses a short replay ring when possible. A gap or new epoch
@@ -213,8 +216,7 @@ Access verification, pairing and ordered input to a registered fixture.
 The origin also streams output from a registered source and the browser
 client passes those records to the Ghostty renderer. Native VT output
 has been exercised through a paired loopback subscription. The portable desktop preview publishes live workspaces and supports
-desktop-approved pairing. First-run connection setup,
-restoration of the exact selected terminal across desktop restart, delivery
+desktop-approved pairing. First-run connection setup, delivery
 through real push providers and mobile end-to-end tests remain. The macOS
 embedded toolkit needs an authoritative surface checkpoint and ordered output
 boundary. The embedded C header currently exposes screen text and size.

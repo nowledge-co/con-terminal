@@ -133,7 +133,32 @@ async fn signed_access_pairing_input_retries_and_revocation_over_loopback() {
         StatusCode::UNAUTHORIZED
     );
 
+    let old_epoch = origin
+        .publish_controlled_output(
+            surface,
+            Arc::new(RecordingOutput::new()),
+            RecordingTerminal(received.clone()),
+        )
+        .unwrap();
+    assert!(!origin.register_view_as(surface));
+    let epoch = origin
+        .publish_controlled_output(
+            surface,
+            Arc::new(RecordingOutput::new()),
+            RecordingTerminal(received.clone()),
+        )
+        .unwrap();
+    assert_eq!(
+        control(surface)
+            .header("con-output-epoch", old_epoch.to_string())
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CONFLICT,
+    );
     let lease: Value = control(surface)
+        .header("con-output-epoch", epoch.to_string())
         .send()
         .await
         .unwrap()

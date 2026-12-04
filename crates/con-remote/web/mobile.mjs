@@ -171,6 +171,7 @@ function setControl(allowed, active) {
   if (!active) terminalInput.clearControl();
   ui["control-bar"].hidden = !allowed;
   ui["take-control"].hidden = active;
+  ui["take-control"].disabled = !session?.epoch || Boolean(session?.takingControl);
   ui.composer.hidden = !active;
   ui["choose-image"].hidden = !active || !session?.canAttachImage;
 }
@@ -229,8 +230,9 @@ function controlEnded(current, result, message) {
 async function send(current) {
   if (current !== session || !current.controlled) return;
   ui["retry-input"].hidden = true;
-  const result = await current.control.flush({ signal: current.abort.signal });
-  if (current !== session) return;
+  const control = current.control;
+  const result = await control.flush({ signal: current.abort.signal });
+  if (current !== session || current.control !== control) return;
   if (selectedImage?.ticket && result.uploads?.includes(selectedImage.ticket)) clearImage();
   if (result.state === "lease_lost" || result.state === "rejected" || result.state === "image_expired") {
     const messages = {
@@ -329,6 +331,24 @@ async function follow(current) {
         mirror.dispose();
       },
     };
+  }, epoch => {
+    if (current !== session) return;
+    const replaced = Boolean(current.epoch);
+    const wasControlling = current.controlled || current.takingControl;
+    if (replaced && ui.input.value) {
+      setDrafts(current.id, { unsent: [{ text: ui.input.value }] });
+      ui.input.value = "";
+    }
+    const drafts = current.control.retire();
+    current.epoch = epoch;
+    current.controlled = current.takingControl = false;
+    current.control = new TerminalControl(current.id, fetch, { epoch });
+    ui["retry-input"].hidden = true;
+    if (replaced && wasControlling) {
+      controlEnded(current, { drafts }, "The terminal restarted. Take control again to type.");
+    } else {
+      setControl(current.canControl, false);
+    }
   });
   await followVisibleOutput({
     connect: options => output.connectSocket(options),
@@ -450,11 +470,13 @@ ui.fit.addEventListener("click", () => {
 ui["retry-input"].addEventListener("click", () => { if (session) void send(session); });
 ui["take-control"].addEventListener("click", async () => {
   const current = session;
-  if (!current) return;
+  if (!current?.epoch || current.takingControl) return;
+  current.takingControl = true;
   ui["take-control"].disabled = true;
-  const result = await current.control.takeControl({ signal: current.abort.signal });
-  ui["take-control"].disabled = false;
-  if (current !== session) return;
+  const control = current.control;
+  const result = await control.takeControl({ signal: current.abort.signal });
+  if (current !== session || current.control !== control) return;
+  current.takingControl = false;
   current.controlled = result.state === "controlled";
   setControl(current.canControl, current.controlled);
   notice(current.controlled ? "" : "Control is unavailable. Try again.");
@@ -496,8 +518,9 @@ ui["image-insert"].addEventListener("click", async () => {
   ui["image-insert"].disabled = true;
   ui["image-remove"].disabled = true;
   notice("Uploading image");
-  const result = await current.control.queueImage(image.file, { signal: current.abort.signal });
-  if (current !== session || image !== selectedImage) return;
+  const control = current.control;
+  const result = await control.queueImage(image.file, { signal: current.abort.signal });
+  if (current !== session || current.control !== control || image !== selectedImage) return;
   if (result.state === "queued") {
     image.queued = true;
     image.ticket = result.uploadId;

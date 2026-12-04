@@ -9,9 +9,11 @@ export class TerminalControl {
   #flush;
   #taking = false;
   #retired = false;
+  #epoch;
 
-  constructor(surface, fetchImpl = fetch) {
+  constructor(surface, fetchImpl = fetch, { epoch } = {}) {
     if (!surfaceId.test(surface)) throw new TypeError("Invalid terminal surface");
+    this.#epoch = epoch;
     this.#base = `/api/surfaces/${surface}`;
     this.#fetch = (url, options) => fetchImpl(url, options);
   }
@@ -22,7 +24,10 @@ export class TerminalControl {
       credentials: "same-origin",
       cache: "no-store",
       redirect: "error",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(route === "control" && this.#epoch && { "Con-Output-Epoch": this.#epoch }),
+      },
       body,
       signal,
     });

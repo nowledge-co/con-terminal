@@ -39,11 +39,12 @@ test("a reconnect sends the applied cursor and resets on a new epoch", async () 
   const epoch = "0282066d-f111-4b31-8f22-6c148e1b7179";
   const next = "b0c99602-014d-4691-b9e5-d5f319c0fac5";
   const seen = [];
+  const epochs = [];
   const output = new TerminalOutput(surface, () => new SurfaceStream(
     snapshot => seen.push(["snapshot", ...snapshot]),
     data => seen.push(["data", ...data]),
     () => assert.fail("unexpected resize"),
-  ));
+  ), epoch => epochs.push(epoch));
   const connect = (id, expected, frames) => output.connect({
     fetchImpl: async (path, options) => {
       assert.equal(path, `/api/surfaces/${surface}/output`);
@@ -63,6 +64,7 @@ test("a reconnect sends the applied cursor and resets on a new epoch", async () 
   assert.equal(await connect(next, { epoch, sequence: "5" }, [encode(CHECKPOINT, 1n, 9)]), "disconnected");
   assert.equal(await connect(next, { epoch: next, sequence: "1" }, [encode(OUTPUT, 3n, 0)]), "resync");
   assert.equal(await connect(next, null, [encode(CHECKPOINT, 3n, 10)]), "disconnected");
+  assert.deepEqual(epochs, [epoch, next]);
   assert.deepEqual(seen, [["snapshot", 7], ["data", 8], ["snapshot", 9], ["snapshot", 10]]);
 });
 

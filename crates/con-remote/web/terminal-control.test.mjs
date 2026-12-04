@@ -7,13 +7,17 @@ const lease = "0282066d-f111-4b31-8f22-6c148e1b7179";
 
 test("resend the same HTTP input packet after losing its confirmation", async () => {
   const sent = [];
+  const epoch = "acc16dc3-94d6-4c1e-a9a7-92fdd80851e8";
   const control = new TerminalControl(surface, async (url, request) => {
     assert.equal(request.credentials, "same-origin");
-    if (url.endsWith("/control")) return Response.json({ lease_id: lease });
+    if (url.endsWith("/control")) {
+      assert.equal(request.headers["Con-Output-Epoch"], epoch);
+      return Response.json({ lease_id: lease });
+    }
     sent.push(request.body);
     if (sent.length === 1) throw new Error("lost reply");
     return Response.json(sent.length === 2 ? "duplicate" : "applied");
-  });
+  }, { epoch });
 
   assert.equal(control.enqueue({ kind: "key", key: "Enter" }), false);
   assert.equal((await control.takeControl()).state, "controlled");

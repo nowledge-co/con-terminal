@@ -19,13 +19,15 @@ export class TerminalOutput {
   #surface;
   #makeRenderer;
   #renderer;
+  #onEpoch;
   #epoch;
   #connecting = false;
 
-  constructor(surface, makeRenderer) {
+  constructor(surface, makeRenderer, onEpoch) {
     if (!uuid.test(surface)) throw new TypeError("Invalid terminal surface");
     this.#surface = surface;
     this.#makeRenderer = makeRenderer;
+    this.#onEpoch = onEpoch;
   }
 
   async connectSocket({
@@ -125,7 +127,10 @@ export class TerminalOutput {
     }
     this.#renderer?.dispose?.();
     this.#renderer = renderer;
-    this.#epoch = epoch;
+    if (this.#epoch !== epoch) {
+      this.#epoch = epoch;
+      this.#onEpoch?.(epoch);
+    }
   }
 
   async connect({ signal, fetchImpl = fetch } = {}) {
