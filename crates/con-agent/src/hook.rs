@@ -2,8 +2,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crossbeam_channel::Sender;
-use rig::agent::{AgentHook, Flow, HookContext, StepEvent, StepEventKind};
-use rig::completion::CompletionModel;
+use rig_agent::agent::{
+    AgentHook, HookContext, ObservationAction, TextDelta, ToolCall, ToolCallAction,
+    ToolResultAction, ToolResultEvent,
+};
 
 use crate::provider::AgentEvent;
 
@@ -131,48 +133,51 @@ fn wait_for_tool_approval(
     }
 }
 
-impl<M: CompletionModel> AgentHook<M> for ConHook {
-    async fn on_event(&self, _ctx: &HookContext, event: StepEvent<'_, M>) -> Flow {
-        match event {
-            StepEvent::ToolCall {
-                tool_name,
-                internal_call_id,
-                args,
-                ..
-            } => self.on_tool_call(tool_name, internal_call_id, args).await,
-            StepEvent::ToolResult {
-                tool_name,
-                internal_call_id,
-                result,
-                ..
-            } => {
-                let _ = self.event_tx.send(AgentEvent::ToolCallComplete {
-                    call_id: internal_call_id.to_string(),
-                    tool_name: tool_name.to_string(),
-                    result: result.to_string(),
-                });
-                Flow::cont()
-            }
-            StepEvent::TextDelta { delta, .. } => {
-                let _ = self.event_tx.send(AgentEvent::Token(delta.to_string()));
-                Flow::cont()
-            }
-            _ => Flow::cont(),
+impl AgentHook for ConHook {
+    async fn on_tool_call(&self, _: &HookContext, call: ToolCall<'_>) -> ToolCallAction {
+        match self
+            .approve_tool_call(call.tool_name, call.internal_call_id, call.args)
+            .await
+        {
+            ToolDispatchDecision::Allow => ToolCallAction::run(),
+            ToolDispatchDecision::Deny(reason) => ToolCallAction::skip(reason),
         }
     }
 
-    fn observes(&self, kind: StepEventKind) -> bool {
-        matches!(kind, StepEventKind::TextDelta)
+    async fn on_tool_result(
+        &self,
+        _: &HookContext,
+        result: ToolResultEvent<'_>,
+    ) -> ToolResultAction {
+        let _ = self.event_tx.send(AgentEvent::ToolCallComplete {
+            call_id: result.internal_call_id.to_string(),
+            tool_name: result.tool_name.to_string(),
+            result: result.presentation.render(),
+        });
+        ToolResultAction::keep()
+    }
+
+    async fn on_text_delta(&self, _: &HookContext, event: TextDelta<'_>) -> ObservationAction {
+        let _ = self
+            .event_tx
+            .send(AgentEvent::Token(event.delta.to_string()));
+        ObservationAction::Continue
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ToolDispatchDecision {
+    Allow,
+    Deny(String),
+}
+
 impl ConHook {
-    pub(crate) async fn on_tool_call(
+    pub(crate) async fn approve_tool_call(
         &self,
         tool_name: &str,
         internal_call_id: &str,
         args: &str,
-    ) -> Flow {
+    ) -> ToolDispatchDecision {
         let call_id = internal_call_id.to_string();
         let tool_name = tool_name.to_string();
         let args = if is_file_read(&tool_name) {
@@ -202,7 +207,7 @@ impl ConHook {
             });
 
             if !is_dangerous(&tool_name) || auto_approve {
-                return Flow::cont();
+                return ToolDispatchDecision::Allow;
             }
 
             let _ = event_tx.send(AgentEvent::ToolApprovalNeeded {
@@ -228,12 +233,12 @@ impl ConHook {
             });
 
             match decision {
-                Some(d) if d.allowed => Flow::cont(),
-                Some(d) => Flow::skip(
+                Some(d) if d.allowed => ToolDispatchDecision::Allow,
+                Some(d) => ToolDispatchDecision::Deny(
                     d.reason
                         .unwrap_or_else(|| "User denied tool execution".to_string()),
                 ),
-                None => Flow::skip("Tool approval timed out or cancelled"),
+                None => ToolDispatchDecision::Deny("Tool approval timed out or cancelled".into()),
             }
         }
         .await
@@ -244,10 +249,10 @@ impl ConHook {
 mod tests {
     use super::*;
     use futures::StreamExt;
-    use rig::agent::{AgentBuilder, MultiTurnStreamItem};
-    use rig::streaming::StreamingPrompt;
-    use rig::test_utils::{MockCompletionModel, MockStreamEvent, MockToolError};
-    use rig::tool::Tool;
+    use rig_agent::agent::{AgentBuilder, MultiTurnStreamItem};
+    use rig_agent::streaming::StreamingPrompt;
+    use rig_agent::test_utils::{MockCompletionModel, MockStreamEvent, MockToolError};
+    use rig_agent::tool::{Tool, ToolContext};
     use serde::Deserialize;
     use std::sync::atomic::AtomicUsize;
 
@@ -265,7 +270,7 @@ mod tests {
         const NAME: &'static str = "shell_exec";
         type Error = MockToolError;
         type Args = ContractToolArgs;
-        type Output = String;
+        type Output = serde_json::Value;
 
         fn description(&self) -> String {
             "Rig migration contract tool".to_string()
@@ -281,9 +286,13 @@ mod tests {
             })
         }
 
-        async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+        async fn call(
+            &self,
+            _context: &mut ToolContext,
+            args: Self::Args,
+        ) -> Result<Self::Output, Self::Error> {
             self.calls.fetch_add(1, Ordering::SeqCst);
-            Ok(args.value)
+            Ok(serde_json::json!({"value": args.value}))
         }
     }
 
@@ -313,9 +322,9 @@ mod tests {
     async fn safe_tool_continues_without_approval() {
         let (hook, event_rx, _approval_tx) = hook(false, false);
 
-        let flow = hook.on_tool_call("read_pane", "call-1", "{}").await;
+        let flow = hook.approve_tool_call("read_pane", "call-1", "{}").await;
 
-        assert_eq!(flow, Flow::Continue);
+        assert_eq!(flow, ToolDispatchDecision::Allow);
         assert!(matches!(
             event_rx.try_recv(),
             Ok(AgentEvent::ToolCallStart { call_id, tool_name, .. })
@@ -341,14 +350,11 @@ mod tests {
             })
             .unwrap();
 
-        let flow = hook.on_tool_call("terminal_exec", "call-2", "{}").await;
+        let flow = hook
+            .approve_tool_call("terminal_exec", "call-2", "{}")
+            .await;
 
-        assert_eq!(
-            flow,
-            Flow::Skip {
-                reason: "Not approved".into()
-            }
-        );
+        assert_eq!(flow, ToolDispatchDecision::Deny("Not approved".into()));
         assert!(matches!(
             event_rx.try_recv(),
             Ok(AgentEvent::ToolCallStart { call_id, .. }) if call_id == "call-2"
@@ -367,8 +373,9 @@ mod tests {
     async fn auto_approved_tool_never_emits_pending_approval() {
         let (hook, event_rx, _approval_tx) = hook(true, false);
         assert_eq!(
-            hook.on_tool_call("terminal_exec", "auto-call", "{}").await,
-            Flow::Continue
+            hook.approve_tool_call("terminal_exec", "auto-call", "{}")
+                .await,
+            ToolDispatchDecision::Allow
         );
         let events = event_rx.try_iter().collect::<Vec<_>>();
         assert!(events.iter().any(|event| matches!(
@@ -385,13 +392,11 @@ mod tests {
     async fn cancellation_releases_pending_approval() {
         let (hook, event_rx, _approval_tx) = hook(false, true);
 
-        let flow = hook.on_tool_call("file_write", "call-3", "{}").await;
+        let flow = hook.approve_tool_call("file_write", "call-3", "{}").await;
 
         assert_eq!(
             flow,
-            Flow::Skip {
-                reason: "Tool approval timed out or cancelled".into()
-            }
+            ToolDispatchDecision::Deny("Tool approval timed out or cancelled".into())
         );
         let events = event_rx.try_iter().collect::<Vec<_>>();
         assert!(events.iter().any(|event| matches!(
@@ -468,7 +473,32 @@ mod tests {
             ],
         ]);
         let calls = Arc::new(AtomicUsize::new(0));
-        let (hook, event_rx, _approval_tx) = hook(true, false);
+        let (hook, event_rx, approval_tx) = hook(false, false);
+        let approval_events = event_rx.clone();
+        let approval = std::thread::spawn(move || {
+            let timeout = std::time::Duration::from_secs(5);
+            let AgentEvent::ToolCallStart {
+                call_id: started, ..
+            } = approval_events.recv_timeout(timeout).expect("tool start")
+            else {
+                panic!("expected tool start");
+            };
+            let AgentEvent::ToolApprovalNeeded { call_id, .. } = approval_events
+                .recv_timeout(timeout)
+                .expect("approval request")
+            else {
+                panic!("expected approval request");
+            };
+            assert_eq!(started, call_id);
+            approval_tx
+                .send(ToolApprovalDecision {
+                    call_id: call_id.clone(),
+                    allowed: true,
+                    reason: None,
+                })
+                .expect("send approval");
+            call_id
+        });
         let agent = AgentBuilder::new(model)
             .tool(ContractTool {
                 calls: calls.clone(),
@@ -492,13 +522,7 @@ mod tests {
         assert_eq!(final_output.as_deref(), Some("final answer"));
 
         let events = event_rx.try_iter().collect::<Vec<_>>();
-        let start_call_id = events.iter().find_map(|event| match event {
-            AgentEvent::ToolCallStart {
-                call_id, tool_name, ..
-            } if tool_name == ContractTool::NAME => Some(call_id.as_str()),
-            _ => None,
-        });
-        let start_call_id = start_call_id.expect("Con hook should emit the tool start");
+        let start_call_id = approval.join().expect("approval thread should finish");
         assert!(!start_call_id.is_empty());
         assert!(events.iter().any(|event| matches!(
             event,
@@ -506,9 +530,10 @@ mod tests {
                 call_id,
                 tool_name,
                 result,
-            } if call_id == start_call_id
+            } if call_id == &start_call_id
                 && tool_name == ContractTool::NAME
-                && result.contains("tool output")
+                && serde_json::from_str::<serde_json::Value>(result).ok()
+                    == Some(serde_json::json!({"value": "tool output"}))
         )));
         assert!(
             events
@@ -606,8 +631,8 @@ mod file_privacy_tests {
                     reason: Some("Do not read files".into()),
                 })
                 .unwrap();
-            let result = hook.on_tool_call(tool, "read-1", "{}").await;
-            assert!(matches!(result, Flow::Skip { .. }));
+            let result = hook.approve_tool_call(tool, "read-1", "{}").await;
+            assert!(matches!(result, ToolDispatchDecision::Deny(_)));
             let events: Vec<_> = event_rx.try_iter().collect();
             assert!(events.iter().any(|event| matches!(event,
                 AgentEvent::ToolApprovalNeeded { args, .. }
