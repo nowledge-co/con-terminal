@@ -133,6 +133,11 @@ manifest uses the con app icon and a fixed start URL, so a Home Screen
 shortcut never retains a pairing secret. The browser restores the
 selected surface from local storage and verifies access again on launch.
 
+The Canvas renderer draws each grapheme from Ghostty's cell data at its
+reported column. With DEC mode 2027 enabled, a joined emoji is one glyph
+draw spanning the native cell width. When that mode is off, the browser
+preserves the separate cells and their positions.
+
 ## Portable desktop preview
 
 On Windows and Linux, point a Cloudflare Tunnel protected by a self-hosted

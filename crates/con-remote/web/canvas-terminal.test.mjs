@@ -49,7 +49,10 @@ try {
   const next = draws.find(draw => draw[0] === "glyph" && draw[2] === "好");
   assert.equal(next[3] - wide[3], 16);
   assert.equal(wide[1], "rgb(204,102,102)");
-  assert.ok(draws.some(draw => draw[0] === "glyph" && draw[2].includes("🧑")));
+  // The fixture leaves DEC 2027 off. Respect the individual cells Ghostty
+  // gives us, even when their text would form a grapheme if concatenated.
+  assert.ok(draws.some(draw => draw[0] === "glyph" && draw[2] === "🧑"));
+  assert.ok(!draws.some(draw => draw[0] === "glyph" && draw[2] === "🧑🏽‍💻"));
   draws.length = 0;
   assert.equal(mirror.paint(), 0);
   assert.deepEqual(draws, []);
@@ -59,6 +62,14 @@ try {
   assert.ok(draws.some(draw => draw[0] === "glyph" && draw[2] === "C" && draw[4] === 124));
   assert.equal(await receive(encodeRecord(CHECKPOINT, 3n, snapshot), "2"), "disconnected");
   assert.equal(mirror.paint(), 36);
+  draws.length = 0;
+  const graphemeMode = new TextEncoder().encode("\u001b[?2027h\u001b[8;1H🧑🏽‍💻X");
+  assert.equal(await receive(encodeRecord(OUTPUT, 4n, graphemeMode), "3"), "disconnected");
+  mirror.paint();
+  const grapheme = draws.find(draw => draw[0] === "glyph" && draw[2] === "🧑🏽‍💻");
+  const adjacent = draws.find(draw => draw[0] === "glyph" && draw[2] === "X");
+  assert.ok(grapheme, "Ghostty's whole cluster is sent to Canvas in one draw");
+  assert.equal(adjacent[3] - grapheme[3], 16, "the adjacent cell keeps its native column");
   console.log("Canvas adapter verified against native Ghostty checkpoint and WASM dirty rows");
 } finally {
   mirror?.dispose();
