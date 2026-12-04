@@ -34,11 +34,12 @@ as that terminal's shell.
   Use a visible-first checkpoint for deep history, subject to a bounded
   encoded and decoded size. Large Kitty assets and user attachments have
   their own limits and scheduling.
-- The cover screen favors one surface. iPad or a wide inner display can
-  show more than one. Use viewport segments where supported and a native
-  layout bridge for folding features where needed. Moving into compact,
-  split-screen or tabletop layout preserves selection and stream. Viewing
-  never resizes the desktop PTY.
+- The cover screen favors one surface. iPad or a wide inner display keeps
+  the session list beside the selected terminal. Where the browser reports
+  viewport segments, book posture places the list and terminal on opposite
+  sides of the hinge. Tabletop posture keeps the terminal and the on-demand
+  list above the hinge, with input controls below. These changes preserve
+  selection and stream. Viewing never resizes the desktop PTY.
 
 ## Interactive ownership
 
@@ -143,8 +144,8 @@ the point of terminal input, including local paste and key handling.
 The origin serves the paired interface and local Ghostty engine from the same
 origin. The portable desktop build embeds the size-optimized Ghostty WASM
 engine built from the same pinned source as its native VT parser. Narrow screens show the selected terminal with an on-demand
-session list. Wide screens show the list beside the terminal. On browsers
-exposing horizontal viewport segments, the hinge sits between the columns.
+session list. Wide screens show the list beside the terminal. Browsers
+exposing viewport segments keep the terminal and its controls clear of the hinge.
 The terminal draws at device scale within a bounded pixel budget and offers
 fit-to-width without resizing the desktop PTY. Viewing and taking control
 are separate actions. Drafts are retained in the page when a session
@@ -245,8 +246,8 @@ applied-cursor target after replay reaches the live stream, including when
 nothing changed while the phone was asleep. The browser checks that cursor
 and renders it before enabling input. Text entered during a gap becomes a
 local draft. Native VT output has been exercised through a paired loopback subscription. The portable desktop preview publishes live workspaces and supports
-desktop-approved pairing. First-run connection setup, delivery
-through real push providers and mobile end-to-end tests remain. The macOS
+desktop-approved pairing and connection settings. Real push delivery and
+physical mobile device tests remain. The macOS
 embedded toolkit needs an authoritative surface checkpoint and ordered output
 boundary. The embedded C header currently exposes screen text and size.
 

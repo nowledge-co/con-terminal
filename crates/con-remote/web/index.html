@@ -38,64 +38,68 @@
       </section>
     </aside>
     <section id="terminal" class="terminal" aria-labelledby="terminal-title">
-      <div class="terminal-header">
-        <div class="heading">
-          <p id="terminal-location"></p>
-          <h1 id="terminal-title">Sessions</h1>
-        </div>
-        <button id="select-text" class="quiet-button" aria-controls="text-selection" aria-expanded="false" hidden>Select text</button>
-        <button id="fit" class="quiet-button" aria-pressed="false" hidden>Fit</button>
-      </div>
-      <div id="screen" class="screen">
-        <canvas id="terminal-canvas" aria-label="Live terminal output" hidden></canvas>
-        <div id="screen-message" class="screen-message" role="status">Choose a session</div>
-      </div>
-      <section id="text-selection" class="text-selection" aria-labelledby="selection-title" hidden>
-        <div class="selection-top">
-          <h2 id="selection-title">Visible text</h2>
-          <button id="selection-done" class="quiet-button" type="button">Done</button>
-        </div>
-        <textarea id="selection-text" aria-labelledby="selection-title" readonly spellcheck="false" wrap="off"></textarea>
-        <div class="selection-bottom">
-          <p id="selection-status" role="status"></p>
-          <button id="selection-copy" class="quiet-button" type="button">Copy</button>
-        </div>
-      </section>
-      <div id="control-bar" class="control-bar" hidden>
-        <button id="take-control" class="primary-button">Take control</button>
-        <div id="composer" class="composer" hidden>
-          <div class="key-row" aria-label="Terminal keys">
-            <button id="keyboard-control" class="key" data-modifier="control" aria-label="Control for next key" aria-pressed="false">Ctrl</button>
-            <button class="key" data-key="Escape">Esc</button><button class="key" data-key="Tab">Tab</button>
-            <button class="key" data-key="ArrowUp" aria-label="Up">↑</button>
-            <button class="key" data-key="ArrowDown" aria-label="Down">↓</button>
-            <button class="key" data-key="ArrowLeft" aria-label="Left">←</button>
-            <button class="key" data-key="ArrowRight" aria-label="Right">→</button>
-            <button class="key enter" data-key="Enter">Return</button>
+      <div class="terminal-view">
+        <div class="terminal-header">
+          <div class="heading">
+            <p id="terminal-location"></p>
+            <h1 id="terminal-title">Sessions</h1>
           </div>
-          <div class="compose-row">
-            <textarea id="input" aria-label="Terminal input" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Type in terminal"></textarea>
-            <button id="choose-image" class="icon-button" type="button" aria-label="Attach image" hidden>
-              <span class="icon image-icon" aria-hidden="true"></span>
-            </button>
-            <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+          <button id="select-text" class="quiet-button" aria-controls="text-selection" aria-expanded="false" hidden>Select text</button>
+          <button id="fit" class="quiet-button" aria-pressed="false" hidden>Fit</button>
+        </div>
+        <div id="screen" class="screen">
+          <canvas id="terminal-canvas" aria-label="Live terminal output" hidden></canvas>
+          <div id="screen-message" class="screen-message" role="status">Choose a session</div>
+        </div>
+        <section id="text-selection" class="text-selection" aria-labelledby="selection-title" hidden>
+          <div class="selection-top">
+            <h2 id="selection-title">Visible text</h2>
+            <button id="selection-done" class="quiet-button" type="button">Done</button>
           </div>
-          <div id="image-preview" class="image-preview" hidden>
-            <img id="image-thumb" alt="Image to attach">
-            <div class="image-meta"><strong id="image-name"></strong><small id="image-size"></small></div>
-            <button id="image-insert" class="quiet-button" type="button">Insert path</button>
-            <button id="image-remove" class="icon-button" type="button" aria-label="Remove image">
-              <span class="icon remove-icon" aria-hidden="true"></span>
-            </button>
+          <textarea id="selection-text" aria-labelledby="selection-title" readonly spellcheck="false" wrap="off"></textarea>
+          <div class="selection-bottom">
+            <p id="selection-status" role="status"></p>
+            <button id="selection-copy" class="quiet-button" type="button">Copy</button>
+          </div>
+        </section>
+      </div>
+      <div class="terminal-actions">
+        <div id="control-bar" class="control-bar" hidden>
+          <button id="take-control" class="primary-button">Take control</button>
+          <div id="composer" class="composer" hidden>
+            <div class="key-row" aria-label="Terminal keys">
+              <button id="keyboard-control" class="key" data-modifier="control" aria-label="Control for next key" aria-pressed="false">Ctrl</button>
+              <button class="key" data-key="Escape">Esc</button><button class="key" data-key="Tab">Tab</button>
+              <button class="key" data-key="ArrowUp" aria-label="Up">↑</button>
+              <button class="key" data-key="ArrowDown" aria-label="Down">↓</button>
+              <button class="key" data-key="ArrowLeft" aria-label="Left">←</button>
+              <button class="key" data-key="ArrowRight" aria-label="Right">→</button>
+              <button class="key enter" data-key="Enter">Return</button>
+            </div>
+            <div class="compose-row">
+              <textarea id="input" aria-label="Terminal input" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Type in terminal"></textarea>
+              <button id="choose-image" class="icon-button" type="button" aria-label="Attach image" hidden>
+                <span class="icon image-icon" aria-hidden="true"></span>
+              </button>
+              <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+            </div>
+            <div id="image-preview" class="image-preview" hidden>
+              <img id="image-thumb" alt="Image to attach">
+              <div class="image-meta"><strong id="image-name"></strong><small id="image-size"></small></div>
+              <button id="image-insert" class="quiet-button" type="button">Insert path</button>
+              <button id="image-remove" class="icon-button" type="button" aria-label="Remove image">
+                <span class="icon remove-icon" aria-hidden="true"></span>
+              </button>
+            </div>
           </div>
         </div>
+        <div id="input-notice" class="notice" role="status" hidden></div>
+        <button id="retry-input" class="quiet-button retry" hidden>Retry input</button>
+        <details id="drafts" class="notice" hidden>
+          <summary>Unsent text</summary>
+          <textarea id="draft-text" aria-label="Unsent text" rows="3" readonly></textarea>
+        </details>
       </div>
-      <div id="input-notice" class="notice" role="status" hidden></div>
-      <button id="retry-input" class="quiet-button retry" hidden>Retry input</button>
-      <details id="drafts" class="notice" hidden>
-        <summary>Unsent text</summary>
-        <textarea id="draft-text" aria-label="Unsent text" rows="3" readonly></textarea>
-      </details>
     </section>
   </main>
   <main id="setup" class="setup">

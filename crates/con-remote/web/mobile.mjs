@@ -21,7 +21,9 @@ const notifications = bindNotifications(ui.notifications, ui["notifications-togg
 const screen = ui.screen;
 const canvas = ui["terminal-canvas"];
 const storeKey = "con.remote.surface";
-const keyboardBreakpoint = matchMedia("(min-width: 720px), (horizontal-viewport-segments: 2)");
+const wideLayout = matchMedia("(min-width: 720px), (horizontal-viewport-segments: 2)");
+const tabletopLayout = matchMedia("(vertical-viewport-segments: 2)");
+const sidebarDocked = () => wideLayout.matches && !tabletopLayout.matches;
 const fragment = new URLSearchParams(location.hash.slice(1));
 const pairingCode = fragment.get("pair");
 let selectedId = fragment.get("surface");
@@ -80,7 +82,7 @@ function rememberSelection(id) {
 }
 
 function navigate(open, restoreFocus = false) {
-  const show = open && !keyboardBreakpoint.matches;
+  const show = open && !sidebarDocked();
   ui.workspace.toggleAttribute("data-navigating", show);
   ui["sessions-toggle"].setAttribute("aria-expanded", String(show));
   ui.terminal.inert = show;
@@ -508,14 +510,16 @@ async function refreshWorkspace({ retry = true } = {}) {
 }
 
 ui["sessions-toggle"].addEventListener("click", () => navigate(!ui.workspace.hasAttribute("data-navigating")));
-keyboardBreakpoint.addEventListener("change", () => navigate(false));
+for (const query of [wideLayout, tabletopLayout]) {
+  query.addEventListener("change", () => navigate(false));
+}
 ui.refresh.addEventListener("click", () => void refreshWorkspace());
 ui.tree.addEventListener("click", event => {
   const id = event.target.closest("[data-surface]")?.dataset.surface;
   if (!id) return;
   showSurface(findSurface(snapshot, id));
   drawTree();
-  navigate(false, !keyboardBreakpoint.matches);
+  navigate(false, !sidebarDocked());
 });
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
