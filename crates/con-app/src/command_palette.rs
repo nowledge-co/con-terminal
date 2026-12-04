@@ -62,35 +62,35 @@ const CLOSE_SURFACE_SHORTCUT: &str = "secondary-alt-shift-w";
 const CLOSE_SURFACE_SHORTCUT: &str = "alt-shift-x";
 
 const PALETTE_ACTIONS: &[PaletteAction] = &[
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     PaletteAction {
         id: "pair-mobile-view",
         label: "Pair Phone (View Only)…",
         shortcut: "",
         category: "Workspace",
     },
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     PaletteAction {
         id: "pair-mobile-control",
         label: "Pair Phone (Control)…",
         shortcut: "",
         category: "Workspace",
     },
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     PaletteAction {
         id: "mobile-devices",
         label: "Mobile Devices…",
         shortcut: "",
         category: "Workspace",
     },
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     PaletteAction {
         id: "start-mobile-access",
         label: "Start Mobile Access",
         shortcut: "",
         category: "Workspace",
     },
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     PaletteAction {
         id: "stop-mobile-access",
         label: "Stop Mobile Access",
@@ -338,9 +338,9 @@ pub struct CommandPalette {
     overlay_motion: MotionValue,
     handoff_enabled: bool,
     program_resume_available: bool,
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     mobile_configured: bool,
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     mobile_running: bool,
 }
 
@@ -375,9 +375,9 @@ impl CommandPalette {
             overlay_motion: MotionValue::new(0.0),
             handoff_enabled: true,
             program_resume_available: false,
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             mobile_configured: false,
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             mobile_running: false,
         }
     }
@@ -392,7 +392,7 @@ impl CommandPalette {
         self.program_resume_available = available;
     }
 
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub fn set_mobile_actions(&mut self, configured: bool, running: bool) {
         self.mobile_configured = configured;
         self.mobile_running = running;
@@ -453,11 +453,11 @@ impl CommandPalette {
         let available = |action: &&PaletteAction| match action.id {
             "handoff-agent" => handoff_enabled,
             "review-program-resume" => program_resume_available,
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             "pair-mobile-view" | "pair-mobile-control" => self.mobile_configured,
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             "mobile-devices" | "stop-mobile-access" => self.mobile_running,
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             "start-mobile-access" => self.mobile_configured && !self.mobile_running,
             _ => true,
         };

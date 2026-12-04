@@ -296,13 +296,13 @@ checkpoint operation on an embedded surface:
   re-enter Ghostty or perform network I/O. Serialize detach with callbacks,
   remove the observer before releasing its userdata, and keep off-thread
   consumers on owned records rather than a raw surface pointer.
-- Dispatch input on the owning window. Use the existing UTF-8 key text
-  path for committed text so bracketed-paste mode does not wrap each typed
-  chunk. Send semantic key press and release through the native encoder.
-  Check for window or surface bindings before dispatch, and keep pending
-  desktop key sequences outside the remote input path. Explicit paste and
-  image paths use the protected paste entry point. A denied paste is a
-  rejected operation.
+- Dispatch input on the owning window. Committed text goes directly to the
+  PTY so bracketed-paste mode does not wrap each typed chunk. Semantic keys
+  use Ghostty's native encoder for press and release, without entering the
+  desktop binding or pending key sequence paths. Explicit paste and image
+  paths use the protected paste entry point. A denied paste is a rejected
+  operation. TUI taps check the current mode and both renderer and parser
+  grid dimensions before queuing one combined mouse report.
 - Recheck the device grant, lease, live surface instance and desktop input
   generation at dispatch. macOS queues authorized claims and writes for
   the GPUI owner with a bounded capacity. The network task releases the
@@ -334,7 +334,11 @@ exact bytes for committed Chinese text, application cursor mode, Return,
 Kitty key press and release, and bracketed paste. It also verified that
 unsafe multiline paste was denied outside bracketed-paste mode and a
 configured close-surface binding could be identified before sending a key.
-The probe exercises the native input calls in isolation.
+The probe exercises the native input calls in isolation. The terminal-only
+ABI also passed a PTY test with Ctrl+W configured as a desktop close binding,
+an SGR mouse press and release, and a stale-grid tap that produced no bytes.
+The application endpoint checks the native owner thread, live surface
+incarnation and local input generation before invoking these calls.
 
 A separate loopback fixture relayed live AppKit/PTY captures through the Rust
 origin, using an Access assertion fixture and a narrow Chromium viewport.
@@ -363,9 +367,11 @@ provide the full capture ABI, whose callback and writer layouts are checked
 during the build. Registration stays idle until the first reader asks for a
 checkpoint. A macOS build with that ABI uses the embedded library to validate
 snapshot prefixes and builds the WASM engine separately. The release build
-does not link a second native Ghostty library. Mobile Access remains
-unavailable on macOS pending the approved embedding API and native input
-integration.
+does not link a second native Ghostty library. The settings, command
+palette, launch restore and notification paths use the same mobile host
+capability. On macOS that capability requires capture, terminal-only input
+and the packaged WASM engine. The current release dependency does not
+provide these native interfaces.
 
 [Ghostty embedding C API](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty.h)
 · [Ghostty VT snapshot API](https://lib.ghostty.org/vt/group__snapshot.html)

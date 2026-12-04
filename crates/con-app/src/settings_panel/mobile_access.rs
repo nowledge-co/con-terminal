@@ -80,9 +80,13 @@ impl MobileAccessFields {
 }
 
 impl SettingsPanel {
-    pub(super) fn render_mobile_access(&self, compact: bool, cx: &Context<Self>) -> Div {
+    pub(super) fn render_mobile_access(
+        &self,
+        fields: &MobileAccessFields,
+        compact: bool,
+        cx: &Context<Self>,
+    ) -> Div {
         let theme = cx.theme();
-        let fields = &self.mobile_access_fields;
         div().flex().flex_col().gap(px(8.0))
             .child(group_label("Mobile Access", theme))
             .child(card(theme, self.card_opacity())
@@ -153,8 +157,9 @@ mod tests {
         view.update(|window, cx| {
             panel.update(cx, |panel, cx| {
                 let saved = MobileAccessConfig::default();
-                assert!(panel.mobile_access_fields.read(&saved, false, cx).is_ok());
-                assert!(panel.mobile_access_fields.read(&saved, true, cx).is_err());
+                let fields = panel.mobile_access_fields.as_ref().unwrap();
+                assert!(fields.read(&saved, false, cx).is_ok());
+                assert!(fields.read(&saved, true, cx).is_err());
                 let configured = MobileAccessConfig {
                     origin: "https://terminal.example.com".into(),
                     access_team: "example-team".into(),
@@ -162,11 +167,8 @@ mod tests {
                     port: 8123,
                     start_on_launch: true,
                 };
-                panel.mobile_access_fields.reset(&configured, window, cx);
-                assert_eq!(
-                    panel.mobile_access_fields.read(&saved, true, cx).unwrap(),
-                    configured
-                );
+                fields.reset(&configured, window, cx);
+                assert_eq!(fields.read(&saved, true, cx).unwrap(), configured);
             });
         });
     }

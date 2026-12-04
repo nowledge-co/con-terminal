@@ -1206,6 +1206,8 @@ impl GhosttyApp {
                 .map(|handle| unsafe { remote_capture::CaptureOwner::embedded(handle) }),
             #[cfg(con_ghostty_surface_capture)]
             remote_source_id: OnceLock::new(),
+            remote_input_generation: AtomicU64::new(0),
+            surface_owner_thread: std::thread::current().id(),
             state,
             userdata_ptr: surface_userdata,
             tty_name: Mutex::new(None),
@@ -1242,6 +1244,8 @@ unsafe impl Sync for GhosttyApp {}
 
 #[cfg(any(test, con_ghostty_surface_capture))]
 mod remote_capture;
+mod remote_input;
+pub use remote_input::{NativeRemoteInput, NativeRemoteInputError};
 
 // ── GhosttyTerminal — a single terminal surface ─────────────
 
@@ -1256,6 +1260,8 @@ pub struct GhosttyTerminal {
     remote_capture: Option<remote_capture::CaptureOwner>,
     #[cfg(con_ghostty_surface_capture)]
     remote_source_id: OnceLock<uuid::Uuid>,
+    remote_input_generation: AtomicU64,
+    surface_owner_thread: std::thread::ThreadId,
     state: StateRef,
     /// Raw pointer to the Box<StateRef> we allocated for surface userdata.
     /// Must be recovered and freed when the terminal is dropped.
@@ -1294,7 +1300,14 @@ impl GhosttyTerminal {
         }
     }
 
+    pub(crate) fn mark_remote_input_observed(&self) {
+        if cfg!(con_ghostty_remote_input) {
+            self.remote_input_generation.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
     fn mark_input_observed(&self) {
+        self.mark_remote_input_observed();
         let mut state = self.state.lock();
         state.input_generation = state.input_generation.saturating_add(1);
     }
@@ -1620,6 +1633,9 @@ impl GhosttyTerminal {
 
     /// Send a mouse button event.
     pub fn send_mouse_button(&self, pressed: bool, button: MouseButton, mods: i32) -> bool {
+        if pressed {
+            self.mark_remote_input_observed();
+        }
         let state = if pressed {
             ffi::ghostty_input_mouse_state_e::GHOSTTY_MOUSE_PRESS
         } else {
@@ -1640,6 +1656,9 @@ impl GhosttyTerminal {
 
     /// Send mouse scroll event.
     pub fn send_mouse_scroll(&self, x: f64, y: f64, mods: i32) {
+        if x != 0.0 || y != 0.0 {
+            self.mark_remote_input_observed();
+        }
         unsafe { ffi::ghostty_surface_mouse_scroll(self.surface, x, y, mods) }
     }
 

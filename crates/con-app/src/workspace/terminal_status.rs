@@ -366,7 +366,7 @@ impl ConWorkspace {
     pub(super) fn refresh_terminal_presentation(&mut self, cx: &mut Context<Self>) {
         let now = Instant::now();
         let mut live = HashSet::new();
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         let mobile_running = Self::mobile_host_running(cx);
         let state = &mut self.terminal_presentation;
         for tab in &self.tabs {
@@ -487,12 +487,12 @@ impl ConWorkspace {
                     .upgrade()
                     .map(|terminal| terminal.take_program_events())
                     .unwrap_or_default();
-                #[cfg(any(target_os = "windows", target_os = "linux"))]
+                #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
                 let previous = (mobile_running && !events.is_empty())
                     .then(|| surface.status.program_snapshot().contribution().attention)
                     .flatten();
                 apply_program_events(&mut surface.status, events, now);
-                #[cfg(any(target_os = "windows", target_os = "linux"))]
+                #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
                 if let Some(previous) = previous
                     && let Some(kind) = mobile_notice(
                         Some(previous.state),
@@ -734,7 +734,7 @@ impl ConWorkspace {
     }
 }
 
-#[cfg(any(test, target_os = "windows", target_os = "linux"))]
+#[cfg(any(test, target_os = "macos", target_os = "windows", target_os = "linux"))]
 fn mobile_notice(
     previous: Option<program_status::State>,
     current: Option<program_status::State>,

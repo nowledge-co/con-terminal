@@ -125,10 +125,24 @@ fn build_macos() {
     let initial_output_restore_enabled = apply_embedded_initial_output_patch(&ghostty_dir);
     let include_dir = ghostty_dir.join("include");
     let optimize = ghostty_optimize();
-    let has_capture = fs::read_to_string(include_dir.join("ghostty.h"))
-        .is_ok_and(|header| embedded_surface_capture_available(&header));
+    let header = fs::read_to_string(include_dir.join("ghostty.h"))
+        .expect("read the embedded Ghostty ABI header");
+    let has_capture = embedded_surface_capture_available(&header);
+    let has_remote_input = has_capture
+        && [
+            "ghostty_surface_remote_text(",
+            "ghostty_surface_remote_key(",
+            "ghostty_surface_remote_paste(",
+            "ghostty_surface_remote_tap(",
+        ]
+        .iter()
+        .all(|declaration| header.contains(declaration));
 
     let mut ffi_abi = cc::Build::new();
+    if has_remote_input {
+        ffi_abi.define("CON_GHOSTTY_REMOTE_INPUT", None);
+        println!("cargo:rustc-cfg=con_ghostty_remote_input");
+    }
     if has_capture {
         ffi_abi.define("CON_GHOSTTY_SURFACE_CAPTURE", None);
     }

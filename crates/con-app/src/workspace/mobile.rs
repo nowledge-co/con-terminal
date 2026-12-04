@@ -1,6 +1,5 @@
 //! Opt-in portable backend host. Publication observes layouts without focusing
 //! a window or retaining a PTY after its desktop entity is closed.
-#![cfg_attr(target_os = "macos", allow(dead_code))]
 
 use std::{
     cell::Cell,
@@ -13,7 +12,7 @@ use std::{
 use anyhow::{Context as _, Result};
 use con_core::config::MobileAccessConfig;
 use con_ghostty::GhosttyTerminal;
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 use con_remote::push::NoticeKind;
 use con_remote::{
     Capability, Scope,
@@ -173,17 +172,96 @@ fn source_id(terminal: &GhosttyTerminal) -> Option<Uuid> {
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux"))]
-fn publish_terminal(origin: &RemoteOrigin, id: Uuid, terminal: &GhosttyTerminal) -> Option<Uuid> {
+fn publish_terminal(
+    origin: &RemoteOrigin,
+    id: Uuid,
+    terminal: &Arc<GhosttyTerminal>,
+) -> Option<Uuid> {
     let target = terminal.open_remote_terminal().ok()?;
     origin.publish_controlled_output(id, Arc::new(target.output), PortableControl(target.input))?;
     Some(target.source_id)
 }
 
 #[cfg(target_os = "macos")]
-fn publish_terminal(origin: &RemoteOrigin, id: Uuid, terminal: &GhosttyTerminal) -> Option<Uuid> {
+fn publish_terminal(
+    origin: &RemoteOrigin,
+    id: Uuid,
+    terminal: &Arc<GhosttyTerminal>,
+) -> Option<Uuid> {
     let source_id = terminal.remote_source_id()?;
-    origin.publish_output(id, terminal.open_remote_output()?)?;
+    let output = terminal.open_remote_output()?;
+    if let Some(input) = terminal.open_remote_input() {
+        origin.publish_controlled_output(id, output, NativeControl(input))?;
+    } else {
+        origin.publish_output(id, output)?;
+    }
     Some(source_id)
+}
+
+#[cfg(target_os = "macos")]
+struct NativeControl(con_ghostty::terminal::NativeRemoteInput);
+
+#[cfg(target_os = "macos")]
+impl con_remote::http::SurfaceInput for NativeControl {
+    fn claim(&mut self) -> Result<(), con_remote::http::SurfaceWriteError> {
+        self.0.claim().map_err(native_input_error)
+    }
+
+    fn supports_images(&self) -> bool {
+        true
+    }
+
+    fn insert_image_path(
+        &mut self,
+        path: &std::path::Path,
+    ) -> Result<(), con_remote::http::SurfaceWriteError> {
+        let text = crate::terminal_paste::quoted_paths_text(&[path.to_path_buf()])
+            .ok_or(con_remote::http::SurfaceWriteError::Rejected)?;
+        self.0.paste(&text).map_err(native_input_error)
+    }
+
+    fn apply(
+        &mut self,
+        input: con_remote::input::Input,
+    ) -> Result<(), con_remote::http::SurfaceWriteError> {
+        use con_remote::input::Input;
+
+        match input {
+            Input::Text(text) => self.0.text(&text),
+            Input::Paste(text) => self.0.paste(&text),
+            Input::Key { key, modifiers } => {
+                use con_ghostty::ffi::{
+                    GHOSTTY_MODS_ALT, GHOSTTY_MODS_CTRL, GHOSTTY_MODS_SHIFT, GHOSTTY_MODS_SUPER,
+                };
+                let mods = i32::from(modifiers.shift) * GHOSTTY_MODS_SHIFT
+                    | i32::from(modifiers.ctrl) * GHOSTTY_MODS_CTRL
+                    | i32::from(modifiers.alt) * GHOSTTY_MODS_ALT
+                    | i32::from(modifiers.meta) * GHOSTTY_MODS_SUPER;
+                self.0.key(&key.browser_name(), mods)
+            }
+            Input::Tap {
+                column,
+                row,
+                columns,
+                rows,
+            } => self.0.tap(column, row, columns, rows),
+            Input::Attachment(_) => return Err(con_remote::http::SurfaceWriteError::Rejected),
+        }
+        .map_err(native_input_error)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn native_input_error(
+    error: con_ghostty::terminal::NativeRemoteInputError,
+) -> con_remote::http::SurfaceWriteError {
+    use con_ghostty::terminal::NativeRemoteInputError;
+    use con_remote::http::SurfaceWriteError;
+    match error {
+        NativeRemoteInputError::LeaseLost => SurfaceWriteError::LeaseLost,
+        NativeRemoteInputError::Rejected => SurfaceWriteError::Rejected,
+        NativeRemoteInputError::Unavailable => SurfaceWriteError::Unavailable,
+    }
 }
 
 struct LocalSurface {
@@ -429,7 +507,7 @@ impl DesktopRemote {
 }
 
 impl ConWorkspace {
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub(super) fn notify_mobile_terminal(entity: EntityId, kind: NoticeKind, cx: &Context<Self>) {
         let Some(host) = cx
             .try_global::<MobileHost>()
@@ -478,6 +556,10 @@ impl ConWorkspace {
     }
 
     fn ensure_mobile_host(&self, only_paired: bool, cx: &mut Context<Self>) -> Result<()> {
+        anyhow::ensure!(
+            con_ghostty::mobile_host_supported(),
+            "This build does not include mobile terminal access."
+        );
         if let Some(host) = cx
             .try_global::<MobileHost>()
             .and_then(|host| host.0.as_ref())
@@ -536,7 +618,8 @@ impl ConWorkspace {
     }
 
     pub(super) fn restore_mobile_access(&self, cx: &mut Context<Self>) {
-        if self.is_quick_terminal
+        if !con_ghostty::mobile_host_supported()
+            || self.is_quick_terminal
             || self.window_close_prepared
             || !self.config.mobile.start_on_launch
             || cx.has_global::<MobileStartupChecked>()

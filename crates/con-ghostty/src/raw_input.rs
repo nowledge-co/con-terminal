@@ -10,6 +10,7 @@ impl GhosttyTerminal {
         if data.is_empty() {
             return Ok(true);
         }
+        self.mark_remote_input_observed();
         self.perform_binding_action(&raw_action(data))
     }
 }

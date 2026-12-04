@@ -37,6 +37,20 @@ _Static_assert(sizeof(ghostty_surface_capture_writer_s) == 2 * sizeof(void*),
 #undef ASSERT_CAPTURE_CALLBACK
 #endif
 
+#ifdef CON_GHOSTTY_REMOTE_INPUT
+typedef int (*con_remote_text_fn)(ghostty_surface_t, const uint8_t*, size_t);
+typedef int (*con_remote_key_fn)(ghostty_surface_t, const uint8_t*, size_t, ghostty_input_mods_e);
+typedef int (*con_remote_tap_fn)(ghostty_surface_t, uint16_t, uint16_t, uint16_t, uint16_t);
+_Static_assert(_Generic(&ghostty_surface_remote_text, con_remote_text_fn: 1, default: 0),
+               "remote text signature changed");
+_Static_assert(_Generic(&ghostty_surface_remote_paste, con_remote_text_fn: 1, default: 0),
+               "remote paste signature changed");
+_Static_assert(_Generic(&ghostty_surface_remote_key, con_remote_key_fn: 1, default: 0),
+               "remote key signature changed");
+_Static_assert(_Generic(&ghostty_surface_remote_tap, con_remote_tap_fn: 1, default: 0),
+               "remote tap signature changed");
+#endif
+
 _Static_assert(GHOSTTY_EMBEDDED_OSC_TERMINATOR_ST == 0, "embedded OSC ST value");
 _Static_assert(GHOSTTY_EMBEDDED_OSC_TERMINATOR_BEL == 1, "embedded OSC BEL value");
 

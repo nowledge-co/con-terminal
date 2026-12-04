@@ -697,17 +697,17 @@ impl ConWorkspace {
     ) {
         match event.action_id.as_str() {
             "review-program-resume" => self.review_saved_program(window, cx),
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             "pair-mobile-view" => self.pair_mobile_device(con_remote::Capability::View, window, cx),
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             "pair-mobile-control" => {
                 self.pair_mobile_device(con_remote::Capability::Control, window, cx)
             }
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             "mobile-devices" => self.open_mobile_devices(window, cx),
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             "stop-mobile-access" => self.stop_mobile_access(window, cx),
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             "start-mobile-access" => self.start_mobile_access(window, cx),
             "handoff-agent" => self.open_agent_handoff(&crate::HandoffAgent, window, cx),
             "new-window" => {
@@ -901,7 +901,7 @@ impl ConWorkspace {
             log::warn!("Automatic native session integration needs attention: {error}");
         }
         let old_keybindings = self.config.keybindings.clone();
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         if !self.config.mobile.same_connection(&full_config.mobile) {
             self.stop_mobile_access(window, cx);
         }

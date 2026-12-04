@@ -32,7 +32,7 @@ use std::sync::Arc;
 use url::Url;
 
 mod configuration;
-#[cfg(any(target_os = "windows", target_os = "linux", test))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
 mod mobile_access;
 #[cfg(target_os = "macos")]
 mod native_sessions;
@@ -326,8 +326,8 @@ pub struct SettingsPanel {
     #[cfg(target_os = "macos")]
     recording_resume_keybindings: Option<con_core::config::KeybindingConfig>,
 
-    #[cfg(any(target_os = "windows", target_os = "linux", test))]
-    mobile_access_fields: mobile_access::MobileAccessFields,
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+    mobile_access_fields: Option<mobile_access::MobileAccessFields>,
 
     // Network / proxy
     http_proxy_input: Entity<InputState>,
@@ -1621,9 +1621,9 @@ impl SettingsPanel {
             s.set_placeholder("Save as, e.g. flexoki-amber", window, cx);
             s
         });
-        #[cfg(any(target_os = "windows", target_os = "linux", test))]
-        let mobile_access_fields =
-            mobile_access::MobileAccessFields::new(&config.mobile, window, cx);
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+        let mobile_access_fields = (con_ghostty::mobile_host_supported() || cfg!(test))
+            .then(|| mobile_access::MobileAccessFields::new(&config.mobile, window, cx));
         let http_proxy_input = cx.new(|cx| {
             let mut s = InputState::new(window, cx);
             let val = config.network.http_proxy.clone().unwrap_or_default();
@@ -1943,7 +1943,7 @@ impl SettingsPanel {
             recording_key: None,
             #[cfg(target_os = "macos")]
             recording_resume_keybindings: None,
-            #[cfg(any(target_os = "windows", target_os = "linux", test))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
             mobile_access_fields,
             http_proxy_input,
             https_proxy_input,
@@ -2188,9 +2188,10 @@ impl SettingsPanel {
         self.provider_model_status = None;
         self.provider_model_status_error = false;
         self.set_recording_key(None);
-        #[cfg(any(target_os = "windows", target_os = "linux", test))]
-        self.mobile_access_fields
-            .reset(&self.config.mobile, window, cx);
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+        if let Some(fields) = &self.mobile_access_fields {
+            fields.reset(&self.config.mobile, window, cx);
+        }
         // Network / proxy — repopulate so reopening the panel shows current values.
         self.http_proxy_input.update(cx, |s, cx| {
             s.set_value(
@@ -2860,16 +2861,14 @@ impl SettingsPanel {
         );
         self.config.appearance.background_image_repeat = self.background_image_repeat;
 
-        #[cfg(any(target_os = "windows", target_os = "linux", test))]
-        {
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+        if let Some(fields) = &self.mobile_access_fields {
             let saved = self
                 .preview_snapshot
                 .as_ref()
                 .map(|config| &config.mobile)
                 .unwrap_or(&self.config.mobile);
-            self.config.mobile =
-                self.mobile_access_fields
-                    .read(saved, self.config.mobile.start_on_launch, cx)?;
+            self.config.mobile = fields.read(saved, self.config.mobile.start_on_launch, cx)?;
         }
 
         // Network / proxy
@@ -3786,10 +3785,11 @@ impl SettingsPanel {
                 mobile))),
         )
         .map(|general| {
-            #[cfg(any(target_os = "windows", target_os = "linux", test))]
-            { general.child(self.render_mobile_access(mobile, cx)) }
-            #[cfg(not(any(target_os = "windows", target_os = "linux", test)))]
-            { general }
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+            if let Some(fields) = &self.mobile_access_fields {
+                return general.child(self.render_mobile_access(fields, mobile, cx));
+            }
+            general
         })
         // Skills paths
         .child(

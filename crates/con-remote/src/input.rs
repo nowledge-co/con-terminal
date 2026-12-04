@@ -42,6 +42,28 @@ pub enum Key {
 }
 
 impl Key {
+    pub fn browser_name(&self) -> std::borrow::Cow<'static, str> {
+        match self {
+            Self::Enter => "Enter",
+            Self::Escape => "Escape",
+            Self::Tab => "Tab",
+            Self::Backspace => "Backspace",
+            Self::Delete => "Delete",
+            Self::ArrowUp => "ArrowUp",
+            Self::ArrowDown => "ArrowDown",
+            Self::ArrowLeft => "ArrowLeft",
+            Self::ArrowRight => "ArrowRight",
+            Self::Home => "Home",
+            Self::End => "End",
+            Self::PageUp => "PageUp",
+            Self::PageDown => "PageDown",
+            Self::Insert => "Insert",
+            Self::Function(number) => return format!("F{number}").into(),
+            Self::Character(value) => return value.to_string().into(),
+        }
+        .into()
+    }
+
     fn parse(value: &str) -> Option<Self> {
         Some(match value {
             "Enter" => Self::Enter,
