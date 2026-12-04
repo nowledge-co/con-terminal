@@ -123,14 +123,27 @@ impl Journal {
     }
 
     fn checkpoint_with_kind(&mut self, kind: Kind, bytes: Vec<u8>) -> Option<Record> {
-        if !kind.accepts(bytes.len()) {
+        let sequence = self.sequence.max(1);
+        let record = Self::checkpoint_record(sequence, kind, bytes)?;
+        self.sequence = sequence;
+        Some(record)
+    }
+
+    /// Assign the cursor captured with the parser state. The journal may have
+    /// advanced while the snapshot was being handed off by the native owner.
+    pub fn checkpoint_at(&self, sequence: u64, kind: Kind, bytes: Vec<u8>) -> Option<Record> {
+        if sequence > self.sequence {
             return None;
         }
-        if self.sequence == 0 {
-            self.sequence = 1;
+        Self::checkpoint_record(sequence, kind, bytes)
+    }
+
+    fn checkpoint_record(sequence: u64, kind: Kind, bytes: Vec<u8>) -> Option<Record> {
+        if sequence == 0 || !kind.is_checkpoint() || !kind.accepts(bytes.len()) {
+            return None;
         }
         Some(Record {
-            sequence: self.sequence,
+            sequence,
             kind,
             payload: bytes.into(),
         })
@@ -235,6 +248,37 @@ mod tests {
         assert_eq!(
             journal.replay_after(later.sequence, 64).unwrap()[0].payload(),
             b"b"
+        );
+    }
+
+    #[test]
+    fn checkpoint_keeps_the_native_cursor_when_output_arrives_before_publication() {
+        let mut journal = Journal::new(1024);
+        journal.invalidate();
+        let captured_at = 1;
+        let snapshot = b"captured screen".to_vec();
+        journal.resize(TerminalSize {
+            columns: 80,
+            rows: 24,
+            cell_width: 8,
+            cell_height: 16,
+        });
+        journal.output(b"later PTY output");
+
+        let record = journal
+            .checkpoint_at(captured_at, Kind::Checkpoint, snapshot.clone())
+            .unwrap();
+        assert_eq!(record.sequence, captured_at);
+        assert_eq!(record.payload(), snapshot);
+        let replay = journal.replay_after(record.sequence, 8).unwrap();
+        assert_eq!(replay.len(), 2);
+        assert_eq!((replay[0].sequence, replay[0].kind), (2, Kind::Resize));
+        assert_eq!(replay[1].sequence, 3);
+        assert_eq!(replay[1].payload(), b"later PTY output");
+        assert!(
+            journal
+                .checkpoint_at(4, Kind::Checkpoint, snapshot)
+                .is_none()
         );
     }
 

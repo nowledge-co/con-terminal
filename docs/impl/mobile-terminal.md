@@ -334,9 +334,20 @@ exact bytes for committed Chinese text, application cursor mode, Return,
 Kitty key press and release, and bracketed paste. It also verified that
 unsafe multiline paste was denied outside bracketed-paste mode and a
 configured close-surface binding could be identified before sending a key.
-The probe exercises the native input calls in isolation. The current macOS
-host keeps Mobile Access unavailable while the embedding API and native
-input integration are pending.
+The probe exercises the native input calls in isolation.
+
+A separate loopback fixture relayed live AppKit/PTY captures through the Rust
+origin, using an Access assertion fixture and a narrow Chromium viewport.
+It verified entry from an alternate-screen checkpoint, primary-screen replay
+from the PTY, palette and reset resnapshots within one epoch, and clearing the
+view after the native surface was removed. A second browser attached after
+output had advanced and restored the older checkpoint followed by its replay.
+Applying the palette also emitted
+a resize at the existing grid size. The reset checkpoint carried the actual
+native cursor after that resize rather than an inferred next sequence. The
+fixture relays the native captures in distinct phases. The current macOS host
+keeps Mobile Access unavailable while the embedding API and native integration
+are pending.
 
 [Ghostty embedding C API](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty.h)
 · [Ghostty VT snapshot API](https://lib.ghostty.org/vt/group__snapshot.html)
