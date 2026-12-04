@@ -11,6 +11,8 @@ use std::{
 use anyhow::{Context as _, Result};
 use con_core::config::MobileAccessConfig;
 use con_ghostty::GhosttyTerminal;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+use con_remote::push::NoticeKind;
 use con_remote::{
     Capability, Scope,
     cloudflare::AccessVerifier,
@@ -18,6 +20,7 @@ use con_remote::{
         RemoteOrigin, WorkspaceLayout, WorkspacePane, WorkspaceSurface, WorkspaceTab,
         WorkspaceWindow,
     },
+    push::PushSender,
 };
 use gpui::{BorrowAppContext, PromptButton, PromptLevel};
 use gpui_component::{WindowExt, notification::Notification};
@@ -255,6 +258,13 @@ impl DesktopRemote {
         origin
             .install_mobile_engine(wasm)
             .map_err(|_| anyhow::anyhow!("The Ghostty VT engine is invalid."))?;
+        let push_key = con_paths::app_data_dir().join("mobile-push.key");
+        match PushSender::load_or_create(&push_key, "https://con.nowledge.co") {
+            Ok(sender) => {
+                origin.install_push_sender(sender);
+            }
+            Err(error) => log::warn!("Mobile notifications unavailable: {:?}", error.kind()),
+        }
         let listener = runtime
             .block_on(RemoteOrigin::bind(config.port))
             .context("Could not bind the mobile loopback port.")?;
@@ -351,6 +361,29 @@ impl DesktopRemote {
 }
 
 impl ConWorkspace {
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    pub(super) fn notify_mobile_terminal(entity: EntityId, kind: NoticeKind, cx: &Context<Self>) {
+        let Some(host) = cx
+            .try_global::<MobileHost>()
+            .and_then(|host| host.0.as_ref())
+        else {
+            return;
+        };
+        let Some(surface) = host
+            .registry
+            .entries
+            .get(&entity)
+            .filter(|entry| entry.source.is_some())
+        else {
+            return;
+        };
+        let id = surface.id;
+        let origin = host.origin.clone();
+        host._runtime.spawn(async move {
+            origin.notify_terminal(id, kind).await;
+        });
+    }
+
     pub(super) fn copy_mobile_link(
         &mut self,
         capability: Capability,

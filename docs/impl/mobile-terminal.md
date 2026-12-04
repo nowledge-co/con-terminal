@@ -174,13 +174,23 @@ device's output and input without disconnecting other paired devices.
 
 ## Notifications
 
-Events such as an agent waiting for input originate on the host. Deduplicate
-per surface and event, and suppress notifications already visible on that
-device. Default push text omits the terminal transcript and project paths.
-A notification opens a surface address and runs normal authentication again.
-Safari Home Screen apps and supported Android browsers can use Web Push.
-Native shells can bridge APNs and other platform delivery later. Tunnel
-connectivity and notification delivery are independent.
+In **Sessions → Notifications**, turn on alerts for this paired device. On
+iPhone and iPad, first add con to the Home Screen and open it from there.
+Supported Android browsers can subscribe directly. The browser asks for
+permission when you turn alerts on.
+
+The host sends generic notices for terminal attention requests and for
+explicit program reports that move from working to waiting or finished.
+A device viewing the same live terminal receives no push. The host spaces
+notices from a terminal at least five seconds apart. Text contains neither
+the transcript nor project paths, and selecting the notification opens the
+surface through normal authentication. Revoking a device or stopping mobile
+access also removes its host subscription.
+
+The desktop stores a separate local Web Push signing key. Device subscriptions
+last for the current pairing and must be enabled again after re-pairing. Push
+delivery is independent of the Tunnel. A push provider can display a notice
+only after the host has sent it, so a sleeping desktop cannot originate alerts.
 
 ## Implementation status
 
@@ -196,7 +206,7 @@ The origin also streams output from a registered source and the browser
 client passes those records to the Ghostty renderer. Native VT output
 has been exercised through a paired loopback subscription. The portable desktop preview publishes live workspaces and supports
 desktop-approved pairing. First-run connection setup, persistent device
-grants, live push and mobile end-to-end tests remain. The macOS
+grants, delivery through real push providers and mobile end-to-end tests remain. The macOS
 embedded toolkit needs an authoritative surface checkpoint and ordered output
 boundary. The embedded C header currently exposes screen text and size.
 

@@ -91,9 +91,22 @@ h2 { margin: 0; font-size: 16px; letter-spacing: -.025em; }
 .refresh-icon { --symbol: url("/assets/arrow-clockwise.svg"); }
 .terminal-icon { --symbol: url("/assets/terminal-window.svg"); }
 .tree { padding-top: 7px; }
-.tree section + section { margin-top: 18px; }
-.tree h3, .tree h4 { margin: 5px 10px; color: var(--muted); font-size: 12px; font-weight: 580; overflow-wrap: anywhere; }
-.tree h3 { font-size: 13px; color: var(--ink); }
+.notification-setting {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 8px; margin-top: 22px; padding: 7px 6px 7px 10px;
+  background: var(--hover); border-radius: 12px;
+}
+.notification-setting h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.notification-setting p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.notification-setting button { font-size: 12px; white-space: nowrap; }
+.workspace-window + .workspace-window { margin-top: 19px; }
+.workspace-tab + .workspace-tab { margin-top: 12px; }
+.window-label, .tab-label { margin: 4px 10px 6px; overflow-wrap: anywhere; }
+.window-label { font-size: 14px; font-weight: 630; letter-spacing: -.012em; }
+.tab-label { color: var(--muted); font-size: 12px; font-weight: 590; }
+.workspace-pane + .workspace-pane { margin-top: 3px; }
+.surface-stack { background: var(--fill); padding: 3px; border-radius: 12px; }
+.surface-stack .session { padding-inline: 7px; }
 .session {
   width: 100%; min-height: 44px; border-radius: 10px; padding: 8px 10px; text-align: start;
   background: transparent; display: grid; grid-template-columns: 17px minmax(0, 1fr); gap: 10px; align-items: center;

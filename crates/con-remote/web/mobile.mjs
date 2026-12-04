@@ -2,6 +2,7 @@ import { openCanvasTerminal } from "./canvas-terminal.mjs";
 import { TerminalControl } from "./terminal-control.mjs";
 import { bindTerminalInput } from "./terminal-input.mjs";
 import { TerminalOutput, followVisibleOutput } from "./terminal-output.mjs";
+import { bindNotifications } from "./notifications.mjs";
 import { findSurface, readWorkspace } from "./workspace.mjs";
 
 const ui = Object.fromEntries([
@@ -12,8 +13,10 @@ const ui = Object.fromEntries([
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
   "pair-confirmation", "pair-number", "pair-cancel",
   "choose-image", "image-file",
+  "notifications", "notifications-toggle", "notifications-detail",
   "image-preview", "image-thumb", "image-name", "image-size", "image-insert", "image-remove",
 ].map(id => [id, document.getElementById(id)]));
+const notifications = bindNotifications(ui.notifications, ui["notifications-toggle"], ui["notifications-detail"]);
 const screen = ui.screen;
 const canvas = ui["terminal-canvas"];
 const storeKey = "con.remote.surface";
@@ -85,21 +88,36 @@ function navigate(open, restoreFocus = false) {
 }
 
 function drawTree() {
-  const groups = [];
-  for (const window of snapshot.windows) {
+  const focused = ui.tree.contains(document.activeElement)
+    ? document.activeElement.dataset.surface : undefined;
+  const groups = snapshot.windows.map((window, index) => {
     const group = document.createElement("section");
-    if (window.title && snapshot.windows.length > 1) {
+    group.className = "workspace-window";
+    if (snapshot.windows.length > 1) {
       const heading = document.createElement("h3");
-      heading.textContent = window.title;
+      heading.className = "window-label";
+      heading.textContent = window.title || `Window ${index + 1}`;
       group.append(heading);
     }
     for (const tab of window.tabs) {
-      if (tab.title && (window.tabs.length > 1 || tab.panes.some(pane => pane.surfaces.length > 1))) {
+      const tabGroup = document.createElement("div");
+      tabGroup.className = "workspace-tab";
+      const single = tab.panes.length === 1 && tab.panes[0].surfaces.length === 1
+        ? tab.panes[0].surfaces[0] : null;
+      if (tab.title && (!single || tab.title !== single.title)) {
         const heading = document.createElement("h4");
+        heading.className = "tab-label";
         heading.textContent = tab.title;
-        group.append(heading);
+        tabGroup.append(heading);
       }
-      for (const pane of tab.panes) {
+      for (const [index, pane] of tab.panes.entries()) {
+        const stack = document.createElement("div");
+        stack.className = "workspace-pane";
+        if (tab.panes.length > 1) {
+          stack.setAttribute("role", "group");
+          stack.setAttribute("aria-label", `Pane ${index + 1}`);
+        }
+        if (pane.surfaces.length > 1) stack.classList.add("surface-stack");
         for (const surface of pane.surfaces) {
           const button = document.createElement("button");
           button.type = "button";
@@ -112,12 +130,14 @@ function drawTree() {
           const title = document.createElement("span");
           title.textContent = surface.title || "Terminal";
           button.append(icon, title);
-          group.append(button);
+          stack.append(button);
         }
+        tabGroup.append(stack);
       }
+      group.append(tabGroup);
     }
-    groups.push(group);
-  }
+    return group;
+  });
   if (!groups.length) {
     const message = document.createElement("p");
     message.className = "notice";
@@ -125,6 +145,11 @@ function drawTree() {
     groups.push(message);
   }
   ui.tree.replaceChildren(...groups);
+  if (focused) {
+    const row = [...ui.tree.querySelectorAll("[data-surface]")]
+      .find(button => button.dataset.surface === focused);
+    (row ?? ui.refresh).focus({ preventScroll: true });
+  }
 }
 
 function setDrafts(id, pending) {
@@ -357,6 +382,7 @@ async function refreshWorkspace({ retry = true } = {}) {
       if (showingInvitation) return;
       if (result.status === 401 || result.status === 403) {
         clearSession();
+        notifications.reset();
         ui.setup.hidden = false;
         ui.workspace.hidden = true;
         ui["sessions-toggle"].hidden = true;
@@ -372,6 +398,7 @@ async function refreshWorkspace({ retry = true } = {}) {
       ui["sessions-toggle"].hidden = false;
       showSurface(findSurface(snapshot, selectedId));
       if (changed || wasClosed) drawTree();
+      if (wasClosed) void notifications.prepare();
       if (!session) connection("ready", "Connected");
     } catch {
       connection("retry", "Reconnecting");

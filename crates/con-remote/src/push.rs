@@ -1,5 +1,10 @@
 //! Web Push delivery for short-lived, privacy-preserving terminal notices.
-use std::time::Duration;
+use std::{
+    fs::{self, File},
+    io::{self, Read, Write as _},
+    path::Path,
+    time::Duration,
+};
 
 use reqwest::{Client, StatusCode, redirect::Policy};
 use serde::Serialize;
@@ -81,6 +86,49 @@ impl PushSender {
         Some(Self { protocol, http })
     }
 
+    /// Initialize the host identity once, without replacing an existing key.
+    pub fn load_or_create(path: &Path, contact: &str) -> io::Result<Self> {
+        fn load(file: File) -> io::Result<VapidKey> {
+            let mut encoded = String::new();
+            file.take(65).read_to_string(&mut encoded)?;
+            if encoded.len() > 64 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Oversized push key",
+                ));
+            }
+            encoded
+                .parse()
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Invalid push key"))
+        }
+
+        let key = match File::open(path) {
+            Ok(file) => load(file)?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let parent = path
+                    .parent()
+                    .filter(|parent| !parent.as_os_str().is_empty())
+                    .ok_or_else(|| {
+                        io::Error::new(io::ErrorKind::InvalidInput, "Missing key directory")
+                    })?;
+                fs::create_dir_all(parent)?;
+                let key = VapidKey::generate();
+                let mut staged = tempfile::NamedTempFile::new_in(parent)?;
+                staged.write_all(key.to_base64().as_bytes())?;
+                staged.as_file().sync_all()?;
+                match staged.persist_noclobber(path) {
+                    Ok(_) => key,
+                    Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {
+                        load(File::open(path)?)?
+                    }
+                    Err(error) => return Err(error.error),
+                }
+            }
+            Err(error) => return Err(error),
+        };
+        Self::new(key, contact).ok_or_else(|| io::Error::other("Could not initialize Web Push"))
+    }
+
     pub fn public_key(&self) -> &str {
         self.protocol.public_key()
     }
@@ -130,6 +178,25 @@ mod tests {
     use super::*;
     use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
     use webpush::UserAgent;
+
+    #[test]
+    fn host_identity_survives_restarts_and_a_malformed_key_is_preserved() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("keys/web-push");
+        let load = || PushSender::load_or_create(&path, "https://con.nowledge.co");
+        assert_eq!(load().unwrap().public_key(), load().unwrap().public_key());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            assert_eq!(
+                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+        fs::write(&path, "damaged key").unwrap();
+        assert_eq!(load().err().unwrap().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(fs::read_to_string(path).unwrap(), "damaged key");
+    }
 
     #[test]
     fn notifications_cannot_redirect_to_a_user_supplied_host() {

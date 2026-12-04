@@ -99,6 +99,7 @@ pub(super) async fn asset(
         ),
         "canvas-terminal.mjs" => script!("canvas-terminal.mjs"),
         "input-queue.mjs" => script!("input-queue.mjs"),
+        "notifications.mjs" => script!("notifications.mjs"),
         "records.mjs" => script!("records.mjs"),
         "terminal-control.mjs" => script!("terminal-control.mjs"),
         "terminal-input.mjs" => script!("terminal-input.mjs"),

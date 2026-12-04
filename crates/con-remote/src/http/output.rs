@@ -30,7 +30,7 @@ const WRITE_DEADLINE: Duration = Duration::from_secs(5);
 
 #[derive(Clone)]
 pub(super) struct PublishedOutput {
-    epoch: Uuid,
+    pub(super) epoch: Uuid,
     source: Arc<dyn SurfaceOutput>,
 }
 
@@ -73,6 +73,7 @@ impl RemoteOrigin {
         surface.endpoint = endpoint;
         surface.owner.desktop_input();
         surface.output = Some(PublishedOutput { epoch, source });
+        surface.last_notice = None;
         desktop.images.unpublish(id);
         self.0.output_changed.send_replace(());
         Some(epoch)
@@ -251,6 +252,36 @@ struct SubscriptionState {
     _slot: OwnedSemaphorePermit,
 }
 
+// Scope presence to the socket and source epoch, including reconnect overlap.
+struct Viewer {
+    origin: RemoteOrigin,
+    key: (DeviceId, Uuid, Uuid),
+}
+
+impl Viewer {
+    fn track(origin: RemoteOrigin, key: (DeviceId, Uuid, Uuid)) -> Self {
+        {
+            let mut desktop = origin.0.desktop.lock().expect("remote desktop state");
+            *desktop.viewers.entry(key).or_default() += 1;
+        }
+        Self { origin, key }
+    }
+}
+
+impl Drop for Viewer {
+    fn drop(&mut self) {
+        let mut desktop = self.origin.0.desktop.lock().expect("remote desktop state");
+        if let std::collections::hash_map::Entry::Occupied(mut entry) =
+            desktop.viewers.entry(self.key)
+        {
+            *entry.get_mut() -= 1;
+            if *entry.get() == 0 {
+                entry.remove();
+            }
+        }
+    }
+}
+
 impl SubscriptionState {
     fn authorized(&self) -> bool {
         if tokio::time::Instant::now() >= self.expires {
@@ -272,6 +303,10 @@ impl SubscriptionState {
         if !self.authorized() || !send(&mut socket, Message::Text(epoch.into())).await {
             return;
         }
+        let _viewer = Viewer::track(
+            self.origin.clone(),
+            (self.device, self.surface, self.output.epoch),
+        );
         let mut ping =
             tokio::time::interval_at(tokio::time::Instant::now() + PING_INTERVAL, PING_INTERVAL);
         loop {
@@ -326,4 +361,28 @@ async fn send(socket: &mut WebSocket, message: Message) -> bool {
         tokio::time::timeout(WRITE_DEADLINE, socket.send(message)).await,
         Ok(Ok(()))
     )
+}
+
+#[cfg(test)]
+#[test]
+fn overlapping_reconnects_keep_presence_until_the_last_socket_closes() {
+    let origin = RemoteOrigin::new(
+        "https://mobile.example",
+        crate::cloudflare::AccessVerifier::new("fixture", "fixture").unwrap(),
+        Duration::from_secs(60),
+    )
+    .unwrap();
+    let key = (
+        DeviceId::from_uuid(Uuid::new_v4()),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+    );
+    let first = Viewer::track(origin.clone(), key);
+    let reconnect = Viewer::track(origin.clone(), key);
+    let viewers = || origin.0.desktop.lock().unwrap().viewers.get(&key).copied();
+    assert_eq!(viewers(), Some(2));
+    drop(first);
+    assert_eq!(viewers(), Some(1));
+    drop(reconnect);
+    assert_eq!(viewers(), None);
 }

@@ -586,11 +586,16 @@ impl ConWorkspace {
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     pub(crate) fn on_terminal_desktop_notification(
         &mut self,
-        _entity: &Entity<GhosttyView>,
+        entity: &Entity<GhosttyView>,
         event: &GhosttyDesktopNotification,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        Self::notify_mobile_terminal(
+            entity.entity_id(),
+            con_remote::push::NoticeKind::Attention,
+            cx,
+        );
         let title = if event.0.title.is_empty() {
             "con".to_owned()
         } else {

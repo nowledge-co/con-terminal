@@ -1,6 +1,9 @@
 //! A push subscription belongs to the same authenticated device as terminal
 //! access. Neither the subscription nor its endpoint is returned to clients.
-use std::{sync::Arc, time::Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use axum::{
     Json,
@@ -29,21 +32,35 @@ impl RemoteOrigin {
         let Ok(_slot) = self.0.push_slots.try_acquire() else {
             return;
         };
-        let recipients: Vec<_> = {
-            let desktop = self.0.desktop.lock().expect("remote desktop state");
+        let (epoch, recipients): (_, Vec<_>) = {
+            let mut desktop = self.0.desktop.lock().expect("remote desktop state");
             let now = Instant::now();
-            desktop
+            let Some(published) = desktop.surfaces.get_mut(&surface) else {
+                return;
+            };
+            if published
+                .last_notice
+                .is_some_and(|last| now.duration_since(last) < Duration::from_secs(5))
+            {
+                return;
+            }
+            published.last_notice = Some(now);
+            let Some(epoch) = published.output.as_ref().map(|output| output.epoch) else {
+                return;
+            };
+            let recipients = desktop
                 .subscriptions
                 .iter()
-                .filter(|(device, _)| eligible(&desktop, **device, surface, now))
+                .filter(|(device, _)| eligible(&desktop, **device, surface, epoch, now))
                 .map(|(&device, subscription)| (device, Arc::clone(subscription)))
-                .collect()
+                .collect();
+            (epoch, recipients)
         };
         futures::future::join_all(recipients.into_iter().map(
             |(device, subscription)| async move {
                 {
                     let desktop = self.0.desktop.lock().expect("remote desktop state");
-                    if !eligible(&desktop, device, surface, Instant::now())
+                    if !eligible(&desktop, device, surface, epoch, Instant::now())
                         || !current_subscription(&desktop, device, &subscription)
                     {
                         return;
@@ -76,11 +93,19 @@ impl RemoteOrigin {
     }
 }
 
-fn eligible(desktop: &DesktopState, device: DeviceId, surface: Uuid, now: Instant) -> bool {
+fn eligible(
+    desktop: &DesktopState,
+    device: DeviceId,
+    surface: Uuid,
+    epoch: Uuid,
+    now: Instant,
+) -> bool {
     desktop
         .surfaces
         .get(&surface)
-        .is_some_and(|surface| surface.output.is_some())
+        .and_then(|surface| surface.output.as_ref())
+        .is_some_and(|output| output.epoch == epoch)
+        && !desktop.viewers.contains_key(&(device, surface, epoch))
         && desktop
             .authority
             .permits(device, surface, Capability::View, now)

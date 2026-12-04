@@ -81,6 +81,7 @@ struct Surface {
     owner: InputOwner,
     endpoint: Option<Box<dyn SurfaceInput>>,
     output: Option<output::PublishedOutput>,
+    last_notice: Option<Instant>,
 }
 
 struct DesktopState {
@@ -89,6 +90,7 @@ struct DesktopState {
     workspace: WorkspaceLayout,
     images: ImageStaging,
     subscriptions: HashMap<DeviceId, Arc<crate::push::PushSubscription>>,
+    viewers: HashMap<(DeviceId, Uuid, Uuid), usize>,
 }
 
 struct OriginState {
@@ -134,6 +136,7 @@ impl RemoteOrigin {
                 workspace: WorkspaceLayout::default(),
                 images: ImageStaging::default(),
                 subscriptions: HashMap::new(),
+                viewers: HashMap::new(),
             }),
             output_changed: watch::Sender::new(()),
             stream_slots: Arc::new(Semaphore::new(16)),
@@ -261,6 +264,7 @@ impl RemoteOrigin {
                     owner: InputOwner::new(id),
                     endpoint,
                     output: None,
+                    last_notice: None,
                 },
             );
         id
