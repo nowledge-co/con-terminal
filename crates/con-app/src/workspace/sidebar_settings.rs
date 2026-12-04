@@ -707,6 +707,8 @@ impl ConWorkspace {
             "mobile-devices" => self.open_mobile_devices(window, cx),
             #[cfg(any(target_os = "windows", target_os = "linux"))]
             "stop-mobile-access" => self.stop_mobile_access(window, cx),
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            "start-mobile-access" => self.start_mobile_access(window, cx),
             "handoff-agent" => self.open_agent_handoff(&crate::HandoffAgent, window, cx),
             "new-window" => {
                 cx.dispatch_action(&crate::NewWindow);

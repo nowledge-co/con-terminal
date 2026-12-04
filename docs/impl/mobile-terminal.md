@@ -167,8 +167,12 @@ a six-digit code. Choose **Allow** only after matching the code on your phone.
 Closing the window cancels an invitation that still needs approval. All ordinary windows contribute their live terminal surfaces. Detached panes
 and tabs retain surface IDs. A replaced PTY retains its surface ID and starts
 a new output epoch. **Stop Mobile Access** closes the listener, revokes
-devices and releases all capture journals. The mobile service does not start
-automatically. Saving changed connection settings stops the previous listener.
+devices and releases all capture journals. The mobile service does not start automatically. After restarting con, choose
+**Start Mobile Access** to let previously paired phones reconnect without a new
+code. Workspace grants last up to 12 hours from approval and remain bound to
+the same Access application and signed account. Changing the Access application
+invalidates the saved approvals. Single-terminal grants stay tied to the live
+host instance. Saving changed connection settings stops the previous listener.
 
 Open **Mobile Devices…** in the desktop command palette to review active
 pairings. The list shows the verified account, what the device can access,
@@ -190,8 +194,9 @@ the transcript nor project paths, and selecting the notification opens the
 surface through normal authentication. Revoking a device or stopping mobile
 access also removes its host subscription.
 
-The desktop stores a separate local Web Push signing key. Device subscriptions
-last for the current pairing and must be enabled again after re-pairing. Push
+The desktop stores a separate local Web Push signing key. An opted-in
+subscription reconnects with its approved device after a desktop restart.
+If the signing key changes or the device pairs again, turn alerts on again. Push
 delivery is independent of the Tunnel. A push provider can display a notice
 only after the host has sent it, so a sleeping desktop cannot originate alerts.
 
@@ -208,8 +213,9 @@ Access verification, pairing and ordered input to a registered fixture.
 The origin also streams output from a registered source and the browser
 client passes those records to the Ghostty renderer. Native VT output
 has been exercised through a paired loopback subscription. The portable desktop preview publishes live workspaces and supports
-desktop-approved pairing. First-run connection setup, persistent device
-grants, delivery through real push providers and mobile end-to-end tests remain. The macOS
+desktop-approved pairing. First-run connection setup,
+restoration of the exact selected terminal across desktop restart, delivery
+through real push providers and mobile end-to-end tests remain. The macOS
 embedded toolkit needs an authoritative surface checkpoint and ordered output
 boundary. The embedded C header currently exposes screen text and size.
 

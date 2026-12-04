@@ -49,10 +49,13 @@ impl RemoteOrigin {
                 return;
             };
             let recipients = desktop
-                .subscriptions
-                .iter()
-                .filter(|(device, _)| eligible(&desktop, **device, surface, epoch, now))
-                .map(|(&device, subscription)| (device, Arc::clone(subscription)))
+                .authority
+                .subscriptions()
+                .filter(|(device, subscription)| {
+                    subscription.application_server_key() == sender.public_key()
+                        && eligible(&desktop, *device, surface, epoch, now)
+                })
+                .map(|(device, subscription)| (device, Arc::clone(subscription)))
                 .collect();
             (epoch, recipients)
         };
@@ -69,7 +72,7 @@ impl RemoteOrigin {
                 if sender.send(&subscription, surface, kind).await == Delivery::Expired {
                     let mut desktop = self.0.desktop.lock().expect("remote desktop state");
                     if current_subscription(&desktop, device, &subscription) {
-                        desktop.subscriptions.remove(&device);
+                        let _ = desktop.authority.set_subscription(device, None);
                     }
                 }
             },
@@ -117,8 +120,8 @@ fn current_subscription(
     subscription: &Arc<PushSubscription>,
 ) -> bool {
     desktop
-        .subscriptions
-        .get(&device)
+        .authority
+        .subscription(device)
         .is_some_and(|current| Arc::ptr_eq(current, subscription))
 }
 
@@ -134,13 +137,13 @@ pub(super) async fn status(
 ) -> Result<Json<NotificationStatus>, StatusCode> {
     origin
         .notification_device(&headers, |desktop, device| {
+            let key = origin.0.push.get().map(PushSender::public_key);
             Json(NotificationStatus {
-                application_server_key: origin
-                    .0
-                    .push
-                    .get()
-                    .map(|sender| sender.public_key().into()),
-                subscribed: desktop.subscriptions.contains_key(&device),
+                application_server_key: key.map(str::to_owned),
+                subscribed: desktop
+                    .authority
+                    .subscription(device)
+                    .is_some_and(|subscription| key == Some(subscription.application_server_key())),
             })
         })
         .await
@@ -153,13 +156,14 @@ pub(super) async fn subscribe(
 ) -> Result<StatusCode, StatusCode> {
     origin
         .notification_device(&headers, |desktop, device| {
-            if origin.0.push.get().is_none() {
-                return Err(StatusCode::SERVICE_UNAVAILABLE);
-            }
-            let subscription =
-                PushSubscription::validate(subscription).ok_or(StatusCode::BAD_REQUEST)?;
-            desktop.subscriptions.insert(device, Arc::new(subscription));
-            Ok(StatusCode::NO_CONTENT)
+            let sender = origin.0.push.get().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+            let subscription = PushSubscription::validate(subscription, sender.public_key())
+                .ok_or(StatusCode::BAD_REQUEST)?;
+            desktop
+                .authority
+                .set_subscription(device, Some(Arc::new(subscription)))
+                .map(|()| StatusCode::NO_CONTENT)
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
         })
         .await?
 }
@@ -170,8 +174,11 @@ pub(super) async fn unsubscribe(
 ) -> Result<StatusCode, StatusCode> {
     origin
         .notification_device(&headers, |desktop, device| {
-            desktop.subscriptions.remove(&device);
-            StatusCode::NO_CONTENT
+            desktop
+                .authority
+                .set_subscription(device, None)
+                .map(|()| StatusCode::NO_CONTENT)
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
         })
-        .await
+        .await?
 }

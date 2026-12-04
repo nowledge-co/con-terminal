@@ -22,15 +22,29 @@ pub enum NoticeKind {
     Finished,
 }
 
-pub struct PushSubscription(Subscription);
+pub struct PushSubscription {
+    raw: Subscription,
+    application_server_key: String,
+}
 
 impl PushSubscription {
-    pub fn validate(subscription: Subscription) -> Option<Self> {
+    pub(crate) fn raw(&self) -> &Subscription {
+        &self.raw
+    }
+
+    pub(crate) fn application_server_key(&self) -> &str {
+        &self.application_server_key
+    }
+
+    pub fn validate(subscription: Subscription, application_server_key: &str) -> Option<Self> {
         if !approved_endpoint(&subscription.endpoint) {
             return None;
         }
         subscription.validate().ok()?;
-        Some(Self(subscription))
+        Some(Self {
+            raw: subscription,
+            application_server_key: application_server_key.into(),
+        })
     }
 }
 
@@ -146,7 +160,7 @@ impl PushSender {
             .protocol
             .clone()
             .with_topic(surface.simple().to_string())
-            .request(&subscription.0, &serde_json::to_vec(&payload).ok()?)
+            .request(&subscription.raw, &serde_json::to_vec(&payload).ok()?)
             .ok()?;
         request.try_into().ok()
     }
@@ -223,11 +237,12 @@ mod tests {
     #[test]
     fn request_is_encrypted_for_the_browser_and_has_a_short_lifetime() {
         let agent = UserAgent::generate();
+        let sender = PushSender::new(VapidKey::generate(), "https://con.nowledge.co").unwrap();
         let subscription = PushSubscription::validate(
             agent.subscription("https://fcm.googleapis.com/fcm/send/fixture"),
+            sender.public_key(),
         )
         .unwrap();
-        let sender = PushSender::new(VapidKey::generate(), "https://con.nowledge.co").unwrap();
         let public = URL_SAFE_NO_PAD.decode(sender.public_key()).unwrap();
         assert_eq!((public.len(), public[0]), (65, 4));
         let surface = Uuid::new_v4();

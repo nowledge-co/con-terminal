@@ -31,6 +31,11 @@ pub fn app_data_dir() -> PathBuf {
         .join(APP_DIR_NAME)
 }
 
+/// Credentials require a per-user data location even in an unusual environment.
+pub fn mobile_device_store() -> Option<PathBuf> {
+    dirs::data_dir().map(|path| path.join(APP_DIR_NAME).join("mobile-devices.json"))
+}
+
 pub fn app_cache_dir() -> PathBuf {
     dirs::cache_dir()
         .or_else(|| dirs::home_dir().map(|home| home.join(".cache")))

@@ -6,14 +6,16 @@
 pub mod attachment;
 pub mod cloudflare;
 pub mod control;
+mod grants;
 pub mod http;
 pub mod input;
 pub mod push;
 
-use std::collections::HashMap;
 use std::time::{Duration, Instant};
+use std::{collections::HashMap, io, path::Path, sync::Arc};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
@@ -23,13 +25,14 @@ const MAX_DEVICES: usize = 16;
 const CREDENTIAL_LENGTH: usize = 43;
 
 /// The issuer and stable subject from the transport's validated identity.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct Principal {
     pub issuer: String,
     pub subject: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Capability {
     View,
     Control,
@@ -122,6 +125,7 @@ pub struct PairedDevice {
     pub expires: Instant,
 }
 
+#[derive(Clone)]
 struct Device {
     email: Option<String>,
     confirmation: Option<String>,
@@ -131,12 +135,15 @@ struct Device {
     scope: Scope,
     capability: Capability,
     expires: Instant,
+    persisted_times: Option<(u64, u64)>,
+    subscription: Option<Arc<push::PushSubscription>>,
 }
 
 pub struct Authority {
     pairing: Option<Pairing>,
     devices: HashMap<DeviceId, Device>,
     device_lifetime: Duration,
+    store: Option<grants::GrantStore>,
 }
 
 impl Authority {
@@ -145,7 +152,27 @@ impl Authority {
             pairing: None,
             devices: HashMap::new(),
             device_lifetime,
+            store: None,
         }
+    }
+
+    pub(crate) fn persistent(
+        path: &Path,
+        binding: [u8; 32],
+        lifetime: Duration,
+    ) -> io::Result<Self> {
+        let (store, devices) = grants::GrantStore::open(path, binding, lifetime)?;
+        Ok(Self {
+            pairing: None,
+            devices,
+            device_lifetime: lifetime,
+            store: Some(store),
+        })
+    }
+
+    pub(crate) fn cookie_max_age(&self, id: DeviceId) -> Option<u64> {
+        self.devices.get(&id)?.persisted_times?;
+        Some(self.device_lifetime.as_secs())
     }
 
     /// Called only by the desktop pairing flow. Issuing a new code invalidates
@@ -199,7 +226,7 @@ impl Authority {
         code: &str,
         principal: &Principal,
         now: Instant,
-    ) -> Result<Option<(DeviceId, Credential)>, getrandom::Error> {
+    ) -> io::Result<Option<(DeviceId, Credential)>> {
         if !self.pairing.as_ref().is_some_and(|pairing| {
             pairing.expires > now
                 && matches!(&pairing.approval, PairingApproval::Bound(bound) if bound == principal)
@@ -217,7 +244,7 @@ impl Authority {
         principal: &Principal,
         email: &str,
         now: Instant,
-    ) -> Result<Option<ClaimResult>, getrandom::Error> {
+    ) -> io::Result<Option<ClaimResult>> {
         let Some(pairing) = self.pairing.as_mut() else {
             return Ok(None);
         };
@@ -314,36 +341,53 @@ impl Authority {
         &mut self,
         principal: &Principal,
         now: Instant,
-    ) -> Result<Option<(DeviceId, Credential)>, getrandom::Error> {
+    ) -> io::Result<Option<(DeviceId, Credential)>> {
         self.devices.retain(|_, device| device.expires > now);
         if self.devices.len() >= MAX_DEVICES {
             return Ok(None);
         }
-        let credential = Credential::generate()?;
+        let credential =
+            Credential::generate().map_err(|error| io::Error::other(error.to_string()))?;
         let id = DeviceId(Uuid::new_v4());
         let Some(expires) = now.checked_add(self.device_lifetime) else {
             return Ok(None);
         };
-        let pairing = self.pairing.take().expect("validated pending pairing");
-        let (email, confirmation) = match pairing.approval {
-            PairingApproval::Desktop(Some(claim)) => {
-                (Some(claim.request.email), Some(claim.request.confirmation))
-            }
+        let pairing = self.pairing.as_ref().expect("validated pending pairing");
+        let (email, confirmation) = match &pairing.approval {
+            PairingApproval::Desktop(Some(claim)) => (
+                Some(claim.request.email.clone()),
+                Some(claim.request.confirmation.clone()),
+            ),
             _ => (None, None),
         };
-        self.devices.insert(
-            id,
-            Device {
-                email,
-                confirmation,
-                paired_at: now,
-                credential: digest(credential.expose()),
-                principal: principal.clone(),
-                scope: pairing.scope,
-                capability: pairing.capability,
-                expires,
-            },
-        );
+        let persisted_times = if self.store.is_some() && pairing.scope == Scope::Host {
+            let issued = grants::unix_seconds()?;
+            Some((
+                issued,
+                issued.saturating_add(self.device_lifetime.as_secs()),
+            ))
+        } else {
+            None
+        };
+        let device = Device {
+            email,
+            confirmation,
+            paired_at: now,
+            credential: digest(credential.expose()),
+            principal: principal.clone(),
+            scope: pairing.scope,
+            capability: pairing.capability,
+            expires,
+            persisted_times,
+            subscription: None,
+        };
+        if let Some(store) = &self.store
+            && persisted_times.is_some()
+        {
+            store.save(self.devices.iter().chain(std::iter::once((&id, &device))))?;
+        }
+        self.pairing = None;
+        self.devices.insert(id, device);
         Ok(Some((id, credential)))
     }
 
@@ -381,10 +425,51 @@ impl Authority {
         })
     }
 
-    pub(crate) fn is_active_device(&self, id: DeviceId, now: Instant) -> bool {
-        self.devices
+    pub(crate) fn subscription(&self, device: DeviceId) -> Option<&Arc<push::PushSubscription>> {
+        self.devices.get(&device)?.subscription.as_ref()
+    }
+
+    pub(crate) fn subscriptions(
+        &self,
+    ) -> impl Iterator<Item = (DeviceId, &Arc<push::PushSubscription>)> {
+        self.devices.iter().filter_map(|(&id, device)| {
+            device
+                .subscription
+                .as_ref()
+                .map(|subscription| (id, subscription))
+        })
+    }
+
+    pub(crate) fn set_subscription(
+        &mut self,
+        id: DeviceId,
+        subscription: Option<Arc<push::PushSubscription>>,
+    ) -> io::Result<()> {
+        let mut device = self
+            .devices
             .get(&id)
-            .is_some_and(|device| device.expires > now)
+            .ok_or_else(|| io::Error::other("Unknown mobile device"))?
+            .clone();
+        if subscription.is_none() && device.subscription.is_none() {
+            return Ok(());
+        }
+        device.subscription = subscription;
+        if let Some(store) = &self.store
+            && device.persisted_times.is_some()
+        {
+            store.save(
+                self.devices
+                    .iter()
+                    .filter(|(key, _)| **key != id)
+                    .chain(std::iter::once((&id, &device))),
+            )?;
+        }
+        self.devices.insert(id, device);
+        Ok(())
+    }
+
+    pub(crate) fn prune_expired(&mut self, now: Instant) {
+        self.devices.retain(|_, device| device.expires > now);
     }
 
     pub fn paired_devices(&self, now: Instant) -> Vec<PairedDevice> {
@@ -406,13 +491,31 @@ impl Authority {
         devices
     }
 
-    pub fn revoke(&mut self, id: DeviceId) -> bool {
-        self.devices.remove(&id).is_some()
+    pub fn revoke(&mut self, id: DeviceId) -> io::Result<bool> {
+        let Some(device) = self.devices.get(&id) else {
+            return Ok(false);
+        };
+        if let Some(store) = &self.store
+            && device.persisted_times.is_some()
+        {
+            store.save(self.devices.iter().filter(|(key, _)| **key != id))?;
+        }
+        self.devices.remove(&id);
+        Ok(true)
+    }
+
+    pub(crate) fn forget_devices(&mut self) -> io::Result<()> {
+        if let Some(store) = &self.store {
+            store.save(std::iter::empty())?;
+        }
+        self.disable();
+        Ok(())
     }
 
     pub fn disable(&mut self) {
         self.pairing = None;
         self.devices.clear();
+        self.store = None;
     }
 }
 
@@ -472,7 +575,7 @@ mod tests {
         assert!(authority.permits(id, surface, Capability::View, now));
         assert!(!authority.permits(id, surface, Capability::Control, now));
         assert!(!authority.permits(id, Uuid::new_v4(), Capability::View, now));
-        assert!(authority.revoke(id));
+        assert!(authority.revoke(id).unwrap());
         assert!(!authority.permits(id, surface, Capability::View, now));
         assert!(
             authority

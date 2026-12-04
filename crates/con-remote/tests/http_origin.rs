@@ -190,7 +190,7 @@ async fn signed_access_pairing_input_retries_and_revocation_over_loopback() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
     assert_eq!(paste().send().await.unwrap().status(), StatusCode::CONFLICT);
-    assert!(origin.revoke(device));
+    assert!(origin.revoke(device).unwrap());
     assert_eq!(
         input("1").send().await.unwrap().status(),
         StatusCode::UNAUTHORIZED
@@ -468,7 +468,7 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
         (2, 2, b"live".to_vec())
     );
 
-    assert!(origin.revoke(device));
+    assert!(origin.revoke(device).unwrap());
     let closed = tokio::time::timeout(Duration::from_secs(3), socket.next())
         .await
         .unwrap();
@@ -924,7 +924,7 @@ async fn image_upload_is_lease_bound_and_inserts_one_private_path() {
         captured[0].clone()
     };
     assert_eq!(std::fs::read(&file).unwrap(), original);
-    assert!(origin.revoke(owner));
+    assert!(origin.revoke(owner).unwrap());
     assert!(!file.exists());
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
@@ -1105,7 +1105,7 @@ async fn a_signed_phone_claim_requires_desktop_approval_and_the_original_browser
             StatusCode::NO_CONTENT
         );
     }
-    assert!(host.revoke(first.id));
+    assert!(host.revoke(first.id).unwrap());
     assert_eq!(
         host.paired_devices()
             .iter()
@@ -1194,6 +1194,141 @@ async fn a_signed_phone_claim_requires_desktop_approval_and_the_original_browser
             .status(),
         StatusCode::FORBIDDEN
     );
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn approved_browser_reconnects_after_restart_until_the_device_is_revoked() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("../src/fixtures/pairing.json")).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("grants.json");
+    let sender =
+        con_remote::push::PushSender::new(webpush::VapidKey::generate(), "https://con.example")
+            .unwrap();
+    let boot = |sender| async {
+        let host = RemoteOrigin::persistent(
+            ORIGIN,
+            AccessVerifier::new("con-fixture", "con-test").unwrap(),
+            Duration::from_mins(10),
+            &path,
+        )
+        .unwrap();
+        assert!(host.install_push_sender(sender));
+        host.replace_access_keys(
+            serde_json::to_vec(&fixture["keys"]).unwrap(),
+            Instant::now() + Duration::from_mins(1),
+        );
+        let listener = RemoteOrigin::bind(0).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+        let server = tokio::spawn(host.clone().serve(listener, async move {
+            let _ = shutdown.await;
+        }));
+        (host, address, stop, server)
+    };
+    let (host, address, stop, server) = boot(sender.clone()).await;
+    let client = Client::builder().no_proxy().build().unwrap();
+    let offer = host.offer_pairing(Scope::Host, Capability::View).unwrap();
+    let proof = "A".repeat(43);
+    let pair = || {
+        client
+            .post(format!("http://{address}/api/pair"))
+            .header(header::ORIGIN, ORIGIN)
+            .header(
+                "cf-access-jwt-assertion",
+                fixture["browser"].as_str().unwrap(),
+            )
+            .json(&json!({ "code": offer.code.expose(), "proof": proof }))
+    };
+    assert_eq!(pair().send().await.unwrap().status(), StatusCode::ACCEPTED);
+    assert!(!path.exists());
+    assert!(host.resolve_pairing(offer.id, true));
+    let response = pair().send().await.unwrap();
+    let header = response.headers()[header::SET_COOKIE].to_str().unwrap();
+    assert!(header.contains("Max-Age=600"));
+    let cookie = header.split(';').next().unwrap().to_owned();
+    let device = host.paired_devices()[0].id;
+    let notifications = |address, action| {
+        client
+            .post(format!("http://{address}/api/notifications/{action}"))
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, &cookie)
+            .header(
+                "cf-access-jwt-assertion",
+                fixture["browser"].as_str().unwrap(),
+            )
+    };
+    let agent = webpush::UserAgent::generate();
+    assert_eq!(
+        notifications(address, "subscription")
+            .json(&agent.subscription("https://fcm.googleapis.com/fcm/send/fixture"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(!saved.contains(cookie.split_once('=').unwrap().1));
+    host.disable();
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    drop(host);
+
+    let workspace = |address, token: &str| {
+        client
+            .post(format!("http://{address}/api/workspace"))
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, &cookie)
+            .header("cf-access-jwt-assertion", fixture[token].as_str().unwrap())
+    };
+    let (host, address, stop, server) = boot(sender.clone()).await;
+    assert_eq!(
+        workspace(address, "browser").send().await.unwrap().status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        workspace(address, "other").send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let status: Value = notifications(address, "status")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(status["subscribed"], true);
+    host.disable();
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    drop(host);
+
+    let new_key =
+        con_remote::push::PushSender::new(webpush::VapidKey::generate(), "https://con.example")
+            .unwrap();
+    let (host, address, stop, server) = boot(new_key).await;
+    let status: Value = notifications(address, "status")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(status["subscribed"], false);
+    assert!(host.revoke(device).unwrap());
+    host.disable();
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    drop(host);
+    let (host, address, stop, server) = boot(sender.clone()).await;
+    assert_eq!(
+        workspace(address, "browser").send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert!(host.paired_devices().is_empty());
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 }

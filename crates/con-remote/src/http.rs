@@ -4,7 +4,9 @@
 use std::{
     collections::HashMap,
     future::Future,
+    io,
     net::Ipv4Addr,
+    path::Path as FilePath,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -89,7 +91,6 @@ struct DesktopState {
     surfaces: HashMap<Uuid, Surface>,
     workspace: WorkspaceLayout,
     images: ImageStaging,
-    subscriptions: HashMap<DeviceId, Arc<crate::push::PushSubscription>>,
     viewers: HashMap<(DeviceId, Uuid, Uuid), usize>,
 }
 
@@ -135,7 +136,6 @@ impl RemoteOrigin {
                 surfaces: HashMap::new(),
                 workspace: WorkspaceLayout::default(),
                 images: ImageStaging::default(),
-                subscriptions: HashMap::new(),
                 viewers: HashMap::new(),
             }),
             output_changed: watch::Sender::new(()),
@@ -144,6 +144,25 @@ impl RemoteOrigin {
             push: std::sync::OnceLock::new(),
             push_slots: Semaphore::new(4),
         })))
+    }
+
+    /// Open the existing device store for this Access application.
+    pub fn persistent(
+        public_origin: &str,
+        verifier: AccessVerifier,
+        device_lifetime: Duration,
+        grants: &FilePath,
+    ) -> io::Result<Self> {
+        let binding = verifier.grant_binding(public_origin);
+        let origin = Self::new(public_origin, verifier, device_lifetime)
+            .ok_or_else(|| io::Error::other("Could not initialize remote access"))?;
+        origin
+            .0
+            .desktop
+            .lock()
+            .expect("remote desktop state")
+            .authority = Authority::persistent(grants, binding, device_lifetime)?;
+        Ok(origin)
     }
 
     /// Use a fixed trusted set for isolated hosts and deterministic tests.
@@ -224,28 +243,31 @@ impl RemoteOrigin {
             .paired_devices(Instant::now())
     }
 
-    pub fn revoke(&self, device: DeviceId) -> bool {
+    pub fn revoke(&self, device: DeviceId) -> io::Result<bool> {
         let mut desktop = self.0.desktop.lock().expect("remote desktop state");
         let DesktopState {
-            authority,
-            images,
-            subscriptions,
-            ..
+            authority, images, ..
         } = &mut *desktop;
-        let removed = authority.revoke(device);
+        let removed = authority.revoke(device)?;
         if removed {
-            subscriptions.remove(&device);
             images.prune(authority, Instant::now());
             self.0.output_changed.send_replace(());
         }
-        removed
+        Ok(removed)
     }
 
-    /// Close the host's current remote session and invalidate every grant.
+    pub fn forget_devices(&self) -> io::Result<()> {
+        let mut desktop = self.0.desktop.lock().expect("remote desktop state");
+        desktop.authority.forget_devices()?;
+        desktop.images = ImageStaging::default();
+        self.0.output_changed.send_replace(());
+        Ok(())
+    }
+
+    /// Shut down this host instance. Durable device grants can survive quit.
     pub fn disable(&self) {
         let mut desktop = self.0.desktop.lock().expect("remote desktop state");
         desktop.authority.disable();
-        desktop.subscriptions.clear();
         desktop.surfaces.clear();
         desktop.images = ImageStaging::default();
         desktop.workspace = WorkspaceLayout::default();
@@ -343,14 +365,11 @@ impl RemoteOrigin {
                 interval.tick().await;
                 let mut desktop = self.0.desktop.lock().expect("remote desktop state");
                 let DesktopState {
-                    authority,
-                    images,
-                    subscriptions,
-                    ..
+                    authority, images, ..
                 } = &mut *desktop;
                 let now = Instant::now();
                 images.prune(authority, now);
-                subscriptions.retain(|device, _| authority.is_active_device(*device, now));
+                authority.prune_expired(now);
             }
         });
         let _maintenance = AbortOnDrop(maintenance.abort_handle());
@@ -514,10 +533,14 @@ async fn pair(
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
             .ok_or(StatusCode::FORBIDDEN)?
     };
-    let cookie = format!(
+    let mut cookie = format!(
         "{DEVICE_COOKIE}={}; Secure; HttpOnly; SameSite=Strict; Path=/",
         credential.expose()
     );
+    if let Some(seconds) = desktop.authority.cookie_max_age(device) {
+        use std::fmt::Write as _;
+        write!(&mut cookie, "; Max-Age={seconds}").expect("write cookie age");
+    }
     let mut response = Json(serde_json::json!({ "device_id": device.as_uuid() })).into_response();
     response.headers_mut().insert(
         header::SET_COOKIE,

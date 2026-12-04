@@ -250,23 +250,26 @@ impl DesktopRemote {
     fn start(settings: &MobileAccessConfig, runtime: Arc<tokio::runtime::Runtime>) -> Result<Self> {
         let config = MobileConfig::from_settings(settings)?;
         let public_origin = config.origin.origin().ascii_serialization();
-        let origin = RemoteOrigin::new(&public_origin, config.verifier, DEVICE_LIFETIME)
-            .context("Could not initialize remote access.")?;
         let wasm =
             con_ghostty::mobile_engine().context("This build has no portable Ghostty engine.")?;
+        let push_key = con_paths::app_data_dir().join("mobile-push.key");
+        let listener = runtime
+            .block_on(RemoteOrigin::bind(config.port))
+            .context("Could not bind the mobile loopback port.")?;
+        let grants = con_paths::mobile_device_store()
+            .context("No user data directory for paired phones.")?;
+        let origin =
+            RemoteOrigin::persistent(&public_origin, config.verifier, DEVICE_LIFETIME, &grants)
+                .context("Could not open the paired device store.")?;
         origin
             .install_mobile_engine(wasm)
             .map_err(|_| anyhow::anyhow!("The Ghostty VT engine is invalid."))?;
-        let push_key = con_paths::app_data_dir().join("mobile-push.key");
         match PushSender::load_or_create(&push_key, "https://con.nowledge.co") {
             Ok(sender) => {
                 origin.install_push_sender(sender);
             }
             Err(error) => log::warn!("Mobile notifications unavailable: {:?}", error.kind()),
         }
-        let listener = runtime
-            .block_on(RemoteOrigin::bind(config.port))
-            .context("Could not bind the mobile loopback port.")?;
         let (stop, shutdown) = tokio::sync::oneshot::channel();
         let server = origin.clone();
         runtime.spawn(async move {
@@ -447,6 +450,18 @@ impl ConWorkspace {
         Ok(())
     }
 
+    pub(super) fn start_mobile_access(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let notice = match self.ensure_mobile_host(cx) {
+            Ok(()) => Notification::new()
+                .title("Mobile access started")
+                .message("Paired phones can reconnect."),
+            Err(error) => Notification::new()
+                .title("Mobile access unavailable")
+                .message(error.to_string()),
+        };
+        window.push_notification(notice, cx);
+    }
+
     pub(super) fn open_mobile_devices(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(origin) = cx
             .try_global::<MobileHost>()
@@ -471,8 +486,21 @@ impl ConWorkspace {
 
     pub(super) fn stop_mobile_access(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if Self::mobile_host_running(cx) {
-            cx.global_mut::<MobileHost>().0.take();
-            window.push_notification(Notification::new().title("Mobile access stopped"), cx);
+            let host = cx
+                .global_mut::<MobileHost>()
+                .0
+                .take()
+                .expect("running mobile host");
+            let forgotten = host.origin.forget_devices();
+            drop(host);
+            let notice = if forgotten.is_ok() {
+                Notification::new().title("Mobile access stopped")
+            } else {
+                Notification::new()
+                    .title("Mobile access stopped")
+                    .message("Paired devices could not be cleared from disk.")
+            };
+            window.push_notification(notice, cx);
         }
     }
 }

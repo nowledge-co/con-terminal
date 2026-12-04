@@ -12,6 +12,7 @@ use crate::dialog_style::DialogButtonStyle as _;
 pub(super) struct MobileDevices {
     origin: RemoteOrigin,
     devices: Vec<PairedDevice>,
+    revocation_failed: bool,
 }
 
 pub(super) fn open(origin: RemoteOrigin, cx: &mut gpui::App) -> anyhow::Result<()> {
@@ -42,6 +43,7 @@ pub(super) fn open(origin: RemoteOrigin, cx: &mut gpui::App) -> anyhow::Result<(
                 .detach();
                 MobileDevices {
                     devices: origin.paired_devices(),
+                    revocation_failed: false,
                     origin,
                 }
             })
@@ -92,8 +94,9 @@ impl Render for MobileDevices {
                 }
                 let id = device.id;
                 let revoke = cx.listener(move |view, _, _, cx| {
-                    view.origin.revoke(id);
+                    view.revocation_failed = view.origin.revoke(id).is_err();
                     view.refresh(cx);
+                    cx.notify();
                 });
                 div()
                     .debug_selector(|| format!("mobile-device-{}", id.as_uuid()))
@@ -158,6 +161,14 @@ impl Render for MobileDevices {
                 view.child(div().text_color(muted).child("No devices have access."))
             })
             .child(body)
+            .when(self.revocation_failed, |view| {
+                view.child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().danger)
+                        .child("Could not revoke access. Try again."),
+                )
+            })
     }
 }
 
@@ -183,6 +194,7 @@ mod tests {
                 Duration::from_mins(10),
             )
             .unwrap(),
+            revocation_failed: false,
             devices: [first, second]
                 .into_iter()
                 .map(|id| PairedDevice {

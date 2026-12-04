@@ -203,7 +203,7 @@ mod tests {
         );
 
         let lease = input.take_control(&authority, device, now).unwrap();
-        authority.revoke(device);
+        authority.revoke(device).unwrap();
         assert_eq!(
             input.apply(&authority, device, lease, 1, now, || -> Result<(), ()> {
                 panic!("revoked write")

@@ -53,6 +53,14 @@ impl AccessVerifier {
         Some(Self { issuer, validation })
     }
 
+    pub(crate) fn grant_binding(&self, origin: &str) -> [u8; 32] {
+        let mut audiences: Vec<_> = self.validation.aud.iter().flatten().collect();
+        audiences.sort_unstable();
+        let bytes = serde_json::to_string(&(origin, &self.issuer, audiences))
+            .expect("Access identity serialization");
+        crate::digest(&bytes)
+    }
+
     pub fn jwks_url(&self) -> String {
         format!("{}/cdn-cgi/access/certs", self.issuer)
     }
