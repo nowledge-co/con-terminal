@@ -9,18 +9,19 @@
 #   $SPARKLE_DIR/bin/generate_keys
 #
 # Environment:
-#   SPARKLE_VERSION   — version to download (default: 2.9.1)
+#   SPARKLE_VERSION   — version to download (default: 2.9.6)
 #   SPARKLE_DIR       — output directory (default: .sparkle)
 
 set -euo pipefail
 
-SPARKLE_VERSION="${SPARKLE_VERSION:-2.9.1}"
+SPARKLE_VERSION="${SPARKLE_VERSION:-2.9.6}"
 SPARKLE_DIR="${SPARKLE_DIR:-$(cd "$(dirname "$0")/../.." && pwd)/.sparkle}"
 
 # SHA256 checksums of official Sparkle releases (sparkle-project/Sparkle).
 # Update this when bumping SPARKLE_VERSION.
 sparkle_sha256() {
   case "$1" in
+    2.9.6) echo "52bf9e88cdd972fc0c81501377a880e90d47031bd8ca5462488f843e2609e192" ;;
     2.9.1) echo "c0dde519fd2a43ddfc6a1eb76aec284d7d888fe281414f9177de3164d98ba4c7" ;;
     *)     echo "" ;;
   esac
