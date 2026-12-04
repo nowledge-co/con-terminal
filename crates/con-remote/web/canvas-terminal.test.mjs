@@ -108,6 +108,17 @@ try {
     assert.match(mirror.visibleText(), /Live prefix\nContinued/);
     assert.ok(draws.some(draw => draw[0] === "glyph" && draw[1] === "#cc6666" && draw[2] === "C"));
   }
+  // The phone anchors its short viewport to the painted cursor. A hidden
+  // native cursor must not act as a scroll target.
+  const last = viewportPath ? 8n : 6n;
+  assert.equal(await receive(encodeRecord(OUTPUT, last + 1n, Buffer.from("\x1b[?25h\x1b[30;1H")),
+    String(last)), "disconnected");
+  mirror.paint();
+  assert.equal(mirror.cursorRow, 29);
+  assert.equal(await receive(encodeRecord(OUTPUT, last + 2n, Buffer.from("\x1b[?25l")),
+    String(last + 1n)), "disconnected");
+  mirror.paint();
+  assert.equal(mirror.cursorRow, null);
   console.log("Canvas adapter verified against native Ghostty checkpoint and WASM dirty rows");
 } finally {
   mirror?.dispose();

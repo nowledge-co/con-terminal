@@ -71,6 +71,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
   let fullPaint = true;
   let background;
   let hitGrid;
+  let cursorRow = null;
   const iterator = receive(out => api.ghostty_render_state_row_iterator_new(0, out));
   const cells = receive(out => api.ghostty_render_state_row_cells_new(0, out));
   const scratchSize = Math.max(
@@ -151,6 +152,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       state = fresh;
       fullPaint = true;
       hitGrid = undefined;
+      cursorRow = null;
     },
     payload => withBytes(payload, (ptr, len) => api.ghostty_terminal_vt_write(terminal, ptr, len)),
     (...dimensions) => check(api.ghostty_terminal_resize(terminal, ...dimensions)),
@@ -198,6 +200,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
         style: view().getInt32(cursorField("visual_style"), true),
       }
       : null;
+    cursorRow = cursor?.y ?? null;
     const cursorStyles = types.GhosttyCursorStyle.values;
     const all = resized || fullPaint;
     view().setUint32(scratch, iterator, true);
@@ -345,6 +348,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
   return {
     get sequence() { return stream.sequence; },
     get background() { return background; },
+    get cursorRow() { return cursorRow; },
     accept: frame => {
       if (disposed) throw new Error("Terminal mirror has been disposed");
       return stream.accept(frame);

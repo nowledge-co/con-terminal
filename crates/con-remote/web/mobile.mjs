@@ -298,18 +298,34 @@ function synchronizeViewport(current, resized = false) {
   const rowHeight = height / range.rows;
   const maxRow = Math.max(0, range.total - range.rows);
   const history = maxRow * rowHeight;
-  const geometryChanged = current.rowHeight !== rowHeight || current.historyHeight !== history;
+  const geometryChanged = current.rowHeight !== rowHeight || current.viewportRows !== range.rows ||
+    current.historyHeight !== history;
   if (geometryChanged) {
     buffer.style.setProperty("--canvas-height", `${height}px`);
     buffer.style.setProperty("--history-height", `${history}px`);
     current.historyHeight = history;
     current.rowHeight = rowHeight;
+    current.viewportRows = range.rows;
   }
+  const cursor = current.renderer.cursorRow;
   if (current.followTail) {
-    if (resized || geometryChanged) positionViewport(current, screen.scrollHeight);
+    if (resized || geometryChanged || current.scrollRow !== range.offset || current.cursorRow !== cursor) {
+      // The live grid can be taller than the phone after the keyboard opens.
+      // Follow the cursor within that grid instead of scrolling to its last row.
+      const padding = getComputedStyle(screen);
+      const visibleHeight = screen.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+      const start = Math.min(Math.ceil(history), screen.scrollHeight - screen.clientHeight);
+      let offset = Math.max(0, screen.scrollTop - start);
+      if (cursor !== null) {
+        const cursorTop = cursor * rowHeight;
+        offset = Math.max(0, Math.min(cursorTop, Math.max(offset, cursorTop + rowHeight - visibleHeight)));
+      }
+      positionViewport(current, start + offset);
+    }
   } else if (current.scrollRow !== range.offset || (resized && geometryChanged)) {
     positionViewport(current, range.offset * rowHeight);
   }
+  current.cursorRow = cursor;
   current.scrollRow = range.offset;
 }
 
@@ -317,7 +333,8 @@ function jumpToLive(current) {
   if (!current?.renderer || canvas.hidden) return;
   current.followTail = true;
   current.renderer.scrollToRow();
-  positionViewport(current, screen.scrollHeight);
+  positionViewport(current, Math.ceil(current.historyHeight ?? 0));
+  current.scrollRow = undefined;
   current.repaint?.();
 }
 
@@ -332,10 +349,11 @@ screen.addEventListener("scroll", () => {
   if (!range?.rows || !current.rowHeight || canvas.hidden ||
       screen.scrollTop === current.programmaticScroll) return;
   current.programmaticScroll = undefined;
-  current.followTail = screen.scrollHeight - screen.clientHeight - screen.scrollTop <= 1;
+  const liveStart = Math.min(current.historyHeight, screen.scrollHeight - screen.clientHeight);
+  current.followTail = screen.scrollTop >= liveStart - 1;
   ui["live-output"].hidden = current.followTail;
   const maxRow = Math.max(0, range.total - range.rows);
-  const row = Math.min(maxRow, Math.floor(screen.scrollTop / current.rowHeight));
+  const row = current.followTail ? maxRow : Math.max(0, Math.floor(screen.scrollTop / current.rowHeight));
   if (row === range.offset) return;
   current.renderer.scrollToRow(row === maxRow ? undefined : row);
   current.scrollRow = row;

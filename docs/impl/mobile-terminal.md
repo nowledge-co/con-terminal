@@ -159,6 +159,13 @@ origin. The portable desktop build embeds the size-optimized Ghostty WASM
 engine built from the same pinned source as its native VT parser. Narrow screens show the selected terminal with an on-demand
 session list. Wide screens show the list beside the terminal. Browsers
 exposing viewport segments keep the terminal and its controls clear of the hinge.
+The Flexoki shell uses the same lightweight hierarchy as the desktop: window
+names group the inventory, tab context appears beside the active terminal,
+and stacked surfaces share a single inset. Connection status stays in the
+header. Return stays outside the scrollable key strip so it remains reachable
+on the foldable cover screen. When the keyboard shortens the viewport, the
+live grid keeps the painted cursor visible. Browsing scrollback retains its
+position while output continues.
 The terminal draws at device scale within a bounded pixel budget and offers
 fit-to-width without resizing the desktop PTY. Viewing and taking control
 are separate actions. Drafts are retained in the page when a session
@@ -290,8 +297,13 @@ checkpoint or queued write. The browser should reconstruct the visible grid
 and cursor from the checkpoint plus records and a local key must take
 precedence over an older remote claim. Compare remote and local input paths
 for bracketed paste, mode-dependent keys and an agent accepting an image
-path. The current macOS host keeps Mobile Access unavailable pending that
-integration.
+path. An isolated embedded-library experiment produced a checkpoint after
+a real PTY wrote the first half of a color CSI. The current browser WASM
+restored that snapshot, applied the next resize and completed the CSI from
+the following output record. The text after the cut rendered in red at the
+resized grid dimensions. Detaching the observer stopped callbacks. The
+current macOS host keeps Mobile Access unavailable while the embedding API
+and native input integration are pending.
 
 [Ghostty embedding C API](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty.h)
 · [Ghostty VT snapshot API](https://lib.ghostty.org/vt/group__snapshot.html)
