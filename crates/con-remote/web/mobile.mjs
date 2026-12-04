@@ -31,6 +31,28 @@ if (pairingCode) {
 }
 try { selectedId ??= localStorage.getItem(storeKey); } catch { /* Storage can be disabled. */ }
 
+// Earlier WebKit versions resize only the visual viewport for the software
+// keyboard. Keep pinch zoom and unfocused browsing on the CSS layout.
+const viewport = window.visualViewport;
+if (viewport) {
+  let layoutFrame = 0;
+  const updateInputHeight = () => {
+    if (layoutFrame) return;
+    layoutFrame = requestAnimationFrame(() => {
+      layoutFrame = 0;
+      const focused = document.activeElement === ui.input;
+      if (focused && Math.abs(viewport.scale - 1) < 0.01 && viewport.height > 0) {
+        document.body.style.setProperty("--visible-input-height", `${Math.floor(viewport.height)}px`);
+      } else {
+        document.body.style.removeProperty("--visible-input-height");
+      }
+    });
+  };
+  viewport.addEventListener("resize", updateInputHeight);
+  ui.input.addEventListener("focus", updateInputHeight);
+  ui.input.addEventListener("blur", updateInputHeight);
+}
+
 let snapshot = { windows: [] };
 let session;
 let workspaceTask;
