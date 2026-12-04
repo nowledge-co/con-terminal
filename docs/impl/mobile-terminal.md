@@ -65,7 +65,7 @@ connectivity and notification delivery are independent.
 ## Implementation status
 
 The current work has a shared frame journal, a VT checkpoint and replay
-adapter for the portable backend, a libghostty-vt WASM replay experiment,
+adapter for the portable backend, a libghostty-vt WASM replay and Canvas renderer prototype,
 and device and input-lease state machines with fixture tests. Host routing,
 persistent device grants, origin authentication, browser rendering, live
 push and mobile end-to-end tests are still integration work. The macOS

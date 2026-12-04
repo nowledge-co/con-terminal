@@ -37,8 +37,11 @@ paint on the browser frame clock. Reuse a render-state object and repaint
 dirty rows, including the previous and current cursor rows. Shaping, font
 fallback, pixel rounding, selection, IME and GPU acceleration are renderer
 work. Verify on mobile before choosing Canvas 2D, a glyph atlas, or a native
-canvas. The experiment currently validates dirty-row extraction, not canvas
-or device frame time.
+canvas. The Canvas adapter now paints Ghostty's dirty rows using bulk cell reads,
+per-cell colors, wide glyph positions, cursor and grapheme data. Run
+`node canvas-terminal.test.mjs /path/to/ghostty-vt-1.0.2-small.wasm /path/to/native-checkpoint.bin`
+to verify native checkpoint rendering, individual dirty rows and same-size
+resync. Device rendering and font fallback still need mobile validation.
 
 Device layout changes must keep the surface and its stream identity. Viewing
 uses the existing desktop grid. A deliberate takeover can negotiate a new
