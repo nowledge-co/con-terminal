@@ -459,11 +459,12 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
         .unwrap();
     assert_eq!(control.status(), StatusCode::FORBIDDEN);
 
-    let socket_request = |from: &'static str| {
-        let mut request =
-            format!("ws://{address}/api/surfaces/{surface}/stream?epoch={new_epoch}&sequence=1")
-                .into_client_request()
-                .unwrap();
+    let socket_request = |from: &'static str, sequence: u64| {
+        let mut request = format!(
+            "ws://{address}/api/surfaces/{surface}/stream?epoch={new_epoch}&sequence={sequence}"
+        )
+        .into_client_request()
+        .unwrap();
         let headers = request.headers_mut();
         headers.insert(header::ORIGIN, from.parse().unwrap());
         headers.insert(header::COOKIE, cookie.parse().unwrap());
@@ -475,10 +476,10 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
         request
     };
     assert!(matches!(
-        connect_async(socket_request("https://other.example")).await,
+        connect_async(socket_request("https://other.example", 1)).await,
         Err(Error::Http(response)) if response.status() == StatusCode::FORBIDDEN
     ));
-    let (mut socket, accepted) = connect_async(socket_request(ORIGIN)).await.unwrap();
+    let (mut socket, accepted) = connect_async(socket_request(ORIGIN, 1)).await.unwrap();
     assert_eq!(
         accepted.headers()["sec-websocket-protocol"],
         "con-terminal-v1"
@@ -509,6 +510,31 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
     assert_eq!(
         read_record(&mut reattached, &mut buffer).await,
         (2, 2, b"live".to_vec())
+    );
+
+    // A desktop-side reset has no PTY output. Wake the existing socket to
+    // retire its old cursor, then take a checkpoint within the same epoch.
+    replacement.journal.lock().unwrap().invalidate();
+    replacement.change.send_replace(());
+    let closed = tokio::time::timeout(Duration::from_secs(3), socket.next())
+        .await
+        .unwrap();
+    assert!(matches!(message(closed), Message::Close(_)));
+
+    let (mut socket, _) = connect_async(socket_request(ORIGIN, 2)).await.unwrap();
+    let hello = message(socket.next().await);
+    assert_eq!(
+        hello.to_text().unwrap(),
+        json!({"epoch": new_epoch}).to_string()
+    );
+    let Message::Binary(bytes) = message(socket.next().await) else {
+        panic!("expected checkpoint after reset")
+    };
+    assert_eq!(bytes[0], 4);
+    assert_eq!(u64::from_be_bytes(bytes[8..16].try_into().unwrap()), 3);
+    assert_eq!(
+        message(socket.next().await).to_text().unwrap(),
+        json!({"ready": "3"}).to_string()
     );
 
     assert!(origin.revoke(device).unwrap());

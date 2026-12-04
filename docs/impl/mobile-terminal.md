@@ -301,9 +301,15 @@ path. An isolated embedded-library experiment produced a checkpoint after
 a real PTY wrote the first half of a color CSI. The current browser WASM
 restored that snapshot, applied the next resize and completed the CSI from
 the following output record. The text after the cut rendered in red at the
-resized grid dimensions. Detaching the observer stopped callbacks. The
-current macOS host keeps Mobile Access unavailable while the embedding API
-and native input integration are pending.
+resized grid dimensions. A checkpoint taken in the alternate screen restored
+the primary screen on exit. Changing the native palette and resetting the
+terminal each invalidated the old cursor, and the browser restored the changed
+color and cleared screen from replacement snapshots. A synchronous writer
+cancellation returned the corresponding cursor without advancing it.
+Detaching the observer stopped callbacks. The WebSocket integration test
+covers reconnecting from an invalidated cursor within the same surface epoch,
+even with no later PTY output. The current macOS host keeps Mobile Access
+unavailable while the embedding API and native input integration are pending.
 
 [Ghostty embedding C API](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty.h)
 · [Ghostty VT snapshot API](https://lib.ghostty.org/vt/group__snapshot.html)
