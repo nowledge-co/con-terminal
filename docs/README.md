@@ -32,6 +32,7 @@ Start with the page that matches what you are trying to do.
 
 | Need | Read |
 | --- | --- |
+| Check and control running terminals from a phone or tablet | [Mobile Access](mobile-access.md) |
 | Use the agent panel without leaving the terminal | [Built-in agent](agent.md) |
 | Turn a repeated terminal routine into a slash command | [Skills and workflows](skills-and-workflows.md) |
 | Resume native agents after restarting con | [Native agent sessions](native-agent-sessions.md) |

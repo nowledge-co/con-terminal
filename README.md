@@ -38,6 +38,7 @@ If you're an old-school terminal user and only want enough AI harness when neede
 - a terminal that is fast and elegant
 - a built-in AI harness that can read context, ask before acting, and work directly in the terminal you can already see
 - terminal-native workflows for CLI work, with `ssh`, `tmux`, and coding-agent-aware orchestration
+- [Mobile Access](docs/mobile-access.md) preview for running terminals on supported desktop builds
 
 ## Work with coding agents
 

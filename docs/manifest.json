@@ -22,6 +22,7 @@
       "label": "Use con",
       "items": [
         { "label": "Terminal workflows", "path": "docs/terminal-workflows.md" },
+        { "label": "Mobile Access", "path": "docs/mobile-access.md" },
         { "label": "Skills and workflows", "path": "docs/skills-and-workflows.md" },
         { "label": "Native agent sessions", "path": "docs/native-agent-sessions.md" },
         { "label": "Workspace profiles", "path": "docs/workspace-layout-profiles-guide.md" },

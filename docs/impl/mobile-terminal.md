@@ -202,6 +202,8 @@ native parser alongside the embedded one.
 
 ## Portable desktop preview
 
+See the [Mobile Access guide](../mobile-access.md) for the user-facing setup.
+
 On Windows and Linux, point a Cloudflare Tunnel protected by a self-hosted
 Access application to `http://127.0.0.1:7846`. In **Settings → General →
 Mobile Access**, enter the public HTTPS URL, Access team name, and the app's

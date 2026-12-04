@@ -1,0 +1,85 @@
+# Mobile Access
+
+Open your running con terminals from a phone or tablet. Start with a view-only
+pairing to check output while away from your desk. Pair with control when you
+also want to type, respond to a prompt, or attach an image.
+
+Mobile Access is a web preview for supported desktop builds. Look for
+**Mobile Access** under **Settings → General** on the computer that runs con.
+Keep that computer awake, with con and its Tunnel connector running.
+
+## Set up the connection
+
+Use a hostname in a domain you manage through Cloudflare, such as
+`mobile.example.com`.
+
+1. Create a self-hosted Cloudflare Access application for the entire hostname.
+   Add an **Allow** policy limited to the accounts that should be able to sign
+   in. Set up this policy before publishing the Tunnel route.
+   [Cloudflare Access setup](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/).
+2. Run the Cloudflare Tunnel connector on the same computer as con. Add a
+   published application route for that hostname with
+   `http://127.0.0.1:7846` as its service URL.
+   [Cloudflare Tunnel setup](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/).
+3. Open **Settings → General → Mobile Access** in con, fill in the fields
+   below, then save.
+
+| Setting | What to enter |
+| --- | --- |
+| Public URL | The HTTPS origin for your hostname, such as `https://mobile.example.com` |
+| Access Team | Your team name, such as `example-team` for `example-team.cloudflareaccess.com` |
+| Application Audience | The **AUD** tag from the self-hosted Access application |
+| Local Port | The service port from the Tunnel route, `7846` in this example |
+
+## Pair a device
+
+1. On the desktop, open the command palette and choose **Pair Phone (View Only)…**
+   or **Pair Phone (Control)…**.
+2. Scan the QR code or use **Copy link** to open it on your device. Sign in
+   through Access and choose **Pair this device**.
+3. Check the account shown on the desktop and compare the six-digit code on
+   both screens. Choose **Allow** when they match. Closing the desktop prompt
+   cancels a pending invitation.
+
+Treat the one-use pairing link as private. Create a fresh link if it expires.
+
+## Work from your phone
+
+Open **Sessions** to find terminals grouped by their desktop window and tab.
+Scroll to read earlier output and use **Back to live** to return to the running
+terminal. **Fit terminal width** changes how the grid is drawn on the phone
+and keeps the desktop terminal size. Use **Select text** to copy visible output.
+
+For a control pairing, choose **Take control** before typing. The desktop can
+take control back through terminal input. The key strip includes **Esc**, **Tab**
+and the arrow keys. Tap **Ctrl** before the next key to send a Control
+combination. On narrow screens, scroll the key strip to reach more keys.
+
+Paste or choose an image to preview it. **Insert path** uploads the image and
+pastes its quoted path into the active terminal. Press Return yourself when the
+command or prompt is ready.
+
+## Alerts and reconnecting
+
+Open **Sessions → Notifications** on the mobile device and choose **Turn on**.
+On iPhone or iPad, add con to the Home Screen and open it there before enabling
+notifications. The browser asks for permission.
+[WebKit Home Screen notifications](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
+
+Alerts can report terminal attention and supported agent status changes.
+Tapping a notice opens its terminal after authentication. A phone already
+viewing the live terminal receives the update there.
+
+Workspace approvals last up to 12 hours from pairing. After restarting con,
+choose **Start Mobile Access** to let previously approved devices reconnect.
+Enable **Reconnect on Launch** if you want con to do that automatically while
+an approval is still valid. Pair again when the approval expires or when you
+change the Access application.
+
+Use **Mobile Devices… → Revoke access** on the desktop to disconnect a single
+device. **Stop Mobile Access** closes the listener and revokes all devices.
+
+If Access keeps returning to sign-in, check that the public hostname, team and
+AUD belong to the same Access application. If the hostname loads an origin
+error, check that con has started Mobile Access and that its local port matches
+the Tunnel route.
