@@ -129,12 +129,15 @@ function drawTree() {
           button.className = "session";
           button.dataset.surface = surface.id;
           if (surface.id === selectedId) button.setAttribute("aria-current", "true");
+          const glyph = document.createElement("span");
+          glyph.className = "session-glyph";
+          glyph.setAttribute("aria-hidden", "true");
           const icon = document.createElement("span");
           icon.className = "icon terminal-icon";
-          icon.setAttribute("aria-hidden", "true");
+          glyph.append(icon);
           const title = document.createElement("span");
           title.textContent = surface.title || "Terminal";
-          button.append(icon, title);
+          button.append(glyph, title);
           stack.append(button);
         }
         tabGroup.append(stack);

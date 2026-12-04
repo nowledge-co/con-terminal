@@ -17,8 +17,9 @@
 <body>
   <header class="masthead">
     <div class="brand">con</div>
-    <button id="sessions-toggle" class="icon-button" aria-label="Sessions" aria-expanded="false" aria-controls="session-list" hidden>
+    <button id="sessions-toggle" class="quiet-button session-switch" aria-label="Sessions" aria-expanded="false" aria-controls="session-list" hidden>
       <span class="icon sessions-icon" aria-hidden="true"></span>
+      <span>Sessions</span>
     </button>
     <div id="connection" class="connection" role="status">Connecting</div>
   </header>
@@ -42,12 +43,16 @@
       <div class="terminal-view">
         <div class="terminal-header">
           <div class="heading">
-            <p id="terminal-location"></p>
             <h1 id="terminal-title">Sessions</h1>
+            <p id="terminal-location"></p>
           </div>
-          <button id="select-text" class="quiet-button" aria-controls="text-selection" aria-expanded="false" hidden>Select text</button>
+          <button id="select-text" class="icon-button" aria-label="Select text" title="Select text" aria-controls="text-selection" aria-expanded="false" hidden>
+            <span class="icon selection-icon" aria-hidden="true"></span>
+          </button>
           <button id="live-output" class="quiet-button" hidden>Back to live</button>
-          <button id="fit" class="quiet-button" aria-pressed="false" hidden>Fit</button>
+          <button id="fit" class="icon-button" aria-label="Fit terminal width" title="Fit terminal width" aria-pressed="false" hidden>
+            <span class="icon fit-icon" aria-hidden="true"></span>
+          </button>
         </div>
         <div id="screen" class="screen">
           <div id="terminal-buffer" class="terminal-buffer">

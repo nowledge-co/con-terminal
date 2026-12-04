@@ -159,11 +159,15 @@ origin. The portable desktop build embeds the size-optimized Ghostty WASM
 engine built from the same pinned source as its native VT parser. Narrow screens show the selected terminal with an on-demand
 session list. Wide screens show the list beside the terminal. Browsers
 exposing viewport segments keep the terminal and its controls clear of the hinge.
-The Flexoki shell uses the same lightweight hierarchy as the desktop: window
-names group the inventory, tab context appears beside the active terminal,
-and stacked surfaces share a single inset. Connection status stays in the
-header. Return stays outside the scrollable key strip so it remains reachable
-on the foldable cover screen. When the keyboard shortens the viewport, the
+The Flexoki shell uses window names and tab labels to group the inventory.
+Stacked surfaces share one inset, with a single accent for the selected surface.
+On compact screens the session switch is labeled, and the opaque session panel
+covers the terminal while focus is in the list. Only the list content animates
+on open, with motion disabled when the browser requests reduced motion.
+The terminal header gives the surface title the most space, with its tab context
+beneath it and labeled Phosphor controls for selection and width. Connection
+status stays in the header. Return stays outside the scrollable key strip so it
+remains reachable on the foldable cover screen. When the keyboard shortens the viewport, the
 live grid keeps the painted cursor visible. Browsing scrollback retains its
 position while output continues.
 The terminal draws at device scale within a bounded pixel budget and offers
