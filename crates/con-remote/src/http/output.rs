@@ -16,7 +16,7 @@ use serde::Deserialize;
 use tokio::sync::{OwnedSemaphorePermit, watch};
 use uuid::Uuid;
 
-use super::{Capability, DeviceId, RemoteOrigin, device_cookie};
+use super::{Capability, DeviceId, RemoteOrigin, SurfaceInput, device_cookie};
 
 const STREAM_LIFETIME: Duration = Duration::from_secs(30);
 const REPLAY_BATCH: usize = 8;
@@ -34,21 +34,38 @@ impl RemoteOrigin {
         if let Some(surface) = desktop.surfaces.get_mut(&id)
             && surface.output.take().is_some()
         {
+            surface.endpoint = None;
+            surface.owner.desktop_input();
             self.0.output_changed.send_replace(());
         }
     }
 
-    /// Replace an output source with a new epoch. Existing streams end and old
-    /// watermarks cannot be mistaken for positions in the new parser.
+    /// Replace the current parser and its writer while retaining navigation ID.
+    pub fn publish_controlled_output(
+        &self,
+        id: Uuid,
+        source: Arc<dyn SurfaceOutput>,
+        endpoint: impl SurfaceInput + 'static,
+    ) -> Option<Uuid> {
+        self.replace_output(id, source, Some(Box::new(endpoint)))
+    }
+
     pub fn publish_output(&self, id: Uuid, source: Arc<dyn SurfaceOutput>) -> Option<Uuid> {
+        self.replace_output(id, source, None)
+    }
+
+    fn replace_output(
+        &self,
+        id: Uuid,
+        source: Arc<dyn SurfaceOutput>,
+        endpoint: Option<Box<dyn SurfaceInput>>,
+    ) -> Option<Uuid> {
         let epoch = Uuid::new_v4();
-        self.0
-            .desktop
-            .lock()
-            .expect("remote desktop state")
-            .surfaces
-            .get_mut(&id)?
-            .output = Some(PublishedOutput { epoch, source });
+        let mut desktop = self.0.desktop.lock().expect("remote desktop state");
+        let surface = desktop.surfaces.get_mut(&id)?;
+        surface.endpoint = endpoint;
+        surface.owner.desktop_input();
+        surface.output = Some(PublishedOutput { epoch, source });
         self.0.output_changed.send_replace(());
         Some(epoch)
     }

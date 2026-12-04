@@ -22,6 +22,9 @@ struct RecordingTerminal(Arc<Mutex<Vec<Input>>>);
 
 impl SurfaceInput for RecordingTerminal {
     fn apply(&mut self, input: Input) -> Result<(), SurfaceWriteError> {
+        if matches!(&input, Input::Paste(text) if text.contains('\n')) {
+            return Err(SurfaceWriteError::Rejected);
+        }
         self.0.lock().unwrap().push(input);
         Ok(())
     }
@@ -168,6 +171,25 @@ async fn signed_access_pairing_input_retries_and_revocation_over_loopback() {
     let response = input("2").send().await.unwrap();
     assert_eq!(response.status(), StatusCode::CONFLICT);
     assert_eq!(response.json::<String>().await.unwrap(), "lease_lost");
+    let new_lease: Value = control(surface)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let paste = || {
+        post(&format!("/api/surfaces/{surface}/input"), "valid", ORIGIN)
+            .header(header::COOKIE, &cookie)
+            .json(&json!({ "lease_id": new_lease["lease_id"], "sequence": "1", "input": { "kind": "paste", "text": "first\nsecond" } }))
+    };
+    assert_eq!(
+        paste().send().await.unwrap().status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(paste().send().await.unwrap().status(), StatusCode::CONFLICT);
     assert!(origin.revoke(device));
     assert_eq!(
         input("1").send().await.unwrap().status(),
@@ -259,7 +281,7 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
         serde_json::to_vec(&fixture["keys"]).unwrap(),
         Instant::now() + Duration::from_mins(1),
     );
-    let surface = origin.register_surface(RecordingTerminal(Arc::default()));
+    let surface = origin.register_view();
     let output = Arc::new(RecordingOutput::new());
     let epoch = origin.publish_output(surface, output.clone()).unwrap();
     let code = origin
@@ -426,11 +448,15 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
         Instant::now() + Duration::from_mins(1),
     );
 
-    let shared = origin.register_surface(RecordingTerminal(Arc::default()));
+    let shared = origin.register_view();
     let second = origin.register_view();
     let unready = origin.register_view();
     origin
-        .publish_output(shared, Arc::new(RecordingOutput::new()))
+        .publish_controlled_output(
+            shared,
+            Arc::new(RecordingOutput::new()),
+            RecordingTerminal(Arc::default()),
+        )
         .unwrap();
     origin
         .publish_output(second, Arc::new(RecordingOutput::new()))
@@ -634,6 +660,16 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
         json!([{ "id": second, "title": "Other session", "can_control": false }])
     );
     assert_eq!(visible[1]["panes"][0]["surfaces"][0]["can_control"], true);
+
+    origin
+        .publish_output(shared, Arc::new(RecordingOutput::new()))
+        .unwrap();
+    let no_writer = request(&format!("/api/surfaces/{shared}/control"))
+        .header(header::COOKIE, &host)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(no_writer.status(), StatusCode::FORBIDDEN);
 
     origin.unregister_surface(shared);
     assert_eq!(list(scoped).await, json!({ "windows": [] }));

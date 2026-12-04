@@ -123,10 +123,10 @@ async function send(current) {
   ui["retry-input"].hidden = true;
   const result = await current.control.flush({ signal: current.abort.signal });
   if (current !== session) return;
-  if (result.state === "lease_lost") {
+  if (result.state === "lease_lost" || result.state === "rejected") {
     current.controlled = false;
     setControl(current.canControl, false);
-    notice("Remote control ended.");
+    notice(result.state === "rejected" ? "The desktop blocked this paste. The text is kept below." : "Remote control ended.");
     setDrafts(current.id, result.drafts);
   } else if (result.state === "unconfirmed") {
     notice("Waiting for input confirmation.");

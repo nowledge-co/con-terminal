@@ -358,11 +358,15 @@ impl LinuxGhosttyTerminal {
         Ok(false)
     }
 
-    /// Open a view of this live PTY. It will not follow a replacement parser.
-    pub fn open_remote_output(&self) -> anyhow::Result<crate::vt::RemoteVtOutput> {
+    pub fn remote_source_id(&self) -> Option<uuid::Uuid> {
+        self.search_screen().map(|screen| screen.remote_source_id())
+    }
+
+    /// Open the reader and writer for the same live PTY incarnation.
+    pub fn open_remote_terminal(&self) -> anyhow::Result<crate::vt::RemoteVtTerminal> {
         self.search_screen()
             .ok_or_else(|| anyhow::anyhow!("terminal is not ready"))?
-            .open_remote_output()
+            .open_remote_terminal()
     }
 
     pub(crate) fn search_screen(&self) -> Option<Arc<crate::vt::VtScreen>> {

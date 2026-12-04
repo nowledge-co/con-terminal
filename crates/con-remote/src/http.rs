@@ -49,11 +49,20 @@ const DEVICE_COOKIE: &str = "__Host-con-remote";
 /// platform's normal key encoder and paste policy before accepting input.
 /// Do not wait for UI callbacks or reenter the origin from here.
 pub trait SurfaceInput: Send {
+    /// Capture the terminal's current desktop input generation.
+    fn claim(&mut self) -> Result<(), SurfaceWriteError> {
+        Ok(())
+    }
+
     fn apply(&mut self, input: Input) -> Result<(), SurfaceWriteError>;
 }
 
 #[derive(Debug)]
-pub struct SurfaceWriteError;
+pub enum SurfaceWriteError {
+    LeaseLost,
+    Rejected,
+    Unavailable,
+}
 
 struct Surface {
     owner: InputOwner,
@@ -369,9 +378,10 @@ async fn take_control(
 ) -> Result<Response, StatusCode> {
     origin
         .authorized(&headers, id, |authority, surface, device, now| {
-            if surface.endpoint.is_none() {
-                return Err(StatusCode::FORBIDDEN);
-            }
+            let endpoint = surface.endpoint.as_mut().ok_or(StatusCode::FORBIDDEN)?;
+            endpoint
+                .claim()
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
             let lease = surface
                 .owner
                 .take_control(authority, device, now)
@@ -391,12 +401,16 @@ async fn dispatch(
         .authorized(&headers, id, |authority, surface, device, now| {
             let endpoint = surface.endpoint.as_mut().ok_or(StatusCode::FORBIDDEN)?;
             let command = InputCommand::parse(&body).ok_or(StatusCode::BAD_REQUEST)?;
-            let status = surface
+            let status = match surface
                 .owner
                 .dispatch(authority, device, command, now, |input| {
                     endpoint.apply(input)
-                })
-                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+                }) {
+                Ok(status) => status,
+                Err(SurfaceWriteError::LeaseLost) => InputStatus::LeaseLost,
+                Err(SurfaceWriteError::Rejected) => return Err(StatusCode::UNPROCESSABLE_ENTITY),
+                Err(SurfaceWriteError::Unavailable) => return Err(StatusCode::SERVICE_UNAVAILABLE),
+            };
             let http_status = match status {
                 InputStatus::Applied | InputStatus::Duplicate => StatusCode::OK,
                 InputStatus::Unauthorized => StatusCode::FORBIDDEN,

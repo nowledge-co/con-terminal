@@ -46,3 +46,17 @@ test("losing control quarantines pending input and requires a new takeover", asy
   assert.equal((await control.flush()).state, "drained");
   assert.equal(sent, 1);
 });
+
+test("a rejected paste is recoverable without being marked as sent", async () => {
+  const control = new TerminalControl(surface, async url => {
+    if (url.endsWith("/control")) return Response.json({ lease_id: lease });
+    return new Response(null, { status: 422 });
+  });
+  const paste = { kind: "paste", text: "first\nsecond" };
+  await control.takeControl();
+  assert.ok(control.enqueue(paste));
+  assert.deepEqual(await control.flush(), {
+    state: "rejected",
+    drafts: { ambiguous: null, unsent: [paste] },
+  });
+});

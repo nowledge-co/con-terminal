@@ -5,32 +5,45 @@ use con_terminal::remote_stream::{Journal, Record, SurfaceOutput, SurfaceReadErr
 use tokio::sync::watch;
 
 use super::{
-    GHOSTTY_SUCCESS, GhosttyWriter, VtScreen, ghostty_snapshot_encode, remote_snapshot_write,
+    GHOSTTY_SUCCESS, GhosttyWriter, PtyWriteClass, VtKeyAction, VtKeyEvent, VtPasteResult,
+    VtPasteSource, VtScreen, ghostty_snapshot_encode, remote_snapshot_write,
     set_snapshot_continuation_limit,
 };
 
 pub(super) struct RemoteJournal {
-    journal: Journal,
+    journal: Option<Journal>,
     changes: watch::Sender<()>,
 }
 
 impl RemoteJournal {
     pub(super) fn output(&mut self, bytes: &[u8]) {
-        self.journal.output(bytes);
-        if !bytes.is_empty() {
+        if let Some(journal) = self.journal.as_mut()
+            && !bytes.is_empty()
+        {
+            journal.output(bytes);
             self.changes.send_replace(());
         }
     }
 
     pub(super) fn invalidate(&mut self) {
-        self.journal.invalidate();
-        self.changes.send_replace(());
+        if let Some(journal) = self.journal.as_mut() {
+            journal.invalidate();
+            self.changes.send_replace(());
+        }
     }
 
     pub(super) fn resize(&mut self, size: TerminalSize) {
-        self.journal.resize(size);
-        self.changes.send_replace(());
+        if let Some(journal) = self.journal.as_mut() {
+            journal.resize(size);
+            self.changes.send_replace(());
+        }
     }
+}
+
+pub struct RemoteVtTerminal {
+    pub source_id: uuid::Uuid,
+    pub output: RemoteVtOutput,
+    pub input: RemoteVtInput,
 }
 
 pub struct RemoteVtOutput {
@@ -38,16 +51,106 @@ pub struct RemoteVtOutput {
     changes: watch::Receiver<()>,
 }
 
+/// A writer permanently tied to one live PTY incarnation.
+pub struct RemoteVtInput {
+    parser: Weak<VtScreen>,
+    claimed_at: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteVtInputError {
+    LeaseLost,
+    RejectedPaste,
+    WriteFailed,
+}
+
+impl RemoteVtInput {
+    pub fn claim(&mut self) -> Result<(), RemoteVtInputError> {
+        let parser = self.parser.upgrade().ok_or(RemoteVtInputError::LeaseLost)?;
+        self.claimed_at = Some(*parser.local_input_generation.lock());
+        Ok(())
+    }
+
+    fn write(
+        &self,
+        apply: impl FnOnce(&VtScreen) -> Result<(), RemoteVtInputError>,
+    ) -> Result<(), RemoteVtInputError> {
+        let parser = self.parser.upgrade().ok_or(RemoteVtInputError::LeaseLost)?;
+        let generation = parser.local_input_generation.lock();
+        if self.claimed_at != Some(*generation) {
+            return Err(RemoteVtInputError::LeaseLost);
+        }
+        apply(&parser)
+    }
+
+    pub fn text(&self, text: &str) -> Result<(), RemoteVtInputError> {
+        self.write(|parser| {
+            parser
+                .write_bytes(text.as_bytes(), PtyWriteClass::Regular, true)
+                .map_err(|_| RemoteVtInputError::WriteFailed)
+        })
+    }
+
+    pub fn key(&self, event: VtKeyEvent<'_>) -> Result<(), RemoteVtInputError> {
+        self.write(|parser| {
+            let outcome = parser
+                .encode_and_write_key(&event)
+                .map_err(|_| RemoteVtInputError::WriteFailed)?;
+            if event.action == VtKeyAction::Press
+                && outcome.output_accepted
+                && outcome.report_releases
+            {
+                parser
+                    .encode_and_write_key(&VtKeyEvent {
+                        action: VtKeyAction::Release,
+                        ..event
+                    })
+                    .map_err(|_| RemoteVtInputError::WriteFailed)?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn paste(&self, text: &str) -> Result<(), RemoteVtInputError> {
+        self.write(
+            |parser| match parser.encode_and_write_paste(text, VtPasteSource::Text, false) {
+                Ok(VtPasteResult::RequiresConfirmation) => Err(RemoteVtInputError::RejectedPaste),
+                Ok(VtPasteResult::Accepted | VtPasteResult::Empty) => Ok(()),
+                Err(_) => Err(RemoteVtInputError::WriteFailed),
+            },
+        )
+    }
+}
+
 impl VtScreen {
-    /// Enable an explicitly approved share for the current parser incarnation.
+    pub(crate) fn open_remote_terminal(self: &Arc<Self>) -> anyhow::Result<RemoteVtTerminal> {
+        Ok(RemoteVtTerminal {
+            source_id: self.remote_source_id(),
+            output: self.open_remote_output()?,
+            input: self.remote_input(),
+        })
+    }
+
+    pub(crate) fn remote_input(self: &Arc<Self>) -> RemoteVtInput {
+        RemoteVtInput {
+            parser: Arc::downgrade(self),
+            claimed_at: None,
+        }
+    }
+
+    pub(crate) fn remote_source_id(&self) -> uuid::Uuid {
+        *self.remote_source_id.get_or_init(uuid::Uuid::new_v4)
+    }
+
+    /// Register an explicitly approved view of the current parser incarnation.
+    /// Recording starts when a reader requests its first checkpoint.
     /// Dropping its output handle ends capture and releases the replay buffer.
     pub fn open_remote_output(self: &Arc<Self>) -> anyhow::Result<RemoteVtOutput> {
         let mut inner = self.inner.lock();
         anyhow::ensure!(inner.remote.is_none(), "terminal is already shared");
-        set_snapshot_continuation_limit(inner.terminal, 4096)?;
         let (changes, receiver) = watch::channel(());
         inner.remote = Some(RemoteJournal {
-            journal: Journal::new(512 * 1024),
+            journal: None,
             changes,
         });
         Ok(RemoteVtOutput {
@@ -66,6 +169,15 @@ impl SurfaceOutput for RemoteVtOutput {
         let parser = self.parser.upgrade().ok_or(SurfaceReadError)?;
         let mut inner = parser.inner.lock();
         // The checkpoint and replay cursor must observe the same parser lock.
+        let needs_journal = inner
+            .remote
+            .as_ref()
+            .ok_or(SurfaceReadError)?
+            .journal
+            .is_none();
+        if needs_journal {
+            set_snapshot_continuation_limit(inner.terminal, 4096).map_err(|_| SurfaceReadError)?;
+        }
         let mut bytes = Vec::<u8>::new();
         let writer = GhosttyWriter {
             write: Some(remote_snapshot_write),
@@ -75,6 +187,9 @@ impl SurfaceOutput for RemoteVtOutput {
         // synchronous and borrows the buffer only for this call.
         let rc = unsafe { ghostty_snapshot_encode(inner.terminal, writer) };
         if rc != GHOSTTY_SUCCESS {
+            if needs_journal {
+                let _ = set_snapshot_continuation_limit(inner.terminal, 0);
+            }
             return Err(SurfaceReadError);
         }
         inner
@@ -82,6 +197,7 @@ impl SurfaceOutput for RemoteVtOutput {
             .as_mut()
             .ok_or(SurfaceReadError)?
             .journal
+            .get_or_insert_with(|| Journal::new(512 * 1024))
             .checkpoint(bytes)
             .ok_or(SurfaceReadError)
     }
@@ -94,6 +210,7 @@ impl SurfaceOutput for RemoteVtOutput {
             .remote
             .as_ref()?
             .journal
+            .as_ref()?
             .replay_after(sequence, limit)
     }
 }
@@ -102,8 +219,11 @@ impl Drop for RemoteVtOutput {
     fn drop(&mut self) {
         if let Some(parser) = self.parser.upgrade() {
             let mut inner = parser.inner.lock();
-            inner.remote.take();
-            if let Err(error) = set_snapshot_continuation_limit(inner.terminal, 0) {
+            let recorded = inner
+                .remote
+                .take()
+                .is_some_and(|remote| remote.journal.is_some());
+            if recorded && let Err(error) = set_snapshot_continuation_limit(inner.terminal, 0) {
                 log::warn!("failed to disable terminal snapshot continuation: {error}");
             }
         }
@@ -118,15 +238,119 @@ mod tests {
     };
 
     use con_remote::{
-        Capability, Principal, Scope, cloudflare::AccessVerifier, http::RemoteOrigin,
+        Capability, Principal, Scope,
+        cloudflare::AccessVerifier,
+        http::{RemoteOrigin, SurfaceInput, SurfaceWriteError},
+        input::Input,
     };
     use reqwest::{Client, Response, header};
     use serde_json::{Value, json};
 
-    use super::VtScreen;
+    use super::{RemoteVtInput, RemoteVtInputError, VtScreen};
+
+    struct TestEndpoint(RemoteVtInput);
+
+    impl SurfaceInput for TestEndpoint {
+        fn claim(&mut self) -> Result<(), SurfaceWriteError> {
+            self.0.claim().map_err(|_| SurfaceWriteError::LeaseLost)
+        }
+
+        fn apply(&mut self, input: Input) -> Result<(), SurfaceWriteError> {
+            let result = match input {
+                Input::Text(text) => self.0.text(&text),
+                Input::Paste(text) => self.0.paste(&text),
+                _ => return Err(SurfaceWriteError::Rejected),
+            };
+            result.map_err(|error| match error {
+                RemoteVtInputError::LeaseLost => SurfaceWriteError::LeaseLost,
+                RemoteVtInputError::RejectedPaste => SurfaceWriteError::Rejected,
+                RemoteVtInputError::WriteFailed => SurfaceWriteError::Unavailable,
+            })
+        }
+    }
+
+    #[test]
+    fn remote_input_respects_the_native_writer_and_desktop_takeover_boundary() {
+        use super::{RemoteVtInputError, VtKeyAction, VtKeyEvent};
+        use crate::vt::VtKeyModifiers;
+        use parking_lot::Mutex;
+        use std::{sync::mpsc, thread};
+
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let output = written.clone();
+        let (entered, waiting) = mpsc::channel();
+        let (proceed, gate) = mpsc::channel();
+        let gate = Mutex::new(gate);
+        let parser = Arc::new(
+            VtScreen::new_with_write_pty(
+                80,
+                24,
+                None,
+                Some(Arc::new(move |bytes, _| {
+                    if bytes == b"desktop" {
+                        entered.send(()).unwrap();
+                        gate.lock().recv_timeout(Duration::from_secs(3)).unwrap();
+                    }
+                    output.lock().extend_from_slice(bytes);
+                    Ok(())
+                })),
+            )
+            .unwrap(),
+        );
+        let mut phone = parser.remote_input();
+        assert_eq!(
+            phone.text("before claim"),
+            Err(RemoteVtInputError::LeaseLost)
+        );
+        phone.claim().unwrap();
+        phone.text("你好").unwrap();
+        parser.feed(b"\x1b[?1h");
+        phone
+            .key(VtKeyEvent {
+                key: "up",
+                text: "",
+                unshifted_codepoint: None,
+                action: VtKeyAction::Press,
+                modifiers: VtKeyModifiers::default(),
+                consumed_modifiers: VtKeyModifiers::default(),
+            })
+            .unwrap();
+        assert_eq!(written.lock().as_slice(), "你好\x1bOA".as_bytes());
+        let desktop = parser.clone();
+        let local = thread::spawn(move || desktop.write_user_input(b"desktop").unwrap());
+        waiting.recv_timeout(Duration::from_secs(3)).unwrap();
+        let (done, result) = mpsc::channel();
+        let remote = thread::spawn(move || {
+            done.send(phone.text("must never reach PTY")).unwrap();
+            phone
+        });
+        assert!(matches!(
+            result.recv_timeout(Duration::from_millis(30)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ));
+        proceed.send(()).unwrap();
+        assert_eq!(
+            result.recv_timeout(Duration::from_secs(3)).unwrap(),
+            Err(RemoteVtInputError::LeaseLost)
+        );
+        local.join().unwrap();
+        let mut phone = remote.join().unwrap();
+        assert_eq!(written.lock().as_slice(), "你好\x1bOAdesktop".as_bytes());
+        phone.claim().unwrap();
+        assert_eq!(phone.paste("a\nb"), Err(RemoteVtInputError::RejectedPaste));
+        assert_eq!(written.lock().as_slice(), "你好\x1bOAdesktop".as_bytes());
+        parser.feed(b"\x1b[?2004h");
+        phone.paste("a\nb").unwrap();
+        assert!(written.lock().ends_with(b"\x1b[200~a\nb\x1b[201~"));
+        drop(parser);
+        assert_eq!(
+            phone.text("old terminal"),
+            Err(RemoteVtInputError::LeaseLost)
+        );
+    }
 
     #[tokio::test]
-    async fn native_vt_checkpoint_and_live_output_reach_paired_reader() {
+    async fn remote_http_drives_the_live_ghostty_vt_parser_and_writer() {
         const ORIGIN: &str = "https://con.example";
         let fixture: Value =
             serde_json::from_str(include_str!("../../../con-remote/src/fixtures/access.json"))
@@ -138,11 +362,25 @@ mod tests {
             Instant::now() + Duration::from_mins(1),
         );
 
-        let parser = Arc::new(VtScreen::new(80, 24, None).unwrap());
+        let writes = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let captured = writes.clone();
+        let parser = Arc::new(
+            VtScreen::new_with_write_pty(
+                80,
+                24,
+                None,
+                Some(Arc::new(move |bytes, _| {
+                    captured.lock().extend_from_slice(bytes);
+                    Ok(())
+                })),
+            )
+            .unwrap(),
+        );
         parser.feed(b"\x1b[?1049h\x1b[31mReady");
         let surface = host.register_view();
+        let target = parser.open_remote_terminal().unwrap();
         let epoch = host
-            .publish_output(surface, Arc::new(parser.open_remote_output().unwrap()))
+            .publish_controlled_output(surface, Arc::new(target.output), TestEndpoint(target.input))
             .unwrap();
         let code = host
             .begin_pairing(
@@ -151,7 +389,7 @@ mod tests {
                     subject: "fixture-user".into(),
                 },
                 Scope::Surface(surface),
-                Capability::View,
+                Capability::Control,
             )
             .unwrap();
         let listener = RemoteOrigin::bind(0).await.unwrap();
@@ -209,6 +447,50 @@ mod tests {
         let (kind, sequence, resize) = read_record(&mut stream, &mut buffer).await;
         assert_eq!((kind, sequence), (3, 3));
         assert_eq!(resize, [0, 90, 0, 30, 0, 0, 0, 8, 0, 0, 0, 16]);
+
+        let control_path = format!("/api/surfaces/{surface}/control");
+        let input_path = format!("/api/surfaces/{surface}/input");
+        let lease: Value = post(&control_path)
+            .header(header::COOKIE, cookie)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let input = |sequence: &str, payload: Value| {
+            post(&input_path).header(header::COOKIE, cookie).json(
+                &json!({ "lease_id": lease["lease_id"], "sequence": sequence, "input": payload }),
+            )
+        };
+        let text = json!({ "kind": "text", "text": "你好" });
+        assert_eq!(
+            input("1", text.clone())
+                .send()
+                .await
+                .unwrap()
+                .json::<String>()
+                .await
+                .unwrap(),
+            "applied"
+        );
+        assert_eq!(
+            input("1", text.clone())
+                .send()
+                .await
+                .unwrap()
+                .json::<String>()
+                .await
+                .unwrap(),
+            "duplicate"
+        );
+        parser.write_user_input(b"desktop").unwrap();
+        let stale = input("2", text).send().await.unwrap();
+        assert_eq!(stale.status(), reqwest::StatusCode::CONFLICT);
+        assert_eq!(stale.json::<String>().await.unwrap(), "lease_lost");
+        assert_eq!(writes.lock().as_slice(), "你好desktop".as_bytes());
 
         drop(parser);
         assert!(

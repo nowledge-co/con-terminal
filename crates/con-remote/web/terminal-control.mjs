@@ -77,7 +77,15 @@ export class TerminalControl {
       while ((packet = this.#queue.retry() ?? this.#queue.next())) {
         try {
           const response = await this.#post("input", packet, signal);
-          if ([401, 403, 404, 409].includes(response.status)) {
+          if (response.status === 422) {
+          const drafts = this.#queue.useLease(null);
+          if (drafts?.ambiguous) {
+            drafts.unsent.unshift(drafts.ambiguous);
+            drafts.ambiguous = null;
+          }
+          return { state: "rejected", drafts };
+        }
+        if ([401, 403, 404, 409].includes(response.status)) {
             return { state: "lease_lost", drafts: this.#queue.useLease(null) };
           }
           if (!response.ok) return { state: "unconfirmed" };
