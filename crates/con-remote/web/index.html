@@ -25,19 +25,18 @@
   </header>
   <main id="workspace" class="workspace" hidden>
     <aside id="session-list" class="session-list" aria-labelledby="sessions-heading">
-      <div class="list-header"><h2 id="sessions-heading">Sessions</h2>
-        <button id="refresh" class="icon-button" aria-label="Refresh sessions">
-          <span class="icon refresh-icon" aria-hidden="true"></span>
-        </button>
+      <div class="list-header">
+        <h2 id="sessions-heading">Sessions</h2>
+        <div class="view-tools">
+          <button id="refresh" class="icon-button" aria-label="Refresh sessions">
+            <span class="icon refresh-icon" aria-hidden="true"></span>
+          </button>
+          <button id="open-settings" class="icon-button" aria-label="Mobile settings" aria-haspopup="dialog">
+            <span class="icon settings-icon" aria-hidden="true"></span>
+          </button>
+        </div>
       </div>
       <div id="tree" class="tree"></div>
-      <section id="notifications" class="notification-setting" aria-labelledby="notifications-label" hidden>
-        <div>
-          <h3 id="notifications-label">Notifications</h3>
-          <p id="notifications-detail" role="status"></p>
-        </div>
-        <button id="notifications-toggle" class="quiet-button" type="button" aria-describedby="notifications-detail" hidden>Turn on</button>
-      </section>
     </aside>
     <section id="terminal" class="terminal" aria-labelledby="terminal-title">
       <div id="terminal-view" class="terminal-view">
@@ -116,6 +115,30 @@
       </div>
     </section>
   </main>
+  <dialog id="mobile-settings" class="settings-sheet" aria-labelledby="settings-heading">
+    <header class="settings-heading">
+      <h2 id="settings-heading">Mobile settings</h2>
+      <form method="dialog">
+        <button class="icon-button" aria-label="Close settings">
+          <span class="icon remove-icon" aria-hidden="true"></span>
+        </button>
+      </form>
+    </header>
+    <label class="settings-row" for="keyboard-visibility">
+      <span>Terminal keys</span>
+      <select id="keyboard-visibility">
+        <option value="typing">While typing</option>
+        <option value="always">Always show</option>
+      </select>
+    </label>
+    <section id="notifications" class="notification-setting settings-row" aria-labelledby="notifications-label" hidden>
+      <div>
+        <h3 id="notifications-label">Notifications</h3>
+        <p id="notifications-detail" role="status"></p>
+      </div>
+      <button id="notifications-toggle" class="quiet-button" type="button" aria-describedby="notifications-detail" hidden>Turn on</button>
+    </section>
+  </dialog>
   <main id="setup" class="setup">
     <section id="pair-panel" class="pair" aria-labelledby="pair-title">
       <img class="pair-mark" src="/assets/icon-192.png" alt="" width="54" height="54">

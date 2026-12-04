@@ -432,3 +432,52 @@ body[data-phone-terminal] .compose-row .icon-button {
   }
   :is(.icon-button, .session-switch, .key, .primary-button):active { scale: .95; }
 }
+
+.settings-icon { --symbol: url("/assets/gear.svg"); }
+.settings-sheet {
+  width: min(420px, calc(100% - 2 * var(--gap)));
+  max-height: calc(100dvh - 2 * var(--gap));
+  padding: 12px;
+  border: 0;
+  border-radius: var(--panel-radius);
+  background: var(--paper);
+  color: var(--ink);
+}
+.settings-sheet::backdrop { background: rgb(16 15 15 / .44); }
+.settings-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-inline-start: 10px;
+  margin-block-end: 8px;
+}
+.settings-heading h2 { font-size: 19px; }
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  margin: 0;
+  padding: 4px 6px 4px 12px;
+  border-radius: var(--console-radius);
+  background: var(--fill);
+}
+.settings-row + .settings-row { margin-block-start: 6px; }
+.settings-row select {
+  min-height: 44px;
+  max-width: 100%;
+  padding-inline: 8px;
+  border: 0;
+  border-radius: var(--control-radius);
+  color: var(--ink);
+  background: var(--paper);
+  font: inherit;
+  font-size: 16px;
+}
+body[data-phone-terminal] .settings-sheet {
+  margin-block: auto max(8px, env(safe-area-inset-bottom));
+}
+body[data-phone-terminal] .composer[data-keys-on-focus]:not(:focus-within) .key-row {
+  display: none;
+}

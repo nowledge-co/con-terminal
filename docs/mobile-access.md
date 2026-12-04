@@ -63,7 +63,7 @@ command or prompt is ready.
 
 ## Alerts and reconnecting
 
-Open **Sessions → Notifications** on the mobile device and choose **Turn on**.
+Open **Sessions → Mobile settings → Notifications** on the mobile device and choose **Turn on**.
 On iPhone or iPad, add con to the Home Screen and open it there before enabling
 notifications. The browser asks for permission.
 [WebKit Home Screen notifications](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).

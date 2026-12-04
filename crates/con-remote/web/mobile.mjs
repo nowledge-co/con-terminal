@@ -15,12 +15,31 @@ const ui = Object.fromEntries([
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
   "pair-confirmation", "pair-number", "pair-cancel",
   "choose-image", "image-file",
+  "open-settings", "mobile-settings", "keyboard-visibility",
   "notifications", "notifications-toggle", "notifications-detail",
   "image-preview", "image-thumb", "image-name", "image-size", "image-insert", "image-remove",
 ].map(id => [id, document.getElementById(id)]));
 const notifications = bindNotifications(ui.notifications, ui["notifications-toggle"], ui["notifications-detail"]);
 const screen = ui.screen;
 const buffer = ui["terminal-buffer"];
+const settingsKey = "con.remote.terminal-keys";
+const keyboardVisibility = ui["keyboard-visibility"];
+function applyKeyboardVisibility() {
+  ui.composer.toggleAttribute("data-keys-on-focus", keyboardVisibility.value === "typing");
+}
+try {
+  if (localStorage.getItem(settingsKey) === "always") keyboardVisibility.value = "always";
+} catch { /* The setting still applies for this visit. */ }
+applyKeyboardVisibility();
+keyboardVisibility.addEventListener("change", () => {
+  applyKeyboardVisibility();
+  try { localStorage.setItem(settingsKey, keyboardVisibility.value); } catch { /* Storage is optional. */ }
+});
+ui["open-settings"].addEventListener("click", () => ui["mobile-settings"].showModal());
+ui["mobile-settings"].addEventListener("close", () => {
+  const opener = ui["open-settings"];
+  if (opener.getClientRects().length) opener.focus({ preventScroll: true });
+});
 const canvas = ui["terminal-canvas"];
 const storeKey = "con.remote.surface";
 const wideLayout = matchMedia("(min-width: 720px), (horizontal-viewport-segments: 2)");
@@ -578,6 +597,7 @@ function showSurface(entry) {
 }
 
 function showAccessGate() {
+  ui["mobile-settings"].close();
   const id = session?.id ?? selectedId;
   clearSession();
   notifications.reset();
@@ -607,6 +627,7 @@ async function refreshWorkspace({ retry = true } = {}) {
       ui["access-gate"].hidden = true;
       ui["pair-panel"].hidden = false;
       if (result.status === 401 || result.status === 403) {
+        ui["mobile-settings"].close();
         clearSession();
         notifications.reset();
         ui.setup.hidden = false;
@@ -649,7 +670,7 @@ ui.tree.addEventListener("click", event => {
   navigate(false, !sidebarDocked());
 });
 document.addEventListener("keydown", event => {
-  if (event.key !== "Escape") return;
+  if (event.key !== "Escape" || ui["mobile-settings"].open) return;
   if (ui.workspace.hasAttribute("data-navigating")) navigate(false, true);
   else closeSelection(true);
 });
