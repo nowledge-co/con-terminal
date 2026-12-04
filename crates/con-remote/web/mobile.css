@@ -481,3 +481,51 @@ body[data-phone-terminal] .settings-sheet {
 body[data-phone-terminal] .composer[data-keys-on-focus]:not(:focus-within) .key-row {
   display: none;
 }
+
+.open-pane-previews { color: var(--accent); margin: 0 0 3px 0; }
+.pane-switcher { width: min(560px, calc(100% - 2 * var(--gap))); }
+.pane-switcher h2 { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pane-previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));
+  gap: 8px;
+}
+.pane-preview {
+  min-width: 0;
+  background: var(--fill);
+  border-radius: var(--console-radius);
+  padding: 4px;
+}
+.pane-preview-open {
+  width: 100%; padding: 0;
+  display: grid; grid-template-rows: auto minmax(44px, auto);
+  border-radius: var(--control-radius);
+  background: transparent;
+  text-align: start;
+}
+.pane-preview-open[aria-current="true"] { background: var(--selected); color: var(--accent); }
+.pane-preview-open > span,
+.pane-preview-sibling {
+  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.pane-preview-open > span {
+  align-self: center; padding-inline: 9px;
+  font-size: 13px; font-weight: 620;
+}
+.pane-preview-frame {
+  overflow: hidden;
+  aspect-ratio: 1.85;
+  border-radius: var(--control-radius);
+  display: grid; place-items: center;
+  background: var(--terminal); color: var(--terminal-ink);
+  font-size: 12px;
+}
+.pane-preview-frame canvas {
+  display: block;
+  width: 100% !important; height: 100% !important;
+  object-fit: cover; object-position: left top;
+}
+.pane-preview-sibling { width: 100%; text-align: start; padding-inline: 9px; }
+@media (hover: hover) {
+  .pane-preview-open:hover, .pane-preview-sibling:hover { background: var(--hover); }
+}

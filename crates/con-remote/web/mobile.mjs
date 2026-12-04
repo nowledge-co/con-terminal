@@ -3,6 +3,7 @@ import { TerminalControl } from "./terminal-control.mjs";
 import { bindTerminalInput } from "./terminal-input.mjs";
 import { TerminalOutput, followVisibleOutput } from "./terminal-output.mjs";
 import { bindNotifications } from "./notifications.mjs";
+import { CHECKPOINT, VIEWPORT_CHECKPOINT, decodeRecord, readRecords } from "./records.mjs";
 import { findSurface, readWorkspace } from "./workspace.mjs";
 
 const ui = Object.fromEntries([
@@ -16,6 +17,7 @@ const ui = Object.fromEntries([
   "pair-confirmation", "pair-number", "pair-cancel",
   "choose-image", "image-file",
   "open-settings", "mobile-settings", "keyboard-visibility",
+  "pane-switcher", "pane-switcher-title", "pane-previews",
   "notifications", "notifications-toggle", "notifications-detail",
   "image-preview", "image-thumb", "image-name", "image-size", "image-insert", "image-remove",
 ].map(id => [id, document.getElementById(id)]));
@@ -85,6 +87,8 @@ let session;
 let workspaceTask;
 let wasm;
 let selectedImage;
+let previewRequest;
+let previewOpener;
 const retainedDrafts = new Map();
 
 function connection(state, text) {
@@ -125,6 +129,127 @@ function navigate(open, restoreFocus = false) {
   if (restoreFocus) ui["sessions-toggle"].focus();
 }
 
+async function paintPanePreview(surface, target, request) {
+  const timeout = AbortSignal.timeout(4500);
+  const signal = AbortSignal.any([request.signal, timeout]);
+  const response = await fetch(`/api/surfaces/${surface.id}/output`, {
+    method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ resume: null }), signal,
+  });
+  if (!response.ok || !response.body ||
+      response.headers.get("content-type") !== "application/vnd.con.terminal-records.v1") {
+    await response.body?.cancel();
+    throw new Error("Preview unavailable");
+  }
+  let checkpoint;
+  for await (const frame of readRecords(response.body)) {
+    const { kind } = decodeRecord(frame);
+    if (kind === CHECKPOINT || kind === VIEWPORT_CHECKPOINT) checkpoint = frame;
+    break;
+  }
+  if (!checkpoint) throw new Error("Preview checkpoint unavailable");
+  const module = await wasmModule();
+  request.signal.throwIfAborted();
+  const source = document.createElement("canvas");
+  const mirror = await openCanvasTerminal(module, source, {
+    cellWidth: 6, cellHeight: 12, baseline: 9, pixelRatio: 1,
+    font: '10px "OpenMono Nerd", "Menlo", "Consolas", monospace',
+  });
+  try {
+    request.signal.throwIfAborted();
+    mirror.accept(checkpoint);
+    mirror.paint();
+    target.width = Math.min(320, source.width);
+    target.height = Math.min(180, source.height);
+    target.getContext("2d").drawImage(source, 0, 0);
+    target.hidden = false;
+  } finally {
+    mirror.dispose();
+  }
+}
+
+function chooseSurface(id) {
+  const surface = findSurface(snapshot, id);
+  if (!surface) return;
+  showSurface(surface);
+  drawTree();
+  navigate(false, !sidebarDocked());
+}
+
+function showPanePreviews(tab, opener) {
+  const dialog = ui["pane-switcher"];
+  previewRequest?.abort();
+  const request = new AbortController();
+  previewRequest = request;
+  previewOpener = opener;
+  ui["pane-switcher-title"].textContent = tab.title || "Panes";
+  const items = [];
+  const cards = tab.panes.filter(pane => pane.surfaces.length).map(pane => {
+    const surface = pane.surfaces.find(candidate => candidate.id === selectedId) ?? pane.surfaces[0];
+    const card = document.createElement("section");
+    card.className = "pane-preview";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pane-preview-open";
+    if (surface.id === selectedId) button.setAttribute("aria-current", "true");
+    const frame = document.createElement("div");
+    frame.className = "pane-preview-frame";
+    frame.setAttribute("aria-hidden", "true");
+    const picture = document.createElement("canvas");
+    picture.hidden = true;
+    const status = document.createElement("span");
+    status.textContent = "Loading preview";
+    frame.append(picture, status);
+    const title = document.createElement("span");
+    title.textContent = surface.title || "Terminal";
+    button.append(frame, title);
+    button.addEventListener("click", () => {
+      previewOpener = undefined;
+      dialog.close();
+      chooseSurface(surface.id);
+    });
+    card.append(button);
+    for (const sibling of pane.surfaces) {
+      if (sibling.id === surface.id) continue;
+      const stackEntry = document.createElement("button");
+      stackEntry.type = "button";
+      stackEntry.className = "quiet-button pane-preview-sibling";
+      stackEntry.textContent = sibling.title || "Terminal";
+      stackEntry.addEventListener("click", () => {
+        previewOpener = undefined;
+        dialog.close();
+        chooseSurface(sibling.id);
+      });
+      card.append(stackEntry);
+    }
+    items.push({ surface, picture, status });
+    return card;
+  });
+  ui["pane-previews"].replaceChildren(...cards);
+  dialog.showModal();
+  void (async () => {
+    for (const { surface, picture, status } of items) {
+      if (request.signal.aborted) break;
+      try {
+        await paintPanePreview(surface, picture, request);
+        status.hidden = true;
+      } catch {
+        status.textContent = "Preview unavailable";
+      }
+    }
+  })();
+}
+
+ui["pane-switcher"].addEventListener("close", () => {
+  if (ui["pane-switcher"].open) return;
+  previewRequest?.abort();
+  previewRequest = undefined;
+  ui["pane-previews"].replaceChildren();
+  if (previewOpener?.getClientRects().length) previewOpener.focus({ preventScroll: true });
+  previewOpener = undefined;
+});
+
 function drawTree() {
   const focused = ui.tree.contains(document.activeElement)
     ? document.activeElement.dataset.surface : undefined;
@@ -147,6 +272,15 @@ function drawTree() {
         heading.className = "tab-label";
         heading.textContent = tab.title;
         tabGroup.append(heading);
+      }
+      if (tab.panes.length > 1) {
+        const preview = document.createElement("button");
+        preview.type = "button";
+        preview.className = "quiet-button open-pane-previews";
+        preview.textContent = "Preview panes";
+        preview.setAttribute("aria-haspopup", "dialog");
+        preview.addEventListener("click", () => showPanePreviews(tab, preview));
+        tabGroup.append(preview);
       }
       for (const [index, pane] of tab.panes.entries()) {
         const stack = document.createElement("div");
@@ -598,6 +732,7 @@ function showSurface(entry) {
 
 function showAccessGate() {
   ui["mobile-settings"].close();
+  ui["pane-switcher"].close();
   const id = session?.id ?? selectedId;
   clearSession();
   notifications.reset();
@@ -628,6 +763,7 @@ async function refreshWorkspace({ retry = true } = {}) {
       ui["pair-panel"].hidden = false;
       if (result.status === 401 || result.status === 403) {
         ui["mobile-settings"].close();
+        ui["pane-switcher"].close();
         clearSession();
         notifications.reset();
         ui.setup.hidden = false;
@@ -646,7 +782,10 @@ async function refreshWorkspace({ retry = true } = {}) {
       layoutTerminalHeader();
       ui["sessions-toggle"].hidden = false;
       showSurface(findSurface(snapshot, selectedId));
-      if (changed || wasClosed) drawTree();
+      if (changed || wasClosed) {
+        ui["pane-switcher"].close();
+        drawTree();
+      }
       if (wasClosed) void notifications.prepare();
       if (!session) connection("ready", "Connected");
     } catch {
@@ -665,12 +804,10 @@ ui.refresh.addEventListener("click", () => void refreshWorkspace());
 ui.tree.addEventListener("click", event => {
   const id = event.target.closest("[data-surface]")?.dataset.surface;
   if (!id) return;
-  showSurface(findSurface(snapshot, id));
-  drawTree();
-  navigate(false, !sidebarDocked());
+  chooseSurface(id);
 });
 document.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || ui["mobile-settings"].open) return;
+  if (event.key !== "Escape" || ui["mobile-settings"].open || ui["pane-switcher"].open) return;
   if (ui.workspace.hasAttribute("data-navigating")) navigate(false, true);
   else closeSelection(true);
 });

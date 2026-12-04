@@ -46,6 +46,9 @@ Treat the one-use pairing link as private. Create a fresh link if it expires.
 ## Work from your phone
 
 Open **Sessions** to find terminals grouped by their desktop window and tab.
+For a tab with multiple panes, choose **Preview panes** to see a snapshot of
+each pane and open a terminal. Other terminals stacked in the same pane are
+listed below its preview.
 Scroll to read earlier output and use **Back to live** to return to the running
 terminal. **Fit terminal width** changes how the grid is drawn on the phone
 and keeps the desktop terminal size. Use **Select text** to copy visible output.
@@ -56,6 +59,8 @@ For a control pairing, choose **Take control** before typing. The desktop can
 take control back through terminal input. The key strip includes **Esc**, **Tab**
 and the arrow keys. Tap **Ctrl** before the next key to send a Control
 combination. On narrow screens, scroll the key strip to reach more keys.
+On phones it appears while typing by default. Change that under
+**Sessions → Mobile settings**.
 
 Paste or choose an image to preview it. **Insert path** uploads the image and
 pastes its quoted path into the active terminal. Press Return yourself when the
