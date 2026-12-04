@@ -340,6 +340,14 @@ an SGR mouse press and release, and a stale-grid tap that produced no bytes.
 The application endpoint checks the native owner thread, live surface
 incarnation and local input generation before invoking these calls.
 
+The loopback control fixture paired a Chromium touch viewport against the
+Rust origin. An isolated AppKit surface applied each accepted operation on
+its owner thread and a real PTY checked the exact bytes for committed text,
+arrow keys, Return, Ctrl+W, bracketed paste and a tap. The protected paste
+returned 422 after the PTY disabled bracketed paste. After a desktop
+takeover in the origin, an old lease returned 409 before dispatch. The test
+used a local Access assertion fixture and a separate native surface process.
+
 A separate loopback fixture relayed live AppKit/PTY captures through the Rust
 origin, using an Access assertion fixture and a narrow Chromium viewport.
 It verified entry from an alternate-screen checkpoint, primary-screen replay
