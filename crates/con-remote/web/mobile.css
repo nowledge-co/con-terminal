@@ -1,3 +1,10 @@
+@font-face {
+  font-family: "OpenMono Nerd";
+  src: url("/assets/openmono-nerd.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+}
+
 :root {
   color-scheme: light dark;
   --base: #f2f0e5;
@@ -7,8 +14,8 @@
   --connected: #437a44;
   --accent: #205ea6;
   --on-accent: #fffcf0;
-  --terminal: #100f0f;
-  --terminal-ink: #e6e4d9;
+  --terminal: #fffcf0;
+  --terminal-ink: #100f0f;
   --error: #af3029;
   --fill: color-mix(in srgb, var(--ink) 6%, transparent);
   --hover: color-mix(in srgb, var(--ink) 9%, transparent);
@@ -29,6 +36,8 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --base: #100f0f;
+    --terminal: #100f0f;
+    --terminal-ink: #cecdc3;
     --paper: #1c1b1a;
     --ink: #e6e4d9;
     --muted: #b7b5ac;
@@ -119,13 +128,14 @@ h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.025em; }
   }
 }
 .icon { display: block; width: 20px; height: 20px; background-color: currentColor; mask: var(--symbol) center / contain no-repeat; }
-.sessions-icon { --symbol: url("/assets/sidebar-simple.svg"); }
+.sessions-icon { --symbol: url("/assets/list.svg"); }
 .image-icon { --symbol: url("/assets/image.svg"); }
 .remove-icon { --symbol: url("/assets/x.svg"); }
 .refresh-icon { --symbol: url("/assets/arrow-clockwise.svg"); }
-.terminal-icon { --symbol: url("/assets/terminal-window.svg"); }
+.terminal-icon { --symbol: url("/assets/terminal.svg"); }
 .selection-icon { --symbol: url("/assets/selection-all.svg"); }
-.fit-icon { --symbol: url("/assets/corners-out.svg"); }
+.fit-icon { --symbol: url("/assets/arrows-in-simple.svg"); }
+#fit[aria-pressed="true"] .fit-icon { --symbol: url("/assets/arrows-out-simple.svg"); }
 .tree { padding: 6px 4px 4px; }
 .notification-setting {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
@@ -151,8 +161,8 @@ h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.025em; }
 .session[aria-current="true"] { background: var(--selected); color: var(--accent); font-weight: 610; }
 .session:focus-visible { outline-offset: -2px; }
 .session span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.session-glyph { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--fill); }
-.session[aria-current="true"] .session-glyph { background: transparent; }
+.session-glyph { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: var(--muted); }
+.session[aria-current="true"] .session-glyph { color: inherit; }
 .session .icon { width: 16px; height: 16px; }
 .terminal { display: flex; flex-direction: column; min-height: 0; padding: var(--panel-inset); overflow: auto; }
 .terminal-view { display: flex; flex: 1; min-height: 0; flex-direction: column; }
@@ -200,7 +210,7 @@ h1 { margin: 0; font-size: 19px; line-height: 1.25; font-weight: 650; letter-spa
 .selection-top h2 { font-size: 13px; font-weight: 620; }
 .text-selection textarea {
   flex: 1; min-height: 0; padding: 12px; border-radius: 0; background: var(--paper);
-  font: 16px/1.45 "Menlo", "Consolas", "PingFang SC", ui-monospace, monospace;
+  font: 16px/1.45 "OpenMono Nerd", "Menlo", "Consolas", "PingFang SC", ui-monospace, monospace;
 }
 .text-selection textarea:focus-visible { outline-offset: -2px; }
 .selection-bottom p { margin: 0; color: var(--muted); font-size: 12px; }
@@ -228,7 +238,7 @@ h1 { margin: 0; font-size: 19px; line-height: 1.25; font-weight: 650; letter-spa
 .direction-key[data-key="ArrowRight"] .icon { transform: rotate(90deg); }
 .key:active, .key[aria-pressed="true"] { background: var(--selected); }
 .key[aria-pressed="true"] { color: var(--accent); font-weight: 630; }
-.key.enter { flex: none; min-width: 48px; padding-inline: 4px; font-weight: 650; background: var(--paper); }
+.key.enter { flex: none; min-width: 48px; padding-inline: 4px; font-weight: 650; background: var(--selected); color: var(--accent); }
 .key.enter:active { background: var(--selected); }
 input, textarea { width: 100%; border-radius: 11px; border: 0; background: var(--fill); padding: 11px 12px; }
 textarea { resize: none; }

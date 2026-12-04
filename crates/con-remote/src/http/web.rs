@@ -105,21 +105,33 @@ pub(super) async fn asset(
         "terminal-input.mjs" => script!("terminal-input.mjs"),
         "terminal-output.mjs" => script!("terminal-output.mjs"),
         "workspace.mjs" => script!("workspace.mjs"),
-        "sidebar-simple.svg" => static_asset(
-            "image/svg+xml",
-            include_bytes!("../../../../assets/icons/phosphor/sidebar-simple.svg"),
+        "openmono-nerd.woff2" => static_asset(
+            "font/woff2",
+            include_bytes!("../../../../assets/fonts/openmono/OpenMonoNerd-Regular.woff2"),
         ),
-        "terminal-window.svg" => static_asset(
+        "openmono-license.txt" => static_asset(
+            "text/plain; charset=utf-8",
+            include_bytes!("../../../../assets/fonts/openmono/OFL.txt"),
+        ),
+        "list.svg" => static_asset(
             "image/svg+xml",
-            include_bytes!("../../../../assets/icons/phosphor/terminal-window.svg"),
+            include_bytes!("../../../../assets/icons/phosphor/list.svg"),
+        ),
+        "terminal.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/terminal.svg"),
         ),
         "selection-all.svg" => static_asset(
             "image/svg+xml",
             include_bytes!("../../../../assets/icons/phosphor/selection-all.svg"),
         ),
-        "corners-out.svg" => static_asset(
+        "arrows-in-simple.svg" => static_asset(
             "image/svg+xml",
-            include_bytes!("../../../../assets/icons/phosphor/corners-out.svg"),
+            include_bytes!("../../../../assets/icons/phosphor/arrows-in-simple.svg"),
+        ),
+        "arrows-out-simple.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/arrows-out-simple.svg"),
         ),
         "image.svg" => static_asset(
             "image/svg+xml",

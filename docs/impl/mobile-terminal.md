@@ -181,6 +181,21 @@ Access redirects an expired login, the browser hides the terminal and provides a
 sign-in action on the original site. Unsent text is available to copy before
 leaving the page.
 
+The mobile canvas starts with a system monospace fallback and repaints once
+the bundled OpenMono Nerd regular face loads. The WOFF2 file is a compressed
+copy of the desktop TTF under the same OFL, with its full character map and
+single-cell Nerd glyph metrics. The browser synthesizes bold and italic.
+Regenerate it from the bundled original with FontTools and Brotli:
+
+```sh
+fonttools ttLib.woff2 compress assets/fonts/openmono/OpenMonoNerd-Regular.ttf
+```
+
+Ghostty supplies the foreground, background, ANSI palette and cursor color.
+The mobile browser shell follows the phone's appearance independently, so a
+terminal using a desktop theme such as Flexoki Light keeps that theme even on
+a dark phone.
+
 The browser compiles the Ghostty WASM module once per page. Each live terminal
 mirror gets its own instance and parser state. The Canvas renderer draws each
 grapheme from Ghostty's cell data at its reported column, reusing the assigned

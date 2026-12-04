@@ -681,7 +681,13 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
     );
     assert_eq!(html.headers()[header::CACHE_CONTROL], "no-store");
     assert!(html.text().await.unwrap().contains("/assets/mobile.mjs"));
-    for icon in ["selection-all.svg", "corners-out.svg"] {
+    for icon in [
+        "list.svg",
+        "terminal.svg",
+        "selection-all.svg",
+        "arrows-in-simple.svg",
+        "arrows-out-simple.svg",
+    ] {
         let response = client
             .get(format!("{page}assets/{icon}"))
             .send()
@@ -691,6 +697,15 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
             .unwrap();
         assert_eq!(response.headers()[header::CONTENT_TYPE], "image/svg+xml");
     }
+    let font = client
+        .get(format!("{page}assets/openmono-nerd.woff2"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(font.headers()[header::CONTENT_TYPE], "font/woff2");
+    assert!(font.bytes().await.unwrap().starts_with(b"wOF2"));
     let manifest = client
         .get(format!("{page}assets/mobile.webmanifest"))
         .send()

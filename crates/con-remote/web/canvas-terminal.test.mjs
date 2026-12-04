@@ -119,6 +119,19 @@ try {
     String(last + 1n)), "disconnected");
   mirror.paint();
   assert.equal(mirror.cursorRow, null);
+  const themed = new TextEncoder().encode(
+    "\x1b]10;#100f0f\x07\x1b]11;#fffcf0\x07\x1b]12;#205ea6\x07" +
+    "\x1b]4;1;#af3029\x07\x1b[?25h\x1b[2 q\x1b[1;1H\x1b[31mZ\x1b[0m",
+  );
+  assert.equal(await receive(encodeRecord(OUTPUT, last + 3n, themed),
+    String(last + 2n)), "disconnected");
+  draws.length = 0;
+  mirror.paint();
+  assert.equal(mirror.background, "#fffcf0");
+  assert.ok(draws.some(draw => draw[0] === "glyph" && draw[1] === "#af3029" && draw[2] === "Z"));
+  assert.ok(draws.some(draw => draw[0] === "rect" && draw[1] === "#205ea6"));
+  mirror.setFont('13.333px "OpenMono Nerd"');
+  assert.equal(mirror.paint(), 36, "a late-loading face repaints existing output");
   console.log("Canvas adapter verified against native Ghostty checkpoint and WASM dirty rows");
 } finally {
   mirror?.dispose();

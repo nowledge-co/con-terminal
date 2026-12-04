@@ -406,6 +406,11 @@ function wasmModule() {
   return wasm;
 }
 
+const terminalFallback = '"Menlo", "Consolas", "PingFang SC", ui-monospace, monospace';
+// OpenMono's 600/1000 advance occupies exactly one eight-pixel cell.
+const terminalFont = `13.333333px "OpenMono Nerd", ${terminalFallback}`;
+let terminalFontLoad;
+
 async function follow(current) {
   const { signal } = current.abort;
   function schedulePaint(mirror) {
@@ -431,7 +436,8 @@ async function follow(current) {
     const module = await wasmModule();
     if (signal.aborted) throw new Error("Terminal closed");
     const mirror = await openCanvasTerminal(module, canvas, {
-      cellWidth: 8, cellHeight: 17, baseline: 13, pixelRatio: devicePixelRatio, font: '14px "Menlo", "Consolas", "PingFang SC", ui-monospace, monospace',
+      cellWidth: 8, cellHeight: 17, baseline: 13, pixelRatio: devicePixelRatio,
+      font: `14px ${terminalFallback}`,
     });
     if (signal.aborted) {
       mirror.dispose();
@@ -439,6 +445,12 @@ async function follow(current) {
     }
     current.renderer = mirror;
     current.repaint = () => schedulePaint(mirror);
+    terminalFontLoad ??= document.fonts.load(terminalFont).catch(() => []);
+    void terminalFontLoad.then(faces => {
+      if (!faces.length || signal.aborted || current.renderer !== mirror) return;
+      mirror.setFont(terminalFont);
+      if (current.live) schedulePaint(mirror);
+    });
     return {
       get sequence() { return mirror.sequence; },
       accept(frame) {

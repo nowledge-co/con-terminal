@@ -49,6 +49,8 @@ Open **Sessions** to find terminals grouped by their desktop window and tab.
 Scroll to read earlier output and use **Back to live** to return to the running
 terminal. **Fit terminal width** changes how the grid is drawn on the phone
 and keeps the desktop terminal size. Use **Select text** to copy visible output.
+The terminal uses bundled OpenMono Nerd and follows the colors of the desktop
+terminal, including its selected theme.
 
 For a control pairing, choose **Take control** before typing. The desktop can
 take control back through terminal input. The key strip includes **Esc**, **Tab**

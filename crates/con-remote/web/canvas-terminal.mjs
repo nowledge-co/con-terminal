@@ -91,7 +91,12 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     return view().getUint16(scratch, true);
   };
 
-  const fonts = [font, `bold ${font}`, `italic ${font}`, `italic bold ${font}`];
+  let fonts;
+  function setFont(face) {
+    fonts = [face, `bold ${face}`, `italic ${face}`, `italic bold ${face}`];
+    fullPaint = true;
+  }
+  setFont(font);
   const flags = types.GhosttyStyleFlags.bits;
   const hasFlag = (style, name) => (style & (1 << flags[name].lsb)) !== 0;
   const rawLayout = types.GhosttyCellsView.fields;
@@ -189,6 +194,8 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     check(api.ghostty_render_state_get(state, render.COLORS, scratch));
     const fg = rgb(scratch + colorLayout.fields.foreground.offset);
     const bg = rgb(scratch + colorLayout.fields.background.offset);
+    const cursorColor = view().getUint8(scratch + colorLayout.fields.cursor_has_value.offset)
+      ? rgb(scratch + colorLayout.fields.cursor.offset) : fg;
     background = cssColor(bg);
     view().setUint32(scratch, cursorLayout.size, true);
     check(api.ghostty_render_state_get(state, render.CURSOR, scratch));
@@ -254,7 +261,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       // overwritten by its trailing cell's background.
       const drawsCursor = cursor?.y === row && cursor.x < cols;
       if (drawsCursor && cursor.style === cursorStyles.BLOCK) {
-        fill(fg);
+        fill(cursorColor);
         context.fillRect(cursor.x * cellWidth, y, cellWidth, cellHeight);
       }
       for (const [x, value, color, fontIndex] of glyphs) {
@@ -267,10 +274,10 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       }
       if (drawsCursor && cursor.style !== cursorStyles.BLOCK) {
         const x = cursor.x * cellWidth;
-        fill(fg);
+        fill(cursorColor);
         if (cursor.style === cursorStyles.UNDERLINE) context.fillRect(x, y + cellHeight - 2, cellWidth, 2);
         else if (cursor.style === cursorStyles.BLOCK_HOLLOW) {
-          context.strokeStyle = cssColor(fg);
+          context.strokeStyle = cssColor(cursorColor);
           context.strokeRect(x + 0.5, y + 0.5, cellWidth - 1, cellHeight - 1);
         } else context.fillRect(x, y, 2, cellHeight);
       }
@@ -354,6 +361,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       return stream.accept(frame);
     },
     paint,
+    setFont,
     visibleText,
     viewport,
     scrollToRow,
