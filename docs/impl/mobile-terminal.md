@@ -126,20 +126,23 @@ selected surface from local storage and verifies access again on launch.
 
 ## Portable desktop preview
 
-On Windows and Linux, start con with the following environment variables
-set, then choose **Copy Mobile View Link** or **Copy Mobile Control Link**
-from the command palette. Control still requires an explicit takeover on
-the phone. A desktop key, text write, paste or mouse press invalidates the
-previous mobile lease at the PTY writer. Remote text and key events go
-through the existing Ghostty input paths. A paste that requires desktop
-confirmation is held as a draft on the phone.
+On Windows and Linux, point a Cloudflare Tunnel protected by a self-hosted
+Access application to `http://127.0.0.1:7846`. Add the public address, team and
+application's AUD tag to [con's configuration file](configuration.md):
 
-| Variable | Value |
-| --- | --- |
-| `CON_MOBILE_ORIGIN` | Public HTTPS address of the Cloudflare Access application |
-| `CON_MOBILE_ACCESS_TEAM` | Team name used in the Access issuer hostname |
-| `CON_MOBILE_ACCESS_AUDIENCE` | Audience of this Access application |
-| `CON_MOBILE_PORT` | Loopback listener port, defaults to `7846` |
+```ini
+con.version = 1
+con.mobile.origin = "https://mobile.example.com"
+con.mobile.access_team = "example-team"
+con.mobile.access_audience = "replace-with-the-application-aud-tag"
+con.mobile.port = 7846
+```
+
+Open con and choose **Copy Mobile View Link** or **Copy Mobile Control Link**
+from the command palette. Control still requires an explicit takeover on
+the phone. Desktop input invalidates the previous mobile lease at the PTY
+writer. Remote text and keys go through Ghostty's normal input paths. A
+paste that requires desktop confirmation is held as a draft on the phone.
 
 The command starts the loopback listener and creates a one-use pairing link.
 Open it on the phone, sign in through Access and choose **Pair this device**.
@@ -148,7 +151,7 @@ access. All ordinary windows contribute their live terminal surfaces. Detached p
 and tabs retain surface IDs. A replaced PTY retains its surface ID and starts
 a new output epoch. **Stop Mobile Access** closes the listener, revokes
 devices and releases all capture journals. The mobile service does not start
-automatically.
+automatically. Saving changed connection settings stops the previous listener.
 
 ## Notifications
 

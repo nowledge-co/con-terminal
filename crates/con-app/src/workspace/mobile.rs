@@ -9,6 +9,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
+use con_core::config::MobileAccessConfig;
 use con_ghostty::GhosttyTerminal;
 use con_remote::{
     Capability, Scope,
@@ -36,10 +37,9 @@ struct MobileConfig {
 }
 
 impl MobileConfig {
-    fn from_environment() -> Result<Self> {
-        let origin = std::env::var("CON_MOBILE_ORIGIN")
-            .context("Set CON_MOBILE_ORIGIN to the Access application origin.")?;
-        let origin = url::Url::parse(&origin).context("CON_MOBILE_ORIGIN is invalid.")?;
+    fn from_settings(settings: &MobileAccessConfig) -> Result<Self> {
+        let origin = url::Url::parse(&settings.origin)
+            .context("Set con.mobile.origin to the HTTPS Access application address.")?;
         anyhow::ensure!(
             origin.scheme() == "https"
                 && !origin.cannot_be_a_base()
@@ -50,24 +50,16 @@ impl MobileConfig {
                 && origin.fragment().is_none(),
             "Use an HTTPS application origin without a path, credentials, or query."
         );
-        let team =
-            std::env::var("CON_MOBILE_ACCESS_TEAM").context("Set the Cloudflare Access team.")?;
-        let audience = std::env::var("CON_MOBILE_ACCESS_AUDIENCE")
-            .context("Set the Cloudflare Access audience.")?;
-        let verifier = AccessVerifier::new(&team, &audience)
-            .context("The Cloudflare Access team or audience is invalid.")?;
-        let port = std::env::var("CON_MOBILE_PORT")
-            .unwrap_or_else(|_| "7846".into())
-            .parse()
-            .context("CON_MOBILE_PORT must be a TCP port.")?;
+        let verifier = AccessVerifier::new(&settings.access_team, &settings.access_audience)
+            .context("Set the Cloudflare Access team and application audience.")?;
         anyhow::ensure!(
-            port != 0,
+            settings.port != 0,
             "Choose a fixed port for the Cloudflare Tunnel origin."
         );
         Ok(Self {
             origin,
             verifier,
-            port,
+            port: settings.port,
         })
     }
 }
@@ -78,6 +70,7 @@ struct MobileHost(Option<DesktopRemote>);
 impl Global for MobileHost {}
 
 struct DesktopRemote {
+    settings: MobileAccessConfig,
     incarnation: Uuid,
     app_url: url::Url,
     origin: RemoteOrigin,
@@ -250,7 +243,8 @@ fn snapshot(cx: &App) -> Vec<LocalWindow> {
 }
 
 impl DesktopRemote {
-    fn start(config: MobileConfig, runtime: Arc<tokio::runtime::Runtime>) -> Result<Self> {
+    fn start(settings: &MobileAccessConfig, runtime: Arc<tokio::runtime::Runtime>) -> Result<Self> {
+        let config = MobileConfig::from_settings(settings)?;
         let public_origin = config.origin.origin().ascii_serialization();
         let origin = RemoteOrigin::new(&public_origin, config.verifier, DEVICE_LIFETIME)
             .context("Could not initialize remote access.")?;
@@ -275,6 +269,7 @@ impl DesktopRemote {
             }
         });
         Ok(Self {
+            settings: settings.clone(),
             incarnation: Uuid::new_v4(),
             app_url: config.origin,
             origin,
@@ -439,16 +434,17 @@ impl ConWorkspace {
     }
 
     fn ensure_mobile_host(&self, cx: &mut Context<Self>) -> Result<()> {
-        if cx
+        if let Some(host) = cx
             .try_global::<MobileHost>()
-            .is_some_and(|host| host.0.is_some())
+            .and_then(|host| host.0.as_ref())
         {
+            anyhow::ensure!(
+                host.settings == self.config.mobile,
+                "Mobile access is using different settings. Stop it before creating a new pairing."
+            );
             return Ok(());
         }
-        let desktop = DesktopRemote::start(
-            MobileConfig::from_environment()?,
-            self.harness.runtime_handle(),
-        )?;
+        let desktop = DesktopRemote::start(&self.config.mobile, self.harness.runtime_handle())?;
         let incarnation = desktop.incarnation;
         cx.set_global(MobileHost(Some(desktop)));
         cx.spawn(async move |_, cx| {
@@ -477,11 +473,13 @@ impl ConWorkspace {
         Ok(())
     }
 
-    pub(super) fn stop_mobile_access(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if cx
-            .try_global::<MobileHost>()
+    pub(super) fn mobile_host_running(cx: &App) -> bool {
+        cx.try_global::<MobileHost>()
             .is_some_and(|host| host.0.is_some())
-        {
+    }
+
+    pub(super) fn stop_mobile_access(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if Self::mobile_host_running(cx) {
             cx.global_mut::<MobileHost>().0.take();
             window.push_notification(Notification::new().title("Mobile access stopped"), cx);
         }
@@ -493,9 +491,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn remote_configuration_requires_a_https_origin_and_fixed_port() {
+        let configured = MobileAccessConfig {
+            origin: "https://mobile.example.com".into(),
+            access_team: "example-team".into(),
+            access_audience: "example-audience".into(),
+            ..MobileAccessConfig::default()
+        };
+        let valid = MobileConfig::from_settings(&configured).unwrap();
+        assert_eq!(valid.port, 7846);
+        for origin in [
+            "http://mobile.example.com",
+            "https://mobile.example.com/path",
+            "https://person@mobile.example.com",
+            "https://mobile.example.com/?key=secret",
+        ] {
+            let mut settings = configured.clone();
+            settings.origin = origin.into();
+            assert!(MobileConfig::from_settings(&settings).is_err(), "{origin}");
+        }
+        let mut ephemeral = configured;
+        ephemeral.port = 0;
+        assert!(MobileConfig::from_settings(&ephemeral).is_err());
+    }
+
+    #[test]
     fn remote_workspace_moves_a_surface_without_replacing_its_registration() {
         let runtime = Arc::new(tokio::runtime::Runtime::new().unwrap());
         let mut desktop = DesktopRemote {
+            settings: MobileAccessConfig::default(),
             incarnation: Uuid::new_v4(),
             app_url: url::Url::parse("https://con.example").unwrap(),
             origin: RemoteOrigin::new(

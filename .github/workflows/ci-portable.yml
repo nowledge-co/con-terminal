@@ -111,7 +111,7 @@ jobs:
             throw "PowerShell parse errors in scripts/install.ps1"
           }
       - name: cargo check — portable crates
-        run: cargo check --locked -p con-core -p con-cli -p con-agent -p con-terminal -p con-ghostty
+        run: cargo check --locked -p con-core -p con-cli -p con-agent -p con-terminal -p con-ghostty -p con-remote
       - name: cargo check — UI binary
         # The default `bin-con` target compiles to `con.exe`, which Win32
         # file APIs reject because CON is a reserved device name. The
@@ -119,7 +119,7 @@ jobs:
         # instead — mirrors what `cargo wbuild` / `cargo wrun` do locally.
         run: cargo check --locked -p con --no-default-features --features con/bin-con-app
       - name: cargo test — portable crates
-        run: cargo test --locked -p con-update -p con-core -p con-cli -p con-agent -p con-terminal -p con-ghostty
+        run: cargo test --locked -p con-update -p con-core -p con-cli -p con-agent -p con-terminal -p con-ghostty -p con-remote
       - name: Portable updater subprocess smoke
         env:
           # Disposable test key, deliberately unrelated to release signing.
@@ -129,6 +129,7 @@ jobs:
       - name: State presentation layout tests
         run: |
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app updater::
+          cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app remote_
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app settings_panel::tests
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app sidebar::
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app terminal_geometry::
@@ -192,11 +193,11 @@ jobs:
             libwayland-dev libvulkan-dev \
             libfreetype-dev libfontconfig1-dev
       - name: cargo check — portable crates
-        run: cargo check --locked -p con-core -p con-cli -p con-agent -p con-terminal -p con-ghostty
+        run: cargo check --locked -p con-core -p con-cli -p con-agent -p con-terminal -p con-ghostty -p con-remote
       - name: cargo check — UI binary
         run: cargo check --locked -p con
       - name: cargo test — portable crates
-        run: cargo test --locked -p con-update -p con-core -p con-cli -p con-agent -p con-terminal -p con-ghostty
+        run: cargo test --locked -p con-update -p con-core -p con-cli -p con-agent -p con-terminal -p con-ghostty -p con-remote
       - name: Portable updater subprocess smoke
         env:
           # Disposable test key, deliberately unrelated to release signing.
@@ -206,6 +207,7 @@ jobs:
       - name: State presentation layout tests
         run: |
           cargo test --locked -p con --bin con updater::
+          cargo test --locked -p con --bin con remote_
           cargo test --locked -p con --bin con settings_panel::tests
           cargo test --locked -p con --bin con sidebar::
           cargo test --locked -p con --bin con terminal_geometry::
@@ -222,5 +224,13 @@ jobs:
           cargo test --locked -p con --bin con pane_tree::tests::surface_rename_renders_in_its_pane_and_restores_ordinary_chrome
       - name: Program status reducer benchmark correctness
         run: cargo test --locked -p con-core --example program_status_bench
+      - name: Browser terminal protocol tests
+        run: |
+          node --test \
+            crates/con-remote/web/input-queue.test.mjs \
+            crates/con-remote/web/terminal-control.test.mjs \
+            crates/con-remote/web/terminal-input.test.mjs \
+            crates/con-remote/web/terminal-output.test.mjs \
+            crates/con-remote/web/workspace.test.mjs
       - name: Linux terminal view regression tests
         run: cargo test --locked -p con --bin con ghostty_view::tests

@@ -899,6 +899,9 @@ impl ConWorkspace {
             log::warn!("Automatic native session integration needs attention: {error}");
         }
         let old_keybindings = self.config.keybindings.clone();
+        if self.config.mobile != full_config.mobile {
+            self.stop_mobile_access(window, cx);
+        }
         self.config = full_config.clone();
         #[cfg(target_os = "macos")]
         self.sync_handoff_menu_entry(cx);

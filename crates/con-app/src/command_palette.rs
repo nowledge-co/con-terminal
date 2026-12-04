@@ -324,6 +324,10 @@ pub struct CommandPalette {
     overlay_motion: MotionValue,
     handoff_enabled: bool,
     program_resume_available: bool,
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    mobile_configured: bool,
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    mobile_running: bool,
 }
 
 /// Emitted when the user selects an action
@@ -357,6 +361,10 @@ impl CommandPalette {
             overlay_motion: MotionValue::new(0.0),
             handoff_enabled: true,
             program_resume_available: false,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            mobile_configured: false,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            mobile_running: false,
         }
     }
 
@@ -368,6 +376,12 @@ impl CommandPalette {
 
     pub fn set_program_resume_available(&mut self, available: bool) {
         self.program_resume_available = available;
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    pub fn set_mobile_actions(&mut self, configured: bool, running: bool) {
+        self.mobile_configured = configured;
+        self.mobile_running = running;
     }
 
     pub fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -426,9 +440,9 @@ impl CommandPalette {
             "handoff-agent" => handoff_enabled,
             "review-program-resume" => program_resume_available,
             #[cfg(any(target_os = "windows", target_os = "linux"))]
-            "copy-mobile-view-link" | "copy-mobile-control-link" | "stop-mobile-access" => {
-                std::env::var_os("CON_MOBILE_ORIGIN").is_some()
-            }
+            "copy-mobile-view-link" | "copy-mobile-control-link" => self.mobile_configured,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            "stop-mobile-access" => self.mobile_running,
             _ => true,
         };
         if self.query_text.is_empty() {
