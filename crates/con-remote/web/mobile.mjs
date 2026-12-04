@@ -295,12 +295,14 @@ async function refreshWorkspace({ retry = true } = {}) {
         return;
       }
       if (!result.workspace) throw new Error("Workspace unavailable");
+      const changed = JSON.stringify(snapshot) !== JSON.stringify(result.workspace);
+      const wasClosed = ui.workspace.hidden;
       snapshot = result.workspace;
       ui.setup.hidden = true;
       ui.workspace.hidden = false;
       ui["sessions-toggle"].hidden = false;
       showSurface(findSurface(snapshot, selectedId));
-      drawTree();
+      if (changed || wasClosed) drawTree();
       if (!session) connection("ready", "Connected");
     } catch {
       connection("retry", "Reconnecting");
@@ -327,6 +329,9 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void refreshWorkspace();
 });
 window.addEventListener("online", () => void refreshWorkspace());
+setInterval(() => {
+  if (!document.hidden && !ui.workspace.hidden) void refreshWorkspace();
+}, 5000);
 ui.fit.addEventListener("click", () => {
   const fitted = screen.toggleAttribute("data-fit");
   ui.fit.setAttribute("aria-pressed", String(fitted));

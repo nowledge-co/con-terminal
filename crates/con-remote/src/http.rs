@@ -139,6 +139,15 @@ impl RemoteOrigin {
         removed
     }
 
+    /// Close the host's current remote session and invalidate every grant.
+    pub fn disable(&self) {
+        let mut desktop = self.0.desktop.lock().expect("remote desktop state");
+        desktop.authority.disable();
+        desktop.surfaces.clear();
+        desktop.workspace = WorkspaceLayout::default();
+        self.0.output_changed.send_replace(());
+    }
+
     pub fn register_surface(&self, endpoint: impl SurfaceInput + 'static) -> Uuid {
         self.register(Some(Box::new(endpoint)))
     }

@@ -29,6 +29,15 @@ pub(super) struct PublishedOutput {
 }
 
 impl RemoteOrigin {
+    pub fn unpublish_output(&self, id: Uuid) {
+        let mut desktop = self.0.desktop.lock().expect("remote desktop state");
+        if let Some(surface) = desktop.surfaces.get_mut(&id)
+            && surface.output.take().is_some()
+        {
+            self.0.output_changed.send_replace(());
+        }
+    }
+
     /// Replace an output source with a new epoch. Existing streams end and old
     /// watermarks cannot be mistaken for positions in the new parser.
     pub fn publish_output(&self, id: Uuid, source: Arc<dyn SurfaceOutput>) -> Option<Uuid> {

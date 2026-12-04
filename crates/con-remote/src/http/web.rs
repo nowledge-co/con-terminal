@@ -73,6 +73,12 @@ pub(super) async fn asset(
             );
             response
         }
+        "con.webmanifest" => static_asset(
+            "application/manifest+json",
+            include_bytes!("../../web/con.webmanifest"),
+        ),
+        "icon-192.png" => static_asset("image/png", include_bytes!("../../web/icon-192.png")),
+        "icon-512.png" => static_asset("image/png", include_bytes!("../../web/icon-512.png")),
         "mobile.mjs" => static_asset(
             "text/javascript; charset=utf-8",
             include_bytes!("../../web/mobile.mjs"),

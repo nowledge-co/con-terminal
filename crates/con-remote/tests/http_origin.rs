@@ -358,10 +358,7 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
         read_record(&mut recovered, &mut buffer).await,
         (1, 5, vec![0x9a])
     );
-    let new_epoch = origin
-        .publish_output(surface, Arc::new(RecordingOutput::new()))
-        .unwrap();
-    assert_ne!(new_epoch, epoch);
+    origin.unpublish_output(surface);
     assert!(
         tokio::time::timeout(Duration::from_secs(3), recovered.chunk())
             .await
@@ -369,6 +366,14 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
             .unwrap()
             .is_none()
     );
+    assert_eq!(
+        subscribe(cursor("5")).send().await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    let new_epoch = origin
+        .publish_output(surface, Arc::new(RecordingOutput::new()))
+        .unwrap();
+    assert_ne!(new_epoch, epoch);
 
     let mut reattached = subscribe(cursor("5"))
         .send()
@@ -513,6 +518,20 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
     );
     assert_eq!(html.headers()[header::CACHE_CONTROL], "no-store");
     assert!(html.text().await.unwrap().contains("/assets/mobile.mjs"));
+    let manifest = client
+        .get(format!("{page}assets/con.webmanifest"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(
+        manifest.headers()[header::CONTENT_TYPE],
+        "application/manifest+json"
+    );
+    let manifest = manifest.json::<Value>().await.unwrap();
+    assert_eq!(manifest["display"], "standalone");
+    assert_eq!(manifest["start_url"], "/");
     let wasm = client
         .get(format!("{page}assets/ghostty-vt.wasm"))
         .send()
