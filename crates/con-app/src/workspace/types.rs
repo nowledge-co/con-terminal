@@ -188,6 +188,8 @@ pub(super) struct TabRenameStateSnapshot {
 }
 
 pub(super) struct Tab {
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub(super) remote_id: std::cell::OnceCell<uuid::Uuid>,
     pub(super) pane_tree: PaneTree,
     pub(super) title: String,
     /// User-supplied label that overrides every auto-derived name in

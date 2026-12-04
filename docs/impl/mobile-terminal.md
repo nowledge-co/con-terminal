@@ -88,8 +88,8 @@ cursor. The origin bounds concurrent streams and replay batches, honors
 response backpressure, checks the view grant before each record, and wakes
 idle subscribers on revocation or source replacement. A desktop output
 source wakes subscribers only after committing the matching parser update.
-On the portable backend, a share owns the replay journal for a single
-live parser. It holds a weak reference to that parser and cannot keep a
+On the portable backend, the first viewer starts the replay journal for a
+single live parser. Unviewed terminals do not record output. It holds a weak reference to that parser and cannot keep a
 closed terminal alive. Creating another share starts a new journal.
 
 The input endpoint must complete writes synchronously and avoid a callback into
@@ -106,7 +106,36 @@ exposing horizontal viewport segments, the hinge sits between the columns.
 The terminal draws at device scale within a bounded pixel budget and offers
 fit-to-width without resizing the desktop PTY. Viewing and taking control
 are separate actions. Drafts are retained in the page when a session
-switch or loss of control interrupts input.
+switch or loss of control interrupts input. The standalone web app
+manifest uses the con app icon and a fixed start URL, so a Home Screen
+shortcut never retains a pairing secret. The browser restores the
+selected surface from local storage and verifies access again on launch.
+
+## Portable desktop preview
+
+On Windows and Linux, start con with the following environment variables
+set, then choose **Copy Mobile View Link** or **Copy Mobile Control Link**
+from the command palette. Control still requires an explicit takeover on
+the phone. A desktop key, text write, paste or mouse press invalidates the
+previous mobile lease at the PTY writer. Remote text and key events go
+through the existing Ghostty input paths. A paste that requires desktop
+confirmation is held as a draft on the phone.
+
+| Variable | Value |
+| --- | --- |
+| `CON_MOBILE_ORIGIN` | Public HTTPS address of the Cloudflare Access application |
+| `CON_MOBILE_ACCESS_TEAM` | Team name used in the Access issuer hostname |
+| `CON_MOBILE_ACCESS_AUDIENCE` | Audience of this Access application |
+| `CON_MOBILE_ACCESS_SUBJECT` | Verified Access subject allowed to redeem the link |
+| `CON_MOBILE_WASM` | Path to the matching Ghostty VT WASM asset |
+| `CON_MOBILE_PORT` | Loopback listener port, defaults to `7846` |
+
+The command starts the loopback listener and creates a one-use pairing link.
+All ordinary windows contribute their live terminal surfaces. Detached panes
+and tabs retain surface IDs. A replaced PTY retains its surface ID and starts
+a new output epoch. **Stop Mobile Access** closes the listener, revokes
+devices and releases all capture journals. The mobile service does not start
+automatically.
 
 ## Notifications
 
@@ -130,8 +159,7 @@ surface, with one-use tickets and expiry. The loopback origin connects
 Access verification, pairing and ordered input to a registered fixture.
 The origin also streams output from a registered source and the browser
 client passes those records to the Ghostty renderer. Native VT output
-has been exercised through a paired loopback subscription. Desktop workspace
-integration, persistent device grants, live push and mobile end-to-end tests remain. The macOS
+has been exercised through a paired loopback subscription. The portable desktop preview publishes live workspaces. Desktop pairing UX, persistent device grants, live push and mobile end-to-end tests remain. The macOS
 embedded toolkit needs an authoritative surface checkpoint and ordered output
 boundary. The embedded C header currently exposes screen text and size.
 

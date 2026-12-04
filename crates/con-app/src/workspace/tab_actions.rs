@@ -829,6 +829,7 @@ impl ConWorkspace {
         let summary_id = self.next_tab_summary_id;
         self.next_tab_summary_id += 1;
         let new_tab = Tab {
+            remote_id: Default::default(),
             pane_tree,
             title: format!("Terminal {}", summary_id + 1),
             user_label: self.tabs[index].user_label.clone(),
@@ -881,6 +882,7 @@ impl ConWorkspace {
         let summary_id = self.next_tab_summary_id;
         self.next_tab_summary_id += 1;
         let new_tab = Tab {
+            remote_id: Default::default(),
             pane_tree,
             title: editor_tab_title(None),
             user_label: None,

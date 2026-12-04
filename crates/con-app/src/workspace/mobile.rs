@@ -1,0 +1,606 @@
+//! Opt-in portable backend host. Publication observes layouts without focusing
+//! a window or retaining a PTY after its desktop entity is closed.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
+
+use std::{
+    collections::{HashMap, HashSet},
+    io::Read,
+    sync::{Arc, Weak},
+    time::Duration,
+};
+
+use anyhow::{Context as _, Result};
+use con_ghostty::GhosttyTerminal;
+use con_remote::{
+    Capability, Principal, Scope,
+    cloudflare::AccessVerifier,
+    http::{
+        RemoteOrigin, WorkspaceLayout, WorkspacePane, WorkspaceSurface, WorkspaceTab,
+        WorkspaceWindow,
+    },
+};
+use gpui::BorrowAppContext;
+use gpui_component::{WindowExt, notification::Notification};
+use uuid::Uuid;
+
+use super::{
+    App, ClipboardItem, ConWorkspace, Context, EntityId, Global, Window, WorkspaceContinuity,
+};
+
+const LAYOUT_REFRESH: Duration = Duration::from_millis(400);
+const DEVICE_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
+
+struct MobileConfig {
+    origin: url::Url,
+    verifier: AccessVerifier,
+    principal: Principal,
+    wasm_path: std::path::PathBuf,
+    port: u16,
+}
+
+impl MobileConfig {
+    fn from_environment() -> Result<Self> {
+        let origin = std::env::var("CON_MOBILE_ORIGIN")
+            .context("Set CON_MOBILE_ORIGIN to the Access application origin.")?;
+        let origin = url::Url::parse(&origin).context("CON_MOBILE_ORIGIN is invalid.")?;
+        anyhow::ensure!(
+            origin.scheme() == "https"
+                && !origin.cannot_be_a_base()
+                && origin.path() == "/"
+                && origin.username().is_empty()
+                && origin.password().is_none()
+                && origin.query().is_none()
+                && origin.fragment().is_none(),
+            "Use an HTTPS application origin without a path, credentials, or query."
+        );
+        let team =
+            std::env::var("CON_MOBILE_ACCESS_TEAM").context("Set the Cloudflare Access team.")?;
+        let audience = std::env::var("CON_MOBILE_ACCESS_AUDIENCE")
+            .context("Set the Cloudflare Access audience.")?;
+        let verifier = AccessVerifier::new(&team, &audience)
+            .context("The Cloudflare Access team or audience is invalid.")?;
+        let subject = std::env::var("CON_MOBILE_ACCESS_SUBJECT")
+            .context("Set the Cloudflare Access user subject.")?;
+        anyhow::ensure!(
+            !subject.is_empty() && subject.len() <= 256,
+            "The Access user subject is invalid."
+        );
+        let principal = Principal {
+            issuer: format!("https://{team}.cloudflareaccess.com"),
+            subject,
+        };
+        let wasm_path = std::env::var_os("CON_MOBILE_WASM")
+            .context("Set CON_MOBILE_WASM to the matching Ghostty VT engine.")?
+            .into();
+        let port = std::env::var("CON_MOBILE_PORT")
+            .unwrap_or_else(|_| "7846".into())
+            .parse()
+            .context("CON_MOBILE_PORT must be a TCP port.")?;
+        anyhow::ensure!(
+            port != 0,
+            "Choose a fixed port for the Cloudflare Tunnel origin."
+        );
+        Ok(Self {
+            origin,
+            verifier,
+            principal,
+            wasm_path,
+            port,
+        })
+    }
+}
+
+#[derive(Default)]
+struct MobileHost(Option<DesktopRemote>);
+
+impl Global for MobileHost {}
+
+struct DesktopRemote {
+    incarnation: Uuid,
+    app_url: url::Url,
+    origin: RemoteOrigin,
+    principal: Principal,
+    stop: Option<tokio::sync::oneshot::Sender<()>>,
+    _runtime: Arc<tokio::runtime::Runtime>,
+    registry: SurfaceRegistry,
+    window_ids: HashMap<EntityId, Uuid>,
+}
+
+impl Drop for DesktopRemote {
+    fn drop(&mut self) {
+        self.origin.disable();
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
+    }
+}
+
+struct RegisteredSurface {
+    id: Uuid,
+    source: Option<Uuid>,
+}
+
+#[derive(Default)]
+struct SurfaceRegistry {
+    entries: HashMap<EntityId, RegisteredSurface>,
+}
+
+impl SurfaceRegistry {
+    fn observe(
+        &mut self,
+        origin: &RemoteOrigin,
+        id: EntityId,
+        terminal: Option<Weak<GhosttyTerminal>>,
+    ) -> Uuid {
+        let entry = self.entries.entry(id).or_insert_with(|| RegisteredSurface {
+            id: origin.register_view(),
+            source: None,
+        });
+        let instance = terminal
+            .and_then(|terminal| terminal.upgrade())
+            .filter(|terminal| terminal.is_alive());
+        let source = instance.as_ref().and_then(|terminal| source_id(terminal));
+        if entry.source == source {
+            return entry.id;
+        }
+        if entry.source.take().is_some() {
+            origin.unpublish_output(entry.id);
+        }
+        if let Some(instance) = instance {
+            entry.source = publish_terminal(origin, entry.id, &instance);
+        }
+        entry.id
+    }
+
+    fn remove_absent(&mut self, live: &HashSet<EntityId>, origin: &RemoteOrigin) {
+        self.entries.retain(|id, surface| {
+            let keep = live.contains(id);
+            if !keep {
+                origin.unregister_surface(surface.id);
+            }
+            keep
+        });
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+fn source_id(terminal: &GhosttyTerminal) -> Option<Uuid> {
+    terminal.remote_source_id()
+}
+
+#[cfg(target_os = "macos")]
+fn source_id(_: &GhosttyTerminal) -> Option<Uuid> {
+    None
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+fn publish_terminal(origin: &RemoteOrigin, id: Uuid, terminal: &GhosttyTerminal) -> Option<Uuid> {
+    let target = terminal.open_remote_terminal().ok()?;
+    origin.publish_controlled_output(id, Arc::new(target.output), PortableControl(target.input))?;
+    Some(target.source_id)
+}
+
+#[cfg(target_os = "macos")]
+fn publish_terminal(_: &RemoteOrigin, _: Uuid, _: &GhosttyTerminal) -> Option<Uuid> {
+    None
+}
+
+struct LocalSurface {
+    entity: EntityId,
+    terminal: Option<Weak<GhosttyTerminal>>,
+    title: String,
+}
+
+struct LocalPane {
+    id: Uuid,
+    surfaces: Vec<LocalSurface>,
+}
+
+struct LocalTab {
+    id: Uuid,
+    title: String,
+    panes: Vec<LocalPane>,
+}
+
+struct LocalWindow {
+    entity: EntityId,
+    tabs: Vec<LocalTab>,
+}
+
+fn snapshot(cx: &App) -> Vec<LocalWindow> {
+    let Some(continuity) = cx.try_global::<WorkspaceContinuity>() else {
+        return Vec::new();
+    };
+    continuity
+        .workspaces
+        .iter()
+        .filter_map(|handle| {
+            let entity = handle.upgrade()?;
+            let workspace = entity.read(cx);
+            if workspace.is_quick_terminal || workspace.window_close_prepared {
+                return None;
+            }
+            let tabs = workspace
+                .tabs
+                .iter()
+                .map(|tab| {
+                    let mut panes: Vec<LocalPane> = Vec::new();
+                    for surface in tab.pane_tree.surface_infos(None) {
+                        let Some(id) = tab.pane_tree.remote_pane_id(surface.pane_id) else {
+                            continue;
+                        };
+                        let term = &surface.terminal;
+                        if panes.last().is_none_or(|pane| pane.id != id) {
+                            panes.push(LocalPane {
+                                id,
+                                surfaces: Vec::new(),
+                            });
+                        }
+                        panes
+                            .last_mut()
+                            .expect("current pane")
+                            .surfaces
+                            .push(LocalSurface {
+                                entity: term.entity_id(),
+                                terminal: term
+                                    .is_alive(cx)
+                                    .then(|| term.surface_instance(cx))
+                                    .flatten(),
+                                title: surface
+                                    .title
+                                    .or_else(|| term.title_name(cx))
+                                    .filter(|title| !title.trim().is_empty())
+                                    .unwrap_or_else(|| "Terminal".into()),
+                            });
+                    }
+                    LocalTab {
+                        id: *tab.remote_id.get_or_init(Uuid::new_v4),
+                        title: tab.user_label.clone().unwrap_or_else(|| tab.title.clone()),
+                        panes,
+                    }
+                })
+                .collect();
+            Some(LocalWindow {
+                entity: entity.entity_id(),
+                tabs,
+            })
+        })
+        .collect()
+}
+
+impl DesktopRemote {
+    fn start(config: MobileConfig, runtime: Arc<tokio::runtime::Runtime>) -> Result<Self> {
+        let public_origin = config.origin.origin().ascii_serialization();
+        let origin = RemoteOrigin::new(&public_origin, config.verifier, DEVICE_LIFETIME)
+            .context("Could not initialize remote access.")?;
+        anyhow::ensure!(
+            config.wasm_path.is_file(),
+            "The Ghostty VT engine must be a file."
+        );
+        let mut wasm = Vec::new();
+        std::fs::File::open(config.wasm_path)
+            .context("Could not open the Ghostty VT engine.")?
+            .take(4 * 1024 * 1024 + 1)
+            .read_to_end(&mut wasm)?;
+        origin
+            .install_mobile_engine(wasm)
+            .map_err(|_| anyhow::anyhow!("The Ghostty VT engine is invalid."))?;
+        let listener = runtime
+            .block_on(RemoteOrigin::bind(config.port))
+            .context("Could not bind the mobile loopback port.")?;
+        let (stop, shutdown) = tokio::sync::oneshot::channel();
+        let server = origin.clone();
+        runtime.spawn(async move {
+            if let Err(error) = server
+                .serve(listener, async move {
+                    let _ = shutdown.await;
+                })
+                .await
+            {
+                log::warn!("Mobile access listener exited: {error}");
+            }
+        });
+        Ok(Self {
+            incarnation: Uuid::new_v4(),
+            app_url: config.origin,
+            origin,
+            principal: config.principal,
+            stop: Some(stop),
+            _runtime: runtime,
+            registry: SurfaceRegistry::default(),
+            window_ids: HashMap::new(),
+        })
+    }
+
+    fn copy_link(&self, capability: Capability, cx: &mut App) -> Result<()> {
+        let code = self
+            .origin
+            .begin_pairing(self.principal.clone(), Scope::Host, capability)
+            .map_err(|_| anyhow::anyhow!("Could not create a pairing code."))?;
+        let mut link = self.app_url.clone();
+        link.set_fragment(Some(&format!("pair={}", code.expose())));
+        cx.write_to_clipboard(ClipboardItem::new_string(link.into()));
+        Ok(())
+    }
+
+    fn publish(&mut self, windows: Vec<LocalWindow>) {
+        let mut live_windows = HashSet::new();
+        let mut live_surfaces = HashSet::new();
+        let layout = WorkspaceLayout {
+            windows: windows
+                .into_iter()
+                .map(|window| {
+                    live_windows.insert(window.entity);
+                    let id = *self
+                        .window_ids
+                        .entry(window.entity)
+                        .or_insert_with(Uuid::new_v4);
+                    WorkspaceWindow {
+                        id,
+                        title: None,
+                        tabs: window
+                            .tabs
+                            .into_iter()
+                            .map(|tab| WorkspaceTab {
+                                id: tab.id,
+                                title: Some(tab.title),
+                                panes: tab
+                                    .panes
+                                    .into_iter()
+                                    .map(|pane| WorkspacePane {
+                                        id: pane.id,
+                                        surfaces: pane
+                                            .surfaces
+                                            .into_iter()
+                                            .map(|surface| {
+                                                live_surfaces.insert(surface.entity);
+                                                WorkspaceSurface {
+                                                    id: self.registry.observe(
+                                                        &self.origin,
+                                                        surface.entity,
+                                                        surface.terminal,
+                                                    ),
+                                                    title: surface.title,
+                                                }
+                                            })
+                                            .collect(),
+                                    })
+                                    .collect(),
+                            })
+                            .collect(),
+                    }
+                })
+                .collect(),
+        };
+        self.registry.remove_absent(&live_surfaces, &self.origin);
+        self.window_ids.retain(|id, _| live_windows.contains(id));
+        if let Err(error) = self.origin.publish_workspace(layout) {
+            log::warn!("Mobile workspace publication failed: {error:?}");
+        }
+    }
+}
+
+impl ConWorkspace {
+    pub(super) fn copy_mobile_link(
+        &mut self,
+        capability: Capability,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let result = self.ensure_mobile_host(cx).and_then(|()| {
+            cx.update_global::<MobileHost, _>(|host, cx| {
+                host.0
+                    .as_ref()
+                    .expect("remote host started")
+                    .copy_link(capability, cx)
+            })
+        });
+        let notification = match result {
+            Ok(()) => Notification::new()
+                .title(match capability {
+                    Capability::View => "Mobile view link copied",
+                    Capability::Control => "Mobile control link copied",
+                })
+                .message("Open the link within two minutes to pair a device."),
+            Err(error) => Notification::new()
+                .title("Mobile access unavailable")
+                .message(error.to_string()),
+        };
+        window.push_notification(notification, cx);
+    }
+
+    fn ensure_mobile_host(&self, cx: &mut Context<Self>) -> Result<()> {
+        if cx
+            .try_global::<MobileHost>()
+            .is_some_and(|host| host.0.is_some())
+        {
+            return Ok(());
+        }
+        let desktop = DesktopRemote::start(
+            MobileConfig::from_environment()?,
+            self.harness.runtime_handle(),
+        )?;
+        let incarnation = desktop.incarnation;
+        cx.set_global(MobileHost(Some(desktop)));
+        cx.spawn(async move |_, cx| {
+            loop {
+                let keep = cx.update(|cx| {
+                    if !cx
+                        .try_global::<MobileHost>()
+                        .and_then(|host| host.0.as_ref())
+                        .is_some_and(|host| host.incarnation == incarnation)
+                    {
+                        return false;
+                    }
+                    let windows = snapshot(cx);
+                    if let Some(host) = cx.global_mut::<MobileHost>().0.as_mut() {
+                        host.publish(windows);
+                    }
+                    true
+                });
+                if !keep {
+                    break;
+                }
+                cx.background_executor().timer(LAYOUT_REFRESH).await;
+            }
+        })
+        .detach();
+        Ok(())
+    }
+
+    pub(super) fn stop_mobile_access(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if cx
+            .try_global::<MobileHost>()
+            .is_some_and(|host| host.0.is_some())
+        {
+            cx.global_mut::<MobileHost>().0.take();
+            window.push_notification(Notification::new().title("Mobile access stopped"), cx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remote_workspace_moves_a_surface_without_replacing_its_registration() {
+        let runtime = Arc::new(tokio::runtime::Runtime::new().unwrap());
+        let mut desktop = DesktopRemote {
+            incarnation: Uuid::new_v4(),
+            app_url: url::Url::parse("https://con.example").unwrap(),
+            origin: RemoteOrigin::new(
+                "https://con.example",
+                AccessVerifier::new("fixture", "app").unwrap(),
+                DEVICE_LIFETIME,
+            )
+            .unwrap(),
+            principal: Principal {
+                issuer: "https://fixture.cloudflareaccess.com".into(),
+                subject: "fixture-user".into(),
+            },
+            stop: None,
+            _runtime: runtime,
+            registry: SurfaceRegistry::default(),
+            window_ids: HashMap::new(),
+        };
+        let terminal_entity = EntityId::from(111_u64);
+        let pane_id = Uuid::new_v4();
+        let tab_id = Uuid::new_v4();
+        let location = |window_id| LocalWindow {
+            entity: EntityId::from(window_id),
+            tabs: vec![LocalTab {
+                id: tab_id,
+                title: "Project".into(),
+                panes: vec![LocalPane {
+                    id: pane_id,
+                    surfaces: vec![LocalSurface {
+                        entity: terminal_entity,
+                        terminal: None,
+                        title: "Terminal".into(),
+                    }],
+                }],
+            }],
+        };
+        desktop.publish(vec![location(1)]);
+        let id = desktop.registry.entries[&terminal_entity].id;
+        desktop.publish(vec![location(2)]);
+        assert_eq!(desktop.registry.entries[&terminal_entity].id, id);
+        assert!(!desktop.window_ids.contains_key(&EntityId::from(1_u64)));
+        desktop.publish(Vec::new());
+        assert!(!desktop.registry.entries.contains_key(&terminal_entity));
+        desktop.publish(vec![location(2)]);
+        assert_ne!(desktop.registry.entries[&terminal_entity].id, id);
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+struct PortableControl(con_ghostty::vt::RemoteVtInput);
+
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+impl con_remote::http::SurfaceInput for PortableControl {
+    fn claim(&mut self) -> Result<(), con_remote::http::SurfaceWriteError> {
+        self.0.claim().map_err(input_error)
+    }
+
+    fn apply(
+        &mut self,
+        input: con_remote::input::Input,
+    ) -> Result<(), con_remote::http::SurfaceWriteError> {
+        use con_remote::input::Input;
+        match input {
+            Input::Text(text) => self.0.text(&text),
+            Input::Paste(text) => self.0.paste(&text),
+            Input::Key { key, modifiers } => send_portable_key(&self.0, key, modifiers),
+            Input::Attachment(_) => return Err(con_remote::http::SurfaceWriteError::Rejected),
+        }
+        .map_err(input_error)
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+fn input_error(error: con_ghostty::vt::RemoteVtInputError) -> con_remote::http::SurfaceWriteError {
+    use con_ghostty::vt::RemoteVtInputError;
+    use con_remote::http::SurfaceWriteError;
+    match error {
+        RemoteVtInputError::LeaseLost => SurfaceWriteError::LeaseLost,
+        RemoteVtInputError::RejectedPaste => SurfaceWriteError::Rejected,
+        RemoteVtInputError::WriteFailed => SurfaceWriteError::Unavailable,
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+fn send_portable_key(
+    writer: &con_ghostty::vt::RemoteVtInput,
+    key: con_remote::input::Key,
+    modifiers: con_remote::input::Modifiers,
+) -> Result<(), con_ghostty::vt::RemoteVtInputError> {
+    use con_ghostty::vt::{VtKeyAction, VtKeyEvent, VtKeyModifiers};
+    use con_remote::input::Key;
+
+    let mut utf8 = [0; 4];
+    let function;
+    let (name, text, unshifted_codepoint) = match key {
+        Key::Character(ch) => {
+            let text: &str = ch.encode_utf8(&mut utf8);
+            (text, text, Some(ch.to_ascii_lowercase()))
+        }
+        Key::Function(number) => {
+            function = format!("f{number}");
+            (function.as_str(), "", None)
+        }
+        named => {
+            let name = match named {
+                Key::Enter => "enter",
+                Key::Escape => "escape",
+                Key::Tab => "tab",
+                Key::Backspace => "backspace",
+                Key::Delete => "delete",
+                Key::ArrowUp => "up",
+                Key::ArrowDown => "down",
+                Key::ArrowLeft => "left",
+                Key::ArrowRight => "right",
+                Key::Home => "home",
+                Key::End => "end",
+                Key::PageUp => "pageup",
+                Key::PageDown => "pagedown",
+                Key::Insert => "insert",
+                Key::Character(_) | Key::Function(_) => unreachable!(),
+            };
+            (name, "", None)
+        }
+    };
+    writer.key(VtKeyEvent {
+        key: name,
+        text,
+        unshifted_codepoint,
+        action: VtKeyAction::Press,
+        modifiers: VtKeyModifiers {
+            shift: modifiers.shift,
+            control: modifiers.ctrl,
+            alt: modifiers.alt,
+            platform: modifiers.meta,
+        },
+        consumed_modifiers: VtKeyModifiers::default(),
+    })
+}

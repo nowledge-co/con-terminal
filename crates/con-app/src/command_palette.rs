@@ -62,6 +62,27 @@ const CLOSE_SURFACE_SHORTCUT: &str = "secondary-alt-shift-w";
 const CLOSE_SURFACE_SHORTCUT: &str = "alt-shift-x";
 
 const PALETTE_ACTIONS: &[PaletteAction] = &[
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    PaletteAction {
+        id: "copy-mobile-view-link",
+        label: "Copy Mobile View Link",
+        shortcut: "",
+        category: "Workspace",
+    },
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    PaletteAction {
+        id: "copy-mobile-control-link",
+        label: "Copy Mobile Control Link",
+        shortcut: "",
+        category: "Workspace",
+    },
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    PaletteAction {
+        id: "stop-mobile-access",
+        label: "Stop Mobile Access",
+        shortcut: "",
+        category: "Workspace",
+    },
     PaletteAction {
         id: "review-program-resume",
         label: "Review Program Resume…",
@@ -404,6 +425,10 @@ impl CommandPalette {
         let available = |action: &&PaletteAction| match action.id {
             "handoff-agent" => handoff_enabled,
             "review-program-resume" => program_resume_available,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            "copy-mobile-view-link" | "copy-mobile-control-link" | "stop-mobile-access" => {
+                std::env::var_os("CON_MOBILE_ORIGIN").is_some()
+            }
             _ => true,
         };
         if self.query_text.is_empty() {

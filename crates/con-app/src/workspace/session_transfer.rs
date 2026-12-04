@@ -396,6 +396,7 @@ impl ConWorkspace {
         let summary_id = self.next_tab_summary_id;
         self.next_tab_summary_id += 1;
         Tab {
+            remote_id: Default::default(),
             pane_tree: tree,
             title: "Terminal".into(),
             user_label: None,

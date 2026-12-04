@@ -1386,6 +1386,7 @@ dependencies = [
  "con-core",
  "con-ghostty",
  "con-paths",
+ "con-remote",
  "con-terminal",
  "con-update",
  "crossbeam-channel",

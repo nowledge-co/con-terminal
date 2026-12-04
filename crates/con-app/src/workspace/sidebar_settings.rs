@@ -697,6 +697,16 @@ impl ConWorkspace {
     ) {
         match event.action_id.as_str() {
             "review-program-resume" => self.review_saved_program(window, cx),
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            "copy-mobile-view-link" => {
+                self.copy_mobile_link(con_remote::Capability::View, window, cx)
+            }
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            "copy-mobile-control-link" => {
+                self.copy_mobile_link(con_remote::Capability::Control, window, cx)
+            }
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            "stop-mobile-access" => self.stop_mobile_access(window, cx),
             "handoff-agent" => self.open_agent_handoff(&crate::HandoffAgent, window, cx),
             "new-window" => {
                 cx.dispatch_action(&crate::NewWindow);

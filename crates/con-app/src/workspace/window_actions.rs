@@ -451,6 +451,7 @@ impl ConWorkspace {
         self.next_tab_summary_id += 1;
 
         self.tabs.push(Tab {
+            remote_id: Default::default(),
             pane_tree: PaneTree::new(terminal),
             title: format!("Terminal {}", tab_number),
             user_label: None,

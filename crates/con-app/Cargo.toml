@@ -35,6 +35,7 @@ con-core.workspace = true
 con-update.workspace = true
 con-paths.workspace = true
 con-terminal.workspace = true
+con-remote = { path = "../con-remote" }
 con-agent.workspace = true
 con-ghostty.workspace = true
 gpui.workspace = true

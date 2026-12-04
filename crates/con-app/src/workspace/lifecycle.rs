@@ -343,6 +343,7 @@ impl ConWorkspace {
                     PaneTree::new(make_terminal(cwd, None, false, window, cx))
                 };
                 Tab {
+                    remote_id: Default::default(),
                     pane_tree,
                     title: if tab_state.title.is_empty() {
                         format!("Terminal {}", i + 1)
@@ -373,6 +374,7 @@ impl ConWorkspace {
         if tabs.is_empty() {
             let terminal = make_terminal(None, None, false, window, cx);
             tabs.push(Tab {
+                remote_id: Default::default(),
                 pane_tree: PaneTree::new(terminal),
                 title: "Terminal".to_string(),
                 user_label: None,

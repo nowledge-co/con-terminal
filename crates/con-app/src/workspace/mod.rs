@@ -147,6 +147,8 @@ pub(crate) mod frame;
 mod helpers;
 mod input_events;
 mod lifecycle;
+#[cfg(any(target_os = "windows", target_os = "linux", test))]
+mod mobile;
 mod native_sessions;
 mod pane_actions;
 mod program_resume;
