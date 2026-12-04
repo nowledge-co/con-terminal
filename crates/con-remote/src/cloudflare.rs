@@ -1,12 +1,13 @@
 //! Verification of the Cloudflare Access assertion supplied to the origin.
 //! Fetch the keys only from the configured team URL returned by jwks_url.
-use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header, jwk::JwkSet};
+use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
+mod keys;
+pub(crate) use keys::{AccessKeyCache, KeyError};
 use serde::Deserialize;
 
 use crate::Principal;
 
 const MAX_TOKEN_BYTES: usize = 16 * 1024;
-const MAX_KEY_SET_BYTES: usize = 64 * 1024;
 
 pub struct AccessVerifier {
     issuer: String,
@@ -54,29 +55,19 @@ impl AccessVerifier {
         format!("{}/cdn-cgi/access/certs", self.issuer)
     }
 
-    /// Pass only the cached key set fetched from jwks_url with a bounded body
-    /// and redirects disabled. Never fetch a URL found in a token header.
-    /// The caller is responsible for the key cache lifetime and refresh.
-    pub fn verify(&self, assertion: &str, trusted_key_set: &[u8]) -> Option<VerifiedAssertion> {
-        if assertion.len() > MAX_TOKEN_BYTES || trusted_key_set.len() > MAX_KEY_SET_BYTES {
+    fn key_id(assertion: &str) -> Option<String> {
+        if assertion.len() > MAX_TOKEN_BYTES {
             return None;
         }
         let header = decode_header(assertion).ok()?;
         if header.alg != Algorithm::RS256 {
             return None;
         }
-        let kid = header.kid.as_deref().filter(|kid| !kid.is_empty())?;
-        let keys: JwkSet = serde_json::from_slice(trusted_key_set).ok()?;
-        let mut candidates = keys
-            .keys
-            .iter()
-            .filter(|key| key.common.key_id.as_deref() == Some(kid));
-        let key = candidates.next()?;
-        if candidates.next().is_some() {
-            return None;
-        }
-        let key = DecodingKey::from_jwk(key).ok()?;
-        let verified = decode::<Claims>(assertion, &key, &self.validation).ok()?;
+        header.kid.filter(|kid| !kid.is_empty() && kid.len() <= 128)
+    }
+
+    fn verify(&self, assertion: &str, key: &DecodingKey) -> Option<VerifiedAssertion> {
+        let verified = decode::<Claims>(assertion, key, &self.validation).ok()?;
         if verified.claims.sub.is_empty() {
             return None;
         }
@@ -105,7 +96,12 @@ mod tests {
             "https://con-fixture.cloudflareaccess.com/cdn-cgi/access/certs"
         );
         let valid = fixture["valid"].as_str().unwrap();
-        let verified = verifier.verify(valid, &keys).unwrap();
+        let keys = keys::decode_key_set(&keys).unwrap();
+        let verify = |token: &str| {
+            let kid = AccessVerifier::key_id(token)?;
+            verifier.verify(token, keys.get(&kid)?)
+        };
+        let verified = verify(valid).unwrap();
         assert_eq!(verified.principal.subject, "fixture-user");
         for name in [
             "expired",
@@ -115,12 +111,7 @@ mod tests {
             "wrong_key_id",
             "wrong_signature",
         ] {
-            assert!(
-                verifier
-                    .verify(fixture[name].as_str().unwrap(), &keys)
-                    .is_none(),
-                "{name}"
-            );
+            assert!(verify(fixture[name].as_str().unwrap()).is_none(), "{name}");
         }
         assert!(AccessVerifier::new("evil.example/@", "con-test").is_none());
     }

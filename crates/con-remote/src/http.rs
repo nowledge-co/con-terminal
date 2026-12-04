@@ -28,7 +28,7 @@ use uuid::Uuid;
 
 use crate::{
     Authority, Capability, Credential, DeviceId, Principal, Scope,
-    cloudflare::{AccessVerifier, VerifiedAssertion},
+    cloudflare::{AccessKeyCache, AccessVerifier, KeyError, VerifiedAssertion},
     control::{InputOwner, InputStatus},
     input::{Input, InputCommand, MAX_INPUT_JSON_BYTES},
 };
@@ -59,15 +59,9 @@ struct DesktopState {
     surfaces: HashMap<Uuid, Surface>,
 }
 
-struct AccessKeys {
-    bytes: Vec<u8>,
-    expires: Instant,
-}
-
 struct OriginState {
     public_origin: String,
-    verifier: AccessVerifier,
-    keys: Mutex<Option<AccessKeys>>,
+    access: AccessKeyCache,
     desktop: Mutex<DesktopState>,
     output_changed: watch::Sender<()>,
     stream_slots: Arc<Semaphore>,
@@ -90,8 +84,7 @@ impl RemoteOrigin {
         }
         Some(Self(Arc::new(OriginState {
             public_origin: public_origin.into(),
-            verifier,
-            keys: Mutex::new(None),
+            access: AccessKeyCache::new(verifier).ok()?,
             desktop: Mutex::new(DesktopState {
                 authority: Authority::new(device_lifetime),
                 surfaces: HashMap::new(),
@@ -101,10 +94,10 @@ impl RemoteOrigin {
         })))
     }
 
-    /// Install fresh keys fetched by the host from AccessVerifier::jwks_url.
-    /// Requests fail closed if the host has not supplied a current key set.
+    /// Use a fixed trusted set for isolated hosts and deterministic tests.
+    /// Expired or invalid fixed sets fail closed without a network request.
     pub fn replace_access_keys(&self, bytes: Vec<u8>, expires: Instant) {
-        *self.0.keys.lock().expect("Access key cache") = Some(AccessKeys { bytes, expires });
+        self.0.access.set_fixed(&bytes, expires);
     }
 
     pub fn begin_pairing(
@@ -211,24 +204,26 @@ impl RemoteOrigin {
             .await
     }
 
-    fn assertion(&self, headers: &HeaderMap) -> Result<VerifiedAssertion, StatusCode> {
+    async fn assertion(
+        &self,
+        headers: &HeaderMap,
+    ) -> Result<(VerifiedAssertion, Instant), StatusCode> {
         if single_header(headers, header::ORIGIN.as_str()) != Some(&self.0.public_origin) {
             return Err(StatusCode::FORBIDDEN);
         }
         let assertion =
             single_header(headers, "cf-access-jwt-assertion").ok_or(StatusCode::UNAUTHORIZED)?;
-        let keys = self.0.keys.lock().expect("Access key cache");
-        let keys = keys
-            .as_ref()
-            .filter(|keys| keys.expires > Instant::now())
-            .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
         self.0
-            .verifier
-            .verify(assertion, &keys.bytes)
-            .ok_or(StatusCode::UNAUTHORIZED)
+            .access
+            .authenticate(assertion)
+            .await
+            .map_err(|error| match error {
+                KeyError::InvalidAssertion => StatusCode::UNAUTHORIZED,
+                KeyError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            })
     }
 
-    fn authorized(
+    async fn authorized(
         &self,
         headers: &HeaderMap,
         surface: Uuid,
@@ -239,7 +234,7 @@ impl RemoteOrigin {
             Instant,
         ) -> Result<Response, StatusCode>,
     ) -> Result<Response, StatusCode> {
-        let principal = self.assertion(headers)?.principal;
+        let (assertion, _) = self.assertion(headers).await?;
         let credential = device_cookie(headers).ok_or(StatusCode::UNAUTHORIZED)?;
         let mut desktop = self.0.desktop.lock().expect("remote desktop state");
         let DesktopState {
@@ -248,7 +243,7 @@ impl RemoteOrigin {
         } = &mut *desktop;
         let now = Instant::now();
         let device = authority
-            .authenticate(credential, &principal, now)
+            .authenticate(credential, &assertion.principal, now)
             .ok_or(StatusCode::UNAUTHORIZED)?;
         if !authority.permits(device, surface, Capability::Control, now) {
             return Err(StatusCode::FORBIDDEN);
@@ -314,11 +309,11 @@ async fn pair(
     headers: HeaderMap,
     Json(request): Json<PairRequest>,
 ) -> Result<Response, StatusCode> {
-    let principal = origin.assertion(&headers)?.principal;
+    let (assertion, _) = origin.assertion(&headers).await?;
     let mut desktop = origin.0.desktop.lock().expect("remote desktop state");
     let (device, credential) = desktop
         .authority
-        .redeem(&request.code, &principal, Instant::now())
+        .redeem(&request.code, &assertion.principal, Instant::now())
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .ok_or(StatusCode::FORBIDDEN)?;
     let cookie = format!(
@@ -338,16 +333,18 @@ async fn take_control(
     Path(id): Path<Uuid>,
     headers: HeaderMap,
 ) -> Result<Response, StatusCode> {
-    origin.authorized(&headers, id, |authority, surface, device, now| {
-        if surface.endpoint.is_none() {
-            return Err(StatusCode::FORBIDDEN);
-        }
-        let lease = surface
-            .owner
-            .take_control(authority, device, now)
-            .ok_or(StatusCode::FORBIDDEN)?;
-        Ok(Json(serde_json::json!({ "lease_id": lease.as_uuid() })).into_response())
-    })
+    origin
+        .authorized(&headers, id, |authority, surface, device, now| {
+            if surface.endpoint.is_none() {
+                return Err(StatusCode::FORBIDDEN);
+            }
+            let lease = surface
+                .owner
+                .take_control(authority, device, now)
+                .ok_or(StatusCode::FORBIDDEN)?;
+            Ok(Json(serde_json::json!({ "lease_id": lease.as_uuid() })).into_response())
+        })
+        .await
 }
 
 async fn dispatch(
@@ -356,20 +353,22 @@ async fn dispatch(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, StatusCode> {
-    origin.authorized(&headers, id, |authority, surface, device, now| {
-        let endpoint = surface.endpoint.as_mut().ok_or(StatusCode::FORBIDDEN)?;
-        let command = InputCommand::parse(&body).ok_or(StatusCode::BAD_REQUEST)?;
-        let status = surface
-            .owner
-            .dispatch(authority, device, command, now, |input| {
-                endpoint.apply(input)
-            })
-            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-        let http_status = match status {
-            InputStatus::Applied | InputStatus::Duplicate => StatusCode::OK,
-            InputStatus::Unauthorized => StatusCode::FORBIDDEN,
-            InputStatus::LeaseLost | InputStatus::OutOfOrder => StatusCode::CONFLICT,
-        };
-        Ok((http_status, Json(status)).into_response())
-    })
+    origin
+        .authorized(&headers, id, |authority, surface, device, now| {
+            let endpoint = surface.endpoint.as_mut().ok_or(StatusCode::FORBIDDEN)?;
+            let command = InputCommand::parse(&body).ok_or(StatusCode::BAD_REQUEST)?;
+            let status = surface
+                .owner
+                .dispatch(authority, device, command, now, |input| {
+                    endpoint.apply(input)
+                })
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+            let http_status = match status {
+                InputStatus::Applied | InputStatus::Duplicate => StatusCode::OK,
+                InputStatus::Unauthorized => StatusCode::FORBIDDEN,
+                InputStatus::LeaseLost | InputStatus::OutOfOrder => StatusCode::CONFLICT,
+            };
+            Ok((http_status, Json(status)).into_response())
+        })
+        .await
 }

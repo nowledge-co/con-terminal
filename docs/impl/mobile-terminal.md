@@ -57,7 +57,12 @@ Neither action should mutate the desktop's global clipboard.
 The HTTP service binds only to IPv4 loopback. Its configured public
 HTTPS origin must match the browser's Origin header. Every operation
 also verifies the Cloudflare Access assertion against a current trusted
-key set. Exchanging a one-use pairing code sets a Secure, HttpOnly,
+key set. The host fetches the configured team's published JWKS over HTTPS,
+with redirects disabled and a bounded response and deadline. Concurrent
+cache misses share a refresh. Unknown key IDs can trigger a refresh at
+most once per cooldown. An unsuccessful refresh preserves the last
+valid set only until its existing expiry. A stream cannot outlive the
+key set used for its initial verification. Exchanging a one-use pairing code sets a Secure, HttpOnly,
 SameSite=Strict cookie. Responses use `Cache-Control: no-store`.
 
 The desktop registers each input endpoint. Lease issuance and input
@@ -107,10 +112,11 @@ Access verification, pairing and ordered input to a registered fixture.
 The origin also streams output from a registered source and the browser
 client passes those records to the Ghostty renderer. Native VT output
 has been exercised through a paired loopback subscription. Desktop workspace
-integration, automatic Access key refresh,
-persistent device grants, live push and mobile end-to-end tests remain. The macOS
+integration, persistent device grants, live push and mobile end-to-end tests remain. The macOS
 embedded toolkit needs an authoritative surface checkpoint and ordered output
 boundary. The embedded C header currently exposes screen text and size.
+
+[Cloudflare Access JWT and key rotation documentation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)
 
 When those boundaries are available, exercise a live full-screen TUI over a
 real tunnel. Pair and reconnect after sleeping, resizing and network changes,

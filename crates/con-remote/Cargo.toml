@@ -19,5 +19,4 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 tokio.workspace = true
 url = "2"
 
-[dev-dependencies]
 reqwest.workspace = true
