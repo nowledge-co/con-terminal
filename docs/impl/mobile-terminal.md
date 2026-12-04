@@ -65,6 +65,13 @@ valid set only until its existing expiry. A stream cannot outlive the
 key set used for its initial verification. Exchanging a one-use pairing code sets a Secure, HttpOnly,
 SameSite=Strict cookie. Responses use `Cache-Control: no-store`.
 
+The workspace endpoint returns the published window, tab, pane and surface
+order for the authenticated device. It omits closed and unpublished
+surfaces. A surface-only grant hides siblings and ancestor titles. The
+browser resolves selection by surface ID after a move. If that surface
+disappears, selection becomes unavailable and key input cannot fall through
+to the terminal that takes its former position.
+
 The desktop registers each input endpoint. Lease issuance and input
 delivery check the requested surface and the device grant. Local writes
 invalidate the mobile lease under the same lock used to deliver remote

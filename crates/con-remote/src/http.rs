@@ -34,7 +34,12 @@ use crate::{
 };
 
 mod output;
+mod workspace;
 pub use con_terminal::remote_stream::{SurfaceOutput, SurfaceReadError};
+pub use workspace::{
+    InvalidWorkspace, WorkspaceLayout, WorkspacePane, WorkspaceSurface, WorkspaceTab,
+    WorkspaceWindow,
+};
 
 const DEVICE_COOKIE: &str = "__Host-con-remote";
 
@@ -57,6 +62,7 @@ struct Surface {
 struct DesktopState {
     authority: Authority,
     surfaces: HashMap<Uuid, Surface>,
+    workspace: WorkspaceLayout,
 }
 
 struct OriginState {
@@ -88,6 +94,7 @@ impl RemoteOrigin {
             desktop: Mutex::new(DesktopState {
                 authority: Authority::new(device_lifetime),
                 surfaces: HashMap::new(),
+                workspace: WorkspaceLayout::default(),
             }),
             output_changed: watch::Sender::new(()),
             stream_slots: Arc::new(Semaphore::new(16)),
@@ -187,6 +194,7 @@ impl RemoteOrigin {
     ) -> std::io::Result<()> {
         let app = Router::new()
             .route("/api/pair", post(pair).layer(DefaultBodyLimit::max(256)))
+            .route("/api/workspace", post(workspace::list_workspace))
             .route("/api/surfaces/{id}/control", post(take_control))
             .route(
                 "/api/surfaces/{id}/output",
@@ -240,6 +248,7 @@ impl RemoteOrigin {
         let DesktopState {
             authority,
             surfaces,
+            ..
         } = &mut *desktop;
         let now = Instant::now();
         let device = authority

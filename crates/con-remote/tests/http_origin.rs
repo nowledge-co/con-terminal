@@ -6,7 +6,10 @@ use std::{
 use con_remote::{
     Capability, DeviceId, Principal, Scope,
     cloudflare::AccessVerifier,
-    http::{RemoteOrigin, SurfaceInput, SurfaceWriteError},
+    http::{
+        InvalidWorkspace, RemoteOrigin, SurfaceInput, SurfaceWriteError, WorkspaceLayout,
+        WorkspacePane, WorkspaceSurface, WorkspaceTab, WorkspaceWindow,
+    },
     input::Input,
 };
 use reqwest::{Client, StatusCode, header};
@@ -399,6 +402,186 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
     assert_eq!(
         subscribe(Value::Null).send().await.unwrap().status(),
         StatusCode::UNAUTHORIZED
+    );
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_move() {
+    let fixture: Value = serde_json::from_str(include_str!("../src/fixtures/access.json")).unwrap();
+    let origin = RemoteOrigin::new(
+        ORIGIN,
+        AccessVerifier::new("con-fixture", "con-test").unwrap(),
+        Duration::from_mins(10),
+    )
+    .unwrap();
+    origin.replace_access_keys(
+        serde_json::to_vec(&fixture["keys"]).unwrap(),
+        Instant::now() + Duration::from_mins(1),
+    );
+
+    let shared = origin.register_surface(RecordingTerminal(Arc::default()));
+    let second = origin.register_view();
+    let unready = origin.register_view();
+    origin
+        .publish_output(shared, Arc::new(RecordingOutput::new()))
+        .unwrap();
+    origin
+        .publish_output(second, Arc::new(RecordingOutput::new()))
+        .unwrap();
+    let window = Uuid::new_v4();
+    let first_tab = Uuid::new_v4();
+    let second_tab = Uuid::new_v4();
+    let pane = Uuid::new_v4();
+    let moved_pane = Uuid::new_v4();
+    let layout = |destination, duplicate| WorkspaceLayout {
+        windows: vec![WorkspaceWindow {
+            id: window,
+            title: Some("Private window label".into()),
+            tabs: vec![
+                WorkspaceTab {
+                    id: first_tab,
+                    title: Some("Private tab label".into()),
+                    panes: vec![WorkspacePane {
+                        id: pane,
+                        surfaces: vec![
+                            WorkspaceSurface {
+                                id: second,
+                                title: "Other session".into(),
+                            },
+                            WorkspaceSurface {
+                                id: unready,
+                                title: "Preparing".into(),
+                            },
+                        ],
+                    }],
+                },
+                WorkspaceTab {
+                    id: destination,
+                    title: Some("New location".into()),
+                    panes: vec![WorkspacePane {
+                        id: moved_pane,
+                        surfaces: vec![WorkspaceSurface {
+                            id: if duplicate { second } else { shared },
+                            title: "\u{1b}运行中".into(),
+                        }],
+                    }],
+                },
+            ],
+        }],
+    };
+    let original_location = Uuid::new_v4();
+    origin
+        .publish_workspace(layout(original_location, false))
+        .unwrap();
+    assert_eq!(
+        origin.publish_workspace(layout(second_tab, true)),
+        Err(InvalidWorkspace::DuplicateId),
+    );
+
+    let listener = RemoteOrigin::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(origin.clone().serve(listener, async move {
+        let _ = shutdown.await;
+    }));
+    let client = Client::builder().no_proxy().build().unwrap();
+    let request = |route: &str| {
+        client
+            .post(format!("http://{address}{route}"))
+            .header(header::ORIGIN, ORIGIN)
+            .header(
+                "cf-access-jwt-assertion",
+                fixture["valid"].as_str().unwrap(),
+            )
+    };
+    let pair = async |scope, capability| {
+        let code = origin
+            .begin_pairing(
+                Principal {
+                    issuer: "https://con-fixture.cloudflareaccess.com".into(),
+                    subject: "fixture-user".into(),
+                },
+                scope,
+                capability,
+            )
+            .unwrap();
+        let response = request("/api/pair")
+            .json(&json!({ "code": code.expose() }))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        response.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    let list = async |cookie: String| {
+        request("/api/workspace")
+            .header(header::COOKIE, cookie)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json::<Value>()
+            .await
+            .unwrap()
+    };
+    assert_eq!(
+        request("/api/workspace").send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let scoped = pair(Scope::Surface(shared), Capability::View).await;
+    let host = pair(Scope::Host, Capability::Control).await;
+    let listing = list(scoped.clone()).await;
+    assert_eq!(
+        listing,
+        json!({ "windows": [{
+        "id": window,
+        "title": null,
+        "tabs": [{
+            "id": original_location,
+            "title": null,
+            "panes": [{
+                "id": moved_pane,
+                "surfaces": [{ "id": shared, "title": "运行中", "can_control": false }]
+            }]
+        }]
+    }] })
+    );
+
+    origin.publish_workspace(layout(second_tab, false)).unwrap();
+    let listing = list(scoped.clone()).await;
+    assert_eq!(listing["windows"][0]["tabs"][0]["id"], json!(second_tab));
+    assert_eq!(
+        listing["windows"][0]["tabs"][0]["panes"][0]["surfaces"][0]["id"],
+        json!(shared)
+    );
+    let listing = list(host.clone()).await;
+    let visible = listing["windows"][0]["tabs"].as_array().unwrap();
+    assert_eq!(visible.len(), 2);
+    assert_eq!(listing["windows"][0]["title"], "Private window label");
+    assert_eq!(
+        visible[0]["panes"][0]["surfaces"],
+        json!([{ "id": second, "title": "Other session", "can_control": false }])
+    );
+    assert_eq!(visible[1]["panes"][0]["surfaces"][0]["can_control"], true);
+
+    origin.unregister_surface(shared);
+    assert_eq!(list(scoped).await, json!({ "windows": [] }));
+    assert_eq!(
+        list(host).await["windows"][0]["tabs"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
     );
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
