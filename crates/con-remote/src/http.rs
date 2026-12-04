@@ -36,6 +36,7 @@ use crate::{
 };
 
 mod images;
+mod notifications;
 mod output;
 mod web;
 pub use web::MobileEngineError;
@@ -87,6 +88,7 @@ struct DesktopState {
     surfaces: HashMap<Uuid, Surface>,
     workspace: WorkspaceLayout,
     images: ImageStaging,
+    subscriptions: HashMap<DeviceId, Arc<crate::push::PushSubscription>>,
 }
 
 struct OriginState {
@@ -98,6 +100,8 @@ struct OriginState {
     output_changed: watch::Sender<()>,
     stream_slots: Arc<Semaphore>,
     upload_slots: Arc<Semaphore>,
+    push: std::sync::OnceLock<crate::push::PushSender>,
+    push_slots: Semaphore,
 }
 
 #[derive(Clone)]
@@ -129,10 +133,13 @@ impl RemoteOrigin {
                 surfaces: HashMap::new(),
                 workspace: WorkspaceLayout::default(),
                 images: ImageStaging::default(),
+                subscriptions: HashMap::new(),
             }),
             output_changed: watch::Sender::new(()),
             stream_slots: Arc::new(Semaphore::new(16)),
             upload_slots: Arc::new(Semaphore::new(2)),
+            push: std::sync::OnceLock::new(),
+            push_slots: Semaphore::new(4),
         })))
     }
 
@@ -208,10 +215,14 @@ impl RemoteOrigin {
     pub fn revoke(&self, device: DeviceId) -> bool {
         let mut desktop = self.0.desktop.lock().expect("remote desktop state");
         let DesktopState {
-            authority, images, ..
+            authority,
+            images,
+            subscriptions,
+            ..
         } = &mut *desktop;
         let removed = authority.revoke(device);
         if removed {
+            subscriptions.remove(&device);
             images.prune(authority, Instant::now());
             self.0.output_changed.send_replace(());
         }
@@ -222,6 +233,7 @@ impl RemoteOrigin {
     pub fn disable(&self) {
         let mut desktop = self.0.desktop.lock().expect("remote desktop state");
         desktop.authority.disable();
+        desktop.subscriptions.clear();
         desktop.surfaces.clear();
         desktop.images = ImageStaging::default();
         desktop.workspace = WorkspaceLayout::default();
@@ -288,6 +300,13 @@ impl RemoteOrigin {
             .route("/assets/{path}", get(web::asset))
             .route("/api/pair", post(pair).layer(DefaultBodyLimit::max(256)))
             .route("/api/workspace", post(workspace::list_workspace))
+            .route("/api/notifications/status", post(notifications::status))
+            .route(
+                "/api/notifications/subscription",
+                post(notifications::subscribe)
+                    .delete(notifications::unsubscribe)
+                    .layer(DefaultBodyLimit::max(4096)),
+            )
             .route("/api/surfaces/{id}/images", post(images::upload))
             .route("/api/surfaces/{id}/control", post(take_control))
             .route("/api/surfaces/{id}/stream", get(output::socket))
@@ -311,9 +330,14 @@ impl RemoteOrigin {
                 interval.tick().await;
                 let mut desktop = self.0.desktop.lock().expect("remote desktop state");
                 let DesktopState {
-                    authority, images, ..
+                    authority,
+                    images,
+                    subscriptions,
+                    ..
                 } = &mut *desktop;
-                images.prune(authority, Instant::now());
+                let now = Instant::now();
+                images.prune(authority, now);
+                subscriptions.retain(|device, _| authority.is_active_device(*device, now));
             }
         });
         let _maintenance = AbortOnDrop(maintenance.abort_handle());

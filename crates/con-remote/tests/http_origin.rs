@@ -944,6 +944,11 @@ async fn a_signed_phone_claim_requires_desktop_approval_and_the_original_browser
         serde_json::to_vec(&fixture["keys"]).unwrap(),
         Instant::now() + Duration::from_mins(1),
     );
+    let sender =
+        con_remote::push::PushSender::new(webpush::VapidKey::generate(), "https://con.example")
+            .unwrap();
+    let public_key = sender.public_key().to_owned();
+    assert!(host.install_push_sender(sender));
     let offer = host.offer_pairing(Scope::Host, Capability::View).unwrap();
     let listener = RemoteOrigin::bind(0).await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -1041,6 +1046,65 @@ async fn a_signed_phone_claim_requires_desktop_approval_and_the_original_browser
     let second = host.paired_devices().remove(0);
     assert_eq!(second.email.as_deref(), Some("other@example.test"));
     assert_eq!(second.capability, Capability::Control);
+    let notifications = |method, path: &str, token: &str, pairing: &reqwest::Response| {
+        let cookie = pairing.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap();
+        client
+            .request(method, format!("http://{address}/api/notifications/{path}"))
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, cookie)
+            .header("cf-access-jwt-assertion", fixture[token].as_str().unwrap())
+    };
+    let status = |token, pairing| notifications(reqwest::Method::POST, "status", token, pairing);
+    let subscribe =
+        |token, pairing| notifications(reqwest::Method::POST, "subscription", token, pairing);
+    assert_eq!(
+        status("other", &approved).send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let reply = status("browser", &approved)
+        .send()
+        .await
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+    assert_eq!(
+        reply,
+        json!({"application_server_key": public_key, "subscribed": false})
+    );
+    let agent = webpush::UserAgent::generate();
+    assert_eq!(
+        subscribe("browser", &approved)
+            .json(&agent.subscription("https://example.test/invalid"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    for (token, pairing, endpoint) in [
+        ("browser", &approved, "https://web.push.apple.com/first"),
+        (
+            "other",
+            &response,
+            "https://fcm.googleapis.com/fcm/send/second",
+        ),
+    ] {
+        assert_eq!(
+            subscribe(token, pairing)
+                .json(&agent.subscription(endpoint))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::NO_CONTENT
+        );
+    }
     assert!(host.revoke(first.id));
     assert_eq!(
         host.paired_devices()
@@ -1071,6 +1135,35 @@ async fn a_signed_phone_claim_requires_desktop_approval_and_the_original_browser
             .status();
         assert_eq!(status, expected);
     }
+
+    assert_eq!(
+        status("browser", &approved).send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let remaining = status("other", &response)
+        .send()
+        .await
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+    assert_eq!(remaining["subscribed"], true);
+    assert_eq!(
+        notifications(reqwest::Method::DELETE, "subscription", "other", &response)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    let removed = status("other", &response)
+        .send()
+        .await
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+    assert_eq!(removed["subscribed"], false);
 
     assert!(!host.pairing_is_current(request.id));
     assert_eq!(

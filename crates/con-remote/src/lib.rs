@@ -368,6 +368,12 @@ impl Authority {
         })
     }
 
+    pub(crate) fn is_active_device(&self, id: DeviceId, now: Instant) -> bool {
+        self.devices
+            .get(&id)
+            .is_some_and(|device| device.expires > now)
+    }
+
     pub fn paired_devices(&self, now: Instant) -> Vec<PairedDevice> {
         let mut devices: Vec<_> = self
             .devices

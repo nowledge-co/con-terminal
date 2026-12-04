@@ -1,0 +1,152 @@
+//! A push subscription belongs to the same authenticated device as terminal
+//! access. Neither the subscription nor its endpoint is returned to clients.
+use std::{sync::Arc, time::Instant};
+
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+};
+use serde::Serialize;
+use uuid::Uuid;
+
+use super::{DesktopState, RemoteOrigin, device_cookie};
+use crate::{
+    Capability, DeviceId,
+    push::{Delivery, NoticeKind, PushSender, PushSubscription},
+};
+
+impl RemoteOrigin {
+    pub fn install_push_sender(&self, sender: PushSender) -> bool {
+        self.0.push.set(sender).is_ok()
+    }
+
+    /// Send only to devices that still hold view access to the live surface.
+    pub async fn notify_terminal(&self, surface: Uuid, kind: NoticeKind) {
+        let Some(sender) = self.0.push.get() else {
+            return;
+        };
+        let Ok(_slot) = self.0.push_slots.try_acquire() else {
+            return;
+        };
+        let recipients: Vec<_> = {
+            let desktop = self.0.desktop.lock().expect("remote desktop state");
+            let now = Instant::now();
+            desktop
+                .subscriptions
+                .iter()
+                .filter(|(device, _)| eligible(&desktop, **device, surface, now))
+                .map(|(&device, subscription)| (device, Arc::clone(subscription)))
+                .collect()
+        };
+        futures::future::join_all(recipients.into_iter().map(
+            |(device, subscription)| async move {
+                {
+                    let desktop = self.0.desktop.lock().expect("remote desktop state");
+                    if !eligible(&desktop, device, surface, Instant::now())
+                        || !current_subscription(&desktop, device, &subscription)
+                    {
+                        return;
+                    }
+                }
+                if sender.send(&subscription, surface, kind).await == Delivery::Expired {
+                    let mut desktop = self.0.desktop.lock().expect("remote desktop state");
+                    if current_subscription(&desktop, device, &subscription) {
+                        desktop.subscriptions.remove(&device);
+                    }
+                }
+            },
+        ))
+        .await;
+    }
+
+    async fn notification_device<R>(
+        &self,
+        headers: &HeaderMap,
+        operation: impl FnOnce(&mut DesktopState, DeviceId) -> R,
+    ) -> Result<R, StatusCode> {
+        let (assertion, _) = self.assertion(headers).await?;
+        let cookie = device_cookie(headers).ok_or(StatusCode::UNAUTHORIZED)?;
+        let mut desktop = self.0.desktop.lock().expect("remote desktop state");
+        let device = desktop
+            .authority
+            .authenticate(cookie, &assertion.principal, Instant::now())
+            .ok_or(StatusCode::UNAUTHORIZED)?;
+        Ok(operation(&mut desktop, device))
+    }
+}
+
+fn eligible(desktop: &DesktopState, device: DeviceId, surface: Uuid, now: Instant) -> bool {
+    desktop
+        .surfaces
+        .get(&surface)
+        .is_some_and(|surface| surface.output.is_some())
+        && desktop
+            .authority
+            .permits(device, surface, Capability::View, now)
+}
+
+fn current_subscription(
+    desktop: &DesktopState,
+    device: DeviceId,
+    subscription: &Arc<PushSubscription>,
+) -> bool {
+    desktop
+        .subscriptions
+        .get(&device)
+        .is_some_and(|current| Arc::ptr_eq(current, subscription))
+}
+
+#[derive(Serialize)]
+pub(super) struct NotificationStatus {
+    application_server_key: Option<String>,
+    subscribed: bool,
+}
+
+pub(super) async fn status(
+    State(origin): State<RemoteOrigin>,
+    headers: HeaderMap,
+) -> Result<Json<NotificationStatus>, StatusCode> {
+    origin
+        .notification_device(&headers, |desktop, device| {
+            Json(NotificationStatus {
+                application_server_key: origin
+                    .0
+                    .push
+                    .get()
+                    .map(|sender| sender.public_key().into()),
+                subscribed: desktop.subscriptions.contains_key(&device),
+            })
+        })
+        .await
+}
+
+pub(super) async fn subscribe(
+    State(origin): State<RemoteOrigin>,
+    headers: HeaderMap,
+    Json(subscription): Json<webpush::Subscription>,
+) -> Result<StatusCode, StatusCode> {
+    origin
+        .notification_device(&headers, |desktop, device| {
+            if origin.0.push.get().is_none() {
+                return Err(StatusCode::SERVICE_UNAVAILABLE);
+            }
+            let subscription =
+                PushSubscription::validate(subscription).ok_or(StatusCode::BAD_REQUEST)?;
+            desktop.subscriptions.insert(device, Arc::new(subscription));
+            Ok(StatusCode::NO_CONTENT)
+        })
+        .await?
+}
+
+pub(super) async fn unsubscribe(
+    State(origin): State<RemoteOrigin>,
+    headers: HeaderMap,
+) -> Result<StatusCode, StatusCode> {
+    origin
+        .notification_device(&headers, |desktop, device| {
+            desktop.subscriptions.remove(&device);
+            StatusCode::NO_CONTENT
+        })
+        .await
+}
