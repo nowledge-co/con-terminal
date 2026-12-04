@@ -314,7 +314,7 @@ async function follow(current) {
     const bytes = await wasmBytes();
     if (signal.aborted) throw new Error("Terminal closed");
     const mirror = await openCanvasTerminal(bytes, canvas, {
-      cellWidth: 8, cellHeight: 17, baseline: 13, pixelRatio: devicePixelRatio, font: '14px "Menlo", "Consolas", ui-monospace, monospace',
+      cellWidth: 8, cellHeight: 17, baseline: 13, pixelRatio: devicePixelRatio, font: '14px "Menlo", "Consolas", "PingFang SC", ui-monospace, monospace',
     });
     if (signal.aborted) {
       mirror.dispose();

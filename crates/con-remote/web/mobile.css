@@ -141,7 +141,7 @@ h1 { margin: 0; font-size: 17px; font-weight: 640; letter-spacing: -.026em; }
 .selection-top h2 { font-size: 13px; font-weight: 620; }
 .text-selection textarea {
   flex: 1; min-height: 0; padding: 12px; border-radius: 0; background: var(--paper);
-  font: 16px/1.45 "Menlo", "Consolas", ui-monospace, monospace;
+  font: 16px/1.45 "Menlo", "Consolas", "PingFang SC", ui-monospace, monospace;
 }
 .text-selection textarea:focus-visible { outline-offset: -2px; }
 .selection-bottom p { margin: 0; color: var(--muted); font-size: 12px; }
