@@ -130,6 +130,25 @@ h1 { margin: 0; font-size: 17px; font-weight: 640; letter-spacing: -.026em; }
 .screen canvas { display: block; }
 .screen[data-fit] canvas { max-width: 100%; height: auto !important; }
 .screen-message { min-height: 100%; display: grid; place-items: center; padding: 24px; text-align: center; }
+.text-selection {
+  flex: 1; min-height: 140px; display: flex; flex-direction: column;
+  border-radius: var(--console-radius); background: var(--fill); overflow: hidden;
+}
+.selection-top, .selection-bottom {
+  display: flex; gap: 8px; align-items: center; justify-content: space-between;
+  padding: 3px 6px 3px 12px;
+}
+.selection-top h2 { font-size: 13px; font-weight: 620; }
+.text-selection textarea {
+  flex: 1; min-height: 0; padding: 12px; border-radius: 0; background: var(--paper);
+  font: 16px/1.45 "Menlo", "Consolas", ui-monospace, monospace;
+}
+.text-selection textarea:focus-visible { outline-offset: -2px; }
+.selection-bottom p { margin: 0; color: var(--muted); font-size: 12px; }
+.selection-bottom button { color: var(--accent); }
+.terminal:has(.text-selection:not([hidden])) :is(
+  .screen, .control-bar, .notice, .retry, #select-text, #fit
+) { display: none; }
 .control-bar { flex: none; padding: 6px 0 0; }
 .primary-button { background: var(--accent); color: var(--on-accent); font-weight: 610; padding: 0 16px; }
 .composer { display: flex; flex-direction: column; gap: 5px; }

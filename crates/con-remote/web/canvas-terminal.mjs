@@ -73,6 +73,38 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
     return view().getUint16(scratch, true);
   };
 
+  const flags = types.GhosttyStyleFlags.bits;
+  const hasFlag = (style, name) => (style & (1 << flags[name].lsb)) !== 0;
+  const rawLayout = types.GhosttyCellsView.fields;
+  const cellLayout = types.GhosttyCell;
+  const wide = cellLayout.bits.wide;
+  const { WIDE, SPACER_HEAD, SPACER_TAIL } = types.GhosttyCellWide.values;
+  const wideShift = BigInt(wide.lsb);
+  const wideMask = (1n << BigInt(wide.width)) - 1n;
+  function rowCells() {
+    view().setUint32(scratch, cells, true);
+    check(api.ghostty_render_state_row_get(iterator, rowKinds.CELLS, scratch));
+    check(api.ghostty_render_state_row_get(iterator, rowKinds.CELLS_RAW, scratch));
+    return {
+      ptr: view().getUint32(scratch + rawLayout.ptr.offset, true),
+      count: view().getUint32(scratch + rawLayout.len.offset, true),
+    };
+  }
+  function cellStyle(col) {
+    check(api.ghostty_render_state_row_cells_select(cells, col));
+    check(api.ghostty_render_state_row_cells_get(cells, cellKinds.STYLE, scratch));
+    return view().getUint16(scratch + styleLayout.fields.flags.offset, true);
+  }
+  function cellText() {
+    view().setUint32(scratch + textLayout.fields.ptr.offset, text, true);
+    view().setUint32(scratch + textLayout.fields.cap.offset, textSize, true);
+    const rc = api.ghostty_render_state_row_cells_get(cells, cellKinds.GRAPHEMES_UTF8, scratch);
+    if (rc === results.OUT_OF_SPACE) return "";
+    check(rc);
+    const len = view().getUint32(scratch + textLayout.fields.len.offset, true);
+    return decoder.decode(bytes(text, len));
+  }
+
   const stream = new SurfaceStream(
     payload => {
       const next = withBytes(payload, (ptr, len) => {
@@ -160,15 +192,7 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
       const y = row * cellHeight;
       context.fillStyle = bg;
       context.fillRect(0, y, width, cellHeight);
-      view().setUint32(scratch, cells, true);
-      check(api.ghostty_render_state_row_get(iterator, rowKinds.CELLS, scratch));
-
-      check(api.ghostty_render_state_row_get(iterator, rowKinds.CELLS_RAW, scratch));
-      const rawLayout = types.GhosttyCellsView.fields;
-      const rawPtr = view().getUint32(scratch + rawLayout.ptr.offset, true);
-      const rawCount = view().getUint32(scratch + rawLayout.len.offset, true);
-      const cellSize = types.GhosttyCell.size;
-      const flags = types.GhosttyStyleFlags.bits;
+      const { ptr, count } = rowCells();
       const glyphs = [];
       const color = (kind, fallback) => {
         const result = api.ghostty_render_state_row_cells_get(cells, kind, scratch);
@@ -176,14 +200,12 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
         check(result);
         return rgb(scratch);
       };
-      for (let col = 0; col < Math.min(cols, rawCount); col++) {
+      for (let col = 0; col < Math.min(cols, count); col++) {
         // Bulk cell access lets empty default cells skip per-cell WASM calls.
-        if (view().getBigUint64(rawPtr + col * cellSize, true) === 0n) continue;
+        if (view().getBigUint64(ptr + col * cellLayout.size, true) === 0n) continue;
         const x = col * cellWidth;
-        check(api.ghostty_render_state_row_cells_select(cells, col));
-        check(api.ghostty_render_state_row_cells_get(cells, cellKinds.STYLE, scratch));
-        const style = view().getUint16(scratch + styleLayout.fields.flags.offset, true);
-        const has = name => (style & (1 << flags[name].lsb)) !== 0;
+        const style = cellStyle(col);
+        const has = name => hasFlag(style, name);
         let ink = color(cellKinds.FG_COLOR, fg);
         let paper = color(cellKinds.BG_COLOR, bg);
         if (has("inverse")) [ink, paper] = [paper, ink];
@@ -192,14 +214,8 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
           context.fillRect(x, y, cellWidth, cellHeight);
         }
         if (has("invisible")) continue;
-        view().setUint32(scratch + textLayout.fields.ptr.offset, text, true);
-        view().setUint32(scratch + textLayout.fields.cap.offset, textSize, true);
-        const rc = api.ghostty_render_state_row_cells_get(cells, cellKinds.GRAPHEMES_UTF8, scratch);
-        if (rc === results.OUT_OF_SPACE) continue;
-        check(rc);
-        const len = view().getUint32(scratch + textLayout.fields.len.offset, true);
-        if (!len) continue;
-        const value = decoder.decode(bytes(text, len));
+        const value = cellText();
+        if (!value) continue;
         const glyphFont = `${has("italic") ? "italic " : ""}${has("bold") ? "bold " : ""}${font}`;
         glyphs.push([x, value, ink, glyphFont]);
       }
@@ -232,6 +248,38 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
     return painted;
   }
 
+  function visibleText() {
+    if (disposed || !terminal || fullPaint) return "";
+    // Read the same render state as the canvas. Updating it here could consume
+    // a pending dirty frame or take a snapshot newer than what's on screen.
+    const cols = uint16(render.COLS);
+    view().setUint32(scratch, iterator, true);
+    check(api.ghostty_render_state_get(state, render.ROW_ITERATOR, scratch));
+    const lines = [];
+    let line = "";
+    while (api.ghostty_render_state_row_iterator_next(iterator)) {
+      check(api.ghostty_render_state_row_get(iterator, rowKinds.RAW, scratch));
+      const row = view().getBigUint64(scratch, true);
+      check(api.ghostty_row_get(row, types.GhosttyRowData.values.WRAP, scratch));
+      const wraps = Boolean(view().getUint8(scratch));
+      const { ptr, count } = rowCells();
+      for (let col = 0; col < Math.min(cols, count); col++) {
+        const raw = view().getBigUint64(ptr + col * cellLayout.size, true);
+        const width = Number((raw >> wideShift) & wideMask);
+        if (width === SPACER_HEAD || width === SPACER_TAIL) continue;
+        const value = raw && !hasFlag(cellStyle(col), "invisible") ? cellText() : "";
+        line += value || (width === WIDE ? "  " : " ");
+      }
+      if (!wraps) {
+        lines.push(line.replace(/ +$/, ""));
+        line = "";
+      }
+    }
+    if (line) lines.push(line.replace(/ +$/, ""));
+    while (lines.at(-1) === "") lines.pop();
+    return lines.join("\n");
+  }
+
   return {
     get sequence() { return stream.sequence; },
     get background() { return background; },
@@ -240,6 +288,7 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
       return stream.accept(frame);
     },
     paint,
+    visibleText,
     dispose() {
       if (disposed) return;
       disposed = true;

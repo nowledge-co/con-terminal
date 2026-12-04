@@ -43,12 +43,24 @@
           <p id="terminal-location"></p>
           <h1 id="terminal-title">Sessions</h1>
         </div>
+        <button id="select-text" class="quiet-button" aria-controls="text-selection" aria-expanded="false" hidden>Select text</button>
         <button id="fit" class="quiet-button" aria-pressed="false" hidden>Fit</button>
       </div>
       <div id="screen" class="screen">
         <canvas id="terminal-canvas" aria-label="Live terminal output" hidden></canvas>
         <div id="screen-message" class="screen-message" role="status">Choose a session</div>
       </div>
+      <section id="text-selection" class="text-selection" aria-labelledby="selection-title" hidden>
+        <div class="selection-top">
+          <h2 id="selection-title">Visible text</h2>
+          <button id="selection-done" class="quiet-button" type="button">Done</button>
+        </div>
+        <textarea id="selection-text" aria-labelledby="selection-title" readonly spellcheck="false" wrap="off"></textarea>
+        <div class="selection-bottom">
+          <p id="selection-status" role="status"></p>
+          <button id="selection-copy" class="quiet-button" type="button">Copy</button>
+        </div>
+      </section>
       <div id="control-bar" class="control-bar" hidden>
         <button id="take-control" class="primary-button">Take control</button>
         <div id="composer" class="composer" hidden>

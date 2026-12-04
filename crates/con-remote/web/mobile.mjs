@@ -8,6 +8,7 @@ import { findSurface, readWorkspace } from "./workspace.mjs";
 const ui = Object.fromEntries([
   "workspace", "setup", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
   "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
+  "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
   "input", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
@@ -261,7 +262,20 @@ function enqueue(input) {
   void send(current);
 }
 
+let selectionRevision = 0;
+function closeSelection(restoreFocus = false) {
+  if (ui["text-selection"].hidden) return;
+  selectionRevision++;
+  ui["text-selection"].hidden = true;
+  ui["selection-text"].value = "";
+  ui["selection-status"].textContent = "";
+  ui["select-text"].setAttribute("aria-expanded", "false");
+  if (restoreFocus) ui["select-text"].focus();
+}
+
 function clearSession() {
+  closeSelection();
+  ui["select-text"].hidden = true;
   clearImage();
   if (session) {
     const draft = ui.input.value;
@@ -319,6 +333,7 @@ async function follow(current) {
             screen.style.backgroundColor = mirror.background;
             canvas.hidden = false;
             ui.fit.hidden = false;
+            ui["select-text"].hidden = false;
             screenMessage("");
             connection("live", "Connected");
           });
@@ -329,11 +344,16 @@ async function follow(current) {
         cancelAnimationFrame(current.paint);
         current.paint = 0;
         mirror.dispose();
+        if (current === session && current.renderer === mirror) {
+          closeSelection();
+          ui["select-text"].hidden = true;
+        }
       },
     };
   }, epoch => {
     if (current !== session) return;
     const replaced = Boolean(current.epoch);
+    if (replaced) closeSelection();
     const wasControlling = current.controlled || current.takingControl;
     if (replaced && ui.input.value) {
       setDrafts(current.id, { unsent: [{ text: ui.input.value }] });
@@ -461,11 +481,15 @@ ui.tree.addEventListener("click", event => {
   navigate(false, !keyboardBreakpoint.matches);
 });
 document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && ui.workspace.hasAttribute("data-navigating")) navigate(false, true);
+  if (event.key !== "Escape") return;
+  if (ui.workspace.hasAttribute("data-navigating")) navigate(false, true);
+  else closeSelection(true);
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) terminalInput.clearControl();
-  else void refreshWorkspace();
+  if (document.hidden) {
+    terminalInput.clearControl();
+    closeSelection();
+  } else void refreshWorkspace();
 });
 window.addEventListener("pageshow", event => {
   if (event.persisted) void refreshWorkspace();
@@ -484,6 +508,32 @@ window.addEventListener("online", () => void refreshWorkspace());
 setInterval(() => {
   if (!document.hidden && !ui.workspace.hidden) void refreshWorkspace();
 }, 5000);
+ui["select-text"].addEventListener("click", () => {
+  if (!ui["text-selection"].hidden || !session?.renderer || canvas.hidden) return;
+  const text = session.renderer.visibleText();
+  ui["selection-text"].value = text;
+  ui["selection-copy"].disabled = !text;
+  ui["selection-status"].textContent = text ? "Select a passage or copy all." : "No visible text.";
+  ui["text-selection"].hidden = false;
+  ui["select-text"].setAttribute("aria-expanded", "true");
+  ui["selection-done"].focus();
+});
+ui["selection-done"].addEventListener("click", () => closeSelection(true));
+ui["selection-copy"].addEventListener("click", async () => {
+  const text = ui["selection-text"];
+  const { selectionStart, selectionEnd, value } = text;
+  const revision = selectionRevision;
+  const hasSelection = selectionStart !== selectionEnd;
+  try {
+    await navigator.clipboard.writeText(hasSelection ? value.slice(selectionStart, selectionEnd) : value);
+    if (revision === selectionRevision) ui["selection-status"].textContent = "Copied.";
+  } catch {
+    if (revision !== selectionRevision) return;
+    text.focus();
+    text.setSelectionRange(hasSelection ? selectionStart : 0, hasSelection ? selectionEnd : value.length);
+    ui["selection-status"].textContent = "Use your device’s Copy command.";
+  }
+});
 ui.fit.addEventListener("click", () => {
   const fitted = screen.toggleAttribute("data-fit");
   ui.fit.setAttribute("aria-pressed", String(fitted));

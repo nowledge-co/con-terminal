@@ -53,6 +53,7 @@ try {
   // gives us, even when their text would form a grapheme if concatenated.
   assert.ok(draws.some(draw => draw[0] === "glyph" && draw[2] === "🧑"));
   assert.ok(!draws.some(draw => draw[0] === "glyph" && draw[2] === "🧑🏽‍💻"));
+  assert.match(mirror.visibleText(), /你好/);
   draws.length = 0;
   assert.equal(mirror.paint(), 0);
   assert.deepEqual(draws, []);
@@ -70,6 +71,17 @@ try {
   const adjacent = draws.find(draw => draw[0] === "glyph" && draw[2] === "X");
   assert.ok(grapheme, "Ghostty's whole cluster is sent to Canvas in one draw");
   assert.equal(adjacent[3] - grapheme[3], 16, "the adjacent cell keeps its native column");
+  assert.match(mirror.visibleText(), /🧑🏽‍💻X/);
+  const maskedAndWrapped = new TextEncoder().encode(
+    "\x1b[2J\x1b[H  你\x1b[8mhidden界\x1b[28mX\r\n" +
+    "a".repeat(99) + "好Z",
+  );
+  assert.equal(await receive(encodeRecord(OUTPUT, 5n, maskedAndWrapped), "4"), "disconnected");
+  assert.match(mirror.visibleText(), /🧑🏽‍💻X/, "selection reads the last painted frame");
+  mirror.paint();
+  const selected = mirror.visibleText();
+  assert.equal(selected, "  你        X\n" + "a".repeat(99) + "好Z");
+  assert.equal(mirror.paint(), 0, "selection does not invalidate or consume dirty rows");
   console.log("Canvas adapter verified against native Ghostty checkpoint and WASM dirty rows");
 } finally {
   mirror?.dispose();

@@ -50,6 +50,12 @@ same state, with input IDs providing idempotent acknowledgments. When a
 write cannot be confirmed across a lease or process change, show its
 uncertain status. Preserve pending drafts on the phone.
 
+**Select text** opens a local, read-only copy of the current terminal screen.
+The browser provides touch selection and copies the chosen passage or the
+whole screen to the phone clipboard. Ghostty supplies graphemes and soft
+line wraps. Concealed cells are excluded. The snapshot clears when leaving
+the surface, restarting the stream, or backgrounding the page.
+
 Report semantic keys, committed text, paste, selection and terminal mouse
 as different operations. Control and password entry require the full
 terminal keyboard behavior. A pasted or picked image gets a local preview.
