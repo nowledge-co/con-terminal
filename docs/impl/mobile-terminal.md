@@ -100,8 +100,9 @@ then emits ordered output and resize records. The socket sends keepalive
 pings while idle and closes on revocation. The loopback HTTP output route
 remains available to integration tests. Cloudflare Tunnel can buffer plain
 HTTP streaming responses, so the browser uses WebSocket for live output.
-The browser retains the
-last applied cursor across connections and validates each record before
+The browser closes its socket when the page goes into the background or
+the back/forward cache. It retains the last applied cursor across
+connections and validates each record before
 passing it to libghostty. An interrupted record never advances that
 cursor. The origin bounds concurrent streams and replay batches, honors
 response backpressure, checks the view grant before each record, and wakes

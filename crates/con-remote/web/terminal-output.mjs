@@ -166,3 +166,61 @@ export class TerminalOutput {
     }
   }
 }
+
+
+// Release the socket while a browser tab is hidden or in the back/forward
+// cache. Keep the TerminalOutput instance so its renderer and cursor survive.
+export async function followVisibleOutput({
+  connect, signal, onRetry, visibility = document, page = window,
+}) {
+  let inPageCache = false;
+  const visible = () => !visibility.hidden && !inPageCache;
+  const events = new AbortController();
+  let attempt;
+  let wake;
+  let delay = 200;
+  const change = () => {
+    if (!visible() || signal.aborted) attempt?.abort();
+    wake?.();
+  };
+  const hide = () => { inPageCache = true; change(); };
+  const show = () => { inPageCache = false; change(); };
+  visibility.addEventListener("visibilitychange", change, { signal: events.signal });
+  page.addEventListener("pagehide", hide, { signal: events.signal });
+  page.addEventListener("pageshow", show, { signal: events.signal });
+  signal.addEventListener("abort", change, { signal: events.signal });
+  try {
+    while (!signal.aborted) {
+      if (!visible()) {
+        await new Promise(resolve => { wake = resolve; });
+        wake = undefined;
+        continue;
+      }
+      attempt = new AbortController();
+      try {
+        await connect({ signal: attempt.signal });
+        delay = 200;
+      } catch {
+        if (!attempt.signal.aborted) {
+          onRetry(delay === 200);
+          delay = Math.min(delay * 2, 5000);
+        }
+      }
+      if (!attempt.signal.aborted) await reconnectDelay(delay, attempt.signal);
+    }
+  } finally {
+    events.abort();
+  }
+}
+
+function reconnectDelay(delay, signal) {
+  return new Promise(resolve => {
+    const timer = setTimeout(settle, delay);
+    signal.addEventListener("abort", settle, { once: true });
+    function settle() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", settle);
+      resolve();
+    }
+  });
+}

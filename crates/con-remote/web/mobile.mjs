@@ -1,7 +1,7 @@
 import { openCanvasTerminal } from "./canvas-terminal.mjs";
 import { TerminalControl } from "./terminal-control.mjs";
 import { bindTerminalInput } from "./terminal-input.mjs";
-import { TerminalOutput } from "./terminal-output.mjs";
+import { TerminalOutput, followVisibleOutput } from "./terminal-output.mjs";
 import { findSurface, readWorkspace } from "./workspace.mjs";
 
 const ui = Object.fromEntries([
@@ -266,19 +266,6 @@ function wasmBytes() {
   return wasm;
 }
 
-function pause(ms, signal) {
-  return new Promise(resolve => {
-    if (signal.aborted) return resolve();
-    const timeout = setTimeout(settled, ms);
-    signal.addEventListener("abort", settled, { once: true });
-    function settled() {
-      clearTimeout(timeout);
-      signal.removeEventListener("abort", settled);
-      resolve();
-    }
-  });
-}
-
 async function follow(current) {
   const { signal } = current.abort;
   const output = new TerminalOutput(current.id, async () => {
@@ -317,20 +304,15 @@ async function follow(current) {
       },
     };
   });
-  let delay = 200;
-  while (!signal.aborted) {
-    try {
-      await output.connectSocket({ signal });
-      delay = 200;
-    } catch (error) {
-      if (signal.aborted) return;
-      if (delay === 200) void refreshWorkspace();
-      delay = Math.min(delay * 2, 5000);
+  await followVisibleOutput({
+    connect: options => output.connectSocket(options),
+    signal,
+    onRetry(firstFailure) {
+      if (firstFailure) void refreshWorkspace();
       connection("retry", "Reconnecting");
       if (canvas.hidden) screenMessage("Waiting for the terminal");
-    }
-    await pause(delay, signal);
-  }
+    },
+  });
 }
 
 function showSurface(entry) {
@@ -414,6 +396,9 @@ document.addEventListener("keydown", event => {
 });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void refreshWorkspace();
+});
+window.addEventListener("pageshow", event => {
+  if (event.persisted) void refreshWorkspace();
 });
 window.addEventListener("online", () => void refreshWorkspace());
 setInterval(() => {
