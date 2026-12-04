@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
-import { CHECKPOINT, OUTPUT, RESIZE, decodeSize, encodeRecord, SurfaceStream } from "./records.mjs";
+import { CHECKPOINT, OUTPUT, RESIZE, decodeSize, encodeRecord, SurfaceStream } from "../../../crates/con-remote/web/records.mjs";
 
 const path = process.argv[2] ?? new URL("./ghostty-vt-1.0.2-small.wasm", import.meta.url);
 const { instance } = await WebAssembly.instantiate(await readFile(path));

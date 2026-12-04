@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>con</title>
+  <link rel="stylesheet" href="/assets/mobile.css">
+  <script type="module" src="/assets/mobile.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">con</div>
+    <button id="sessions-toggle" class="icon-button" aria-label="Sessions" aria-expanded="false" aria-controls="session-list" hidden>
+      <span class="icon sessions-icon" aria-hidden="true"></span>
+    </button>
+    <div id="connection" class="connection" role="status">Connecting</div>
+  </header>
+  <main id="workspace" class="workspace" hidden>
+    <aside id="session-list" class="session-list" aria-labelledby="sessions-heading">
+      <div class="list-header"><h2 id="sessions-heading">Sessions</h2>
+        <button id="refresh" class="icon-button" aria-label="Refresh sessions">
+          <span class="icon refresh-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div id="tree" class="tree"></div>
+    </aside>
+    <section id="terminal" class="terminal" aria-labelledby="terminal-title">
+      <div class="terminal-header">
+        <div class="heading">
+          <p id="terminal-location"></p>
+          <h1 id="terminal-title">Sessions</h1>
+        </div>
+        <button id="fit" class="quiet-button" aria-pressed="false" hidden>Fit</button>
+      </div>
+      <div id="screen" class="screen">
+        <canvas id="terminal-canvas" aria-label="Live terminal output" hidden></canvas>
+        <div id="screen-message" class="screen-message" role="status">Choose a session</div>
+      </div>
+      <div id="control-bar" class="control-bar" hidden>
+        <button id="take-control" class="primary-button">Take control</button>
+        <div id="composer" class="composer" hidden>
+          <div class="key-row" aria-label="Terminal keys">
+            <button class="key" data-key="Escape">Esc</button><button class="key" data-key="Tab">Tab</button>
+            <button class="key" data-key="ArrowUp" aria-label="Up">↑</button>
+            <button class="key" data-key="ArrowDown" aria-label="Down">↓</button>
+            <button class="key" data-key="ArrowLeft" aria-label="Left">←</button>
+            <button class="key" data-key="ArrowRight" aria-label="Right">→</button>
+            <button class="key enter" data-key="Enter">Return</button>
+          </div>
+          <textarea id="input" aria-label="Terminal input" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Type in terminal"></textarea>
+        </div>
+      </div>
+      <div id="input-notice" class="notice" role="status" hidden></div>
+      <button id="retry-input" class="quiet-button retry" hidden>Retry input</button>
+      <details id="drafts" class="notice" hidden>
+        <summary>Unsent text</summary>
+        <textarea id="draft-text" aria-label="Unsent text" rows="3" readonly></textarea>
+      </details>
+    </section>
+  </main>
+  <main id="setup" class="setup">
+    <section class="pair">
+      <span class="icon terminal-icon" aria-hidden="true"></span>
+      <h1>Connect to con</h1>
+      <p>Open remote access on your desktop and enter the pairing code.</p>
+      <form id="pair-form">
+        <label for="code">Pairing code</label>
+        <input id="code" name="code" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="43" required>
+        <button class="primary-button" id="pair-button" type="submit">Pair this device</button>
+      </form>
+      <p id="pair-error" role="status" hidden></p>
+    </section>
+  </main>
+</body>
+</html>

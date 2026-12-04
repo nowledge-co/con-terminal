@@ -8,11 +8,12 @@ export class TerminalControl {
   #fetch;
   #flush;
   #taking = false;
+  #retired = false;
 
   constructor(surface, fetchImpl = fetch) {
     if (!surfaceId.test(surface)) throw new TypeError("Invalid terminal surface");
     this.#base = `/api/surfaces/${surface}`;
-    this.#fetch = fetchImpl;
+    this.#fetch = (url, options) => fetchImpl(url, options);
   }
 
   #post(route, body, signal) {
@@ -30,7 +31,7 @@ export class TerminalControl {
   /** Call only from an explicit user takeover action. An ambiguous response
    * must never trigger a second takeover without another user action. */
   async takeControl({ signal } = {}) {
-    if (this.#flush || this.#taking) throw new Error("Terminal control request already pending");
+    if (this.#flush || this.#taking || this.#retired) throw new Error("Terminal control request already pending");
     this.#taking = true;
     const drafts = this.#queue.useLease(null);
     try {
@@ -41,6 +42,7 @@ export class TerminalControl {
       }
       const { lease_id: lease } = await response.json();
       if (!surfaceId.test(lease ?? "")) throw new Error("Missing input lease");
+      if (this.#retired) return { state: "uncertain", drafts };
       this.#queue.useLease(lease);
       return { state: "controlled", drafts };
     } catch {
@@ -48,6 +50,11 @@ export class TerminalControl {
     } finally {
       this.#taking = false;
     }
+  }
+
+  retire() {
+    this.#retired = true;
+    return this.#queue.useLease(null);
   }
 
   enqueue(input) {

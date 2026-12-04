@@ -96,6 +96,18 @@ The input endpoint must complete writes synchronously and avoid a callback into
 the origin. Integration with the desktop must observe these semantics at
 the point of terminal input, including local paste and key handling.
 
+## Mobile web surface
+
+The origin serves the paired interface and local Ghostty engine from the same
+origin. The application supplies a packaged WASM build compatible with the
+host checkpoint. Narrow screens show the selected terminal with an on-demand
+session list. Wide screens show the list beside the terminal. On browsers
+exposing horizontal viewport segments, the hinge sits between the columns.
+The terminal draws at device scale within a bounded pixel budget and offers
+fit-to-width without resizing the desktop PTY. Viewing and taking control
+are separate actions. Drafts are retained in the page when a session
+switch or loss of control interrupts input.
+
 ## Notifications
 
 Events such as an agent waiting for input originate on the host. Deduplicate

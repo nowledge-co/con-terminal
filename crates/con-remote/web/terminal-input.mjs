@@ -108,8 +108,14 @@ export function bindTerminalInput(textarea, {
     if (file && onImage) onImage(file);
     else emitText("paste", text);
   });
-  return () => {
+  function detach() {
     for (const [type, callback] of bindings) textarea.removeEventListener(type, callback);
     if (pending !== null) cancel(pending);
+  }
+  detach.sendKey = key => {
+    if (composing) return;
+    flushBeforeOperation();
+    onInput({ kind: "key", key });
   };
+  return detach;
 }

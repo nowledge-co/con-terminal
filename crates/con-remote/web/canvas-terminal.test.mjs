@@ -6,18 +6,19 @@ import { CHECKPOINT, OUTPUT, encodeRecord } from "./records.mjs";
 const [wasmPath, checkpointPath] = process.argv.slice(2);
 const draws = [];
 const context = {
+  setTransform(...transform) { draws.push(["transform", ...transform]); },
   fillRect(...rect) { draws.push(["rect", this.fillStyle, ...rect]); },
   strokeRect(...rect) { draws.push(["outline", ...rect]); },
   fillText(...glyph) { draws.push(["glyph", this.fillStyle, ...glyph]); },
 };
-const canvas = { width: 0, height: 0, getContext: () => context };
+const canvas = { width: 0, height: 0, style: {}, getContext: () => context };
 const { TerminalOutput } = await import("./terminal-output.mjs");
 const wasm = await readFile(wasmPath);
 const snapshot = await readFile(checkpointPath);
 let mirror;
 const output = new TerminalOutput("810ac448-f356-40ec-a1ac-912dc0c89ce1", async () => {
   mirror = await openCanvasTerminal(wasm, canvas, {
-    cellWidth: 8, cellHeight: 16, baseline: 12, font: "14px monospace",
+    cellWidth: 8, cellHeight: 16, baseline: 12, pixelRatio: 2, font: "14px monospace",
   });
   return mirror;
 });
@@ -41,7 +42,9 @@ const receive = (frame, sequence) => output.connect({
 try {
   assert.equal(await receive(encodeRecord(CHECKPOINT, 1n, snapshot)), "disconnected");
   assert.equal(mirror.paint(), 36);
-  assert.deepEqual([canvas.width, canvas.height], [800, 576]);
+  assert.deepEqual([canvas.width, canvas.height], [1600, 1152]);
+  assert.deepEqual(canvas.style, { width: "800px", height: "576px" });
+  assert.deepEqual(draws[0], ["transform", 2, 0, 0, 2, 0, 0]);
   const wide = draws.find(draw => draw[0] === "glyph" && draw[2] === "你");
   const next = draws.find(draw => draw[0] === "glyph" && draw[2] === "好");
   assert.equal(next[3] - wide[3], 16);

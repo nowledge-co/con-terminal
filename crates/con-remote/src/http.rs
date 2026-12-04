@@ -16,7 +16,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
 };
 use serde::Deserialize;
 use tokio::{
@@ -34,6 +34,8 @@ use crate::{
 };
 
 mod output;
+mod web;
+pub use web::MobileEngineError;
 mod workspace;
 pub use con_terminal::remote_stream::{SurfaceOutput, SurfaceReadError};
 pub use workspace::{
@@ -68,6 +70,7 @@ struct DesktopState {
 struct OriginState {
     public_origin: String,
     access: AccessKeyCache,
+    web: web::WebAssets,
     desktop: Mutex<DesktopState>,
     output_changed: watch::Sender<()>,
     stream_slots: Arc<Semaphore>,
@@ -91,6 +94,7 @@ impl RemoteOrigin {
         Some(Self(Arc::new(OriginState {
             public_origin: public_origin.into(),
             access: AccessKeyCache::new(verifier).ok()?,
+            web: web::WebAssets::default(),
             desktop: Mutex::new(DesktopState {
                 authority: Authority::new(device_lifetime),
                 surfaces: HashMap::new(),
@@ -193,6 +197,8 @@ impl RemoteOrigin {
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> std::io::Result<()> {
         let app = Router::new()
+            .route("/", get(web::index))
+            .route("/assets/{path}", get(web::asset))
             .route("/api/pair", post(pair).layer(DefaultBodyLimit::max(256)))
             .route("/api/workspace", post(workspace::list_workspace))
             .route("/api/surfaces/{id}/control", post(take_control))
@@ -301,9 +307,19 @@ async fn request_deadline(request: Request, next: Next) -> Response {
 }
 
 async fn no_store(mut response: Response) -> Response {
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    ));
     response
 }
 

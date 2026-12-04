@@ -1,0 +1,113 @@
+use std::sync::{Arc, OnceLock};
+
+use axum::{
+    body::Body,
+    extract::{Path, State},
+    http::{HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+
+use super::RemoteOrigin;
+
+const MAX_ENGINE_BYTES: usize = 4 * 1024 * 1024;
+const ENGINE_HEADER: &[u8] = b"\0asm\x01\0\0\0";
+
+#[derive(Default)]
+pub(super) struct WebAssets {
+    engine: OnceLock<Arc<[u8]>>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum MobileEngineError {
+    InvalidWasm,
+    AlreadyInstalled,
+}
+
+impl RemoteOrigin {
+    /// Install the bundled Ghostty engine from a trusted application asset.
+    /// The launcher must pair it with the desktop checkpoint ABI.
+    pub fn install_mobile_engine(&self, wasm: Vec<u8>) -> Result<(), MobileEngineError> {
+        if wasm.len() > MAX_ENGINE_BYTES || !wasm.starts_with(ENGINE_HEADER) {
+            return Err(MobileEngineError::InvalidWasm);
+        }
+        self.0
+            .web
+            .engine
+            .set(wasm.into())
+            .map_err(|_| MobileEngineError::AlreadyInstalled)
+    }
+}
+
+pub(super) async fn index(State(origin): State<RemoteOrigin>) -> Response {
+    if origin.0.web.engine.get().is_none() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    static_asset(
+        "text/html; charset=utf-8",
+        include_bytes!("../../web/index.html"),
+    )
+}
+
+pub(super) async fn asset(
+    State(origin): State<RemoteOrigin>,
+    Path(path): Path<String>,
+) -> Response {
+    let Some(engine) = origin.0.web.engine.get() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    macro_rules! script {
+        ($file:literal) => {
+            static_asset(
+                "text/javascript; charset=utf-8",
+                include_bytes!(concat!("../../web/", $file)),
+            )
+        };
+    }
+    match path.as_str() {
+        "ghostty-vt.wasm" => {
+            let bytes = axum::body::Bytes::from_owner(engine.clone());
+            let mut response = Body::from(bytes).into_response();
+            response.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/wasm"),
+            );
+            response
+        }
+        "mobile.mjs" => static_asset(
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../web/mobile.mjs"),
+        ),
+        "mobile.css" => static_asset(
+            "text/css; charset=utf-8",
+            include_bytes!("../../web/mobile.css"),
+        ),
+        "canvas-terminal.mjs" => script!("canvas-terminal.mjs"),
+        "input-queue.mjs" => script!("input-queue.mjs"),
+        "records.mjs" => script!("records.mjs"),
+        "terminal-control.mjs" => script!("terminal-control.mjs"),
+        "terminal-input.mjs" => script!("terminal-input.mjs"),
+        "terminal-output.mjs" => script!("terminal-output.mjs"),
+        "workspace.mjs" => script!("workspace.mjs"),
+        "sidebar-simple.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/sidebar-simple.svg"),
+        ),
+        "terminal-window.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/terminal-window.svg"),
+        ),
+        "arrow-clockwise.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/arrow-clockwise.svg"),
+        ),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+fn static_asset(content_type: &'static str, body: &'static [u8]) -> Response {
+    let mut response = body.into_response();
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    response
+}

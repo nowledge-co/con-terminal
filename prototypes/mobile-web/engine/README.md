@@ -39,7 +39,7 @@ fallback, pixel rounding, selection, IME and GPU acceleration are renderer
 work. Verify on mobile before choosing Canvas 2D, a glyph atlas, or a native
 canvas. The Canvas adapter now paints Ghostty's dirty rows using bulk cell reads,
 per-cell colors, wide glyph positions, cursor and grapheme data. Run
-`node canvas-terminal.test.mjs /path/to/ghostty-vt-1.0.2-small.wasm /path/to/native-checkpoint.bin`
+`node crates/con-remote/web/canvas-terminal.test.mjs /path/to/ghostty-vt-1.0.2-small.wasm /path/to/native-checkpoint.bin`
 to verify native checkpoint rendering, individual dirty rows and same-size
 resync. Device rendering and font fallback still need mobile validation.
 

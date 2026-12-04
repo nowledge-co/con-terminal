@@ -7,8 +7,8 @@ use con_remote::{
     Capability, DeviceId, Principal, Scope,
     cloudflare::AccessVerifier,
     http::{
-        InvalidWorkspace, RemoteOrigin, SurfaceInput, SurfaceWriteError, WorkspaceLayout,
-        WorkspacePane, WorkspaceSurface, WorkspaceTab, WorkspaceWindow,
+        InvalidWorkspace, MobileEngineError, RemoteOrigin, SurfaceInput, SurfaceWriteError,
+        WorkspaceLayout, WorkspacePane, WorkspaceSurface, WorkspaceTab, WorkspaceWindow,
     },
     input::Input,
 };
@@ -487,6 +487,48 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
         let _ = shutdown.await;
     }));
     let client = Client::builder().no_proxy().build().unwrap();
+    let page = format!("http://{address}/");
+    assert_eq!(
+        client.get(&page).send().await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        origin.install_mobile_engine(vec![1, 2, 3]),
+        Err(MobileEngineError::InvalidWasm)
+    );
+    let module = b"\0asm\x01\0\0\0";
+    origin.install_mobile_engine(module.to_vec()).unwrap();
+    let html = client
+        .get(&page)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert!(
+        html.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap()
+            .contains("frame-ancestors 'none'")
+    );
+    assert_eq!(html.headers()[header::CACHE_CONTROL], "no-store");
+    assert!(html.text().await.unwrap().contains("/assets/mobile.mjs"));
+    let wasm = client
+        .get(format!("{page}assets/ghostty-vt.wasm"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(wasm.headers()[header::CONTENT_TYPE], "application/wasm");
+    assert_eq!(wasm.bytes().await.unwrap().as_ref(), module);
+    assert_eq!(
+        client
+            .get(format!("{page}assets/http_origin.rs"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND,
+    );
     let request = |route: &str| {
         client
             .post(format!("http://{address}{route}"))

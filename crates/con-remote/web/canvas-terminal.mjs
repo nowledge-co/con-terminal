@@ -60,6 +60,7 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
   let disposed = false;
   let state = 0;
   let fullPaint = true;
+  let background;
   const iterator = receive(out => api.ghostty_render_state_row_iterator_new(0, out));
   const cells = receive(out => api.ghostty_render_state_row_cells_new(0, out));
   const scratchSize = Math.max(colorLayout.size, styleLayout.size, textLayout.size, cursorLayout.size);
@@ -113,16 +114,28 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
     if (!cols || !rows || width > 8192 || height > 8192 || width * height > 16_777_216) {
       throw new RangeError("Terminal canvas exceeds its drawing budget");
     }
-    const resized = canvas.width !== width || canvas.height !== height;
+    const pixelRatio = Math.max(1, Math.min(
+      metrics.pixelRatio ?? 1, 2, 8192 / width, 8192 / height,
+      Math.sqrt(16_777_216 / (width * height)),
+    ));
+    const pixelWidth = Math.floor(width * pixelRatio);
+    const pixelHeight = Math.floor(height * pixelRatio);
+    const resized = canvas.width !== pixelWidth || canvas.height !== pixelHeight;
     if (resized) {
-      canvas.width = width;
-      canvas.height = height;
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+      if (canvas.style) {
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+      }
+      if (pixelRatio !== 1) context.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
     }
 
     view().setUint32(scratch, colorLayout.size, true);
     check(api.ghostty_render_state_get(state, render.COLORS, scratch));
     const fg = rgb(scratch + colorLayout.fields.foreground.offset);
     const bg = rgb(scratch + colorLayout.fields.background.offset);
+    background = bg;
     view().setUint32(scratch, cursorLayout.size, true);
     check(api.ghostty_render_state_get(state, render.CURSOR, scratch));
     const cursorField = name => scratch + cursorLayout.fields[name].offset;
@@ -221,6 +234,7 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
 
   return {
     get sequence() { return stream.sequence; },
+    get background() { return background; },
     accept: frame => {
       if (disposed) throw new Error("Terminal mirror has been disposed");
       return stream.accept(frame);

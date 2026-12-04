@@ -85,3 +85,16 @@ test("terminal control keys preserve modifiers and clipboard keys stay local", (
   assert.equal(terminalKey({ key: "c", metaKey: true }), null);
   assert.equal(terminalKey({ key: "€", ctrlKey: true, altKey: true, getModifierState: () => true }), null);
 });
+
+test("a toolbar key does not overtake committed text or an active composition", () => {
+  const f = fixture();
+  f.send("compositionstart");
+  f.field.value = "ni";
+  f.stop.sendKey("Enter");
+  assert.deepEqual(f.ops, []);
+  f.field.value = "你";
+  f.send("compositionend");
+  f.stop.sendKey("Enter");
+  f.tick();
+  assert.deepEqual(f.ops, [{ kind: "text", text: "你" }, { kind: "key", key: "Enter" }]);
+});
