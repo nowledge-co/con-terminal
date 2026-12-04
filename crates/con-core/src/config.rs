@@ -1047,8 +1047,7 @@ impl Default for ExperimentalConfig {
     }
 }
 
-/// Connection settings for the opt-in mobile terminal origin. Saving these
-/// values alone does not start a listener.
+/// Connection settings for the opt-in mobile terminal origin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MobileAccessConfig {
@@ -1056,6 +1055,7 @@ pub struct MobileAccessConfig {
     pub access_team: String,
     pub access_audience: String,
     pub port: u16,
+    pub start_on_launch: bool,
 }
 
 impl Default for MobileAccessConfig {
@@ -1065,7 +1065,17 @@ impl Default for MobileAccessConfig {
             access_team: String::new(),
             access_audience: String::new(),
             port: 7846,
+            start_on_launch: false,
         }
+    }
+}
+
+impl MobileAccessConfig {
+    pub fn same_connection(&self, other: &Self) -> bool {
+        self.origin == other.origin
+            && self.access_team == other.access_team
+            && self.access_audience == other.access_audience
+            && self.port == other.port
     }
 }
 

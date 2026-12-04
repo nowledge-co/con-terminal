@@ -902,7 +902,7 @@ impl ConWorkspace {
         }
         let old_keybindings = self.config.keybindings.clone();
         #[cfg(any(target_os = "windows", target_os = "linux"))]
-        if self.config.mobile != full_config.mobile {
+        if !self.config.mobile.same_connection(&full_config.mobile) {
             self.stop_mobile_access(window, cx);
         }
         self.config = full_config.clone();

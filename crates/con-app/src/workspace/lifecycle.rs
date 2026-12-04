@@ -1069,6 +1069,8 @@ impl ConWorkspace {
                 if !workspace.window_close_prepared {
                     workspace.save_session(cx);
                 }
+                #[cfg(any(target_os = "windows", target_os = "linux"))]
+                owner.update(cx, |workspace, cx| workspace.restore_mobile_access(cx));
             }
         });
         workspace

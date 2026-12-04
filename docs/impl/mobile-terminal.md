@@ -145,7 +145,10 @@ are separate actions. Drafts are retained in the page when a session
 switch or loss of control interrupts input. The standalone web app
 manifest uses the con app icon and a fixed start URL, so a Home Screen
 shortcut never retains a pairing secret. The browser restores the
-selected surface from local storage and verifies access again on launch.
+selected surface from local storage and verifies access again on launch. When
+Access redirects an expired login, the browser hides the terminal and provides a
+sign-in action on the original site. Unsent text is available to copy before
+leaving the page.
 
 The Canvas renderer draws each grapheme from Ghostty's cell data at its
 reported column. With DEC mode 2027 enabled, a joined emoji is one glyph
@@ -155,8 +158,12 @@ preserves the separate cells and their positions.
 ## Portable desktop preview
 
 On Windows and Linux, point a Cloudflare Tunnel protected by a self-hosted
-Access application to `http://127.0.0.1:7846`. Add the public address, team and
-application's AUD tag to [con's configuration file](configuration.md):
+Access application to `http://127.0.0.1:7846`. In **Settings → General →
+Mobile Access**, enter the public HTTPS URL, Access team name, and the app's
+AUD tag. Use the same local port in con and the Tunnel route.
+[Cloudflare Access setup](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/).
+
+The same fields are available in [con's configuration file](configuration.md):
 
 ```ini
 con.version = 1
@@ -181,9 +188,11 @@ a six-digit code. Choose **Allow** only after matching the code on your phone.
 Closing the window cancels an invitation that still needs approval. All ordinary windows contribute their live terminal surfaces. Detached panes
 and tabs retain surface IDs. A replaced PTY retains its surface ID and starts
 a new output epoch. **Stop Mobile Access** closes the listener, revokes
-devices and releases all capture journals. The mobile service does not start automatically. After restarting con, choose
-**Start Mobile Access** to let previously paired phones reconnect without a new
-code. Workspace grants last up to 12 hours from approval and remain bound to
+devices and releases all capture journals. **Reconnect on Launch** is off by
+default. Turn it on to resume mobile access only when an approved device is
+still valid. With this preference off, choose **Start Mobile Access** after
+restarting con to reconnect previous devices without scanning another code.
+Workspace grants last up to 12 hours from approval and remain bound to
 the same Access application and signed account. Changing the Access application
 invalidates the saved approvals. Single-terminal grants stay tied to the live
 host instance. Saving changed connection settings stops the previous listener.

@@ -70,6 +70,13 @@ impl MobileConfig {
     }
 }
 
+pub(crate) fn validate_mobile_access_settings(settings: &MobileAccessConfig) -> Result<()> {
+    MobileConfig::from_settings(settings).map(|_| ())
+}
+
+struct MobileStartupChecked;
+impl Global for MobileStartupChecked {}
+
 #[derive(Default)]
 struct MobileHost(Option<DesktopRemote>);
 
@@ -290,20 +297,26 @@ fn reject_duplicate_surface_ids(windows: &[LocalWindow]) {
 }
 
 impl DesktopRemote {
-    fn start(settings: &MobileAccessConfig, runtime: Arc<tokio::runtime::Runtime>) -> Result<Self> {
+    fn start(
+        settings: &MobileAccessConfig,
+        runtime: Arc<tokio::runtime::Runtime>,
+        grants: &std::path::Path,
+        only_paired: bool,
+    ) -> Result<Option<Self>> {
         let config = MobileConfig::from_settings(settings)?;
         let public_origin = config.origin.origin().ascii_serialization();
+        let origin =
+            RemoteOrigin::persistent(&public_origin, config.verifier, DEVICE_LIFETIME, grants)
+                .context("Could not open the paired device store.")?;
+        if only_paired && origin.paired_devices().is_empty() {
+            return Ok(None);
+        }
         let wasm =
             con_ghostty::mobile_engine().context("This build has no portable Ghostty engine.")?;
         let push_key = con_paths::app_data_dir().join("mobile-push.key");
         let listener = runtime
             .block_on(RemoteOrigin::bind(config.port))
             .context("Could not bind the mobile loopback port.")?;
-        let grants = con_paths::mobile_device_store()
-            .context("No user data directory for paired phones.")?;
-        let origin =
-            RemoteOrigin::persistent(&public_origin, config.verifier, DEVICE_LIFETIME, &grants)
-                .context("Could not open the paired device store.")?;
         origin
             .install_mobile_engine(wasm)
             .map_err(|_| anyhow::anyhow!("The Ghostty VT engine is invalid."))?;
@@ -325,7 +338,7 @@ impl DesktopRemote {
                 log::warn!("Mobile access listener exited: {error}");
             }
         });
-        Ok(Self {
+        Ok(Some(Self {
             settings: settings.clone(),
             incarnation: Uuid::new_v4(),
             app_url: config.origin,
@@ -334,7 +347,7 @@ impl DesktopRemote {
             _runtime: runtime,
             registry: SurfaceRegistry::default(),
             window_ids: HashMap::new(),
-        })
+        }))
     }
 
     fn pairing_link(&self, capability: Capability) -> Result<(Uuid, url::Url)> {
@@ -435,7 +448,7 @@ impl ConWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let result = self.ensure_mobile_host(cx).and_then(|()| {
+        let result = self.ensure_mobile_host(false, cx).and_then(|()| {
             let host = cx
                 .global::<MobileHost>()
                 .0
@@ -454,18 +467,28 @@ impl ConWorkspace {
         }
     }
 
-    fn ensure_mobile_host(&self, cx: &mut Context<Self>) -> Result<()> {
+    fn ensure_mobile_host(&self, only_paired: bool, cx: &mut Context<Self>) -> Result<()> {
         if let Some(host) = cx
             .try_global::<MobileHost>()
             .and_then(|host| host.0.as_ref())
         {
             anyhow::ensure!(
-                host.settings == self.config.mobile,
+                host.settings.same_connection(&self.config.mobile),
                 "Mobile access is using different settings. Stop it before creating a new pairing."
             );
             return Ok(());
         }
-        let desktop = DesktopRemote::start(&self.config.mobile, self.harness.runtime_handle())?;
+        let grants = con_paths::mobile_device_store()
+            .context("No user data directory for paired phones.")?;
+        let Some(desktop) = DesktopRemote::start(
+            &self.config.mobile,
+            self.harness.runtime_handle(),
+            &grants,
+            only_paired,
+        )?
+        else {
+            return Ok(());
+        };
         let incarnation = desktop.incarnation;
         cx.set_global(MobileHost(Some(desktop)));
         cx.spawn(async move |_, cx| {
@@ -494,8 +517,22 @@ impl ConWorkspace {
         Ok(())
     }
 
+    pub(super) fn restore_mobile_access(&self, cx: &mut Context<Self>) {
+        if self.is_quick_terminal
+            || self.window_close_prepared
+            || !self.config.mobile.start_on_launch
+            || cx.has_global::<MobileStartupChecked>()
+        {
+            return;
+        }
+        cx.set_global(MobileStartupChecked);
+        if let Err(error) = self.ensure_mobile_host(true, cx) {
+            log::warn!("Could not restore mobile access: {error:#}");
+        }
+    }
+
     pub(super) fn start_mobile_access(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let notice = match self.ensure_mobile_host(cx) {
+        let notice = match self.ensure_mobile_host(false, cx) {
             Ok(()) => Notification::new()
                 .title("Mobile access started")
                 .message("Paired phones can reconnect."),
@@ -552,6 +589,24 @@ impl ConWorkspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remote_launch_without_approved_devices_leaves_the_port_unbound() {
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let settings = MobileAccessConfig {
+            origin: "https://mobile.example.com".into(),
+            access_team: "example-team".into(),
+            access_audience: "example-audience".into(),
+            port: taken.local_addr().unwrap().port(),
+            start_on_launch: true,
+        };
+        let profile = tempfile::tempdir().unwrap();
+        let runtime = Arc::new(tokio::runtime::Runtime::new().unwrap());
+        let store = profile.path().join("devices.json");
+        let restored = DesktopRemote::start(&settings, runtime, &store, true).unwrap();
+        assert!(restored.is_none());
+        assert!(!store.exists());
+    }
 
     #[test]
     fn remote_configuration_requires_a_https_origin_and_fixed_port() {
