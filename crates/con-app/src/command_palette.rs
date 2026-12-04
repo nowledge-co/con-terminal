@@ -64,15 +64,15 @@ const CLOSE_SURFACE_SHORTCUT: &str = "alt-shift-x";
 const PALETTE_ACTIONS: &[PaletteAction] = &[
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     PaletteAction {
-        id: "copy-mobile-view-link",
-        label: "Copy Mobile View Link",
+        id: "pair-mobile-view",
+        label: "Pair Phone (View Only)…",
         shortcut: "",
         category: "Workspace",
     },
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     PaletteAction {
-        id: "copy-mobile-control-link",
-        label: "Copy Mobile Control Link",
+        id: "pair-mobile-control",
+        label: "Pair Phone (Control)…",
         shortcut: "",
         category: "Workspace",
     },
@@ -447,7 +447,7 @@ impl CommandPalette {
             "handoff-agent" => handoff_enabled,
             "review-program-resume" => program_resume_available,
             #[cfg(any(target_os = "windows", target_os = "linux"))]
-            "copy-mobile-view-link" | "copy-mobile-control-link" => self.mobile_configured,
+            "pair-mobile-view" | "pair-mobile-control" => self.mobile_configured,
             #[cfg(any(target_os = "windows", target_os = "linux"))]
             "mobile-devices" | "stop-mobile-access" => self.mobile_running,
             _ => true,

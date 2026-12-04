@@ -188,6 +188,15 @@ impl RemoteOrigin {
             .pairing_is_current(id, Instant::now())
     }
 
+    pub fn cancel_pairing(&self, id: Uuid) -> bool {
+        self.0
+            .desktop
+            .lock()
+            .expect("remote desktop state")
+            .authority
+            .cancel_pairing(id)
+    }
+
     pub fn pending_pairing(&self, id: Uuid) -> Option<PairingRequest> {
         self.0
             .desktop

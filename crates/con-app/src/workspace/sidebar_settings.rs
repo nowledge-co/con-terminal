@@ -698,12 +698,10 @@ impl ConWorkspace {
         match event.action_id.as_str() {
             "review-program-resume" => self.review_saved_program(window, cx),
             #[cfg(any(target_os = "windows", target_os = "linux"))]
-            "copy-mobile-view-link" => {
-                self.copy_mobile_link(con_remote::Capability::View, window, cx)
-            }
+            "pair-mobile-view" => self.pair_mobile_device(con_remote::Capability::View, window, cx),
             #[cfg(any(target_os = "windows", target_os = "linux"))]
-            "copy-mobile-control-link" => {
-                self.copy_mobile_link(con_remote::Capability::Control, window, cx)
+            "pair-mobile-control" => {
+                self.pair_mobile_device(con_remote::Capability::Control, window, cx)
             }
             #[cfg(any(target_os = "windows", target_os = "linux"))]
             "mobile-devices" => self.open_mobile_devices(window, cx),
@@ -901,6 +899,7 @@ impl ConWorkspace {
             log::warn!("Automatic native session integration needs attention: {error}");
         }
         let old_keybindings = self.config.keybindings.clone();
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
         if self.config.mobile != full_config.mobile {
             self.stop_mobile_access(window, cx);
         }

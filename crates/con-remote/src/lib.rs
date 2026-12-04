@@ -264,6 +264,19 @@ impl Authority {
             .is_some_and(|pairing| pairing.id == id && pairing.expires > now)
     }
 
+    /// Cancel only this invitation while it still needs local approval.
+    pub fn cancel_pairing(&mut self, id: Uuid) -> bool {
+        let cancel = self.pairing.as_ref().is_some_and(|pairing| {
+            pairing.id == id
+                && matches!(&pairing.approval, PairingApproval::Desktop(claim)
+                    if !claim.as_ref().is_some_and(|claim| claim.approved))
+        });
+        if cancel {
+            self.pairing = None;
+        }
+        cancel
+    }
+
     pub fn pending_pairing(&self, id: Uuid, now: Instant) -> Option<PairingRequest> {
         let pairing = self
             .pairing
@@ -466,6 +479,53 @@ mod tests {
                 .authenticate(credential.expose(), &identity, now)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn canceling_an_invitation_does_not_cancel_its_replacement_or_an_approved_claim() {
+        let now = Instant::now();
+        let mut authority = Authority::new(Duration::from_mins(10));
+        let first = authority
+            .offer_pairing(Scope::Host, Capability::View, now)
+            .unwrap();
+        let second = authority
+            .offer_pairing(Scope::Host, Capability::View, now)
+            .unwrap();
+        assert!(!authority.cancel_pairing(first.id));
+        assert!(authority.cancel_pairing(second.id));
+        assert!(!authority.pairing_is_current(second.id, now));
+
+        let third = authority
+            .offer_pairing(Scope::Host, Capability::View, now)
+            .unwrap();
+        let account = principal("paired-user");
+        let proof = Credential::generate().unwrap();
+        assert!(matches!(
+            authority
+                .claim_pairing(
+                    third.code.expose(),
+                    proof.expose(),
+                    &account,
+                    "phone@example.test",
+                    now
+                )
+                .unwrap(),
+            Some(ClaimResult::Waiting(_))
+        ));
+        assert!(authority.resolve_pairing(third.id, true, now));
+        assert!(!authority.cancel_pairing(third.id));
+        assert!(matches!(
+            authority
+                .claim_pairing(
+                    third.code.expose(),
+                    proof.expose(),
+                    &account,
+                    "phone@example.test",
+                    now
+                )
+                .unwrap(),
+            Some(ClaimResult::Paired(_, _))
+        ));
     }
 
     #[test]

@@ -22,15 +22,14 @@ use con_remote::{
     },
     push::PushSender,
 };
-use gpui::{BorrowAppContext, PromptButton, PromptLevel};
+use gpui::BorrowAppContext;
 use gpui_component::{WindowExt, notification::Notification};
 use uuid::Uuid;
 
-use super::{
-    App, ClipboardItem, ConWorkspace, Context, EntityId, Global, Window, WorkspaceContinuity,
-};
+use super::{App, ConWorkspace, Context, EntityId, Global, Window, WorkspaceContinuity};
 
 mod devices;
+mod pairing;
 
 const LAYOUT_REFRESH: Duration = Duration::from_millis(400);
 const DEVICE_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
@@ -292,15 +291,14 @@ impl DesktopRemote {
         })
     }
 
-    fn copy_link(&self, capability: Capability, cx: &mut App) -> Result<(RemoteOrigin, Uuid)> {
+    fn pairing_link(&self, capability: Capability) -> Result<(Uuid, url::Url)> {
         let offer = self
             .origin
             .offer_pairing(Scope::Host, capability)
-            .map_err(|_| anyhow::anyhow!("Could not create a pairing code."))?;
+            .map_err(|_| anyhow::anyhow!("Could not create a pairing invitation."))?;
         let mut link = self.app_url.clone();
         link.set_fragment(Some(&format!("pair={}", offer.code.expose())));
-        cx.write_to_clipboard(ClipboardItem::new_string(link.into()));
-        Ok((self.origin.clone(), offer.id))
+        Ok((offer.id, link))
     }
 
     fn publish(&mut self, windows: Vec<LocalWindow>) {
@@ -384,88 +382,29 @@ impl ConWorkspace {
         });
     }
 
-    pub(super) fn copy_mobile_link(
+    pub(super) fn pair_mobile_device(
         &mut self,
         capability: Capability,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let result = self.ensure_mobile_host(cx).and_then(|()| {
-            cx.update_global::<MobileHost, _>(|host, cx| {
-                host.0
-                    .as_ref()
-                    .expect("remote host started")
-                    .copy_link(capability, cx)
-            })
+            let host = cx
+                .global::<MobileHost>()
+                .0
+                .as_ref()
+                .expect("remote host started");
+            let (id, link) = host.pairing_link(capability)?;
+            pairing::open(host.origin.clone(), id, link, capability, cx)
         });
-        let notification = match result {
-            Ok((origin, id)) => {
-                Self::watch_mobile_pairing(origin, id, window, cx);
+        if let Err(error) = result {
+            window.push_notification(
                 Notification::new()
-                    .title(match capability {
-                        Capability::View => "Mobile view link copied",
-                        Capability::Control => "Mobile control link copied",
-                    })
-                    .message(
-                        "Open the link on your phone within two minutes, then match the codes.",
-                    )
-            }
-            Err(error) => Notification::new()
-                .title("Mobile access unavailable")
-                .message(error.to_string()),
-        };
-        window.push_notification(notification, cx);
-    }
-
-    fn watch_mobile_pairing(
-        origin: RemoteOrigin,
-        id: Uuid,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        cx.spawn_in(window, async move |workspace, window| {
-            while origin.pairing_is_current(id) {
-                if let Some(request) = origin.pending_pairing(id) {
-                    let permission = match request.capability {
-                        Capability::View => "View terminals",
-                        Capability::Control => "View terminals and type in them",
-                    };
-                    let detail = format!(
-                        "{}\n{}\n\nMatch {} on your phone before allowing access.",
-                        request.email, permission, request.confirmation
-                    );
-                    let prompt = window.update(|window, cx| {
-                        workspace.update(cx, |workspace, cx| {
-                            if workspace.close_confirmation.is_some()
-                                || workspace.program_resume_review.is_some()
-                            {
-                                return None;
-                            }
-                            Some(window.prompt(
-                                PromptLevel::Info,
-                                "Pair this device?",
-                                Some(&detail),
-                                &[PromptButton::cancel("Cancel"), PromptButton::new("Allow")],
-                                cx,
-                            ))
-                        })
-                    });
-                    match prompt {
-                        Ok(Ok(Some(answer))) => {
-                            origin.resolve_pairing(id, matches!(answer.await, Ok(1)));
-                            return;
-                        }
-                        Ok(Ok(None)) => {}
-                        _ => {
-                            origin.resolve_pairing(id, false);
-                            return;
-                        }
-                    }
-                }
-                window.background_executor().timer(LAYOUT_REFRESH).await;
-            }
-        })
-        .detach();
+                    .title("Mobile access unavailable")
+                    .message(error.to_string()),
+                cx,
+            );
+        }
     }
 
     fn ensure_mobile_host(&self, cx: &mut Context<Self>) -> Result<()> {

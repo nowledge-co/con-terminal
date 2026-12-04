@@ -72,6 +72,7 @@ regex = "1"
 unicode-width.workspace = true
 imagesize = "0.13"
 image = { version = "0.25", default-features = false, features = ["png"] }
+qrcode = { version = "=0.14.1", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 cocoa = "=0.26.0"

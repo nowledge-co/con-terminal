@@ -152,16 +152,17 @@ con.mobile.access_audience = "replace-with-the-application-aud-tag"
 con.mobile.port = 7846
 ```
 
-Open con and choose **Copy Mobile View Link** or **Copy Mobile Control Link**
+Open con and choose **Pair Phone (View Only)…** or **Pair Phone (Control)…**
 from the command palette. Control still requires an explicit takeover on
 the phone. Desktop input invalidates the previous mobile lease at the PTY
 writer. Remote text and keys go through Ghostty's normal input paths. A
 paste that requires desktop confirmation is held as a draft on the phone.
 
-The command starts the loopback listener and creates a one-use pairing link.
-Open it on the phone, sign in through Access and choose **Pair this device**.
-The desktop asks you to check the account and matching code before granting
-access. All ordinary windows contribute their live terminal surfaces. Detached panes
+The command starts the loopback listener and shows a one-use QR code. Scan it
+with your phone, or use **Copy link**, then sign in through Access and choose
+**Pair this device**. The same desktop window shows the verified account and
+a six-digit code. Choose **Allow** only after matching the code on your phone.
+Closing the window cancels an invitation that still needs approval. All ordinary windows contribute their live terminal surfaces. Detached panes
 and tabs retain surface IDs. A replaced PTY retains its surface ID and starts
 a new output epoch. **Stop Mobile Access** closes the listener, revokes
 devices and releases all capture journals. The mobile service does not start
