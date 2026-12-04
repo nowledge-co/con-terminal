@@ -691,3 +691,14 @@ GhosttyResult ghostty_render_state_row_cells_get_multi(
     if (out_written) { *out_written = count; }
     return 0;
 }
+
+typedef struct {
+    bool (*write)(void *, const uint8_t *, size_t);
+    void *userdata;
+} GhosttySnapshotWriter;
+
+int ghostty_snapshot_encode(void *terminal, GhosttySnapshotWriter writer) {
+    (void)terminal;
+    (void)writer;
+    return -8;
+}

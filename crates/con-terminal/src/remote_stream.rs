@@ -1,0 +1,225 @@
+//! Ordered records for one authenticated terminal surface and process epoch.
+//! Authorization and epoch negotiation belong to the transport.
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+const HEADER_BYTES: usize = 16;
+pub const MAX_CHECKPOINT_BYTES: usize = 4 * 1024 * 1024;
+pub const MAX_OUTPUT_BYTES: usize = 64 * 1024;
+const RESIZE_BYTES: usize = 12;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Checkpoint = 1,
+    Output = 2,
+    Resize = 3,
+}
+
+impl Kind {
+    fn accepts(self, size: usize) -> bool {
+        match self {
+            Self::Checkpoint => (1..=MAX_CHECKPOINT_BYTES).contains(&size),
+            Self::Output => (1..=MAX_OUTPUT_BYTES).contains(&size),
+            Self::Resize => size == RESIZE_BYTES,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TerminalSize {
+    pub columns: u16,
+    pub rows: u16,
+    pub cell_width: u32,
+    pub cell_height: u32,
+}
+
+impl TerminalSize {
+    fn encode(self) -> Option<[u8; RESIZE_BYTES]> {
+        if !(1..=1024).contains(&self.columns)
+            || !(1..=1024).contains(&self.rows)
+            || !(1..=1024).contains(&self.cell_width)
+            || !(1..=1024).contains(&self.cell_height)
+        {
+            return None;
+        }
+        let mut bytes = [0; RESIZE_BYTES];
+        bytes[..2].copy_from_slice(&self.columns.to_be_bytes());
+        bytes[2..4].copy_from_slice(&self.rows.to_be_bytes());
+        bytes[4..8].copy_from_slice(&self.cell_width.to_be_bytes());
+        bytes[8..].copy_from_slice(&self.cell_height.to_be_bytes());
+        Some(bytes)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Record {
+    pub sequence: u64,
+    pub kind: Kind,
+    payload: Arc<[u8]>,
+}
+
+impl Record {
+    pub fn payload(&self) -> &[u8] {
+        &self.payload
+    }
+
+    pub fn encode(&self) -> Vec<u8> {
+        let mut frame = Vec::with_capacity(HEADER_BYTES + self.payload.len());
+        frame.extend([self.kind as u8, 0, 0, 0]);
+        frame.extend((self.payload.len() as u32).to_be_bytes());
+        frame.extend(self.sequence.to_be_bytes());
+        frame.extend_from_slice(&self.payload);
+        frame
+    }
+}
+
+/// A memory-bounded replay journal. Desktop rendering never waits for a
+/// subscriber. The caller synchronizes this journal with terminal mutation.
+pub struct Journal {
+    sequence: u64,
+    bytes: usize,
+    budget: usize,
+    records: VecDeque<Record>,
+}
+
+impl Journal {
+    pub fn new(budget: usize) -> Self {
+        Self {
+            sequence: 0,
+            bytes: 0,
+            budget,
+            records: VecDeque::new(),
+        }
+    }
+
+    /// A checkpoint is valid at this exact point in the journal. It isn't
+    /// retained in the replay buffer and does not invalidate other readers.
+    pub fn checkpoint(&mut self, bytes: Vec<u8>) -> Option<Record> {
+        if !Kind::Checkpoint.accepts(bytes.len()) {
+            return None;
+        }
+        if self.sequence == 0 {
+            self.sequence = 1;
+        }
+        Some(Record {
+            sequence: self.sequence,
+            kind: Kind::Checkpoint,
+            payload: bytes.into(),
+        })
+    }
+
+    pub fn output(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(MAX_OUTPUT_BYTES) {
+            self.append(Kind::Output, chunk);
+        }
+    }
+
+    pub fn resize(&mut self, size: TerminalSize) {
+        if let Some(bytes) = size.encode() {
+            self.append(Kind::Resize, &bytes);
+        } else {
+            self.invalidate();
+        }
+    }
+
+    /// Invalidate replay after an out-of-band desktop mutation.
+    pub fn invalidate(&mut self) {
+        self.sequence = self.sequence.saturating_add(1);
+        self.records.clear();
+        self.bytes = 0;
+    }
+
+    fn append(&mut self, kind: Kind, payload: &[u8]) {
+        let Some(sequence) = self.sequence.checked_add(1) else {
+            self.invalidate();
+            return;
+        };
+        self.sequence = sequence;
+        let size = HEADER_BYTES + payload.len();
+        if !kind.accepts(payload.len()) || size > self.budget {
+            self.records.clear();
+            self.bytes = 0;
+            return;
+        }
+        while self.bytes > self.budget - size {
+            let old = self.records.pop_front().expect("budget tracks records");
+            self.bytes -= HEADER_BYTES + old.payload.len();
+        }
+        self.records.push_back(Record {
+            sequence,
+            kind,
+            payload: Arc::from(payload),
+        });
+        self.bytes += size;
+    }
+
+    /// None means the remote reader needs a fresh checkpoint. Limit each
+    /// delivery batch so callers cannot hold an unbounded copy of the journal.
+    pub fn replay_after(&self, sequence: u64, limit: usize) -> Option<Vec<Record>> {
+        if sequence > self.sequence || sequence == 0 {
+            return None;
+        }
+        if sequence == self.sequence {
+            return Some(Vec::new());
+        }
+        let start = self.records.front()?.sequence;
+        let offset = sequence.checked_add(1)?.checked_sub(start)?;
+        Some(
+            self.records
+                .iter()
+                .skip(usize::try_from(offset).ok()?)
+                .take(limit.min(64))
+                .cloned()
+                .collect(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replay_keeps_order_until_the_reader_falls_behind() {
+        let mut journal = Journal::new(48);
+        let initial = journal.checkpoint(vec![9]).unwrap();
+        assert_eq!(
+            initial.encode(),
+            [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 9]
+        );
+
+        journal.output(b"a");
+        journal.resize(TerminalSize {
+            columns: 80,
+            rows: 30,
+            cell_width: 8,
+            cell_height: 16,
+        });
+        let later = journal.checkpoint(vec![8]).unwrap();
+        let replay = journal.replay_after(initial.sequence, 64).unwrap();
+        assert_eq!(
+            replay.iter().map(|r| r.kind).collect::<Vec<_>>(),
+            [Kind::Output, Kind::Resize]
+        );
+        assert_eq!(replay[1].sequence, later.sequence);
+        journal.output(b"b");
+        assert!(journal.replay_after(initial.sequence, 64).is_none());
+        assert_eq!(
+            journal.replay_after(later.sequence, 64).unwrap()[0].payload(),
+            b"b"
+        );
+    }
+
+    #[test]
+    fn oversized_event_and_out_of_band_mutation_require_checkpoint() {
+        let mut journal = Journal::new(24);
+        let first = journal.checkpoint(vec![9]).unwrap().sequence;
+        journal.output(b"this record does not fit");
+        assert!(journal.replay_after(first, 1).is_none());
+        let second = journal.checkpoint(vec![9]).unwrap().sequence;
+        journal.invalidate();
+        journal.output(b"a");
+        assert!(journal.replay_after(second, 1).is_none());
+        assert!(journal.replay_after(u64::MAX, 1).is_none());
+    }
+}

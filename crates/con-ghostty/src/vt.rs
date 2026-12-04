@@ -231,6 +231,7 @@ pub enum GhosttyTerminalOption {
     ScrollbackMaxLines = 29,
     DesktopNotification = 30,
     ProgressReport = 31,
+    ContinuationMaxBytes = 32,
     Mode = 35,
     UnknownSequence = 36,
     UnknownMaxBytes = 37,
@@ -1076,6 +1077,9 @@ unsafe extern "C" {
     fn ghostty_alloc(allocator: *const GhosttyAllocator, len: usize) -> *mut u8;
     fn ghostty_free(allocator: *const GhosttyAllocator, ptr: *mut u8, len: usize);
     fn ghostty_sys_set(option: GhosttySysOption, value: *const c_void) -> GhosttyResult;
+
+    // Snapshot (`snapshot.h`).
+    fn ghostty_snapshot_encode(terminal: GhosttyTerminal, writer: GhosttyWriter) -> GhosttyResult;
 
     // Terminal (`terminal.h`)
     pub fn ghostty_terminal_new(
@@ -2104,6 +2108,7 @@ struct VtInner {
     rows: u16,
     generation: u64,
     output_generation: u64,
+    remote: Option<con_terminal::remote_stream::Journal>,
     required_full_snapshot_generation: u64,
 }
 
@@ -2898,6 +2903,7 @@ impl VtScreen {
                 rows,
                 generation: 0,
                 output_generation: 0,
+                remote: None,
                 required_full_snapshot_generation: 0,
             })),
             render: Mutex::new(VtRenderState {
@@ -3030,6 +3036,9 @@ impl VtScreen {
     pub fn set_theme(&self, theme: &ThemeColors) {
         let mut inner = self.inner.lock();
         unsafe { apply_theme_to_terminal(inner.terminal, theme) };
+        if let Some(remote) = &mut inner.remote {
+            remote.invalidate();
+        }
         inner.generation = inner.generation.wrapping_add(1);
         inner.required_full_snapshot_generation = inner.generation;
     }
@@ -3624,6 +3633,62 @@ impl VtScreen {
         refresh_terminal_metadata(&mut inner);
         inner.output_generation = inner.output_generation.wrapping_add(1);
         inner.generation = generation.wrapping_add(1);
+        if let Some(remote) = &mut inner.remote {
+            remote.output(bytes);
+        }
+    }
+
+    /// Start or resynchronize a remote observer. Checkpoint encoding and the
+    /// replay watermark are sampled under the same lock used by feed/resize.
+    /// Call only after the host has granted access to this surface.
+    pub fn remote_checkpoint(&self) -> anyhow::Result<con_terminal::remote_stream::Record> {
+        use con_terminal::remote_stream::Journal;
+
+        let mut inner = self.inner.lock();
+        let terminal = inner.terminal;
+        if inner.remote.is_none() {
+            set_snapshot_continuation_limit(terminal, 4096)?;
+            inner.remote = Some(Journal::new(512 * 1024));
+        }
+
+        let mut bytes = Vec::<u8>::new();
+        let writer = GhosttyWriter {
+            write: Some(remote_snapshot_write),
+            userdata: (&raw mut bytes).cast(),
+        };
+        // The writer and its stack context are used only synchronously.
+        let rc = unsafe { ghostty_snapshot_encode(terminal, writer) };
+        if rc != GHOSTTY_SUCCESS {
+            anyhow::bail!("terminal checkpoint is unavailable or exceeds its budget: rc={rc}");
+        }
+        inner
+            .remote
+            .as_mut()
+            .expect("journal enabled above")
+            .checkpoint(bytes)
+            .ok_or_else(|| anyhow::anyhow!("terminal checkpoint has an invalid size"))
+    }
+
+    pub fn remote_replay_after(
+        &self,
+        sequence: u64,
+        limit: usize,
+    ) -> Option<Vec<con_terminal::remote_stream::Record>> {
+        self.inner
+            .lock()
+            .remote
+            .as_ref()?
+            .replay_after(sequence, limit)
+    }
+
+    /// Stop recording when the last authorized observer disconnects.
+    /// The caller must use a new wire epoch if sharing is enabled again.
+    pub fn stop_remote_stream(&self) -> anyhow::Result<()> {
+        let mut inner = self.inner.lock();
+        if inner.remote.take().is_some() {
+            set_snapshot_continuation_limit(inner.terminal, 0)?;
+        }
+        Ok(())
     }
 
     pub fn render_hold_deadline(&self) -> Option<Instant> {
@@ -3657,6 +3722,9 @@ impl VtScreen {
         capture.pending = None;
         drop(capture);
         inner.generation = inner.generation.wrapping_add(1);
+        if let Some(remote) = &mut inner.remote {
+            remote.invalidate();
+        }
         true
     }
 
@@ -4111,6 +4179,14 @@ impl VtScreen {
             .store(cell_height_px.max(1), Ordering::Release);
         inner.generation = inner.generation.wrapping_add(1);
         inner.required_full_snapshot_generation = inner.generation;
+        if let Some(remote) = &mut inner.remote {
+            remote.resize(con_terminal::remote_stream::TerminalSize {
+                columns: cols,
+                rows,
+                cell_width: cell_width_px,
+                cell_height: cell_height_px,
+            });
+        }
         Ok(())
     }
 
@@ -5666,6 +5742,43 @@ fn selection_text_locked(inner: &VtInner) -> anyhow::Result<Option<String>> {
     Ok(Some(String::from_utf8(bytes?)?))
 }
 
+unsafe extern "C" fn remote_snapshot_write(
+    userdata: *mut c_void,
+    data: *const u8,
+    len: usize,
+) -> bool {
+    use con_terminal::remote_stream::MAX_CHECKPOINT_BYTES;
+
+    // Ghostty supplies an immutable, non-null buffer for this callback.
+    let bytes = unsafe { &mut *userdata.cast::<Vec<u8>>() };
+    if len > MAX_CHECKPOINT_BYTES - bytes.len() {
+        return false;
+    }
+    let required = bytes.len() + len;
+    if required > bytes.capacity() {
+        let capacity = required.next_power_of_two();
+        if bytes.try_reserve_exact(capacity - bytes.len()).is_err() {
+            return false;
+        }
+    }
+    bytes.extend_from_slice(unsafe { std::slice::from_raw_parts(data, len) });
+    true
+}
+
+fn set_snapshot_continuation_limit(terminal: GhosttyTerminal, bytes: usize) -> anyhow::Result<()> {
+    let rc = unsafe {
+        ghostty_terminal_set(
+            terminal,
+            GhosttyTerminalOption::ContinuationMaxBytes,
+            (&raw const bytes).cast(),
+        )
+    };
+    if rc != GHOSTTY_SUCCESS {
+        anyhow::bail!("snapshot continuation option failed: rc={rc}");
+    }
+    Ok(())
+}
+
 fn empty_snapshot(cols: u16, rows: u16, generation: u64) -> ScreenSnapshot {
     ScreenSnapshot {
         cols,
@@ -6223,6 +6336,30 @@ mod tests {
     use std::ffi::CStr;
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn remote_checkpoint_orders_real_vt_output_and_resize() {
+        use con_terminal::remote_stream::Kind;
+
+        let screen = VtScreen::new(100, 36, None).unwrap();
+        screen.feed(b"\x1b[?1049h\x1b[31mready");
+        let checkpoint = screen.remote_checkpoint().unwrap();
+        assert_eq!(checkpoint.kind, Kind::Checkpoint);
+        assert!(!checkpoint.payload().is_empty());
+        screen.feed("你好".as_bytes());
+        screen.resize(80, 28, 8, 16).unwrap();
+        let replay = screen.remote_replay_after(checkpoint.sequence, 2).unwrap();
+        assert_eq!(replay.len(), 2);
+        assert_eq!(replay[0].sequence, checkpoint.sequence + 1);
+        assert_eq!(replay[0].payload(), "你好".as_bytes());
+        assert_eq!(replay[1].kind, Kind::Resize);
+        assert_eq!(
+            screen.remote_checkpoint().unwrap().sequence,
+            replay[1].sequence
+        );
+        screen.stop_remote_stream().unwrap();
+        assert!(screen.remote_replay_after(checkpoint.sequence, 2).is_none());
+    }
 
     #[test]
     fn snapshot_preserves_graphemes_and_terminal_widths() {
