@@ -233,6 +233,56 @@ If the signing key changes or the device pairs again, turn alerts on again. Push
 delivery is independent of the Tunnel. A push provider can display a notice
 only after the host has sent it, so a sleeping desktop cannot originate alerts.
 
+## macOS embedded surface boundary
+
+macOS embeds the full Ghostty surface. Its PTY reader, parser and renderer
+live within that surface. The published embedding API offers text and size
+queries. The VT snapshot encoder is available in the same Ghostty source
+revision through the standalone VT API, whose handle owns a different
+parser. A text query or a separate parser fed with recent PTY bytes cannot
+represent the live surface's modes, partial control sequence, alternate
+screen and cursor.
+
+The proposed upstream boundary is an opt-in output observer plus a bounded
+checkpoint operation on an embedded surface:
+
+- Install or remove observation with the surface owner. Observe PTY data at
+  the end of `Termio.processOutputLocked` and the accepted grid size after
+  `Termio.resize` changes the parser. Both observations already share the
+  renderer-state mutex. Invalidate the replay cursor on output-affecting
+  changes that cannot be represented as records, such as an explicit palette
+  reconfiguration.
+- Encode the live surface's terminal state **and parser continuation** while
+  that mutex is held. Publish the checkpoint and its journal cursor before
+  releasing the lock. A client must either receive all events after the
+  checkpoint or request another one. In particular, a snapshot followed by
+  separately reading the latest cursor can skip a write that occurred
+  between the two calls. At first attach, retry at a parser boundary if
+  continuation tracking did not observe the start of an unfinished sequence.
+- Keep the observer synchronous and bounded. It can copy records or
+  invalidate a cursor and signal a waker. It cannot call desktop UI,
+  re-enter Ghostty or perform network I/O. Serialize detach with callbacks,
+  remove the observer before releasing its userdata, and keep off-thread
+  consumers on owned records rather than a raw surface pointer.
+- Dispatch input through the owning window to the same key, IME and paste
+  paths used on the desktop. Recheck the device grant, lease, live surface
+  instance and desktop input generation at dispatch. The HTTP handler
+  releases its state mutex before waiting for the window. Acknowledge only
+  after the input is applied or rejected at the native boundary.
+
+Validate against one embedded surface emitting an incomplete CSI or UTF-8
+sequence across the checkpoint boundary, concurrent output and resize,
+alternate-screen entry and exit, surface reparenting, and close during a
+checkpoint or queued write. The browser should reconstruct the visible grid
+and cursor from the checkpoint plus records and a local key must take
+precedence over an older remote claim. Compare remote and local input paths
+for bracketed paste, mode-dependent keys and an agent accepting an image
+path. The current macOS host keeps Mobile Access unavailable pending that
+integration.
+
+[Ghostty embedding C API](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty.h)
+· [Ghostty VT snapshot API](https://lib.ghostty.org/vt/group__snapshot.html)
+
 ## Implementation status
 
 The current work has a shared frame journal, a VT checkpoint and replay
