@@ -121,6 +121,10 @@ pub(super) async fn asset(
             "image/svg+xml",
             include_bytes!("../../../../assets/icons/phosphor/x.svg"),
         ),
+        "arrow-up.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/arrow-up.svg"),
+        ),
         "arrow-clockwise.svg" => static_asset(
             "image/svg+xml",
             include_bytes!("../../../../assets/icons/phosphor/arrow-clockwise.svg"),

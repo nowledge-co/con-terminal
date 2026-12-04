@@ -189,6 +189,7 @@ writer. Remote text and keys go through Ghostty's normal input paths. A
 paste that requires desktop confirmation is held as a draft on the phone.
 Tap **Ctrl**, then type a letter or tap a terminal key to send a Control
 combination. The modifier clears after one key and stays out of paste and IME.
+The terminal-key row scrolls on narrow screens while **Return** stays visible.
 
 The command starts the loopback listener and shows a one-use QR code. Scan it
 with your phone, or use **Copy link**, then sign in through Access and choose
