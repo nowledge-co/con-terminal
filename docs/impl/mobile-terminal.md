@@ -304,10 +304,12 @@ checkpoint operation on an embedded surface:
   image paths use the protected paste entry point. A denied paste is a
   rejected operation.
 - Recheck the device grant, lease, live surface instance and desktop input
-  generation at dispatch. Move the operation before acquiring the state
-  mutex on the owning window. Never hold the mutex while waiting for that
-  window. Acknowledge only after the input is applied or rejected at the
-  native boundary.
+  generation at dispatch. macOS queues authorized claims and writes for
+  the GPUI owner with a bounded capacity. The network task releases the
+  state mutex before waiting and the owner rechecks Access expiry, the
+  device grant and the lease before applying input. Canceled work is
+  discarded before application. The response is sent after the native
+  boundary completes.
 
 Validate against one embedded surface emitting an incomplete CSI or UTF-8
 sequence across the checkpoint boundary, concurrent output and resize,

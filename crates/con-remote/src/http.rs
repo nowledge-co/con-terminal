@@ -7,8 +7,8 @@ use std::{
     io,
     net::Ipv4Addr,
     path::Path as FilePath,
-    sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    sync::{Arc, Mutex, OnceLock},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use axum::{
@@ -23,7 +23,7 @@ use axum::{
 use serde::Deserialize;
 use tokio::{
     net::TcpListener,
-    sync::{Semaphore, watch},
+    sync::{Semaphore, mpsc, oneshot, watch},
 };
 use url::Url;
 use uuid::Uuid;
@@ -50,6 +50,17 @@ pub use workspace::{
 };
 
 const DEVICE_COOKIE: &str = "__Host-con-remote";
+const CONTROL_QUEUE_CAPACITY: usize = 8;
+
+/// An authenticated HTTP operation waiting for the terminal owner's thread.
+/// Authorization and the lease are rechecked when the owner runs it.
+pub struct QueuedControl(Box<dyn FnOnce() + Send>);
+
+impl QueuedControl {
+    pub fn apply(self) {
+        (self.0)();
+    }
+}
 
 /// A registered terminal's nonblocking input endpoint. It must apply the
 /// platform's normal key encoder and paste policy before accepting input.
@@ -100,6 +111,7 @@ struct OriginState {
     access: AccessKeyCache,
     web: web::WebAssets,
     desktop: Mutex<DesktopState>,
+    control_queue: OnceLock<mpsc::Sender<QueuedControl>>,
     output_changed: watch::Sender<()>,
     stream_slots: Arc<Semaphore>,
     upload_slots: Arc<Semaphore>,
@@ -138,6 +150,7 @@ impl RemoteOrigin {
                 images: ImageStaging::default(),
                 viewers: HashMap::new(),
             }),
+            control_queue: OnceLock::new(),
             output_changed: watch::Sender::new(()),
             stream_slots: Arc::new(Semaphore::new(16)),
             upload_slots: Arc::new(Semaphore::new(2)),
@@ -163,6 +176,14 @@ impl RemoteOrigin {
             .expect("remote desktop state")
             .authority = Authority::persistent(grants, binding, device_lifetime)?;
         Ok(origin)
+    }
+
+    /// Route claims and writes to a terminal owner that requires its own thread.
+    /// Install before serving requests. Dropping the receiver stops control.
+    pub fn control_requests(&self) -> Option<mpsc::Receiver<QueuedControl>> {
+        let (sender, receiver) = mpsc::channel(CONTROL_QUEUE_CAPACITY);
+        self.0.control_queue.set(sender).ok()?;
+        Some(receiver)
     }
 
     /// Use a fixed trusted set for isolated hosts and deterministic tests.
@@ -424,6 +445,86 @@ impl RemoteOrigin {
     ) -> Result<R, StatusCode> {
         let (assertion, _) = self.assertion(headers).await?;
         let credential = device_cookie(headers).ok_or(StatusCode::UNAUTHORIZED)?;
+        self.authorized_device(credential, &assertion.principal, surface, operation)
+    }
+
+    async fn authorized_control(
+        &self,
+        headers: &HeaderMap,
+        surface: Uuid,
+        operation: impl FnOnce(
+            &Authority,
+            &mut ImageStaging,
+            &mut Surface,
+            DeviceId,
+            Instant,
+        ) -> Result<Response, StatusCode>
+        + Send
+        + 'static,
+    ) -> Result<Response, StatusCode> {
+        let Some(queue) = self.0.control_queue.get() else {
+            return self.authorized(headers, surface, operation).await;
+        };
+        let (assertion, keys_expire) = self.assertion(headers).await?;
+        let credential = device_cookie(headers)
+            .ok_or(StatusCode::UNAUTHORIZED)?
+            .to_owned();
+        self.authorized_device(
+            &credential,
+            &assertion.principal,
+            surface,
+            |_, _, _, _, _| Ok(()),
+        )?;
+        let origin = self.clone();
+        let (reply, result) = oneshot::channel();
+        queue
+            .try_send(QueuedControl(Box::new(move || {
+                if reply.is_closed() {
+                    return;
+                }
+                let response = origin.authorized_device(
+                    &credential,
+                    &assertion.principal,
+                    surface,
+                    |authority, staging, target, device, now| {
+                        if reply.is_closed() {
+                            return Err(StatusCode::REQUEST_TIMEOUT);
+                        }
+                        let unix_now = SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_secs();
+                        if unix_now >= assertion.expires_unix_seconds {
+                            return Err(StatusCode::UNAUTHORIZED);
+                        }
+                        if now >= keys_expire {
+                            return Err(StatusCode::SERVICE_UNAVAILABLE);
+                        }
+                        operation(authority, staging, target, device, now)
+                    },
+                );
+                let _ = reply.send(response);
+            })))
+            .map_err(|error| match error {
+                mpsc::error::TrySendError::Full(_) => StatusCode::TOO_MANY_REQUESTS,
+                mpsc::error::TrySendError::Closed(_) => StatusCode::SERVICE_UNAVAILABLE,
+            })?;
+        result.await.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+    }
+
+    fn authorized_device<R>(
+        &self,
+        credential: &str,
+        principal: &Principal,
+        surface: Uuid,
+        operation: impl FnOnce(
+            &Authority,
+            &mut ImageStaging,
+            &mut Surface,
+            DeviceId,
+            Instant,
+        ) -> Result<R, StatusCode>,
+    ) -> Result<R, StatusCode> {
         let mut desktop = self.0.desktop.lock().expect("remote desktop state");
         let DesktopState {
             authority,
@@ -433,7 +534,7 @@ impl RemoteOrigin {
         } = &mut *desktop;
         let now = Instant::now();
         let device = authority
-            .authenticate(credential, &assertion.principal, now)
+            .authenticate(credential, principal, now)
             .ok_or(StatusCode::UNAUTHORIZED)?;
         if !authority.permits(device, surface, Capability::Control, now) {
             return Err(StatusCode::FORBIDDEN);
@@ -577,26 +678,30 @@ async fn take_control(
         None
     };
     origin
-        .authorized(&headers, id, |authority, staging, surface, device, now| {
-            if let Some(epoch) = requested_epoch
-                && surface
-                    .output
-                    .as_ref()
-                    .is_none_or(|output| output.epoch != epoch)
-            {
-                return Err(StatusCode::CONFLICT);
-            }
-            let endpoint = surface.endpoint.as_mut().ok_or(StatusCode::FORBIDDEN)?;
-            endpoint
-                .claim()
-                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-            let lease = surface
-                .owner
-                .take_control(authority, device, now)
-                .ok_or(StatusCode::FORBIDDEN)?;
-            staging.discard_pending(id);
-            Ok(Json(serde_json::json!({ "lease_id": lease.as_uuid() })).into_response())
-        })
+        .authorized_control(
+            &headers,
+            id,
+            move |authority, staging, surface, device, now| {
+                if let Some(epoch) = requested_epoch
+                    && surface
+                        .output
+                        .as_ref()
+                        .is_none_or(|output| output.epoch != epoch)
+                {
+                    return Err(StatusCode::CONFLICT);
+                }
+                let endpoint = surface.endpoint.as_mut().ok_or(StatusCode::FORBIDDEN)?;
+                endpoint
+                    .claim()
+                    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+                let lease = surface
+                    .owner
+                    .take_control(authority, device, now)
+                    .ok_or(StatusCode::FORBIDDEN)?;
+                staging.discard_pending(id);
+                Ok(Json(serde_json::json!({ "lease_id": lease.as_uuid() })).into_response())
+            },
+        )
         .await
 }
 
@@ -607,39 +712,48 @@ async fn dispatch(
     body: Bytes,
 ) -> Result<Response, StatusCode> {
     origin
-        .authorized(&headers, id, |authority, staging, surface, device, now| {
-            let endpoint = surface.endpoint.as_mut().ok_or(StatusCode::FORBIDDEN)?;
-            let command = InputCommand::parse(&body).ok_or(StatusCode::BAD_REQUEST)?;
-            let scope = crate::attachment::ImageScope {
-                owner: device,
-                surface: id,
-                lease: command.lease_id,
-            };
-            let status = match surface
-                .owner
-                .dispatch(authority, device, command, now, |input| match input {
-                    Input::Attachment(ticket) => {
-                        let image = staging
-                            .take(scope, ticket, now)
-                            .ok_or(SurfaceWriteError::ImageExpired)?;
-                        endpoint.insert_image_path(image.path())?;
-                        staging.delivered(scope, image, now);
-                        Ok(())
-                    }
-                    other => endpoint.apply(other),
-                }) {
-                Ok(status) => status,
-                Err(SurfaceWriteError::LeaseLost) => InputStatus::LeaseLost,
-                Err(SurfaceWriteError::Rejected) => return Err(StatusCode::UNPROCESSABLE_ENTITY),
-                Err(SurfaceWriteError::ImageExpired) => return Err(StatusCode::GONE),
-                Err(SurfaceWriteError::Unavailable) => return Err(StatusCode::SERVICE_UNAVAILABLE),
-            };
-            let http_status = match status {
-                InputStatus::Applied | InputStatus::Duplicate => StatusCode::OK,
-                InputStatus::Unauthorized => StatusCode::FORBIDDEN,
-                InputStatus::LeaseLost | InputStatus::OutOfOrder => StatusCode::CONFLICT,
-            };
-            Ok((http_status, Json(status)).into_response())
-        })
+        .authorized_control(
+            &headers,
+            id,
+            move |authority, staging, surface, device, now| {
+                let endpoint = surface.endpoint.as_mut().ok_or(StatusCode::FORBIDDEN)?;
+                let command = InputCommand::parse(&body).ok_or(StatusCode::BAD_REQUEST)?;
+                let scope = crate::attachment::ImageScope {
+                    owner: device,
+                    surface: id,
+                    lease: command.lease_id,
+                };
+                let status =
+                    match surface
+                        .owner
+                        .dispatch(authority, device, command, now, |input| match input {
+                            Input::Attachment(ticket) => {
+                                let image = staging
+                                    .take(scope, ticket, now)
+                                    .ok_or(SurfaceWriteError::ImageExpired)?;
+                                endpoint.insert_image_path(image.path())?;
+                                staging.delivered(scope, image, now);
+                                Ok(())
+                            }
+                            other => endpoint.apply(other),
+                        }) {
+                        Ok(status) => status,
+                        Err(SurfaceWriteError::LeaseLost) => InputStatus::LeaseLost,
+                        Err(SurfaceWriteError::Rejected) => {
+                            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+                        }
+                        Err(SurfaceWriteError::ImageExpired) => return Err(StatusCode::GONE),
+                        Err(SurfaceWriteError::Unavailable) => {
+                            return Err(StatusCode::SERVICE_UNAVAILABLE);
+                        }
+                    };
+                let http_status = match status {
+                    InputStatus::Applied | InputStatus::Duplicate => StatusCode::OK,
+                    InputStatus::Unauthorized => StatusCode::FORBIDDEN,
+                    InputStatus::LeaseLost | InputStatus::OutOfOrder => StatusCode::CONFLICT,
+                };
+                Ok((http_status, Json(status)).into_response())
+            },
+        )
         .await
 }

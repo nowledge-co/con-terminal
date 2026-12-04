@@ -89,6 +89,8 @@ struct DesktopRemote {
     origin: RemoteOrigin,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
     _runtime: Arc<tokio::runtime::Runtime>,
+    #[cfg(target_os = "macos")]
+    _control_owner: gpui::Task<()>,
     registry: SurfaceRegistry,
     window_ids: HashMap<EntityId, Uuid>,
 }
@@ -302,6 +304,9 @@ impl DesktopRemote {
         runtime: Arc<tokio::runtime::Runtime>,
         grants: &std::path::Path,
         only_paired: bool,
+        #[cfg(target_os = "macos")] spawn_control_owner: impl FnOnce(
+            tokio::sync::mpsc::Receiver<con_remote::http::QueuedControl>,
+        ) -> gpui::Task<()>,
     ) -> Result<Option<Self>> {
         let config = MobileConfig::from_settings(settings)?;
         let public_origin = config.origin.origin().ascii_serialization();
@@ -326,6 +331,13 @@ impl DesktopRemote {
             }
             Err(error) => log::warn!("Mobile notifications unavailable: {:?}", error.kind()),
         }
+        #[cfg(target_os = "macos")]
+        let control_owner = {
+            let controls = origin
+                .control_requests()
+                .context("Could not attach the mobile control queue.")?;
+            spawn_control_owner(controls)
+        };
         let (stop, shutdown) = tokio::sync::oneshot::channel();
         let server = origin.clone();
         runtime.spawn(async move {
@@ -345,6 +357,8 @@ impl DesktopRemote {
             origin,
             stop: Some(stop),
             _runtime: runtime,
+            #[cfg(target_os = "macos")]
+            _control_owner: control_owner,
             registry: SurfaceRegistry::default(),
             window_ids: HashMap::new(),
         }))
@@ -485,6 +499,14 @@ impl ConWorkspace {
             self.harness.runtime_handle(),
             &grants,
             only_paired,
+            #[cfg(target_os = "macos")]
+            |mut controls| {
+                cx.spawn(async move |_, _| {
+                    while let Some(request) = controls.recv().await {
+                        request.apply();
+                    }
+                })
+            },
         )?
         else {
             return Ok(());
@@ -603,7 +625,15 @@ mod tests {
         let profile = tempfile::tempdir().unwrap();
         let runtime = Arc::new(tokio::runtime::Runtime::new().unwrap());
         let store = profile.path().join("devices.json");
-        let restored = DesktopRemote::start(&settings, runtime, &store, true).unwrap();
+        let restored = DesktopRemote::start(
+            &settings,
+            runtime,
+            &store,
+            true,
+            #[cfg(target_os = "macos")]
+            |_| panic!("a host without paired devices must not start a control owner"),
+        )
+        .unwrap();
         assert!(restored.is_none());
         assert!(!store.exists());
     }
@@ -648,6 +678,8 @@ mod tests {
             .unwrap(),
             stop: None,
             _runtime: runtime,
+            #[cfg(target_os = "macos")]
+            _control_owner: gpui::Task::ready(()),
             registry: SurfaceRegistry::default(),
             window_ids: HashMap::new(),
         };

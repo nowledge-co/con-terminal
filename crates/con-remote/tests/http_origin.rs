@@ -192,10 +192,23 @@ async fn signed_access_pairing_input_retries_and_revocation_over_loopback() {
     assert_eq!(statuses, ["applied", "duplicate"]);
     assert_eq!(received.lock().unwrap().len(), 1);
 
+    let mut controls = origin.control_requests().unwrap();
+    let pending = tokio::spawn(input("2").send());
+    let operation = tokio::time::timeout(Duration::from_secs(3), controls.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!pending.is_finished());
     origin.with_local_input(surface, || {});
-    let response = input("2").send().await.unwrap();
+    operation.apply();
+    let response = pending.await.unwrap().unwrap();
     assert_eq!(response.status(), StatusCode::CONFLICT);
     assert_eq!(response.json::<String>().await.unwrap(), "lease_lost");
+    let control_owner = tokio::spawn(async move {
+        while let Some(operation) = controls.recv().await {
+            operation.apply();
+        }
+    });
     let new_lease: Value = control(surface)
         .send()
         .await
@@ -229,6 +242,7 @@ async fn signed_access_pairing_input_retries_and_revocation_over_loopback() {
     assert_eq!(received.lock().unwrap().len(), 1);
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
+    control_owner.abort();
 }
 
 struct RecordingOutput {
