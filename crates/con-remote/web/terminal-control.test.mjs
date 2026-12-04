@@ -60,3 +60,26 @@ test("a rejected paste is recoverable without being marked as sent", async () =>
     drafts: { ambiguous: null, unsent: [paste] },
   });
 });
+
+test("image bytes upload under the active lease and path insertion uses one ticket", async () => {
+  const uploadId = "c79cc959-cae2-492b-b5eb-3a3345483f60";
+  const file = new Blob([Uint8Array.of(1, 2, 3)], { type: "image/png" });
+  const sent = [];
+  const control = new TerminalControl(surface, async (url, request) => {
+    if (url.endsWith("/control")) return Response.json({ lease_id: lease });
+    if (url.endsWith("/images")) {
+      assert.equal(request.headers["Con-Input-Lease"], lease);
+      assert.equal(request.body, file);
+      return Response.json({ upload_id: uploadId });
+    }
+    sent.push(request.body);
+    if (sent.length === 1) throw new Error("lost acknowledgment");
+    return Response.json("duplicate");
+  });
+  await control.takeControl();
+  assert.deepEqual(await control.queueImage(file), { state: "queued", uploadId });
+  assert.equal((await control.flush()).state, "unconfirmed");
+  assert.deepEqual(await control.flush(), { state: "drained", uploads: [uploadId] });
+  assert.equal(sent[0], sent[1]);
+  assert.deepEqual(JSON.parse(sent[0]).input, { kind: "attachment", upload_id: uploadId });
+});

@@ -28,11 +28,13 @@ use uuid::Uuid;
 
 use crate::{
     Authority, Capability, Credential, DeviceId, Principal, Scope,
+    attachment::ImageStaging,
     cloudflare::{AccessKeyCache, AccessVerifier, KeyError, VerifiedAssertion},
     control::{InputOwner, InputStatus},
     input::{Input, InputCommand, MAX_INPUT_JSON_BYTES},
 };
 
+mod images;
 mod output;
 mod web;
 pub use web::MobileEngineError;
@@ -55,12 +57,21 @@ pub trait SurfaceInput: Send {
     }
 
     fn apply(&mut self, input: Input) -> Result<(), SurfaceWriteError>;
+
+    fn supports_images(&self) -> bool {
+        false
+    }
+
+    fn insert_image_path(&mut self, _path: &std::path::Path) -> Result<(), SurfaceWriteError> {
+        Err(SurfaceWriteError::Rejected)
+    }
 }
 
 #[derive(Debug)]
 pub enum SurfaceWriteError {
     LeaseLost,
     Rejected,
+    ImageExpired,
     Unavailable,
 }
 
@@ -74,6 +85,7 @@ struct DesktopState {
     authority: Authority,
     surfaces: HashMap<Uuid, Surface>,
     workspace: WorkspaceLayout,
+    images: ImageStaging,
 }
 
 struct OriginState {
@@ -83,6 +95,7 @@ struct OriginState {
     desktop: Mutex<DesktopState>,
     output_changed: watch::Sender<()>,
     stream_slots: Arc<Semaphore>,
+    upload_slots: Arc<Semaphore>,
 }
 
 #[derive(Clone)]
@@ -108,9 +121,11 @@ impl RemoteOrigin {
                 authority: Authority::new(device_lifetime),
                 surfaces: HashMap::new(),
                 workspace: WorkspaceLayout::default(),
+                images: ImageStaging::default(),
             }),
             output_changed: watch::Sender::new(()),
             stream_slots: Arc::new(Semaphore::new(16)),
+            upload_slots: Arc::new(Semaphore::new(2)),
         })))
     }
 
@@ -135,14 +150,13 @@ impl RemoteOrigin {
     }
 
     pub fn revoke(&self, device: DeviceId) -> bool {
-        let removed = self
-            .0
-            .desktop
-            .lock()
-            .expect("remote desktop state")
-            .authority
-            .revoke(device);
+        let mut desktop = self.0.desktop.lock().expect("remote desktop state");
+        let DesktopState {
+            authority, images, ..
+        } = &mut *desktop;
+        let removed = authority.revoke(device);
         if removed {
+            images.prune(authority, Instant::now());
             self.0.output_changed.send_replace(());
         }
         removed
@@ -153,6 +167,7 @@ impl RemoteOrigin {
         let mut desktop = self.0.desktop.lock().expect("remote desktop state");
         desktop.authority.disable();
         desktop.surfaces.clear();
+        desktop.images = ImageStaging::default();
         desktop.workspace = WorkspaceLayout::default();
         self.0.output_changed.send_replace(());
     }
@@ -184,12 +199,9 @@ impl RemoteOrigin {
     }
 
     pub fn unregister_surface(&self, surface: Uuid) {
-        self.0
-            .desktop
-            .lock()
-            .expect("remote desktop state")
-            .surfaces
-            .remove(&surface);
+        let mut desktop = self.0.desktop.lock().expect("remote desktop state");
+        desktop.surfaces.remove(&surface);
+        desktop.images.unpublish(surface);
         self.0.output_changed.send_replace(());
     }
 
@@ -219,6 +231,7 @@ impl RemoteOrigin {
             .route("/assets/{path}", get(web::asset))
             .route("/api/pair", post(pair).layer(DefaultBodyLimit::max(256)))
             .route("/api/workspace", post(workspace::list_workspace))
+            .route("/api/surfaces/{id}/images", post(images::upload))
             .route("/api/surfaces/{id}/control", post(take_control))
             .route(
                 "/api/surfaces/{id}/output",
@@ -230,7 +243,19 @@ impl RemoteOrigin {
             )
             .layer(axum::middleware::from_fn(request_deadline))
             .layer(axum::middleware::map_response(no_store))
-            .with_state(self);
+            .with_state(self.clone());
+        let maintenance = tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(20));
+            loop {
+                interval.tick().await;
+                let mut desktop = self.0.desktop.lock().expect("remote desktop state");
+                let DesktopState {
+                    authority, images, ..
+                } = &mut *desktop;
+                images.prune(authority, Instant::now());
+            }
+        });
+        let _maintenance = AbortOnDrop(maintenance.abort_handle());
         axum::serve(listener.0, app)
             .with_graceful_shutdown(shutdown)
             .await
@@ -255,23 +280,25 @@ impl RemoteOrigin {
             })
     }
 
-    async fn authorized(
+    async fn authorized<R>(
         &self,
         headers: &HeaderMap,
         surface: Uuid,
         operation: impl FnOnce(
             &Authority,
+            &mut ImageStaging,
             &mut Surface,
             DeviceId,
             Instant,
-        ) -> Result<Response, StatusCode>,
-    ) -> Result<Response, StatusCode> {
+        ) -> Result<R, StatusCode>,
+    ) -> Result<R, StatusCode> {
         let (assertion, _) = self.assertion(headers).await?;
         let credential = device_cookie(headers).ok_or(StatusCode::UNAUTHORIZED)?;
         let mut desktop = self.0.desktop.lock().expect("remote desktop state");
         let DesktopState {
             authority,
             surfaces,
+            images,
             ..
         } = &mut *desktop;
         let now = Instant::now();
@@ -282,7 +309,15 @@ impl RemoteOrigin {
             return Err(StatusCode::FORBIDDEN);
         }
         let surface = surfaces.get_mut(&surface).ok_or(StatusCode::NOT_FOUND)?;
-        operation(authority, surface, device, now)
+        operation(authority, images, surface, device, now)
+    }
+}
+
+struct AbortOnDrop(tokio::task::AbortHandle);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 
@@ -336,7 +371,7 @@ async fn no_store(mut response: Response) -> Response {
         HeaderValue::from_static("no-referrer"),
     );
     headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        "default-src 'self'; img-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     ));
     response
 }
@@ -377,7 +412,7 @@ async fn take_control(
     headers: HeaderMap,
 ) -> Result<Response, StatusCode> {
     origin
-        .authorized(&headers, id, |authority, surface, device, now| {
+        .authorized(&headers, id, |authority, staging, surface, device, now| {
             let endpoint = surface.endpoint.as_mut().ok_or(StatusCode::FORBIDDEN)?;
             endpoint
                 .claim()
@@ -386,6 +421,7 @@ async fn take_control(
                 .owner
                 .take_control(authority, device, now)
                 .ok_or(StatusCode::FORBIDDEN)?;
+            staging.discard_pending(id);
             Ok(Json(serde_json::json!({ "lease_id": lease.as_uuid() })).into_response())
         })
         .await
@@ -398,17 +434,31 @@ async fn dispatch(
     body: Bytes,
 ) -> Result<Response, StatusCode> {
     origin
-        .authorized(&headers, id, |authority, surface, device, now| {
+        .authorized(&headers, id, |authority, staging, surface, device, now| {
             let endpoint = surface.endpoint.as_mut().ok_or(StatusCode::FORBIDDEN)?;
             let command = InputCommand::parse(&body).ok_or(StatusCode::BAD_REQUEST)?;
+            let scope = crate::attachment::ImageScope {
+                owner: device,
+                surface: id,
+                lease: command.lease_id,
+            };
             let status = match surface
                 .owner
-                .dispatch(authority, device, command, now, |input| {
-                    endpoint.apply(input)
+                .dispatch(authority, device, command, now, |input| match input {
+                    Input::Attachment(ticket) => {
+                        let image = staging
+                            .take(scope, ticket, now)
+                            .ok_or(SurfaceWriteError::ImageExpired)?;
+                        endpoint.insert_image_path(image.path())?;
+                        staging.delivered(scope, image, now);
+                        Ok(())
+                    }
+                    other => endpoint.apply(other),
                 }) {
                 Ok(status) => status,
                 Err(SurfaceWriteError::LeaseLost) => InputStatus::LeaseLost,
                 Err(SurfaceWriteError::Rejected) => return Err(StatusCode::UNPROCESSABLE_ENTITY),
+                Err(SurfaceWriteError::ImageExpired) => return Err(StatusCode::GONE),
                 Err(SurfaceWriteError::Unavailable) => return Err(StatusCode::SERVICE_UNAVAILABLE),
             };
             let http_status = match status {

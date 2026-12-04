@@ -683,3 +683,199 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn image_upload_is_lease_bound_and_inserts_one_private_path() {
+    use std::path::{Path, PathBuf};
+
+    struct ImageTerminal(Arc<Mutex<Vec<PathBuf>>>);
+    impl SurfaceInput for ImageTerminal {
+        fn apply(&mut self, _: Input) -> Result<(), SurfaceWriteError> {
+            panic!("image transfer must not inject a text, paste or key operation")
+        }
+
+        fn supports_images(&self) -> bool {
+            true
+        }
+
+        fn insert_image_path(&mut self, path: &Path) -> Result<(), SurfaceWriteError> {
+            self.0.lock().unwrap().push(path.to_path_buf());
+            Ok(())
+        }
+    }
+
+    let fixture: Value = serde_json::from_str(include_str!("../src/fixtures/access.json")).unwrap();
+    let origin = RemoteOrigin::new(
+        ORIGIN,
+        AccessVerifier::new("con-fixture", "con-test").unwrap(),
+        Duration::from_mins(10),
+    )
+    .unwrap();
+    origin.replace_access_keys(
+        serde_json::to_vec(&fixture["keys"]).unwrap(),
+        Instant::now() + Duration::from_mins(1),
+    );
+    let paths = Arc::new(Mutex::new(Vec::new()));
+    let surface = origin.register_surface(ImageTerminal(paths.clone()));
+    let identity = Principal {
+        issuer: "https://con-fixture.cloudflareaccess.com".into(),
+        subject: "fixture-user".into(),
+    };
+    let listener = RemoteOrigin::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(origin.clone().serve(listener, async move {
+        let _ = shutdown.await;
+    }));
+    let client = Client::builder().no_proxy().build().unwrap();
+    let post = |route: &str| {
+        client
+            .post(format!("http://{address}{route}"))
+            .header(header::ORIGIN, ORIGIN)
+            .header(
+                "cf-access-jwt-assertion",
+                fixture["valid"].as_str().unwrap(),
+            )
+    };
+    let pair = async |capability| {
+        let code = origin
+            .begin_pairing(identity.clone(), Scope::Surface(surface), capability)
+            .unwrap();
+        let response = post("/api/pair")
+            .json(&json!({ "code": code.expose() }))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        let cookie = response.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+        let device = response.json::<Value>().await.unwrap()["device_id"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        (cookie, DeviceId::from_uuid(device))
+    };
+    let (cookie, owner) = pair(Capability::Control).await;
+    let (view_cookie, _) = pair(Capability::View).await;
+    let control_path = format!("/api/surfaces/{surface}/control");
+    let upload_path = format!("/api/surfaces/{surface}/images");
+    let input_path = format!("/api/surfaces/{surface}/input");
+    let claim = async || {
+        let response = post(&control_path)
+            .header(header::COOKIE, &cookie)
+            .send()
+            .await
+            .unwrap();
+        response
+            .error_for_status()
+            .unwrap()
+            .json::<Value>()
+            .await
+            .unwrap()["lease_id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let upload = |cookie: &str, lease: &str, bytes: &'static [u8]| {
+        post(&upload_path)
+            .header(header::COOKIE, cookie)
+            .header("con-input-lease", lease)
+            .header(header::CONTENT_TYPE, "application/octet-stream")
+            .body(bytes)
+    };
+    let original = include_bytes!("../web/icon-192.png");
+    let first = claim().await;
+    assert_eq!(
+        upload(&view_cookie, &first, original)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        upload(&cookie, &first, b"\x89PNG\r\n\x1a\n")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNSUPPORTED_MEDIA_TYPE
+    );
+    let ticket = |response: reqwest::Response| async {
+        response
+            .error_for_status()
+            .unwrap()
+            .json::<Value>()
+            .await
+            .unwrap()["upload_id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let stale = ticket(upload(&cookie, &first, original).send().await.unwrap()).await;
+    assert!(paths.lock().unwrap().is_empty());
+
+    let lease = claim().await;
+    let insert = |id: &str, sequence: &str| {
+        post(&input_path)
+            .header(header::COOKIE, &cookie)
+            .json(&json!({
+                "lease_id": lease,
+                "sequence": sequence,
+                "input": { "kind": "attachment", "upload_id": id },
+            }))
+    };
+    assert_eq!(
+        upload(&cookie, &first, original)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        insert(&stale, "1").send().await.unwrap().status(),
+        StatusCode::GONE
+    );
+    assert!(paths.lock().unwrap().is_empty());
+
+    let lease = claim().await;
+    let ready = ticket(upload(&cookie, &lease, original).send().await.unwrap()).await;
+    let insert = || {
+        post(&input_path).header(header::COOKIE, &cookie).json(&json!({
+        "lease_id": lease, "sequence": "1", "input": { "kind": "attachment", "upload_id": ready },
+    }))
+    };
+    let (accepted, retry) = tokio::join!(insert().send(), insert().send());
+    let mut replies = Vec::new();
+    for response in [accepted, retry] {
+        replies.push(
+            response
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json::<String>()
+                .await
+                .unwrap(),
+        );
+    }
+    replies.sort();
+    assert_eq!(replies, ["applied", "duplicate"]);
+    let file = {
+        let captured = paths.lock().unwrap();
+        assert_eq!(captured.len(), 1);
+        captured[0].clone()
+    };
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    assert!(origin.revoke(owner));
+    assert!(!file.exists());
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}

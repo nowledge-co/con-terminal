@@ -70,6 +70,12 @@ impl InputOwner {
         Some(id)
     }
 
+    pub(crate) fn controls(&self, owner: DeviceId, lease: LeaseId) -> bool {
+        self.lease
+            .as_ref()
+            .is_some_and(|candidate| candidate.owner == owner && candidate.id == lease)
+    }
+
     pub fn desktop_input(&mut self) {
         self.lease = None;
     }

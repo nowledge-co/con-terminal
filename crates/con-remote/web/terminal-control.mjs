@@ -61,6 +61,35 @@ export class TerminalControl {
     return !this.#taking && this.#queue.add(input);
   }
 
+  async queueImage(blob, { signal } = {}) {
+    const lease = this.#queue.lease;
+    if (!lease || this.#taking || this.#retired) return { state: "lease_lost" };
+    try {
+      const response = await this.#fetch(`${this.#base}/images`, {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        headers: { "Content-Type": "application/octet-stream", "Con-Input-Lease": lease },
+        body: blob,
+        signal,
+      });
+      if (this.#queue.lease !== lease) return { state: "lease_lost" };
+      if ([401, 403, 404, 409].includes(response.status)) {
+        return { state: "lease_lost", drafts: this.#queue.useLease(null) };
+      }
+      if (!response.ok) return { state: "upload_failed", status: response.status };
+      const { upload_id: uploadId } = await response.json();
+      if (this.#queue.lease !== lease) return { state: "lease_lost" };
+      if (!surfaceId.test(uploadId ?? "")) return { state: "upload_failed" };
+      return this.enqueue({ kind: "attachment", upload_id: uploadId })
+        ? { state: "queued", uploadId }
+        : { state: "queue_full" };
+    } catch {
+      return { state: "upload_failed" };
+    }
+  }
+
   /** Retry only the unacknowledged packet from the existing lease, then
    * send newly queued input in order. No timer or network event takes control. */
   flush({ signal } = {}) {
@@ -72,31 +101,36 @@ export class TerminalControl {
   }
 
   async #drain(signal) {
+    const uploads = [];
+    const result = (state, drafts) => ({
+      state, ...(drafts !== undefined && { drafts }), ...(uploads.length && { uploads }),
+    });
     try {
       let packet;
       while ((packet = this.#queue.retry() ?? this.#queue.next())) {
         try {
           const response = await this.#post("input", packet, signal);
-          if (response.status === 422) {
-          const drafts = this.#queue.useLease(null);
-          if (drafts?.ambiguous) {
-            drafts.unsent.unshift(drafts.ambiguous);
-            drafts.ambiguous = null;
+          if (response.status === 422 || response.status === 410) {
+            const drafts = this.#queue.useLease(null);
+            if (drafts?.ambiguous) {
+              drafts.unsent.unshift(drafts.ambiguous);
+              drafts.ambiguous = null;
+            }
+            return result(response.status === 410 ? "image_expired" : "rejected", drafts);
           }
-          return { state: "rejected", drafts };
-        }
-        if ([401, 403, 404, 409].includes(response.status)) {
-            return { state: "lease_lost", drafts: this.#queue.useLease(null) };
+          if ([401, 403, 404, 409].includes(response.status)) {
+            return result("lease_lost", this.#queue.useLease(null));
           }
-          if (!response.ok) return { state: "unconfirmed" };
+          if (!response.ok) return result("unconfirmed");
           const status = await response.json();
-          const { lease_id: lease, sequence } = JSON.parse(packet);
-          if (!this.#queue.acknowledge(lease, sequence, status)) return { state: "unconfirmed" };
+          const { lease_id: lease, sequence, input } = JSON.parse(packet);
+          if (!this.#queue.acknowledge(lease, sequence, status)) return result("unconfirmed");
+          if (input.kind === "attachment") uploads.push(input.upload_id);
         } catch {
-          return { state: "unconfirmed" };
+          return result("unconfirmed");
         }
       }
-      return { state: "drained" };
+      return result("drained");
     } finally {
       this.#flush = undefined;
     }

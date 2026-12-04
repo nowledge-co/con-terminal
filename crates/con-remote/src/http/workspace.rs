@@ -141,6 +141,8 @@ struct VisibleSurface {
     id: Uuid,
     title: String,
     can_control: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    can_attach_image: bool,
 }
 
 pub(super) async fn list_workspace(
@@ -178,16 +180,22 @@ pub(super) async fn list_workspace(
                         {
                             return None;
                         }
+                        let can_control = surface.endpoint.is_some()
+                            && desktop.authority.permits(
+                                device,
+                                entry.id,
+                                Capability::Control,
+                                now,
+                            );
                         Some(VisibleSurface {
                             id: entry.id,
                             title: entry.title.clone(),
-                            can_control: surface.endpoint.is_some()
-                                && desktop.authority.permits(
-                                    device,
-                                    entry.id,
-                                    Capability::Control,
-                                    now,
-                                ),
+                            can_control,
+                            can_attach_image: can_control
+                                && surface
+                                    .endpoint
+                                    .as_ref()
+                                    .is_some_and(|endpoint| endpoint.supports_images()),
                         })
                     })
                     .collect::<Vec<_>>();

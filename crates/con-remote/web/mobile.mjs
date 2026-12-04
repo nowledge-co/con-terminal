@@ -9,7 +9,8 @@ const ui = Object.fromEntries([
   "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
   "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
   "input", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
-  "code", "pair-button", "pair-error",
+  "code", "pair-button", "pair-error", "choose-image", "image-file",
+  "image-preview", "image-thumb", "image-name", "image-size", "image-insert", "image-remove",
 ].map(id => [id, document.getElementById(id)]));
 const screen = ui.screen;
 const canvas = ui["terminal-canvas"];
@@ -28,6 +29,7 @@ let snapshot = { windows: [] };
 let session;
 let workspaceTask;
 let wasm;
+let selectedImage;
 const retainedDrafts = new Map();
 
 function connection(state, text) {
@@ -116,6 +118,58 @@ function setControl(allowed, active) {
   ui["control-bar"].hidden = !allowed;
   ui["take-control"].hidden = active;
   ui.composer.hidden = !active;
+  ui["choose-image"].hidden = !active || !session?.canAttachImage;
+}
+
+function clearImage() {
+  if (selectedImage) URL.revokeObjectURL(selectedImage.url);
+  selectedImage = undefined;
+  ui["image-thumb"].removeAttribute("src");
+  ui["image-preview"].hidden = true;
+  ui["image-file"].value = "";
+}
+
+function presentImage(file) {
+  if (!session?.controlled || !session.canAttachImage) return;
+  if (selectedImage?.busy || selectedImage?.queued) {
+    notice("Finish the current image attachment first.");
+    return;
+  }
+  if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) {
+    notice("Choose a PNG, JPEG, WebP, or GIF image.");
+    return;
+  }
+  if (file.size > 10_000_000) {
+    notice("Choose an image smaller than 10 MB.");
+    return;
+  }
+  clearImage();
+  selectedImage = { file, url: URL.createObjectURL(file), busy: false, queued: false };
+  ui["image-thumb"].src = selectedImage.url;
+  ui["image-name"].textContent = file.name && file.name !== "image.png" ? file.name : "Image attachment";
+  ui["image-size"].textContent = file.size < 1_000_000
+    ? `${Math.max(1, Math.round(file.size / 1000))} KB`
+    : `${(file.size / 1_000_000).toFixed(1)} MB`;
+  ui["image-insert"].disabled = false;
+  ui["image-remove"].disabled = false;
+  ui["image-preview"].hidden = false;
+  notice("");
+}
+
+function unlockImage() {
+  if (!selectedImage) return;
+  selectedImage.busy = false;
+  selectedImage.queued = false;
+  ui["image-insert"].disabled = false;
+  ui["image-remove"].disabled = false;
+}
+
+function controlEnded(current, result, message) {
+  current.controlled = false;
+  setControl(current.canControl, false);
+  unlockImage();
+  notice(message);
+  setDrafts(current.id, result.drafts);
 }
 
 async function send(current) {
@@ -123,11 +177,16 @@ async function send(current) {
   ui["retry-input"].hidden = true;
   const result = await current.control.flush({ signal: current.abort.signal });
   if (current !== session) return;
-  if (result.state === "lease_lost" || result.state === "rejected") {
-    current.controlled = false;
-    setControl(current.canControl, false);
-    notice(result.state === "rejected" ? "The desktop blocked this paste. The text is kept below." : "Remote control ended.");
-    setDrafts(current.id, result.drafts);
+  if (selectedImage?.ticket && result.uploads?.includes(selectedImage.ticket)) clearImage();
+  if (result.state === "lease_lost" || result.state === "rejected" || result.state === "image_expired") {
+    const messages = {
+      lease_lost: "Remote control ended.",
+      rejected: selectedImage?.queued
+        ? "The terminal refused the image path."
+        : "The desktop blocked this paste. The text is kept below.",
+      image_expired: "The image expired. Take control and insert it again.",
+    };
+    controlEnded(current, result, messages[result.state]);
   } else if (result.state === "unconfirmed") {
     notice("Waiting for input confirmation.");
     ui["retry-input"].hidden = false;
@@ -147,6 +206,7 @@ function enqueue(input) {
 }
 
 function clearSession() {
+  clearImage();
   if (session) {
     const draft = ui.input.value;
     if (draft) setDrafts(session.id, { unsent: [{ text: draft }] });
@@ -264,12 +324,14 @@ function showSurface(entry) {
     .filter(title => title && title !== surface.title).join(" / ");
   if (session?.id === surface.id) {
     session.canControl = surface.can_control;
+    session.canAttachImage = surface.can_attach_image;
+    if (!session.canAttachImage) clearImage();
     setControl(session.canControl, session.controlled && session.canControl);
     return;
   }
   clearSession();
   const current = {
-    id: surface.id, canControl: surface.can_control, controlled: false,
+    id: surface.id, canControl: surface.can_control, canAttachImage: surface.can_attach_image, controlled: false,
     abort: new AbortController(), control: new TerminalControl(surface.id), paint: 0,
   };
   session = current;
@@ -363,7 +425,39 @@ const terminalInput = bindTerminalInput(ui.input, {
     if (session) setDrafts(session.id, { unsent: [{ text }] });
     notice("This input was kept as a draft.");
   },
-  onImage: () => notice("Image paste is unavailable for this session."),
+  onImage: presentImage,
+});
+
+ui["choose-image"].addEventListener("click", () => ui["image-file"].click());
+ui["image-file"].addEventListener("change", () => {
+  const [file] = ui["image-file"].files;
+  if (file) presentImage(file);
+});
+ui["image-remove"].addEventListener("click", clearImage);
+ui["image-insert"].addEventListener("click", async () => {
+  const current = session;
+  const image = selectedImage;
+  if (!current?.controlled || !image || image.busy || image.queued) return;
+  image.busy = true;
+  ui["image-insert"].disabled = true;
+  ui["image-remove"].disabled = true;
+  notice("Uploading image");
+  const result = await current.control.queueImage(image.file, { signal: current.abort.signal });
+  if (current !== session || image !== selectedImage) return;
+  if (result.state === "queued") {
+    image.queued = true;
+    image.ticket = result.uploadId;
+    await send(current);
+    return;
+  }
+  if (result.state === "lease_lost") {
+    controlEnded(current, result, "Remote control ended. The image is still here.");
+    return;
+  }
+  unlockImage();
+  notice(result.status === 415
+    ? "The desktop could not read this image."
+    : "The image could not be queued. Try again.");
 });
 
 ui["pair-form"].addEventListener("submit", async event => {

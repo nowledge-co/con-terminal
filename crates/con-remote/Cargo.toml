@@ -18,5 +18,7 @@ serde_json.workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 tokio.workspace = true
 url = "2"
+tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 
 reqwest.workspace = true

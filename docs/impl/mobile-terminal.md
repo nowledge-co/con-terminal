@@ -47,10 +47,18 @@ uncertain status. Preserve pending drafts on the phone.
 
 Report semantic keys, committed text, paste, selection and terminal mouse
 as different operations. Control and password entry require the full
-terminal keyboard behavior. Transfer images through a bounded per-surface
-upload. Deliver an image only through an integration that supports it,
-or offer a temporary host file whose path the user can explicitly insert.
-Neither action should mutate the desktop's global clipboard.
+terminal keyboard behavior. A pasted or picked image gets a local preview.
+**Insert path** sends PNG, JPEG, WebP or GIF bytes through a bounded upload
+and pastes a quoted desktop path into the selected terminal. It does not
+submit the command or change the system clipboard.
+
+The upload is bound to the device, surface and live input lease. The host
+checks the image header and dimensions, writes a private temporary file,
+and returns a single-use ticket. Its input sequence deduplicates transport
+retries. Undelivered tickets expire after two minutes. A delivered file
+stays available for up to 30 minutes so the user can submit the command.
+Closing or replacing the terminal, revoking the device, or stopping mobile
+access releases the associated files.
 
 ## Loopback origin
 
@@ -154,8 +162,8 @@ adapter for the portable backend, a libghostty-vt WASM replay and Canvas rendere
 and device and input-lease state machines with fixture tests. The browser
 input adapter separates committed text, control keys, paste and image
 selection. Loss of the old lease separates ambiguous and unsent input.
-Image staging holds size-bounded encoded bytes for a single device and
-surface, with one-use tickets and expiry. The loopback origin connects
+Image attachments are staged as size-bounded private files with one-use
+tickets scoped to the device, surface and input lease. The loopback origin connects
 Access verification, pairing and ordered input to a registered fixture.
 The origin also streams output from a registered source and the browser
 client passes those records to the Ghostty renderer. Native VT output

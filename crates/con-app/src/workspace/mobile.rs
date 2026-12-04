@@ -523,6 +523,19 @@ impl con_remote::http::SurfaceInput for PortableControl {
         self.0.claim().map_err(input_error)
     }
 
+    fn supports_images(&self) -> bool {
+        true
+    }
+
+    fn insert_image_path(
+        &mut self,
+        path: &std::path::Path,
+    ) -> Result<(), con_remote::http::SurfaceWriteError> {
+        let text = crate::terminal_paste::quoted_paths_text(&[path.to_path_buf()])
+            .ok_or(con_remote::http::SurfaceWriteError::Rejected)?;
+        self.0.paste(&text).map_err(input_error)
+    }
+
     fn apply(
         &mut self,
         input: con_remote::input::Input,

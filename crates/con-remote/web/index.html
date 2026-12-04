@@ -53,7 +53,21 @@
             <button class="key" data-key="ArrowRight" aria-label="Right">→</button>
             <button class="key enter" data-key="Enter">Return</button>
           </div>
-          <textarea id="input" aria-label="Terminal input" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Type in terminal"></textarea>
+          <div class="compose-row">
+            <textarea id="input" aria-label="Terminal input" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Type in terminal"></textarea>
+            <button id="choose-image" class="icon-button" type="button" aria-label="Attach image" hidden>
+              <span class="icon image-icon" aria-hidden="true"></span>
+            </button>
+            <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+          </div>
+          <div id="image-preview" class="image-preview" hidden>
+            <img id="image-thumb" alt="Image to attach">
+            <div class="image-meta"><strong id="image-name"></strong><small id="image-size"></small></div>
+            <button id="image-insert" class="quiet-button" type="button">Insert path</button>
+            <button id="image-remove" class="icon-button" type="button" aria-label="Remove image">
+              <span class="icon remove-icon" aria-hidden="true"></span>
+            </button>
+          </div>
         </div>
       </div>
       <div id="input-notice" class="notice" role="status" hidden></div>

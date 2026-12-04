@@ -10,6 +10,8 @@ export class InputQueue {
   #waiting = [];
   #bytes = 0;
 
+  get lease() { return this.#lease; }
+
   /** Start a new confirmed lease, returning unsent and ambiguous input for UI
    *  recovery. A reconnect with the same lease may replay the same packet. */
   useLease(id) {

@@ -36,6 +36,7 @@ impl RemoteOrigin {
         {
             surface.endpoint = None;
             surface.owner.desktop_input();
+            desktop.images.unpublish(id);
             self.0.output_changed.send_replace(());
         }
     }
@@ -66,6 +67,7 @@ impl RemoteOrigin {
         surface.endpoint = endpoint;
         surface.owner.desktop_input();
         surface.output = Some(PublishedOutput { epoch, source });
+        desktop.images.unpublish(id);
         self.0.output_changed.send_replace(());
         Some(epoch)
     }
