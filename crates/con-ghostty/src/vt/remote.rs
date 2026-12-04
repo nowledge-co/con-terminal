@@ -357,6 +357,8 @@ mod tests {
                 .unwrap();
         let verifier = AccessVerifier::new("con-fixture", "con-test").unwrap();
         let host = RemoteOrigin::new(ORIGIN, verifier, Duration::from_mins(10)).unwrap();
+        let engine = crate::mobile_engine().expect("packaged Ghostty engine");
+        host.install_mobile_engine(engine).unwrap();
         host.replace_access_keys(
             serde_json::to_vec(&fixture["keys"]).unwrap(),
             Instant::now() + Duration::from_mins(1),
@@ -400,6 +402,15 @@ mod tests {
         }));
 
         let client = Client::builder().no_proxy().build().unwrap();
+        let wasm = client
+            .get(format!("http://{address}/assets/ghostty-vt.wasm"))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        assert_eq!(wasm.headers()[header::CONTENT_TYPE], "application/wasm");
+        assert_eq!(wasm.bytes().await.unwrap(), engine);
         let post = |path: &str| {
             client
                 .post(format!("http://{address}{path}"))

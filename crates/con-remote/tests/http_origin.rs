@@ -545,7 +545,7 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
     assert_eq!(html.headers()[header::CACHE_CONTROL], "no-store");
     assert!(html.text().await.unwrap().contains("/assets/mobile.mjs"));
     let manifest = client
-        .get(format!("{page}assets/con.webmanifest"))
+        .get(format!("{page}assets/mobile.webmanifest"))
         .send()
         .await
         .unwrap()

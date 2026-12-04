@@ -107,8 +107,8 @@ the point of terminal input, including local paste and key handling.
 ## Mobile web surface
 
 The origin serves the paired interface and local Ghostty engine from the same
-origin. The application supplies a packaged WASM build compatible with the
-host checkpoint. Narrow screens show the selected terminal with an on-demand
+origin. The portable desktop build embeds the size-optimized Ghostty WASM
+engine built from the same pinned source as its native VT parser. Narrow screens show the selected terminal with an on-demand
 session list. Wide screens show the list beside the terminal. On browsers
 exposing horizontal viewport segments, the hinge sits between the columns.
 The terminal draws at device scale within a bounded pixel budget and offers
@@ -135,7 +135,6 @@ confirmation is held as a draft on the phone.
 | `CON_MOBILE_ACCESS_TEAM` | Team name used in the Access issuer hostname |
 | `CON_MOBILE_ACCESS_AUDIENCE` | Audience of this Access application |
 | `CON_MOBILE_ACCESS_SUBJECT` | Verified Access subject allowed to redeem the link |
-| `CON_MOBILE_WASM` | Path to the matching Ghostty VT WASM asset |
 | `CON_MOBILE_PORT` | Loopback listener port, defaults to `7846` |
 
 The command starts the loopback listener and creates a one-use pairing link.

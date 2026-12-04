@@ -489,6 +489,39 @@ fn build_vt_backend(target_os: &str) {
 
     let include_dir = ghostty_dir.join("include");
     println!("cargo:include={}", include_dir.display());
+
+    // Build the browser parser from the same source as the native parser,
+    // including for linked VT checks on macOS. Use a distinct install prefix
+    // so the WASM target cannot overwrite the native library or headers.
+    let prefix =
+        PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR missing")).join("mobile-engine");
+    let wasm_args = [
+        "build".into(),
+        "-Demit-lib-vt=true".into(),
+        "-Dtarget=wasm32-freestanding".into(),
+        "-Doptimize=ReleaseSmall".into(),
+        "--prefix".into(),
+        prefix
+            .to_str()
+            .expect("non-UTF-8 mobile engine path")
+            .into(),
+    ];
+    let status = run_zig_command_status(
+        &zig_bin,
+        &ghostty_dir,
+        zig_global_cache_dir.as_deref(),
+        &wasm_args,
+    )
+    .expect("failed to run zig build for the mobile Ghostty engine");
+    assert!(
+        status.success(),
+        "failed to build the mobile Ghostty engine"
+    );
+    assert!(
+        prefix.join("bin/ghostty-vt.wasm").is_file(),
+        "Ghostty did not install its WebAssembly engine"
+    );
+    println!("cargo:rustc-cfg=con_ghostty_mobile_engine");
 }
 
 /// Probe `zig build -h` and pick how to invoke a libghostty-vt build.

@@ -4,7 +4,6 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    io::Read,
     sync::{Arc, Weak},
     time::Duration,
 };
@@ -34,7 +33,6 @@ struct MobileConfig {
     origin: url::Url,
     verifier: AccessVerifier,
     principal: Principal,
-    wasm_path: std::path::PathBuf,
     port: u16,
 }
 
@@ -69,9 +67,6 @@ impl MobileConfig {
             issuer: format!("https://{team}.cloudflareaccess.com"),
             subject,
         };
-        let wasm_path = std::env::var_os("CON_MOBILE_WASM")
-            .context("Set CON_MOBILE_WASM to the matching Ghostty VT engine.")?
-            .into();
         let port = std::env::var("CON_MOBILE_PORT")
             .unwrap_or_else(|_| "7846".into())
             .parse()
@@ -84,7 +79,6 @@ impl MobileConfig {
             origin,
             verifier,
             principal,
-            wasm_path,
             port,
         })
     }
@@ -273,15 +267,8 @@ impl DesktopRemote {
         let public_origin = config.origin.origin().ascii_serialization();
         let origin = RemoteOrigin::new(&public_origin, config.verifier, DEVICE_LIFETIME)
             .context("Could not initialize remote access.")?;
-        anyhow::ensure!(
-            config.wasm_path.is_file(),
-            "The Ghostty VT engine must be a file."
-        );
-        let mut wasm = Vec::new();
-        std::fs::File::open(config.wasm_path)
-            .context("Could not open the Ghostty VT engine.")?
-            .take(4 * 1024 * 1024 + 1)
-            .read_to_end(&mut wasm)?;
+        let wasm =
+            con_ghostty::mobile_engine().context("This build has no portable Ghostty engine.")?;
         origin
             .install_mobile_engine(wasm)
             .map_err(|_| anyhow::anyhow!("The Ghostty VT engine is invalid."))?;

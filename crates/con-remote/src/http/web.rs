@@ -1,7 +1,7 @@
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use axum::{
-    body::Body,
+    body::{Body, Bytes},
     extract::{Path, State},
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
@@ -14,7 +14,7 @@ const ENGINE_HEADER: &[u8] = b"\0asm\x01\0\0\0";
 
 #[derive(Default)]
 pub(super) struct WebAssets {
-    engine: OnceLock<Arc<[u8]>>,
+    engine: OnceLock<Bytes>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -26,14 +26,15 @@ pub enum MobileEngineError {
 impl RemoteOrigin {
     /// Install the bundled Ghostty engine from a trusted application asset.
     /// The launcher must pair it with the desktop checkpoint ABI.
-    pub fn install_mobile_engine(&self, wasm: Vec<u8>) -> Result<(), MobileEngineError> {
+    pub fn install_mobile_engine(&self, wasm: impl Into<Bytes>) -> Result<(), MobileEngineError> {
+        let wasm = wasm.into();
         if wasm.len() > MAX_ENGINE_BYTES || !wasm.starts_with(ENGINE_HEADER) {
             return Err(MobileEngineError::InvalidWasm);
         }
         self.0
             .web
             .engine
-            .set(wasm.into())
+            .set(wasm)
             .map_err(|_| MobileEngineError::AlreadyInstalled)
     }
 }
@@ -65,17 +66,16 @@ pub(super) async fn asset(
     }
     match path.as_str() {
         "ghostty-vt.wasm" => {
-            let bytes = axum::body::Bytes::from_owner(engine.clone());
-            let mut response = Body::from(bytes).into_response();
+            let mut response = Body::from(engine.clone()).into_response();
             response.headers_mut().insert(
                 header::CONTENT_TYPE,
                 HeaderValue::from_static("application/wasm"),
             );
             response
         }
-        "con.webmanifest" => static_asset(
+        "mobile.webmanifest" => static_asset(
             "application/manifest+json",
-            include_bytes!("../../web/con.webmanifest"),
+            include_bytes!("../../web/mobile.webmanifest"),
         ),
         "icon-192.png" => static_asset("image/png", include_bytes!("../../web/icon-192.png")),
         "icon-512.png" => static_asset("image/png", include_bytes!("../../web/icon-512.png")),
