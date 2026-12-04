@@ -118,7 +118,9 @@ pub(super) async fn subscribe(
     let state = start(origin, surface, &headers, subscription).await?;
     let epoch = state.output.epoch;
     let body = Body::from_stream(futures::stream::unfold(state, |mut state| async {
-        let bytes = state.next().await?;
+        let StreamItem::Record(bytes) = state.next(false).await? else {
+            unreachable!("HTTP subscriptions only emit records");
+        };
         Some((Ok::<_, std::convert::Infallible>(bytes), state))
     }));
     let mut response = body.into_response();
@@ -239,6 +241,11 @@ async fn start(
     })
 }
 
+enum StreamItem {
+    Record(Bytes),
+    CaughtUp(u64),
+}
+
 struct SubscriptionState {
     origin: RemoteOrigin,
     device: DeviceId,
@@ -309,10 +316,15 @@ impl SubscriptionState {
         );
         let mut ping =
             tokio::time::interval_at(tokio::time::Instant::now() + PING_INTERVAL, PING_INTERVAL);
+        let mut needs_ready = true;
         loop {
             let outgoing = tokio::select! {
-                frame = self.next() => match frame {
-                    Some(bytes) => Message::Binary(bytes),
+                frame = self.next(needs_ready) => match frame {
+                    Some(StreamItem::Record(bytes)) => Message::Binary(bytes),
+                    Some(StreamItem::CaughtUp(sequence)) => {
+                        needs_ready = false;
+                        Message::Text(serde_json::json!({ "ready": sequence.to_string() }).to_string().into())
+                    }
                     None => break,
                 },
                 incoming = socket.recv() => match incoming {
@@ -328,14 +340,14 @@ impl SubscriptionState {
         let _ = send(&mut socket, Message::Close(None)).await;
     }
 
-    async fn next(&mut self) -> Option<Bytes> {
+    async fn next(&mut self, report_ready: bool) -> Option<StreamItem> {
         loop {
             if !self.authorized() {
                 return None;
             }
             if let Some(frame) = self.pending.pop_front() {
                 self.sequence = frame.sequence;
-                return Some(Bytes::from(frame.encode()));
+                return Some(StreamItem::Record(Bytes::from(frame.encode())));
             }
             // A slow reader that lost its cursor reconnects and gets a
             // checkpoint, without the host buffering every missed record.
@@ -346,6 +358,9 @@ impl SubscriptionState {
                 .into();
             if !self.pending.is_empty() {
                 continue;
+            }
+            if report_ready {
+                return Some(StreamItem::CaughtUp(self.sequence));
             }
             tokio::select! {
                 changed = self.changes.changed() => changed.ok()?,

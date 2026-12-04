@@ -478,6 +478,13 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
         hello.to_text().unwrap(),
         json!({"epoch": new_epoch}).to_string()
     );
+    let ready = tokio::time::timeout(Duration::from_secs(3), socket.next())
+        .await
+        .unwrap();
+    assert_eq!(
+        message(ready).to_text().unwrap(),
+        json!({"ready": "1"}).to_string()
+    );
     replacement.append(b"live");
     let frame = tokio::time::timeout(Duration::from_secs(3), socket.next())
         .await

@@ -240,8 +240,11 @@ Image attachments are staged as size-bounded private files with one-use
 tickets scoped to the device, surface and input lease. The loopback origin connects
 Access verification, pairing and ordered input to a registered fixture.
 The origin also streams output from a registered source and the browser
-client passes those records to the Ghostty renderer. Native VT output
-has been exercised through a paired loopback subscription. The portable desktop preview publishes live workspaces and supports
+client passes those records to the Ghostty renderer. A WebSocket sends its
+applied-cursor target after replay reaches the live stream, including when
+nothing changed while the phone was asleep. The browser checks that cursor
+and renders it before enabling input. Text entered during a gap becomes a
+local draft. Native VT output has been exercised through a paired loopback subscription. The portable desktop preview publishes live workspaces and supports
 desktop-approved pairing. First-run connection setup, delivery
 through real push providers and mobile end-to-end tests remain. The macOS
 embedded toolkit needs an authoritative surface checkpoint and ordered output

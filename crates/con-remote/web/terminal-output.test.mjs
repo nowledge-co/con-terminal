@@ -82,8 +82,10 @@ test("a binary WebSocket resumes without losing ordered frames while the rendere
       () => assert.fail("unexpected resize"),
     );
   });
-  const connect = (expectedSearch, frames) => output.connectSocket({
+  const ready = [];
+  const connect = (expectedSearch, frames, cursor) => output.connectSocket({
     base: "https://con.example",
+    onCaughtUp: () => ready.push(received.length),
     makeSocket(url, protocol) {
       assert.equal(url.href, `wss://con.example/api/surfaces/${surface}/stream${expectedSearch}`);
       assert.equal(protocol, "con-terminal-v1");
@@ -92,14 +94,18 @@ test("a binary WebSocket resumes without losing ordered frames while the rendere
         assert.equal(socket.binaryType, "arraybuffer");
         socket.onmessage({ data: JSON.stringify({ epoch }) });
         for (const frame of frames) socket.onmessage({ data: frame.buffer });
+        socket.onmessage({ data: JSON.stringify({ ready: cursor }) });
         socket.onclose();
       });
       return socket;
     },
   });
-  assert.equal(await connect("", [encode(CHECKPOINT, 1n, 10), encode(OUTPUT, 2n, 11)]), "disconnected");
-  assert.equal(await connect(`?epoch=${epoch}&sequence=2`, [encode(OUTPUT, 3n, 12)]), "disconnected");
+  assert.equal(await connect("", [encode(CHECKPOINT, 1n, 10), encode(OUTPUT, 2n, 11)], "2"), "disconnected");
+  assert.equal(await connect(`?epoch=${epoch}&sequence=2`, [], "2"), "disconnected");
+  assert.equal(await connect(`?epoch=${epoch}&sequence=2`, [encode(OUTPUT, 3n, 12)], "3"), "disconnected");
+  await assert.rejects(connect(`?epoch=${epoch}&sequence=3`, [], "4"), /replay is incomplete/);
   assert.equal(renderers, 1);
+  assert.deepEqual(ready, [2, 2, 3]);
   assert.deepEqual(received, [["checkpoint", 10], ["output", 11], ["output", 12]]);
 });
 

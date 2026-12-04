@@ -172,7 +172,7 @@ function setControl(allowed, active) {
   if (!active) terminalInput.clearControl();
   ui["control-bar"].hidden = !allowed;
   ui["take-control"].hidden = active;
-  ui["take-control"].disabled = !session?.epoch || Boolean(session?.takingControl);
+  ui["take-control"].disabled = !session?.live || Boolean(session?.takingControl);
   ui.composer.hidden = !active;
   ui["choose-image"].hidden = !active || !session?.canAttachImage;
 }
@@ -229,7 +229,7 @@ function controlEnded(current, result, message) {
 }
 
 async function send(current) {
-  if (current !== session || !current.controlled) return;
+  if (current !== session || !current.live || !current.controlled) return;
   ui["retry-input"].hidden = true;
   const control = current.control;
   const result = await control.flush({ signal: current.abort.signal });
@@ -254,9 +254,14 @@ async function send(current) {
 
 function enqueue(input) {
   const current = session;
-  if (!current?.controlled || !current.control.enqueue(input)) {
-    if (current && input.text) setDrafts(current.id, { unsent: [input] });
-    notice("Input is on hold.");
+  if (!current) return;
+  if (!current.live || !current.controlled || !current.control.enqueue(input)) {
+    if (input.text) {
+      setDrafts(current.id, { unsent: [input] });
+      notice("Text saved under Unsent text.");
+    } else {
+      notice(current.live ? "Input is on hold." : "Key ignored while reconnecting.");
+    }
     return;
   }
   void send(current);
@@ -310,6 +315,24 @@ function wasmBytes() {
 
 async function follow(current) {
   const { signal } = current.abort;
+  function schedulePaint(mirror) {
+    if (current.paint) return;
+    current.paint = requestAnimationFrame(() => {
+      current.paint = 0;
+      if (signal.aborted || current.renderer !== mirror) return;
+      mirror.paint();
+      screen.style.backgroundColor = mirror.background;
+      canvas.hidden = false;
+      ui.fit.hidden = false;
+      ui["select-text"].hidden = false;
+      screenMessage("");
+      if (current.caughtUp && !current.live) {
+        current.live = true;
+        setControl(current.canControl, current.controlled);
+        connection("live", "Connected");
+      }
+    });
+  }
   const output = new TerminalOutput(current.id, async () => {
     const bytes = await wasmBytes();
     if (signal.aborted) throw new Error("Terminal closed");
@@ -325,19 +348,7 @@ async function follow(current) {
       get sequence() { return mirror.sequence; },
       accept(frame) {
         const result = mirror.accept(frame);
-        if (result === "applied" && !current.paint) {
-          current.paint = requestAnimationFrame(() => {
-            current.paint = 0;
-            if (signal.aborted || current.renderer !== mirror) return;
-            mirror.paint();
-            screen.style.backgroundColor = mirror.background;
-            canvas.hidden = false;
-            ui.fit.hidden = false;
-            ui["select-text"].hidden = false;
-            screenMessage("");
-            connection("live", "Connected");
-          });
-        }
+        if (result === "applied" && current.caughtUp) schedulePaint(mirror);
         return result;
       },
       dispose() {
@@ -346,6 +357,8 @@ async function follow(current) {
         mirror.dispose();
         if (current === session && current.renderer === mirror) {
           closeSelection();
+          canvas.hidden = true;
+          ui.fit.hidden = true;
           ui["select-text"].hidden = true;
         }
       },
@@ -353,7 +366,13 @@ async function follow(current) {
   }, epoch => {
     if (current !== session) return;
     const replaced = Boolean(current.epoch);
-    if (replaced) closeSelection();
+    if (replaced) {
+      closeSelection();
+      canvas.hidden = true;
+      ui.fit.hidden = true;
+      ui["select-text"].hidden = true;
+      screenMessage("Connecting to terminal");
+    }
     const wasControlling = current.controlled || current.takingControl;
     if (replaced && ui.input.value) {
       setDrafts(current.id, { unsent: [{ text: ui.input.value }] });
@@ -371,7 +390,25 @@ async function follow(current) {
     }
   });
   await followVisibleOutput({
-    connect: options => output.connectSocket(options),
+    async connect(options) {
+      try {
+        await output.connectSocket({
+          ...options,
+          onCaughtUp() {
+            current.caughtUp = true;
+            schedulePaint(current.renderer);
+          },
+        });
+      } finally {
+        if (current === session && !signal.aborted) {
+          current.caughtUp = current.live = false;
+          cancelAnimationFrame(current.paint);
+          current.paint = 0;
+          setControl(current.canControl, current.controlled);
+          connection("retry", "Reconnecting");
+        }
+      }
+    },
     signal,
     onRetry(firstFailure) {
       if (firstFailure) void refreshWorkspace();
@@ -541,7 +578,7 @@ ui.fit.addEventListener("click", () => {
 ui["retry-input"].addEventListener("click", () => { if (session) void send(session); });
 ui["take-control"].addEventListener("click", async () => {
   const current = session;
-  if (!current?.epoch || current.takingControl) return;
+  if (!current?.live || current.takingControl) return;
   current.takingControl = true;
   ui["take-control"].disabled = true;
   const control = current.control;
@@ -584,7 +621,7 @@ ui["image-remove"].addEventListener("click", clearImage);
 ui["image-insert"].addEventListener("click", async () => {
   const current = session;
   const image = selectedImage;
-  if (!current?.controlled || !image || image.busy || image.queued) return;
+  if (!current?.live || !current.controlled || !image || image.busy || image.queued) return;
   image.busy = true;
   ui["image-insert"].disabled = true;
   ui["image-remove"].disabled = true;

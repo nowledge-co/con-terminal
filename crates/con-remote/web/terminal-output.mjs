@@ -31,7 +31,7 @@ export class TerminalOutput {
   }
 
   async connectSocket({
-    signal, base = location.href, makeSocket = (url, protocol) => new WebSocket(url, protocol),
+    signal, onCaughtUp, base = location.href, makeSocket = (url, protocol) => new WebSocket(url, protocol),
   } = {}) {
     if (this.#connecting) throw new Error("Terminal output is already connected");
     signal?.throwIfAborted();
@@ -50,6 +50,7 @@ export class TerminalOutput {
       return await new Promise((resolve, reject) => {
         let done = false;
         let receivedHello = false;
+        let receivedReady = false;
         let bytesQueued = 0;
         let apply = Promise.resolve();
         const finish = (result, error) => {
@@ -76,12 +77,24 @@ export class TerminalOutput {
               const { epoch } = JSON.parse(data);
               if (!uuid.test(epoch ?? "")) throw new Error("Invalid terminal epoch");
               receivedHello = true;
-              clearTimeout(deadline);
               apply = this.#prepareRenderer(epoch, () => !done);
               void apply.catch(error => finish(undefined, error));
             } catch (error) {
               finish(undefined, error);
             }
+            return;
+          }
+          if (typeof data === "string" && !receivedReady && data.length <= 64) {
+            receivedReady = true;
+            apply = apply.then(() => {
+              if (done) return;
+              const { ready } = JSON.parse(data);
+              const applied = this.#renderer.sequence;
+              if (!applied || ready !== applied.toString()) throw new Error("Terminal replay is incomplete");
+              clearTimeout(deadline);
+              onCaughtUp?.();
+            });
+            void apply.catch(error => finish(undefined, error));
             return;
           }
           if (!(data instanceof ArrayBuffer) || !data.byteLength) {
