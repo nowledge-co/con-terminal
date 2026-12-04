@@ -308,8 +308,10 @@ applied-cursor target after replay reaches the live stream, including when
 nothing changed while the phone was asleep. The browser checks that cursor
 and renders it before enabling input. Text entered during a gap becomes a
 local draft. Native VT output has been exercised through a paired loopback subscription. The portable desktop preview publishes live workspaces and supports
-desktop-approved pairing and connection settings. Real push delivery and
-physical mobile device tests remain. The macOS
+desktop-approved pairing and connection settings. Chromium received a real
+Web Push notification, and an Android emulator opened the targeted terminal
+from the system notification. iOS Home Screen push and physical device tests
+remain. The macOS
 embedded toolkit needs an authoritative surface checkpoint and ordered output
 boundary. The embedded C header currently exposes screen text and size.
 

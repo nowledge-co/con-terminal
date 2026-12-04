@@ -612,6 +612,7 @@ navigator.serviceWorker?.addEventListener("message", event => {
   if (event.source?.scriptURL !== worker || event.data?.type !== "open-surface") return;
   const { surface } = event.data;
   if (typeof surface !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(surface)) return;
+  navigate(false);
   selectedId = surface;
   showSurface(findSurface(snapshot, surface));
   drawTree();

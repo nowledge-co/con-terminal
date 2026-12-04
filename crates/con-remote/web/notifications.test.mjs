@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bindNotifications } from "./notifications.mjs";
 
-test("prepare requests no permission, enable subscribes immediately, and disable removes the host grant first", async () => {
+test("notification settings require a current browser subscription and respect explicit opt-in and removal", async () => {
   const requests = [];
   let click;
   const panel = { hidden: true };
@@ -13,6 +13,7 @@ test("prepare requests no permission, enable subscribes immediately, and disable
     unsubscribe: async () => { requests.push("browser unsubscribe"); },
   };
   let local;
+  let saved = true;
   const manager = {
     getSubscription: async () => local,
     subscribe: async options => {
@@ -31,7 +32,7 @@ test("prepare requests no permission, enable subscribes immediately, and disable
   globalThis.fetch = async (path, options) => {
     requests.push([path, options.method, options.body]);
     if (path.endsWith("/status")) {
-      return Response.json({ application_server_key: "BP8", subscribed: false });
+      return Response.json({ application_server_key: "BP8", subscribed: saved });
     }
     return new Response(null, { status: 204 });
   };
@@ -56,5 +57,16 @@ test("prepare requests no permission, enable subscribes immediately, and disable
   assert.equal(button.textContent, "Turn on");
   settings.reset();
   assert.equal(panel.hidden, true);
+  assert.equal(button.hidden, true);
+  saved = true;
+  local = { ...subscription, options: { applicationServerKey: Uint8Array.of(1, 2) } };
+  await settings.prepare();
+  assert.equal(requests.at(-1), "browser unsubscribe");
+  assert.equal(button.textContent, "Turn on");
+
+  settings.reset();
+  globalThis.Notification.permission = "denied";
+  await settings.prepare();
+  assert.match(detail.textContent, /Allow notifications/);
   assert.equal(button.hidden, true);
 });

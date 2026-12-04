@@ -36,7 +36,7 @@ export function bindNotifications(panel, button, detail) {
           : "This browser does not support notifications.";
         return;
       }
-      if (Notification.permission === "denied" && !status.subscribed) {
+      if (Notification.permission === "denied") {
         detail.textContent = "Allow notifications in your browser or device settings.";
         return;
       }
@@ -51,11 +51,11 @@ export function bindNotifications(panel, button, detail) {
         || nextKey.some((byte, index) => byte !== previousKey[index]));
       // Reset a stale subscription before enabling the button so the next
       // subscribe call still runs with the user's gesture.
-      if (keyChanged && !status.subscribed) await local.unsubscribe();
+      if (keyChanged) await local.unsubscribe();
       if (generation !== attempt) return;
       key = nextKey;
       registration = ready;
-      subscribed = status.subscribed;
+      subscribed = Boolean(status.subscribed && local && !keyChanged);
       render();
       button.hidden = false;
     } catch {
