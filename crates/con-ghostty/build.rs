@@ -125,8 +125,13 @@ fn build_macos() {
     let initial_output_restore_enabled = apply_embedded_initial_output_patch(&ghostty_dir);
     let include_dir = ghostty_dir.join("include");
     let optimize = ghostty_optimize();
+    let has_capture = fs::read_to_string(include_dir.join("ghostty.h"))
+        .is_ok_and(|header| embedded_surface_capture_available(&header));
 
     let mut ffi_abi = cc::Build::new();
+    if has_capture {
+        ffi_abi.define("CON_GHOSTTY_SURFACE_CAPTURE", None);
+    }
     ffi_abi
         .file("src/ffi_abi.c")
         .include(&include_dir)
@@ -254,6 +259,25 @@ fn build_macos() {
         "cargo:rustc-env=CON_GHOSTTY_RESOURCES_DIR={}",
         ghostty_dir.join("zig-out/share/ghostty").display()
     );
+
+    if has_capture {
+        println!("cargo:rustc-cfg=con_ghostty_surface_capture");
+        if env::var_os("CARGO_FEATURE_VT_TESTS").is_none() {
+            build_mobile_engine(&zig_bin, &ghostty_dir, zig_global_cache_dir.as_deref());
+        }
+    }
+}
+
+fn embedded_surface_capture_available(header: &str) -> bool {
+    [
+        "ghostty_surface_capture_callbacks_s",
+        "ghostty_surface_capture_writer_s",
+        "ghostty_surface_set_capture(",
+        "ghostty_surface_capture_snapshot(",
+        "ghostty_surface_capture_snapshot_prefix(",
+    ]
+    .iter()
+    .all(|declaration| header.contains(declaration))
 }
 
 fn ghostty_optimize() -> String {
@@ -490,9 +514,16 @@ fn build_vt_backend(target_os: &str) {
     let include_dir = ghostty_dir.join("include");
     println!("cargo:include={}", include_dir.display());
 
-    // Build the browser parser from the same source as the native parser,
-    // including for linked VT checks on macOS. Use a distinct install prefix
-    // so the WASM target cannot overwrite the native library or headers.
+    build_mobile_engine(&zig_bin, &ghostty_dir, zig_global_cache_dir.as_deref());
+}
+
+// Use a separate prefix so the browser target cannot overwrite a native
+// archive or its installed headers.
+fn build_mobile_engine(
+    zig_bin: &std::ffi::OsStr,
+    ghostty_dir: &Path,
+    zig_global_cache_dir: Option<&Path>,
+) {
     let prefix =
         PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR missing")).join("mobile-engine");
     let wasm_args = [
@@ -506,13 +537,8 @@ fn build_vt_backend(target_os: &str) {
             .expect("non-UTF-8 mobile engine path")
             .into(),
     ];
-    let status = run_zig_command_status(
-        &zig_bin,
-        &ghostty_dir,
-        zig_global_cache_dir.as_deref(),
-        &wasm_args,
-    )
-    .expect("failed to run zig build for the mobile Ghostty engine");
+    let status = run_zig_command_status(zig_bin, ghostty_dir, zig_global_cache_dir, &wasm_args)
+        .expect("failed to run zig build for the mobile Ghostty engine");
     assert!(
         status.success(),
         "failed to build the mobile Ghostty engine"

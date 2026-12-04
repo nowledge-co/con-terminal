@@ -44,6 +44,7 @@ struct Observer {
 struct Surface {
     handle: Option<NonNull<c_void>>,
     observer: Option<Arc<Observer>>,
+    attached: bool,
 }
 
 // SAFETY: Only the parser-only capture API receives this pointer. The state
@@ -57,10 +58,13 @@ struct Capture {
 
 impl Capture {
     fn detach(&self, surface: &mut Surface) {
-        if let (Some(handle), Some(observer)) = (surface.handle, surface.observer.take()) {
-            // SAFETY: the handle is alive under the state lock, and stopping
-            // capture waits until Ghostty's last callback has returned.
-            unsafe { (self.api.set)(handle.as_ptr(), ptr::null()) };
+        if let Some(observer) = surface.observer.take() {
+            if let Some(handle) = surface.handle.filter(|_| surface.attached) {
+                // SAFETY: the handle is alive under the state lock, and stopping
+                // capture waits until Ghostty's last callback has returned.
+                unsafe { (self.api.set)(handle.as_ptr(), ptr::null()) };
+            }
+            surface.attached = false;
             observer.change.send_replace(());
         }
     }
@@ -69,7 +73,33 @@ impl Capture {
 /// Held by the desktop surface. Drop before freeing the native surface.
 pub struct CaptureOwner(Arc<Capture>);
 
+#[cfg(con_ghostty_surface_capture)]
+unsafe extern "C" {
+    fn ghostty_surface_set_capture(handle: *mut c_void, callbacks: *const CaptureCallbacks);
+    fn ghostty_surface_capture_snapshot(
+        handle: *mut c_void,
+        writer: SnapshotWriter,
+        cursor: *mut u64,
+    ) -> i32;
+    fn ghostty_surface_capture_snapshot_prefix(bytes: *const u8, length: usize) -> usize;
+}
+
 impl CaptureOwner {
+    #[cfg(con_ghostty_surface_capture)]
+    pub unsafe fn embedded(handle: NonNull<c_void>) -> Self {
+        let api = CaptureApi {
+            set: ghostty_surface_set_capture,
+            snapshot: ghostty_surface_capture_snapshot,
+            viewport_prefix: |bytes| {
+                // SAFETY: Ghostty validates the borrowed prefix synchronously.
+                let length =
+                    unsafe { ghostty_surface_capture_snapshot_prefix(bytes.as_ptr(), bytes.len()) };
+                (length > 0).then_some(length)
+            },
+        };
+        unsafe { Self::new(handle, api) }
+    }
+
     /// # Safety
     /// The handle must stay valid until this owner has been dropped. The owner
     /// exclusively controls its capture registration. The API must serialize
@@ -80,13 +110,14 @@ impl CaptureOwner {
             surface: Mutex::new(Surface {
                 handle: Some(handle),
                 observer: None,
+                attached: false,
             }),
         }))
     }
 
     pub fn open(&self) -> Option<NativeCaptureOutput> {
         let mut surface = self.0.surface.lock();
-        let handle = surface.handle?;
+        surface.handle?;
         if surface.observer.is_some() {
             return None;
         }
@@ -97,15 +128,6 @@ impl CaptureOwner {
             change: watch::Sender::new(()),
         });
         surface.observer = Some(observer.clone());
-        let callbacks = CaptureCallbacks {
-            userdata: Arc::as_ptr(&observer).cast(),
-            output,
-            resize,
-            invalidate,
-        };
-        // SAFETY: Ghostty copies the table and the registration owns userdata
-        // until detach returns under the surface lock.
-        unsafe { (self.0.api.set)(handle.as_ptr(), &callbacks) };
         Some(NativeCaptureOutput {
             capture: self.0.clone(),
             observer,
@@ -144,10 +166,22 @@ impl SurfaceOutput for NativeCaptureOutput {
         let mut snapshot = SnapshotBuffer::default();
         let mut cursor = 0;
         let result = {
-            let surface = self.capture.surface.lock();
+            let mut surface = self.capture.surface.lock();
             let handle = surface.handle.ok_or(SurfaceReadError)?;
             if !self.is_current(&surface) {
                 return Err(SurfaceReadError);
+            }
+            if !surface.attached {
+                let callbacks = CaptureCallbacks {
+                    userdata: Arc::as_ptr(&self.observer).cast(),
+                    output,
+                    resize,
+                    invalidate,
+                };
+                // SAFETY: the native surface copies callbacks. The registered
+                // observer remains alive until the synchronized detach returns.
+                unsafe { (self.capture.api.set)(handle.as_ptr(), &callbacks) };
+                surface.attached = true;
             }
             // Do not hold the journal lock through native parser calls. Its
             // output callback acquires that lock while holding the parser lock.
@@ -185,7 +219,7 @@ impl SurfaceOutput for NativeCaptureOutput {
 
     fn replay_after(&self, sequence: u64, limit: usize) -> Option<Vec<Record>> {
         let surface = self.capture.surface.lock();
-        if !self.is_current(&surface) {
+        if !self.is_current(&surface) || !surface.attached {
             return None;
         }
         self.observer.journal.lock().replay_after(sequence, limit)
@@ -339,6 +373,8 @@ mod tests {
         let owner = fixture_owner(&fixture);
         let remote = owner.open().unwrap();
         assert!(owner.open().is_none());
+        assert!(fixture.callbacks.lock().is_none());
+        assert!(remote.replay_after(1, 8).is_none());
         let checkpoint = remote.checkpoint().unwrap();
         assert_eq!(checkpoint.sequence, 1);
         let replay = remote.replay_after(checkpoint.sequence, 8).unwrap();

@@ -1201,6 +1201,11 @@ impl GhosttyApp {
 
         Ok(GhosttyTerminal {
             surface,
+            #[cfg(con_ghostty_surface_capture)]
+            remote_capture: std::ptr::NonNull::new(surface.cast())
+                .map(|handle| unsafe { remote_capture::CaptureOwner::embedded(handle) }),
+            #[cfg(con_ghostty_surface_capture)]
+            remote_source_id: OnceLock::new(),
             state,
             userdata_ptr: surface_userdata,
             tty_name: Mutex::new(None),
@@ -1235,7 +1240,7 @@ impl Drop for GhosttyApp {
 unsafe impl Send for GhosttyApp {}
 unsafe impl Sync for GhosttyApp {}
 
-#[cfg(test)]
+#[cfg(any(test, con_ghostty_surface_capture))]
 mod remote_capture;
 
 // ── GhosttyTerminal — a single terminal surface ─────────────
@@ -1247,6 +1252,10 @@ mod remote_capture;
 /// (title, pwd) arrive via the per-surface action callback.
 pub struct GhosttyTerminal {
     surface: ffi::ghostty_surface_t,
+    #[cfg(con_ghostty_surface_capture)]
+    remote_capture: Option<remote_capture::CaptureOwner>,
+    #[cfg(con_ghostty_surface_capture)]
+    remote_source_id: OnceLock<uuid::Uuid>,
     state: StateRef,
     /// Raw pointer to the Box<StateRef> we allocated for surface userdata.
     /// Must be recovered and freed when the terminal is dropped.
@@ -1258,6 +1267,32 @@ pub struct GhosttyTerminal {
 impl GhosttyTerminal {
     pub const SUPPORTS_FOREGROUND_PROCESS_GROUP_ID: bool = true;
     pub const SUPPORTS_TTY_NAME: bool = true;
+
+    pub fn remote_source_id(&self) -> Option<uuid::Uuid> {
+        #[cfg(con_ghostty_surface_capture)]
+        {
+            self.remote_capture.as_ref()?;
+            Some(*self.remote_source_id.get_or_init(uuid::Uuid::new_v4))
+        }
+        #[cfg(not(con_ghostty_surface_capture))]
+        {
+            None
+        }
+    }
+
+    pub fn open_remote_output(
+        &self,
+    ) -> Option<Arc<dyn con_terminal::remote_stream::SurfaceOutput>> {
+        #[cfg(con_ghostty_surface_capture)]
+        {
+            let output = self.remote_capture.as_ref()?.open()?;
+            Some(Arc::new(output))
+        }
+        #[cfg(not(con_ghostty_surface_capture))]
+        {
+            None
+        }
+    }
 
     fn mark_input_observed(&self) {
         let mut state = self.state.lock();
@@ -1949,6 +1984,8 @@ impl GhosttyTerminal {
 
 impl Drop for GhosttyTerminal {
     fn drop(&mut self) {
+        #[cfg(con_ghostty_surface_capture)]
+        drop(self.remote_capture.take());
         // Free the surface first — ghostty may fire callbacks during cleanup
         // while userdata is still valid.
         unsafe { ffi::ghostty_surface_free(self.surface) };

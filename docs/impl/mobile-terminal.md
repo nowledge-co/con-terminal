@@ -358,8 +358,14 @@ oversized event. The next eligible replay or checkpoint covers the gap.
 
 The adapter is covered by lifecycle and snapshot-budget tests and was linked
 against the embedded API prototype for output, resize, reset and detach on a
-real PTY. The release build keeps Mobile Access unavailable on macOS while
-the approved embedding API and application integration are pending.
+real PTY. The desktop terminal publishes the output only when its Ghostty headers
+provide the full capture ABI, whose callback and writer layouts are checked
+during the build. Registration stays idle until the first reader asks for a
+checkpoint. A macOS build with that ABI uses the embedded library to validate
+snapshot prefixes and builds the WASM engine separately. The release build
+does not link a second native Ghostty library. Mobile Access remains
+unavailable on macOS pending the approved embedding API and native input
+integration.
 
 [Ghostty embedding C API](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty.h)
 · [Ghostty VT snapshot API](https://lib.ghostty.org/vt/group__snapshot.html)

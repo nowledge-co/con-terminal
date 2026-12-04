@@ -168,14 +168,8 @@ impl SurfaceRegistry {
     }
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 fn source_id(terminal: &GhosttyTerminal) -> Option<Uuid> {
     terminal.remote_source_id()
-}
-
-#[cfg(target_os = "macos")]
-fn source_id(_: &GhosttyTerminal) -> Option<Uuid> {
-    None
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux"))]
@@ -186,8 +180,10 @@ fn publish_terminal(origin: &RemoteOrigin, id: Uuid, terminal: &GhosttyTerminal)
 }
 
 #[cfg(target_os = "macos")]
-fn publish_terminal(_: &RemoteOrigin, _: Uuid, _: &GhosttyTerminal) -> Option<Uuid> {
-    None
+fn publish_terminal(origin: &RemoteOrigin, id: Uuid, terminal: &GhosttyTerminal) -> Option<Uuid> {
+    let source_id = terminal.remote_source_id()?;
+    origin.publish_output(id, terminal.open_remote_output()?)?;
+    Some(source_id)
 }
 
 struct LocalSurface {
