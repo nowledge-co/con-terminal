@@ -6,6 +6,7 @@
 pub mod attachment;
 pub mod cloudflare;
 pub mod control;
+pub mod http;
 pub mod input;
 
 use std::collections::HashMap;
@@ -42,6 +43,16 @@ pub enum Scope {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DeviceId(Uuid);
+
+impl DeviceId {
+    pub fn from_uuid(id: Uuid) -> Self {
+        Self(id)
+    }
+
+    pub fn as_uuid(self) -> Uuid {
+        self.0
+    }
+}
 
 /// A secret handed to the browser once for use as a session credential.
 /// It intentionally has no Debug, Display, or serialization implementation.

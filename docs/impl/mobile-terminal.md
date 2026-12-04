@@ -52,6 +52,25 @@ upload. Deliver an image only through an integration that supports it,
 or offer a temporary host file whose path the user can explicitly insert.
 Neither action should mutate the desktop's global clipboard.
 
+## Loopback origin
+
+The HTTP service binds only to IPv4 loopback. Its configured public
+HTTPS origin must match the browser's Origin header. Every operation
+also verifies the Cloudflare Access assertion against a current trusted
+key set. Exchanging a one-use pairing code sets a Secure, HttpOnly,
+SameSite=Strict cookie. Responses use `Cache-Control: no-store`.
+
+The desktop registers each input endpoint. Lease issuance and input
+delivery check the requested surface and the device grant. Local writes
+invalidate the mobile lease under the same lock used to deliver remote
+input. A failed endpoint write invalidates the lease because its effect
+may be uncertain. HTTP retries use the same sequence and lease and receive
+a duplicate acknowledgment without applying the input twice.
+
+The endpoint must complete writes synchronously and avoid a callback into
+the origin. Integration with the desktop must observe these semantics at
+the point of terminal input, including local paste and key handling.
+
 ## Notifications
 
 Events such as an agent waiting for input originate on the host. Deduplicate
@@ -70,9 +89,10 @@ and device and input-lease state machines with fixture tests. The browser
 input adapter separates committed text, control keys, paste and image
 selection. Loss of the old lease separates ambiguous and unsent input.
 Image staging holds size-bounded encoded bytes for a single device and
-surface, with one-use tickets and expiry. Host routing,
-persistent device grants, origin authentication, browser rendering, live
-push and mobile end-to-end tests are still integration work. The macOS
+surface, with one-use tickets and expiry. The loopback origin connects
+Access verification, pairing and ordered input to a registered fixture.
+Desktop surface integration, automatic Access key refresh, output transport,
+persistent device grants, live push and mobile end-to-end tests remain. The macOS
 embedded toolkit needs an authoritative surface checkpoint and ordered output
 boundary. The embedded C header currently exposes screen text and size.
 

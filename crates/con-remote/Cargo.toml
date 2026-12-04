@@ -9,7 +9,13 @@ base64 = "0.22"
 getrandom = "0.4"
 sha2 = "0.10"
 subtle = "2.6"
-uuid.workspace = true
+uuid = { workspace = true, features = ["serde"] }
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs"] }
 serde.workspace = true
 serde_json.workspace = true
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+tokio.workspace = true
+url = "2"
+
+[dev-dependencies]
+reqwest.workspace = true

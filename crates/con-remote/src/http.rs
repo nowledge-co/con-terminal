@@ -1,0 +1,342 @@
+//! The loopback origin behind a Cloudflare Access application.
+//! The desktop owns surface registration and invokes local writes through the
+//! same serialized owner used for remote input.
+use std::{
+    collections::HashMap,
+    future::Future,
+    net::Ipv4Addr,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+use axum::{
+    Json, Router,
+    body::Bytes,
+    extract::{DefaultBodyLimit, Path, Request, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    middleware::Next,
+    response::{IntoResponse, Response},
+    routing::post,
+};
+use serde::Deserialize;
+use tokio::net::TcpListener;
+use url::Url;
+use uuid::Uuid;
+
+use crate::{
+    Authority, Capability, Credential, DeviceId, Principal, Scope,
+    cloudflare::AccessVerifier,
+    control::{InputOwner, InputStatus},
+    input::{Input, InputCommand, MAX_INPUT_JSON_BYTES},
+};
+
+const DEVICE_COOKIE: &str = "__Host-con-remote";
+
+/// A registered terminal's nonblocking input endpoint. It must apply the
+/// platform's normal key encoder and paste policy before accepting input.
+/// Do not wait for UI callbacks or reenter the origin from here.
+pub trait SurfaceInput: Send {
+    fn apply(&mut self, input: Input) -> Result<(), SurfaceWriteError>;
+}
+
+#[derive(Debug)]
+pub struct SurfaceWriteError;
+
+struct Surface {
+    owner: InputOwner,
+    endpoint: Box<dyn SurfaceInput>,
+}
+
+struct DesktopState {
+    authority: Authority,
+    surfaces: HashMap<Uuid, Surface>,
+}
+
+struct AccessKeys {
+    bytes: Vec<u8>,
+    expires: Instant,
+}
+
+struct OriginState {
+    public_origin: String,
+    verifier: AccessVerifier,
+    keys: Mutex<Option<AccessKeys>>,
+    desktop: Mutex<DesktopState>,
+}
+
+#[derive(Clone)]
+pub struct RemoteOrigin(Arc<OriginState>);
+
+impl RemoteOrigin {
+    /// Origin must be the canonical public HTTPS origin configured in Access,
+    /// without a trailing slash. Forwarded Host and Origin never configure it.
+    pub fn new(
+        public_origin: &str,
+        verifier: AccessVerifier,
+        device_lifetime: Duration,
+    ) -> Option<Self> {
+        let parsed = Url::parse(public_origin).ok()?;
+        if parsed.scheme() != "https" || parsed.origin().ascii_serialization() != public_origin {
+            return None;
+        }
+        Some(Self(Arc::new(OriginState {
+            public_origin: public_origin.into(),
+            verifier,
+            keys: Mutex::new(None),
+            desktop: Mutex::new(DesktopState {
+                authority: Authority::new(device_lifetime),
+                surfaces: HashMap::new(),
+            }),
+        })))
+    }
+
+    /// Install fresh keys fetched by the host from AccessVerifier::jwks_url.
+    /// Requests fail closed if the host has not supplied a current key set.
+    pub fn replace_access_keys(&self, bytes: Vec<u8>, expires: Instant) {
+        *self.0.keys.lock().expect("Access key cache") = Some(AccessKeys { bytes, expires });
+    }
+
+    pub fn begin_pairing(
+        &self,
+        principal: Principal,
+        scope: Scope,
+        capability: Capability,
+    ) -> Result<Credential, getrandom::Error> {
+        self.0
+            .desktop
+            .lock()
+            .expect("remote desktop state")
+            .authority
+            .begin_pairing(principal, scope, capability, Instant::now())
+    }
+
+    pub fn revoke(&self, device: DeviceId) -> bool {
+        self.0
+            .desktop
+            .lock()
+            .expect("remote desktop state")
+            .authority
+            .revoke(device)
+    }
+
+    pub fn register_surface(&self, endpoint: impl SurfaceInput + 'static) -> Uuid {
+        let id = Uuid::new_v4();
+        self.0
+            .desktop
+            .lock()
+            .expect("remote desktop state")
+            .surfaces
+            .insert(
+                id,
+                Surface {
+                    owner: InputOwner::new(id),
+                    endpoint: Box::new(endpoint),
+                },
+            );
+        id
+    }
+
+    pub fn unregister_surface(&self, surface: Uuid) {
+        self.0
+            .desktop
+            .lock()
+            .expect("remote desktop state")
+            .surfaces
+            .remove(&surface);
+    }
+
+    /// Invalidate the phone's lease and serialize the local write with any
+    /// in-flight remote write. The closure must not reenter this origin.
+    pub fn with_local_input<R>(&self, surface: Uuid, write: impl FnOnce() -> R) -> R {
+        let mut desktop = self.0.desktop.lock().expect("remote desktop state");
+        if let Some(surface) = desktop.surfaces.get_mut(&surface) {
+            surface.owner.desktop_input();
+        }
+        write()
+    }
+
+    pub async fn bind(port: u16) -> std::io::Result<LoopbackListener> {
+        TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+            .await
+            .map(LoopbackListener)
+    }
+
+    pub async fn serve(
+        self,
+        listener: LoopbackListener,
+        shutdown: impl Future<Output = ()> + Send + 'static,
+    ) -> std::io::Result<()> {
+        let app = Router::new()
+            .route("/api/pair", post(pair).layer(DefaultBodyLimit::max(256)))
+            .route("/api/surfaces/{id}/control", post(take_control))
+            .route(
+                "/api/surfaces/{id}/input",
+                post(dispatch).layer(DefaultBodyLimit::max(MAX_INPUT_JSON_BYTES)),
+            )
+            .layer(axum::middleware::from_fn(request_deadline))
+            .layer(axum::middleware::map_response(no_store))
+            .with_state(self);
+        axum::serve(listener.0, app)
+            .with_graceful_shutdown(shutdown)
+            .await
+    }
+
+    fn principal(&self, headers: &HeaderMap) -> Result<Principal, StatusCode> {
+        if single_header(headers, header::ORIGIN.as_str()) != Some(&self.0.public_origin) {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        let assertion =
+            single_header(headers, "cf-access-jwt-assertion").ok_or(StatusCode::UNAUTHORIZED)?;
+        let keys = self.0.keys.lock().expect("Access key cache");
+        let keys = keys
+            .as_ref()
+            .filter(|keys| keys.expires > Instant::now())
+            .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+        self.0
+            .verifier
+            .verify(assertion, &keys.bytes)
+            .map(|signed| signed.principal)
+            .ok_or(StatusCode::UNAUTHORIZED)
+    }
+
+    fn authorized(
+        &self,
+        headers: &HeaderMap,
+        surface: Uuid,
+        operation: impl FnOnce(
+            &Authority,
+            &mut Surface,
+            DeviceId,
+            Instant,
+        ) -> Result<Response, StatusCode>,
+    ) -> Result<Response, StatusCode> {
+        let principal = self.principal(headers)?;
+        let credential = device_cookie(headers).ok_or(StatusCode::UNAUTHORIZED)?;
+        let mut desktop = self.0.desktop.lock().expect("remote desktop state");
+        let DesktopState {
+            authority,
+            surfaces,
+        } = &mut *desktop;
+        let now = Instant::now();
+        let device = authority
+            .authenticate(credential, &principal, now)
+            .ok_or(StatusCode::UNAUTHORIZED)?;
+        if !authority.permits(device, surface, Capability::Control, now) {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        let surface = surfaces.get_mut(&surface).ok_or(StatusCode::NOT_FOUND)?;
+        operation(authority, surface, device, now)
+    }
+}
+
+pub struct LoopbackListener(TcpListener);
+
+impl LoopbackListener {
+    pub fn local_addr(&self) -> std::io::Result<std::net::SocketAddr> {
+        self.0.local_addr()
+    }
+}
+
+fn single_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next()?.to_str().ok()?;
+    values.next().is_none().then_some(first)
+}
+
+fn device_cookie(headers: &HeaderMap) -> Option<&str> {
+    let mut credential = None;
+    for header in headers.get_all(header::COOKIE) {
+        for (name, value) in header
+            .to_str()
+            .ok()?
+            .split(';')
+            .filter_map(|pair| pair.trim().split_once('='))
+        {
+            if name == DEVICE_COOKIE && credential.replace(value).is_some() {
+                return None;
+            }
+        }
+    }
+    credential
+}
+
+async fn request_deadline(request: Request, next: Next) -> Response {
+    match tokio::time::timeout(Duration::from_secs(10), next.run(request)).await {
+        Ok(response) => response,
+        Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
+    }
+}
+
+async fn no_store(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PairRequest {
+    code: String,
+}
+
+async fn pair(
+    State(origin): State<RemoteOrigin>,
+    headers: HeaderMap,
+    Json(request): Json<PairRequest>,
+) -> Result<Response, StatusCode> {
+    let principal = origin.principal(&headers)?;
+    let mut desktop = origin.0.desktop.lock().expect("remote desktop state");
+    let (device, credential) = desktop
+        .authority
+        .redeem(&request.code, &principal, Instant::now())
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::FORBIDDEN)?;
+    let cookie = format!(
+        "{DEVICE_COOKIE}={}; Secure; HttpOnly; SameSite=Strict; Path=/",
+        credential.expose()
+    );
+    let mut response = Json(serde_json::json!({ "device_id": device.as_uuid() })).into_response();
+    response.headers_mut().insert(
+        header::SET_COOKIE,
+        HeaderValue::from_str(&cookie).expect("base64 cookie"),
+    );
+    Ok(response)
+}
+
+async fn take_control(
+    State(origin): State<RemoteOrigin>,
+    Path(id): Path<Uuid>,
+    headers: HeaderMap,
+) -> Result<Response, StatusCode> {
+    origin.authorized(&headers, id, |authority, surface, device, now| {
+        let lease = surface
+            .owner
+            .take_control(authority, device, now)
+            .ok_or(StatusCode::FORBIDDEN)?;
+        Ok(Json(serde_json::json!({ "lease_id": lease.as_uuid() })).into_response())
+    })
+}
+
+async fn dispatch(
+    State(origin): State<RemoteOrigin>,
+    Path(id): Path<Uuid>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, StatusCode> {
+    origin.authorized(&headers, id, |authority, surface, device, now| {
+        let command = InputCommand::parse(&body).ok_or(StatusCode::BAD_REQUEST)?;
+        let status = surface
+            .owner
+            .dispatch(authority, device, command, now, |input| {
+                surface.endpoint.apply(input)
+            })
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        let http_status = match status {
+            InputStatus::Applied | InputStatus::Duplicate => StatusCode::OK,
+            InputStatus::Unauthorized => StatusCode::FORBIDDEN,
+            InputStatus::LeaseLost | InputStatus::OutOfOrder => StatusCode::CONFLICT,
+        };
+        Ok((http_status, Json(status)).into_response())
+    })
+}
