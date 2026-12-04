@@ -45,10 +45,13 @@
             <h1 id="terminal-title">Sessions</h1>
           </div>
           <button id="select-text" class="quiet-button" aria-controls="text-selection" aria-expanded="false" hidden>Select text</button>
+          <button id="live-output" class="quiet-button" hidden>Back to live</button>
           <button id="fit" class="quiet-button" aria-pressed="false" hidden>Fit</button>
         </div>
         <div id="screen" class="screen">
-          <canvas id="terminal-canvas" aria-label="Live terminal output" hidden></canvas>
+          <div id="terminal-buffer" class="terminal-buffer">
+            <canvas id="terminal-canvas" aria-label="Terminal output" hidden></canvas>
+          </div>
           <div id="screen-message" class="screen-message" role="status">Choose a session</div>
         </div>
         <section id="text-selection" class="text-selection" aria-labelledby="selection-title" hidden>

@@ -31,6 +31,9 @@ export async function openCanvasTerminal(module, canvas, metrics) {
   const textLayout = types.GhosttyBuffer;
   const styleLayout = types.GhosttyStyle;
   const cursorLayout = types.GhosttyRenderStateCursor;
+  const scrollbarLayout = types.GhosttyTerminalScrollbar;
+  const scrollLayout = types.GhosttyTerminalScrollViewport;
+  const scrollTags = types.GhosttyTerminalScrollViewportTag.values;
   const check = (rc) => {
     if (rc !== results.SUCCESS) throw new Error(`Ghostty operation failed (${rc})`);
   };
@@ -68,7 +71,10 @@ export async function openCanvasTerminal(module, canvas, metrics) {
   let background;
   const iterator = receive(out => api.ghostty_render_state_row_iterator_new(0, out));
   const cells = receive(out => api.ghostty_render_state_row_cells_new(0, out));
-  const scratchSize = Math.max(colorLayout.size, styleLayout.size, textLayout.size, cursorLayout.size);
+  const scratchSize = Math.max(
+    colorLayout.size, styleLayout.size, textLayout.size, cursorLayout.size,
+    scrollbarLayout.size, scrollLayout.size,
+  );
   const scratch = alloc(scratchSize);
   const textSize = 1024;
   const text = alloc(textSize);
@@ -300,6 +306,22 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     return lines.join("\n");
   }
 
+  function viewport() {
+    if (disposed || !terminal) return null;
+    check(api.ghostty_terminal_get(terminal, types.GhosttyTerminalData.values.SCROLLBAR, scratch));
+    const get = name => Number(view().getBigUint64(scratch + scrollbarLayout.fields[name].offset, true));
+    return { total: get("total"), offset: get("offset"), rows: get("len") };
+  }
+
+  function scrollToRow(row) {
+    if (disposed || !terminal) return;
+    const memory = view();
+    memory.setInt32(scratch + scrollLayout.fields.tag.offset,
+      row === undefined ? scrollTags.BOTTOM : scrollTags.ROW, true);
+    memory.setUint32(scratch + scrollLayout.fields.value.offset, row ?? 0, true);
+    check(api.ghostty_terminal_scroll_viewport(terminal, scratch));
+  }
+
   return {
     get sequence() { return stream.sequence; },
     get background() { return background; },
@@ -309,6 +331,8 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     },
     paint,
     visibleText,
+    viewport,
+    scrollToRow,
     dispose() {
       if (disposed) return;
       disposed = true;

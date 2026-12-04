@@ -82,6 +82,22 @@ try {
   const selected = mirror.visibleText();
   assert.equal(selected, "  你        X\n" + "a".repeat(99) + "好Z");
   assert.equal(mirror.paint(), 0, "selection does not invalidate or consume dirty rows");
+  const history = new TextEncoder().encode("\x1b[?1049l\x1b[2J\x1b[H" +
+    Array.from({ length: 75 }, (_, row) => `history ${row}`).join("\r\n"));
+  assert.equal(await receive(encodeRecord(OUTPUT, 6n, history), "5"), "disconnected");
+  mirror.paint();
+  const tail = mirror.viewport();
+  assert.equal(tail.offset, tail.total - tail.rows);
+  assert.match(mirror.visibleText(), /history 74/);
+  mirror.scrollToRow(0);
+  mirror.paint();
+  assert.equal(mirror.viewport().offset, 0);
+  assert.match(mirror.visibleText(), /history 0/);
+  assert.doesNotMatch(mirror.visibleText(), /history 74/);
+  mirror.scrollToRow();
+  mirror.paint();
+  assert.deepEqual(mirror.viewport(), tail);
+  assert.match(mirror.visibleText(), /history 74/);
   console.log("Canvas adapter verified against native Ghostty checkpoint and WASM dirty rows");
 } finally {
   mirror?.dispose();

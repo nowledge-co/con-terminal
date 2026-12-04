@@ -8,6 +8,7 @@ import { findSurface, readWorkspace } from "./workspace.mjs";
 const ui = Object.fromEntries([
   "workspace", "setup", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
   "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
+  "live-output", "terminal-buffer",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
   "input", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
@@ -19,6 +20,7 @@ const ui = Object.fromEntries([
 ].map(id => [id, document.getElementById(id)]));
 const notifications = bindNotifications(ui.notifications, ui["notifications-toggle"], ui["notifications-detail"]);
 const screen = ui.screen;
+const buffer = ui["terminal-buffer"];
 const canvas = ui["terminal-canvas"];
 const storeKey = "con.remote.surface";
 const wideLayout = matchMedia("(min-width: 720px), (horizontal-viewport-segments: 2)");
@@ -232,6 +234,7 @@ function controlEnded(current, result, message) {
 
 async function send(current) {
   if (current !== session || !current.live || !current.controlled) return;
+  if (!current.followTail) jumpToLive(current);
   ui["retry-input"].hidden = true;
   const control = current.control;
   const result = await control.flush({ signal: current.abort.signal });
@@ -280,6 +283,65 @@ function closeSelection(restoreFocus = false) {
   if (restoreFocus) ui["select-text"].focus();
 }
 
+function positionViewport(current, y) {
+  const end = screen.scrollHeight - screen.clientHeight;
+  screen.scrollTop = Math.max(0, Math.min(y, end));
+  current.programmaticScroll = screen.scrollTop;
+  ui["live-output"].hidden = current.followTail;
+}
+
+function synchronizeViewport(current, resized = false) {
+  const range = current.renderer?.viewport();
+  if (resized || !current.canvasHeight) current.canvasHeight = canvas.getBoundingClientRect().height;
+  const height = current.canvasHeight;
+  if (!range?.rows || !height || canvas.hidden) return;
+  const rowHeight = height / range.rows;
+  const maxRow = Math.max(0, range.total - range.rows);
+  const history = maxRow * rowHeight;
+  const geometryChanged = current.rowHeight !== rowHeight || current.historyHeight !== history;
+  if (geometryChanged) {
+    buffer.style.setProperty("--canvas-height", `${height}px`);
+    buffer.style.setProperty("--history-height", `${history}px`);
+    current.historyHeight = history;
+    current.rowHeight = rowHeight;
+  }
+  if (current.followTail) {
+    if (resized || geometryChanged) positionViewport(current, screen.scrollHeight);
+  } else if (current.scrollRow !== range.offset || (resized && geometryChanged)) {
+    positionViewport(current, range.offset * rowHeight);
+  }
+  current.scrollRow = range.offset;
+}
+
+function jumpToLive(current) {
+  if (!current?.renderer || canvas.hidden) return;
+  current.followTail = true;
+  current.renderer.scrollToRow();
+  positionViewport(current, screen.scrollHeight);
+  current.repaint?.();
+}
+
+screen.addEventListener("scroll", () => {
+  const current = session;
+  const range = current?.renderer?.viewport();
+  if (!range?.rows || !current.rowHeight || canvas.hidden ||
+      screen.scrollTop === current.programmaticScroll) return;
+  current.programmaticScroll = undefined;
+  current.followTail = screen.scrollHeight - screen.clientHeight - screen.scrollTop <= 1;
+  ui["live-output"].hidden = current.followTail;
+  const maxRow = Math.max(0, range.total - range.rows);
+  const row = Math.min(maxRow, Math.floor(screen.scrollTop / current.rowHeight));
+  if (row === range.offset) return;
+  current.renderer.scrollToRow(row === maxRow ? undefined : row);
+  current.scrollRow = row;
+  current.repaint?.();
+}, { passive: true });
+const viewSize = new ResizeObserver(() => {
+  if (session?.renderer) synchronizeViewport(session, true);
+});
+viewSize.observe(screen);
+viewSize.observe(canvas);
+
 function clearSession() {
   closeSelection();
   ui["select-text"].hidden = true;
@@ -295,6 +357,9 @@ function clearSession() {
   session = undefined;
   canvas.hidden = true;
   canvas.width = canvas.height = 0;
+  buffer.style.removeProperty("--canvas-height");
+  buffer.style.removeProperty("--history-height");
+  ui["live-output"].hidden = true;
   screen.style.removeProperty("background-color");
   ui.input.value = "";
   ui.fit.hidden = true;
@@ -328,6 +393,7 @@ async function follow(current) {
       ui.fit.hidden = false;
       ui["select-text"].hidden = false;
       screenMessage("");
+      synchronizeViewport(current);
       if (current.caughtUp && !current.live) {
         current.live = true;
         setControl(current.canControl, current.controlled);
@@ -346,6 +412,7 @@ async function follow(current) {
       throw new Error("Terminal closed");
     }
     current.renderer = mirror;
+    current.repaint = () => schedulePaint(mirror);
     return {
       get sequence() { return mirror.sequence; },
       accept(frame) {
@@ -359,6 +426,9 @@ async function follow(current) {
         mirror.dispose();
         if (current === session && current.renderer === mirror) {
           closeSelection();
+          current.followTail = true;
+          current.canvasHeight = undefined;
+          ui["live-output"].hidden = true;
           canvas.hidden = true;
           ui.fit.hidden = true;
           ui["select-text"].hidden = true;
@@ -370,6 +440,8 @@ async function follow(current) {
     const replaced = Boolean(current.epoch);
     if (replaced) {
       closeSelection();
+      current.followTail = true;
+      ui["live-output"].hidden = true;
       canvas.hidden = true;
       ui.fit.hidden = true;
       ui["select-text"].hidden = true;
@@ -442,7 +514,7 @@ function showSurface(entry) {
   clearSession();
   const current = {
     id: surface.id, canControl: surface.can_control, canAttachImage: surface.can_attach_image, controlled: false,
-    abort: new AbortController(), control: new TerminalControl(surface.id), paint: 0,
+    abort: new AbortController(), control: new TerminalControl(surface.id), paint: 0, followTail: true,
   };
   session = current;
   rememberSelection(current.id);
@@ -575,9 +647,11 @@ ui["selection-copy"].addEventListener("click", async () => {
     ui["selection-status"].textContent = "Use your device’s Copy command.";
   }
 });
+ui["live-output"].addEventListener("click", () => jumpToLive(session));
 ui.fit.addEventListener("click", () => {
   const fitted = screen.toggleAttribute("data-fit");
   ui.fit.setAttribute("aria-pressed", String(fitted));
+  if (session) synchronizeViewport(session, true);
 });
 ui["retry-input"].addEventListener("click", () => { if (session) void send(session); });
 ui["take-control"].addEventListener("click", async () => {

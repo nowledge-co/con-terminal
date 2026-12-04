@@ -129,9 +129,19 @@ h1 { margin: 0; font-size: 17px; font-weight: 640; letter-spacing: -.026em; }
 .screen {
   flex: 1; min-height: 64px; border-radius: var(--console-radius); overflow: auto; overscroll-behavior: contain;
   padding: 10px; background: var(--terminal); color: var(--terminal-ink);
+  overflow-anchor: none;
 }
-.screen canvas { display: block; }
+.terminal-buffer {
+  width: max-content; min-width: 100%;
+  height: calc(100% + var(--history-height, 0px));
+  min-height: calc(var(--canvas-height, 0px) + var(--history-height, 0px));
+}
+.terminal-buffer:has(canvas[hidden]) { display: none; }
+.screen canvas { display: block; position: sticky; top: 0; }
+.screen[data-fit] .terminal-buffer { width: 100%; }
 .screen[data-fit] canvas { max-width: 100%; height: auto !important; }
+#live-output { color: var(--accent); white-space: nowrap; }
+.terminal:has(#live-output:not([hidden])) #fit { display: none; }
 .screen-message { min-height: 100%; display: grid; place-items: center; padding: 24px; text-align: center; }
 .text-selection {
   flex: 1; min-height: 140px; display: flex; flex-direction: column;
@@ -150,7 +160,7 @@ h1 { margin: 0; font-size: 17px; font-weight: 640; letter-spacing: -.026em; }
 .selection-bottom p { margin: 0; color: var(--muted); font-size: 12px; }
 .selection-bottom button { color: var(--accent); }
 .terminal:has(.text-selection:not([hidden])) :is(
-  .screen, .terminal-actions, #select-text, #fit
+  .screen, .terminal-actions, #select-text, #fit, #live-output
 ) { display: none; }
 .control-bar { flex: none; padding: 6px 0 0; }
 .primary-button { background: var(--accent); color: var(--on-accent); font-weight: 610; padding: 0 16px; }
