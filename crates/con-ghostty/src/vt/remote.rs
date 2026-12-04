@@ -216,6 +216,92 @@ impl RemoteVtInput {
         })
     }
 
+    pub fn tap(
+        &self,
+        column: u16,
+        row: u16,
+        columns: u16,
+        rows: u16,
+    ) -> Result<(), RemoteVtInputError> {
+        self.write(|parser| {
+            use super::{
+                GhosttyMouseEncoderSize, GhosttyTerminalData, MouseEncoderState, VtMouseAction,
+                VtMouseButton, VtMouseEvent, VtMouseModifiers, ghostty_terminal_get,
+            };
+            use std::sync::atomic::Ordering;
+
+            let inner = parser.inner.lock();
+            if (columns, rows) != (inner.cols, inner.rows) || column >= columns || row >= rows {
+                // The geometry changed after the browser received the frame.
+                return Ok(());
+            }
+            let mut tracking = false;
+            let rc = unsafe {
+                ghostty_terminal_get(
+                    inner.terminal,
+                    GhosttyTerminalData::MouseTracking,
+                    (&raw mut tracking).cast(),
+                )
+            };
+            if rc != GHOSTTY_SUCCESS {
+                return Err(RemoteVtInputError::WriteFailed);
+            }
+            if !tracking {
+                return Ok(());
+            }
+            let state = &inner.callback_state;
+            let cell_width = state.cell_width.load(Ordering::Acquire);
+            let cell_height = state.cell_height.load(Ordering::Acquire);
+            let geometry = GhosttyMouseEncoderSize::new(
+                u32::from(columns).saturating_mul(cell_width),
+                u32::from(rows).saturating_mul(cell_height),
+                cell_width,
+                cell_height,
+            );
+            let event = VtMouseEvent {
+                action: VtMouseAction::Press,
+                button: Some(VtMouseButton::Left),
+                modifiers: VtMouseModifiers::default(),
+                surface_x_px: (f32::from(column) + 0.5) * cell_width as f32,
+                surface_y_px: (f32::from(row) + 0.5) * cell_height as f32,
+            };
+            let mut press = [0; 128];
+            let mut release = [0; 128];
+            let mut press_overflow = Vec::new();
+            let mut release_overflow = Vec::new();
+            let encoder = MouseEncoderState::new(inner.terminal, geometry)
+                .map_err(|_| RemoteVtInputError::WriteFailed)?;
+            let press = encoder
+                .encode(event, &mut press, &mut press_overflow)
+                .map_err(|_| RemoteVtInputError::WriteFailed)?;
+            let release = encoder
+                .encode(
+                    VtMouseEvent {
+                        action: VtMouseAction::Release,
+                        ..event
+                    },
+                    &mut release,
+                    &mut release_overflow,
+                )
+                .map_err(|_| RemoteVtInputError::WriteFailed)?;
+            if press.is_empty() {
+                return Ok(());
+            }
+
+            let Some(write) = state.write_pty.clone() else {
+                return Err(RemoteVtInputError::WriteFailed);
+            };
+            let order = state.write_order.clone();
+            let _position = order.lock();
+            // Both reports were encoded under one mode snapshot. Submit one
+            // write so a dropped connection cannot leave a pressed button.
+            let bytes = [press, release].concat();
+            drop(encoder);
+            drop(inner);
+            write(&bytes, PtyWriteClass::Regular).map_err(|_| RemoteVtInputError::WriteFailed)
+        })
+    }
+
     pub fn paste(&self, text: &str) -> Result<(), RemoteVtInputError> {
         self.write(
             |parser| match parser.encode_and_write_paste(text, VtPasteSource::Text, false) {
@@ -374,6 +460,12 @@ mod tests {
             let result = match input {
                 Input::Text(text) => self.0.text(&text),
                 Input::Paste(text) => self.0.paste(&text),
+                Input::Tap {
+                    column,
+                    row,
+                    columns,
+                    rows,
+                } => self.0.tap(column, row, columns, rows),
                 _ => return Err(SurfaceWriteError::Rejected),
             };
             result.map_err(|error| match error {
@@ -612,11 +704,33 @@ mod tests {
                 .unwrap(),
             "duplicate"
         );
+        let mouse_mode = b"\x1b[?1000h\x1b[?1006h";
+        parser.feed(mouse_mode);
+        assert_eq!(
+            read_record(&mut stream, &mut buffer).await,
+            (2, 4, mouse_mode.to_vec()),
+        );
+        let tap = json!({ "kind": "tap", "column": 6, "row": 8, "columns": 90, "rows": 30 });
+        for expected in ["applied", "duplicate"] {
+            assert_eq!(
+                input("2", tap.clone())
+                    .send()
+                    .await
+                    .unwrap()
+                    .json::<String>()
+                    .await
+                    .unwrap(),
+                expected,
+            );
+        }
         parser.write_user_input(b"desktop").unwrap();
-        let stale = input("2", text).send().await.unwrap();
+        let stale = input("3", tap).send().await.unwrap();
         assert_eq!(stale.status(), reqwest::StatusCode::CONFLICT);
         assert_eq!(stale.json::<String>().await.unwrap(), "lease_lost");
-        assert_eq!(writes.lock().as_slice(), "你好desktop".as_bytes());
+        assert_eq!(
+            writes.lock().as_slice(),
+            "你好\x1b[<0;7;9M\x1b[<0;7;9mdesktop".as_bytes()
+        );
 
         drop(parser);
         assert!(

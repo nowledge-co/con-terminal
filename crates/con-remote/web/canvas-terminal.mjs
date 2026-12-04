@@ -25,6 +25,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
   const { types } = JSON.parse(decoder.decode(json.subarray(0, json.indexOf(0))));
   const results = types.GhosttyResult.values;
   const render = types.GhosttyRenderStateData.values;
+  const terminalData = types.GhosttyTerminalData.values;
   const rowKinds = types.GhosttyRenderStateRowData.values;
   const cellKinds = types.GhosttyRenderStateRowCellsData.values;
   const colorLayout = types.GhosttyRenderStateColors;
@@ -69,6 +70,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
   let state = 0;
   let fullPaint = true;
   let background;
+  let hitGrid;
   const iterator = receive(out => api.ghostty_render_state_row_iterator_new(0, out));
   const cells = receive(out => api.ghostty_render_state_row_cells_new(0, out));
   const scratchSize = Math.max(
@@ -148,6 +150,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       terminal = next;
       state = fresh;
       fullPaint = true;
+      hitGrid = undefined;
     },
     payload => withBytes(payload, (ptr, len) => api.ghostty_terminal_vt_write(terminal, ptr, len)),
     (...dimensions) => check(api.ghostty_terminal_resize(terminal, ...dimensions)),
@@ -272,6 +275,12 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     }
     check(api.ghostty_render_state_clean(state));
     fullPaint = false;
+    hitGrid = undefined;
+    check(api.ghostty_terminal_get(terminal, terminalData.MOUSE_TRACKING, scratch));
+    if (view().getUint8(scratch)) {
+      const range = viewport();
+      if (range.offset + range.rows >= range.total) hitGrid = { columns: cols, rows };
+    }
     return painted;
   }
 
@@ -309,18 +318,28 @@ export async function openCanvasTerminal(module, canvas, metrics) {
 
   function viewport() {
     if (disposed || !terminal) return null;
-    check(api.ghostty_terminal_get(terminal, types.GhosttyTerminalData.values.SCROLLBAR, scratch));
+    check(api.ghostty_terminal_get(terminal, terminalData.SCROLLBAR, scratch));
     const get = name => Number(view().getBigUint64(scratch + scrollbarLayout.fields[name].offset, true));
     return { total: get("total"), offset: get("offset"), rows: get("len") };
   }
 
   function scrollToRow(row) {
     if (disposed || !terminal) return;
+    hitGrid = undefined;
     const memory = view();
     memory.setInt32(scratch + scrollLayout.fields.tag.offset,
       row === undefined ? scrollTags.BOTTOM : scrollTags.ROW, true);
     memory.setUint32(scratch + scrollLayout.fields.value.offset, row ?? 0, true);
     check(api.ghostty_terminal_scroll_viewport(terminal, scratch));
+  }
+
+  function hitTest(clientX, clientY) {
+    if (disposed || !hitGrid) return null;
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    const column = Math.floor((clientX - left) / width * hitGrid.columns);
+    const row = Math.floor((clientY - top) / height * hitGrid.rows);
+    if (!(column >= 0 && column < hitGrid.columns && row >= 0 && row < hitGrid.rows)) return null;
+    return { column, row, ...hitGrid };
   }
 
   return {
@@ -334,6 +353,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     visibleText,
     viewport,
     scrollToRow,
+    hitTest,
     dispose() {
       if (disposed) return;
       disposed = true;

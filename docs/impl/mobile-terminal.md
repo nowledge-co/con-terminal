@@ -67,8 +67,12 @@ line wraps. Concealed cells are excluded. The snapshot clears when leaving
 the surface, restarting the stream, or backgrounding the page.
 
 Report semantic keys, committed text, paste, selection and terminal mouse
-as different operations. Control and password entry require the full
-terminal keyboard behavior. A pasted or picked image gets a local preview.
+as different operations. While controlling a terminal, a tap on the active
+grid clicks a cell when the program has enabled terminal mouse tracking.
+The host checks the current grid and mode, then sends the press and release
+together through Ghostty. Swipes scroll the phone viewport. History cells
+cannot send clicks to the live program. A pasted or picked image gets a
+local preview.
 **Insert path** sends PNG, JPEG, WebP or GIF bytes through a bounded upload
 and pastes a quoted desktop path into the selected terminal. It does not
 submit the command or change the system clipboard.

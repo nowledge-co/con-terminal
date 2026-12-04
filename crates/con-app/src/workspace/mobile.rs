@@ -728,6 +728,12 @@ impl con_remote::http::SurfaceInput for PortableControl {
             Input::Text(text) => self.0.text(&text),
             Input::Paste(text) => self.0.paste(&text),
             Input::Key { key, modifiers } => send_portable_key(&self.0, key, modifiers),
+            Input::Tap {
+                column,
+                row,
+                columns,
+                rows,
+            } => self.0.tap(column, row, columns, rows),
             Input::Attachment(_) => return Err(con_remote::http::SurfaceWriteError::Rejected),
         }
         .map_err(input_error)

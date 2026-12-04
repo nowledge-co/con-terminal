@@ -234,7 +234,6 @@ function controlEnded(current, result, message) {
 
 async function send(current) {
   if (current !== session || !current.live || !current.controlled) return;
-  if (!current.followTail) jumpToLive(current);
   ui["retry-input"].hidden = true;
   const control = current.control;
   const result = await control.flush({ signal: current.abort.signal });
@@ -269,6 +268,7 @@ function enqueue(input) {
     }
     return;
   }
+  if (input.kind !== "tap" && !current.followTail) jumpToLive(current);
   void send(current);
 }
 
@@ -321,6 +321,11 @@ function jumpToLive(current) {
   current.repaint?.();
 }
 
+canvas.addEventListener("click", event => {
+  if (!session?.live || !session.controlled || event.button !== 0 || !event.detail) return;
+  const position = session.renderer?.hitTest(event.clientX, event.clientY);
+  if (position) enqueue({ kind: "tap", ...position });
+});
 screen.addEventListener("scroll", () => {
   const current = session;
   const range = current?.renderer?.viewport();

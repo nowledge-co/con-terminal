@@ -151,6 +151,7 @@ pub enum GhosttyTerminalData {
     CursorVisible = 7,
     KittyKeyboardFlags = 8,
     Scrollbar = 9,
+    MouseTracking = 11,
     Title = 12,
     Pwd = 13,
     KittyImageStorageLimit = 26,
@@ -2086,6 +2087,97 @@ impl MouseEncoderState {
         Ok(state)
     }
 
+    fn encode<'a>(
+        &self,
+        event: VtMouseEvent,
+        inline: &'a mut [u8],
+        overflow: &'a mut Vec<u8>,
+    ) -> anyhow::Result<&'a [u8]> {
+        let any_button_pressed = event.action == VtMouseAction::Press
+            || (event.action == VtMouseAction::Motion && event.button.is_some());
+
+        unsafe {
+            vt_check(
+                ghostty_mouse_encoder_set(
+                    self.encoder,
+                    GhosttyMouseEncoderOption::AnyButtonPressed,
+                    &any_button_pressed as *const _ as *const c_void,
+                ),
+                "ghostty_mouse_encoder_set",
+            )?;
+            vt_check(
+                ghostty_mouse_event_set_action(self.event, ghostty_mouse_action(event.action)),
+                "ghostty_mouse_event_set_action",
+            )?;
+            if let Some(button) = event.button {
+                vt_check(
+                    ghostty_mouse_event_set_button(self.event, ghostty_mouse_button(button)),
+                    "ghostty_mouse_event_set_button",
+                )?;
+            } else {
+                vt_check(
+                    ghostty_mouse_event_clear_button(self.event),
+                    "ghostty_mouse_event_clear_button",
+                )?;
+            }
+            vt_check(
+                ghostty_mouse_event_set_mods(self.event, ghostty_mouse_modifiers(event.modifiers)),
+                "ghostty_mouse_event_set_mods",
+            )?;
+            vt_check(
+                ghostty_mouse_event_set_position(
+                    self.event,
+                    GhosttyMousePosition {
+                        x: event.surface_x_px,
+                        y: event.surface_y_px,
+                    },
+                ),
+                "ghostty_mouse_event_set_position",
+            )?;
+        }
+
+        let mut len = 0_usize;
+        let mut rc = unsafe {
+            ghostty_mouse_encoder_encode(
+                self.encoder,
+                self.event,
+                inline.as_mut_ptr().cast(),
+                inline.len(),
+                &mut len,
+            )
+        };
+
+        let bytes = if rc == GHOSTTY_OUT_OF_SPACE {
+            overflow.resize(len, 0);
+            rc = unsafe {
+                ghostty_mouse_encoder_encode(
+                    self.encoder,
+                    self.event,
+                    overflow.as_mut_ptr().cast(),
+                    overflow.len(),
+                    &mut len,
+                )
+            };
+            if rc != GHOSTTY_SUCCESS {
+                anyhow::bail!("ghostty_mouse_encoder_encode retry failed: rc={rc}");
+            }
+            if len > overflow.len() {
+                anyhow::bail!("ghostty mouse encoder exceeded its requested output size");
+            }
+            &overflow[..len]
+        } else {
+            if rc != GHOSTTY_SUCCESS {
+                anyhow::bail!("ghostty_mouse_encoder_encode failed: rc={rc}");
+            }
+            if len > inline.len() {
+                anyhow::bail!("ghostty mouse encoder returned an invalid output size");
+            }
+            &inline[..len]
+        };
+
+        Ok(bytes)
+    }
+
     unsafe fn free(&mut self) {
         if !self.event.is_null() {
             unsafe { ghostty_mouse_event_free(self.event) };
@@ -3759,89 +3851,9 @@ impl VtScreen {
         };
         let write_failed = callback_state.write_failed.clone();
         let write_order = callback_state.write_order.clone();
-        let any_button_pressed = event.action == VtMouseAction::Press
-            || (event.action == VtMouseAction::Motion && event.button.is_some());
-
-        unsafe {
-            vt_check(
-                ghostty_mouse_encoder_set(
-                    mouse.encoder,
-                    GhosttyMouseEncoderOption::AnyButtonPressed,
-                    &any_button_pressed as *const _ as *const c_void,
-                ),
-                "ghostty_mouse_encoder_set",
-            )?;
-            vt_check(
-                ghostty_mouse_event_set_action(mouse.event, ghostty_mouse_action(event.action)),
-                "ghostty_mouse_event_set_action",
-            )?;
-            if let Some(button) = event.button {
-                vt_check(
-                    ghostty_mouse_event_set_button(mouse.event, ghostty_mouse_button(button)),
-                    "ghostty_mouse_event_set_button",
-                )?;
-            } else {
-                vt_check(
-                    ghostty_mouse_event_clear_button(mouse.event),
-                    "ghostty_mouse_event_clear_button",
-                )?;
-            }
-            vt_check(
-                ghostty_mouse_event_set_mods(mouse.event, ghostty_mouse_modifiers(event.modifiers)),
-                "ghostty_mouse_event_set_mods",
-            )?;
-            vt_check(
-                ghostty_mouse_event_set_position(
-                    mouse.event,
-                    GhosttyMousePosition {
-                        x: event.surface_x_px,
-                        y: event.surface_y_px,
-                    },
-                ),
-                "ghostty_mouse_event_set_position",
-            )?;
-        }
-
         let mut inline = [0_u8; 128];
-        let mut len = 0_usize;
-        let mut rc = unsafe {
-            ghostty_mouse_encoder_encode(
-                mouse.encoder,
-                mouse.event,
-                inline.as_mut_ptr().cast(),
-                inline.len(),
-                &mut len,
-            )
-        };
-
         let mut overflow = Vec::new();
-        let bytes = if rc == GHOSTTY_OUT_OF_SPACE {
-            overflow.resize(len, 0);
-            rc = unsafe {
-                ghostty_mouse_encoder_encode(
-                    mouse.encoder,
-                    mouse.event,
-                    overflow.as_mut_ptr().cast(),
-                    overflow.len(),
-                    &mut len,
-                )
-            };
-            if rc != GHOSTTY_SUCCESS {
-                anyhow::bail!("ghostty_mouse_encoder_encode retry failed: rc={rc}");
-            }
-            if len > overflow.len() {
-                anyhow::bail!("ghostty mouse encoder exceeded its requested output size");
-            }
-            &overflow[..len]
-        } else {
-            if rc != GHOSTTY_SUCCESS {
-                anyhow::bail!("ghostty_mouse_encoder_encode failed: rc={rc}");
-            }
-            if len > inline.len() {
-                anyhow::bail!("ghostty mouse encoder returned an invalid output size");
-            }
-            &inline[..len]
-        };
+        let bytes = mouse.encode(event, &mut inline, &mut overflow)?;
 
         if bytes.is_empty() {
             return Ok(VtMouseOutcome::default());
@@ -8204,6 +8216,38 @@ mod tests {
             surface_x_px: x,
             surface_y_px: y,
         }
+    }
+
+    #[test]
+    fn remote_tap_is_one_write_and_checks_the_grid_and_live_mouse_mode() {
+        use con_terminal::remote_stream::SurfaceOutput;
+
+        let (screen, writes) = mouse_test_screen(80, 24);
+        let screen = Arc::new(screen);
+        let output = screen.open_remote_output().unwrap();
+        output.checkpoint().unwrap();
+        let mut input = screen.remote_input();
+        input.claim().unwrap();
+        input.tap(1, 0, 80, 24).unwrap();
+        assert!(writes.lock().is_empty());
+
+        screen.feed(b"\x1b[?1000h\x1b[?1006h");
+        input.tap(1, 0, 79, 24).unwrap();
+        assert!(writes.lock().is_empty());
+        input.tap(1, 0, 80, 24).unwrap();
+        assert_eq!(
+            writes.lock().as_slice(),
+            [(b"\x1b[<0;2;1M\x1b[<0;2;1m".to_vec(), PtyWriteClass::Regular)],
+        );
+        screen
+            .send_mouse_event(test_mouse_event(
+                VtMouseAction::Press,
+                Some(VtMouseButton::Left),
+                5.0,
+                5.0,
+            ))
+            .unwrap();
+        assert_eq!(input.tap(1, 0, 80, 24), Err(RemoteVtInputError::LeaseLost));
     }
 
     #[test]

@@ -78,7 +78,16 @@ impl Key {
 pub enum Input {
     Text(String),
     Paste(String),
-    Key { key: Key, modifiers: Modifiers },
+    Key {
+        key: Key,
+        modifiers: Modifiers,
+    },
+    Tap {
+        column: u16,
+        row: u16,
+        columns: u16,
+        rows: u16,
+    },
     Attachment(Uuid),
 }
 
@@ -95,6 +104,12 @@ enum WireInput {
         key: String,
         #[serde(default)]
         modifiers: Modifiers,
+    },
+    Tap {
+        column: u16,
+        row: u16,
+        columns: u16,
+        rows: u16,
     },
     Attachment {
         upload_id: String,
@@ -126,6 +141,17 @@ impl Input {
             WireInput::Key { key, modifiers } => Self::Key {
                 key: Key::parse(&key)?,
                 modifiers,
+            },
+            WireInput::Tap {
+                column,
+                row,
+                columns,
+                rows,
+            } if column < columns && row < rows && columns <= 1024 && rows <= 1024 => Self::Tap {
+                column,
+                row,
+                columns,
+                rows,
             },
             WireInput::Attachment { upload_id } if upload_id.len() == 36 => {
                 Self::Attachment(Uuid::parse_str(&upload_id).ok()?)
@@ -196,6 +222,26 @@ mod tests {
             }),
         );
         assert_eq!(Key::parse("F24"), Some(Key::Function(24)));
+    }
+
+    #[test]
+    fn tap_must_target_an_existing_cell_in_a_bounded_grid() {
+        assert_eq!(
+            Input::parse(br#"{ "kind":"tap", "column":7, "row":3, "columns":80, "rows":24 }"#),
+            Some(Input::Tap {
+                column: 7,
+                row: 3,
+                columns: 80,
+                rows: 24
+            }),
+        );
+        for invalid in [
+            br#"{ "kind":"tap", "column":80, "row":3, "columns":80, "rows":24 }"#.as_slice(),
+            br#"{ "kind":"tap", "column":0, "row":0, "columns":0, "rows":24 }"#,
+            br#"{ "kind":"tap", "column":0, "row":0, "columns":1025, "rows":24 }"#,
+        ] {
+            assert!(Input::parse(invalid).is_none());
+        }
     }
 
     #[test]
