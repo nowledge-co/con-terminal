@@ -76,7 +76,7 @@
         <div id="control-bar" class="control-bar" hidden>
           <button id="take-control" class="primary-button">Take control</button>
           <div id="composer" class="composer" hidden>
-            <div class="key-row" aria-label="Terminal keys">
+            <div class="key-row" role="group" aria-label="Terminal keys">
               <div class="key-scroll">
                 <button id="keyboard-control" class="key" data-modifier="control" aria-label="Control for next key" aria-pressed="false">Ctrl</button>
                 <button class="key" data-key="Escape">Esc</button>
@@ -115,30 +115,31 @@
     </section>
   </main>
   <main id="setup" class="setup">
-    <section id="pair-panel" class="pair">
-      <span class="icon terminal-icon" aria-hidden="true"></span>
+    <section id="pair-panel" class="pair" aria-labelledby="pair-title">
+      <img class="pair-mark" src="/assets/icon-192.png" alt="" width="54" height="54">
       <h1 id="pair-title">Connect to con</h1>
-      <p id="pair-intro">Open a mobile access link from your desktop, or enter its pairing code.</p>
+      <p id="pair-intro">Open the pairing link from con on your computer, or enter the code here.</p>
       <form id="pair-form">
         <label for="code">Pairing code</label>
         <input id="code" name="code" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="43" required>
         <button class="primary-button" id="pair-button" type="submit">Pair this device</button>
       </form>
       <div id="pair-confirmation" class="pair-confirmation" role="status" hidden>
+        <span>Match this code in con before allowing access.</span>
         <strong id="pair-number"></strong>
-        <span>Allow access only if the desktop shows the same code.</span>
       </div>
       <button class="quiet-button" id="pair-cancel" type="button" hidden>Cancel pairing</button>
       <p id="pair-error" role="status" hidden></p>
     </section>
     <section id="access-gate" class="pair" aria-labelledby="access-heading" hidden>
+      <img class="pair-mark" src="/assets/icon-192.png" alt="" width="54" height="54">
       <h1 id="access-heading">Sign in again</h1>
       <p>Reconnect through Cloudflare Access to open your terminals.</p>
       <details id="access-draft" hidden>
         <summary>Copy unsent text before leaving</summary>
         <textarea id="access-draft-text" aria-label="Unsent text" rows="3" readonly></textarea>
       </details>
-      <a class="primary-button access-reload" href="/">Continue to sign in</a>
+      <a class="primary-button access-reload" href="/">Sign in with Access</a>
     </section>
   </main>
 </body>
