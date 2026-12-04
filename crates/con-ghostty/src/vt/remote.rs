@@ -556,6 +556,59 @@ mod tests {
         );
     }
 
+    #[test]
+    #[ignore = "requires Node.js to run the browser Canvas adapter"]
+    fn packaged_mobile_engine_restores_native_checkpoints() {
+        use con_terminal::remote_stream::{Kind, SurfaceOutput};
+
+        let fixture = tempfile::tempdir().unwrap();
+        let wasm = fixture.path().join("ghostty-vt.wasm");
+        let checkpoint = fixture.path().join("checkpoint.bin");
+        let viewport = fixture.path().join("viewport-prefix.bin");
+        std::fs::write(
+            &wasm,
+            crate::mobile_engine().expect("packaged Ghostty engine"),
+        )
+        .unwrap();
+
+        let screen = Arc::new(VtScreen::new(100, 36, None).unwrap());
+        screen.feed(
+            concat!(
+                "\x1b[?1049h\x1b[2J\x1b[H",
+                "\x1b[31mClaude · 你好 🧑🏽‍💻\x1b[0m\r\nWaiting for input"
+            )
+            .as_bytes(),
+        );
+        let output = screen.open_remote_output().unwrap();
+        let record = output.checkpoint().unwrap();
+        assert_eq!(record.kind, Kind::Checkpoint);
+        std::fs::write(&checkpoint, record.payload()).unwrap();
+
+        let live = Arc::new(VtScreen::new(100, 36, None).unwrap());
+        let output = live.open_remote_output().unwrap();
+        output.checkpoint().unwrap(); // Start tracking parser continuation.
+        live.feed(b"Live prefix\r\n\x1b[3");
+        let record = output.checkpoint().unwrap();
+        let bytes = record.payload();
+        let ready = super::viewport_prefix(bytes).expect("valid native viewport prefix");
+        assert!(ready < bytes.len());
+        std::fs::write(&viewport, &bytes[..ready]).unwrap();
+
+        let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../con-remote/web/canvas-terminal.test.mjs");
+        let result = std::process::Command::new("node")
+            .arg(script)
+            .args([&wasm, &checkpoint, &viewport])
+            .output()
+            .expect("run the browser Canvas adapter");
+        assert!(
+            result.status.success(),
+            "Canvas adapter failed:\n{}\n{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr),
+        );
+    }
+
     #[tokio::test]
     async fn remote_http_drives_the_live_ghostty_vt_parser_and_writer() {
         const ORIGIN: &str = "https://con.example";

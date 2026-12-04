@@ -226,6 +226,7 @@ jobs:
         run: cargo test --locked -p con-core --example program_status_bench
       - name: Browser terminal protocol tests
         run: |
+          cargo test --locked -p con-ghostty --lib packaged_mobile_engine_restores_native_checkpoints -- --ignored
           node --test \
             crates/con-remote/web/input-queue.test.mjs \
             crates/con-remote/web/mobile-worker.test.mjs \

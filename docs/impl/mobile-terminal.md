@@ -184,6 +184,18 @@ Canvas font and color within each paint. With DEC mode 2027 enabled, a joined em
 draw spanning the native cell width. When that mode is off, the browser
 preserves the separate cells and their positions.
 
+Linux CI exercises the packaged WASM with fresh checkpoints from the native
+VT library built in the same Cargo invocation. The Canvas test covers CJK
+cell widths, a color sequence split at a viewport checkpoint, and cursor
+visibility. Run it with Node.js on PATH:
+
+```sh
+cargo test --locked -p con-ghostty --lib packaged_mobile_engine_restores_native_checkpoints -- --ignored
+```
+
+On macOS, add `--features vt-tests` before `--lib` to build the portable
+native parser alongside the embedded one.
+
 ## Portable desktop preview
 
 On Windows and Linux, point a Cloudflare Tunnel protected by a self-hosted
