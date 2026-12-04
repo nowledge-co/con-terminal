@@ -157,8 +157,10 @@ Access redirects an expired login, the browser hides the terminal and provides a
 sign-in action on the original site. Unsent text is available to copy before
 leaving the page.
 
-The Canvas renderer draws each grapheme from Ghostty's cell data at its
-reported column. With DEC mode 2027 enabled, a joined emoji is one glyph
+The browser compiles the Ghostty WASM module once per page. Each live terminal
+mirror gets its own instance and parser state. The Canvas renderer draws each
+grapheme from Ghostty's cell data at its reported column, reusing the assigned
+Canvas font and color within each paint. With DEC mode 2027 enabled, a joined emoji is one glyph
 draw spanning the native cell width. When that mode is off, the browser
 preserves the separate cells and their positions.
 

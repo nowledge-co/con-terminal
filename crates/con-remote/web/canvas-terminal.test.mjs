@@ -13,7 +13,7 @@ const context = {
 };
 const canvas = { width: 0, height: 0, style: {}, getContext: () => context };
 const { TerminalOutput } = await import("./terminal-output.mjs");
-const wasm = await readFile(wasmPath);
+const wasm = await WebAssembly.compile(await readFile(wasmPath));
 const snapshot = await readFile(checkpointPath);
 let mirror;
 const output = new TerminalOutput("810ac448-f356-40ec-a1ac-912dc0c89ce1", async () => {
@@ -48,7 +48,7 @@ try {
   const wide = draws.find(draw => draw[0] === "glyph" && draw[2] === "你");
   const next = draws.find(draw => draw[0] === "glyph" && draw[2] === "好");
   assert.equal(next[3] - wide[3], 16);
-  assert.equal(wide[1], "rgb(204,102,102)");
+  assert.equal(wide[1], "#cc6666");
   // The fixture leaves DEC 2027 off. Respect the individual cells Ghostty
   // gives us, even when their text would form a grapheme if concatenated.
   assert.ok(draws.some(draw => draw[0] === "glyph" && draw[2] === "🧑"));

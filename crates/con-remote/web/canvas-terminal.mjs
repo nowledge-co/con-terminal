@@ -2,7 +2,7 @@ import { SurfaceStream } from "./records.mjs";
 
 // The host supplies VT state and dimensions. CSS can scale this canvas to fit
 // the available screen without changing the terminal's character grid.
-export async function openCanvasTerminal(wasm, canvas, metrics) {
+export async function openCanvasTerminal(module, canvas, metrics) {
   const context = canvas.getContext("2d", { alpha: false });
   if (!context) throw new Error("Canvas 2D is unavailable");
   const { cellWidth, cellHeight, baseline, font } = metrics;
@@ -10,10 +10,15 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
       cellWidth < 1 || cellHeight < 1 || baseline < 0 || baseline > cellHeight) {
     throw new RangeError("Invalid terminal font metrics");
   }
-  const { instance } = await WebAssembly.instantiate(wasm);
+  const instance = await WebAssembly.instantiate(module);
   const api = instance.exports;
   const decoder = new TextDecoder();
-  const view = () => new DataView(api.memory.buffer);
+  let memoryView = new DataView(api.memory.buffer);
+  const view = () => {
+    const memory = api.memory.buffer;
+    if (memoryView.buffer !== memory) memoryView = new DataView(memory);
+    return memoryView;
+  };
   const bytes = (ptr, len) => new Uint8Array(api.memory.buffer, ptr, len);
   const start = api.ghostty_type_json();
   const json = bytes(start, api.memory.buffer.byteLength - start);
@@ -67,12 +72,17 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
   const scratch = alloc(scratchSize);
   const textSize = 1024;
   const text = alloc(textSize);
-  const rgb = ptr => `rgb(${bytes(ptr, 3).join(",")})`;
+  const rgb = ptr => {
+    const memory = view();
+    return (memory.getUint8(ptr) << 16) | (memory.getUint8(ptr + 1) << 8) | memory.getUint8(ptr + 2);
+  };
+  const cssColor = color => `#${color.toString(16).padStart(6, "0")}`;
   const uint16 = (field) => {
     check(api.ghostty_render_state_get(state, field, scratch));
     return view().getUint16(scratch, true);
   };
 
+  const fonts = [font, `bold ${font}`, `italic ${font}`, `italic bold ${font}`];
   const flags = types.GhosttyStyleFlags.bits;
   const hasFlag = (style, name) => (style & (1 << flags[name].lsb)) !== 0;
   const rawLayout = types.GhosttyCellsView.fields;
@@ -167,7 +177,7 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
     check(api.ghostty_render_state_get(state, render.COLORS, scratch));
     const fg = rgb(scratch + colorLayout.fields.foreground.offset);
     const bg = rgb(scratch + colorLayout.fields.background.offset);
-    background = bg;
+    background = cssColor(bg);
     view().setUint32(scratch, cursorLayout.size, true);
     check(api.ghostty_render_state_get(state, render.CURSOR, scratch));
     const cursorField = name => scratch + cursorLayout.fields[name].offset;
@@ -184,13 +194,21 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
     check(api.ghostty_render_state_get(state, render.ROW_ITERATOR, scratch));
 
     let painted = 0;
+    let currentFill;
+    let currentFont;
+    const fill = color => {
+      if (color === currentFill) return;
+      currentFill = color;
+      context.fillStyle = cssColor(color);
+    };
+    context.textBaseline = "alphabetic";
     while (all ? api.ghostty_render_state_row_iterator_next(iterator)
       : api.ghostty_render_state_row_iterator_next_dirty(iterator, scratch)) {
       if (all) check(api.ghostty_render_state_row_get(iterator, rowKinds.VIEWPORT_Y, scratch));
       const row = view().getUint16(scratch, true);
       if (row >= rows) continue;
       const y = row * cellHeight;
-      context.fillStyle = bg;
+      fill(bg);
       context.fillRect(0, y, width, cellHeight);
       const { ptr, count } = rowCells();
       const glyphs = [];
@@ -210,34 +228,36 @@ export async function openCanvasTerminal(wasm, canvas, metrics) {
         let paper = color(cellKinds.BG_COLOR, bg);
         if (has("inverse")) [ink, paper] = [paper, ink];
         if (paper !== bg) {
-          context.fillStyle = paper;
+          fill(paper);
           context.fillRect(x, y, cellWidth, cellHeight);
         }
         if (has("invisible")) continue;
         const value = cellText();
         if (!value) continue;
-        const glyphFont = `${has("italic") ? "italic " : ""}${has("bold") ? "bold " : ""}${font}`;
-        glyphs.push([x, value, ink, glyphFont]);
+        const fontIndex = (has("italic") ? 2 : 0) + (has("bold") ? 1 : 0);
+        glyphs.push([x, value, ink, fontIndex]);
       }
       // Draw glyphs after the backgrounds, so a wide character is never
       // overwritten by its trailing cell's background.
       const drawsCursor = cursor?.y === row && cursor.x < cols;
       if (drawsCursor && cursor.style === cursorStyles.BLOCK) {
-        context.fillStyle = fg;
+        fill(fg);
         context.fillRect(cursor.x * cellWidth, y, cellWidth, cellHeight);
       }
-      context.textBaseline = "alphabetic";
-      for (const [x, value, color, glyphFont] of glyphs) {
-        if (context.font !== glyphFont) context.font = glyphFont;
-        context.fillStyle = drawsCursor && cursor.style === cursorStyles.BLOCK && x === cursor.x * cellWidth ? bg : color;
+      for (const [x, value, color, fontIndex] of glyphs) {
+        if (currentFont !== fontIndex) {
+          currentFont = fontIndex;
+          context.font = fonts[fontIndex];
+        }
+        fill(drawsCursor && cursor.style === cursorStyles.BLOCK && x === cursor.x * cellWidth ? bg : color);
         context.fillText(value, x, y + baseline);
       }
       if (drawsCursor && cursor.style !== cursorStyles.BLOCK) {
         const x = cursor.x * cellWidth;
-        context.fillStyle = fg;
+        fill(fg);
         if (cursor.style === cursorStyles.UNDERLINE) context.fillRect(x, y + cellHeight - 2, cellWidth, 2);
         else if (cursor.style === cursorStyles.BLOCK_HOLLOW) {
-          context.strokeStyle = fg;
+          context.strokeStyle = cssColor(fg);
           context.strokeRect(x + 0.5, y + 0.5, cellWidth - 1, cellHeight - 1);
         } else context.fillRect(x, y, 2, cellHeight);
       }

@@ -304,10 +304,10 @@ function clearSession() {
   setControl(false, false);
 }
 
-function wasmBytes() {
+function wasmModule() {
   wasm ??= fetch("/assets/ghostty-vt.wasm").then(response => {
     if (!response.ok) throw new Error("Could not load the terminal engine");
-    return response.arrayBuffer();
+    return WebAssembly.compileStreaming(response);
   }).catch(error => {
     wasm = undefined;
     throw error;
@@ -336,9 +336,9 @@ async function follow(current) {
     });
   }
   const output = new TerminalOutput(current.id, async () => {
-    const bytes = await wasmBytes();
+    const module = await wasmModule();
     if (signal.aborted) throw new Error("Terminal closed");
-    const mirror = await openCanvasTerminal(bytes, canvas, {
+    const mirror = await openCanvasTerminal(module, canvas, {
       cellWidth: 8, cellHeight: 17, baseline: 13, pixelRatio: devicePixelRatio, font: '14px "Menlo", "Consolas", "PingFang SC", ui-monospace, monospace',
     });
     if (signal.aborted) {
