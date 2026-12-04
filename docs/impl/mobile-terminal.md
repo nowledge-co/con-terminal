@@ -57,6 +57,17 @@ terminal keyboard behavior. A pasted or picked image gets a local preview.
 and pastes a quoted desktop path into the selected terminal. It does not
 submit the command or change the system clipboard.
 
+Codex can turn the pasted image path into a composer attachment. Claude Code
+accepts image paths in a prompt. This keeps the attachment in the selected
+terminal and avoids modifying a clipboard shared by other desktop apps.
+The Kitty clipboard protocol can carry MIME data to clients that opt in.
+Codex's native clipboard-image shortcut currently reads the host clipboard
+through a different path.
+
+[Codex clipboard implementation](https://github.com/openai/codex/blob/main/codex-rs/tui/src/clipboard_paste.rs)
+· [Claude Code image workflows](https://code.claude.com/docs/en/common-workflows#work-with-images)
+· [Kitty clipboard protocol](https://sw.kovidgoyal.net/kitty/clipboard/)
+
 The upload is bound to the device, surface and live input lease. The host
 checks the image header and dimensions, writes a private temporary file,
 and returns a single-use ticket. Its input sequence deduplicates transport
