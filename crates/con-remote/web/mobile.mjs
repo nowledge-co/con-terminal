@@ -1,7 +1,7 @@
 import { openCanvasTerminal } from "./canvas-terminal.mjs";
 import { TerminalControl } from "./terminal-control.mjs";
 import { bindTerminalInput } from "./terminal-input.mjs";
-import { OutputRequestError, TerminalOutput } from "./terminal-output.mjs";
+import { TerminalOutput } from "./terminal-output.mjs";
 import { findSurface, readWorkspace } from "./workspace.mjs";
 
 const ui = Object.fromEntries([
@@ -298,16 +298,11 @@ async function follow(current) {
   let delay = 200;
   while (!signal.aborted) {
     try {
-      await output.connect({ signal });
+      await output.connectSocket({ signal });
       delay = 200;
     } catch (error) {
       if (signal.aborted) return;
-      if (error instanceof OutputRequestError && [401, 403, 404].includes(error.status)) {
-        clearSession();
-        screenMessage("This session is unavailable.");
-        void refreshWorkspace();
-        return;
-      }
+      if (delay === 200) void refreshWorkspace();
       delay = Math.min(delay * 2, 5000);
       connection("retry", "Reconnecting");
       if (canvas.hidden) screenMessage("Waiting for the terminal");

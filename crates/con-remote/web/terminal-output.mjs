@@ -1,5 +1,8 @@
 import { readRecords } from "./records.mjs";
 
+const socketProtocol = "con-terminal-v1";
+const maxQueuedBytes = 5 * 1024 * 1024;
+const connectDeadline = 10_000;
 const recordType = "application/vnd.con.terminal-records.v1";
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
@@ -25,6 +28,106 @@ export class TerminalOutput {
     this.#makeRenderer = makeRenderer;
   }
 
+  async connectSocket({
+    signal, base = location.href, makeSocket = (url, protocol) => new WebSocket(url, protocol),
+  } = {}) {
+    if (this.#connecting) throw new Error("Terminal output is already connected");
+    signal?.throwIfAborted();
+    this.#connecting = true;
+    try {
+      const url = new URL(`/api/surfaces/${this.#surface}/stream`, base);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      const sequence = this.#renderer?.sequence;
+      if (sequence && this.#epoch) {
+        url.searchParams.set("epoch", this.#epoch);
+        url.searchParams.set("sequence", sequence.toString());
+      }
+      const socket = makeSocket(url, socketProtocol);
+      socket.binaryType = "arraybuffer";
+
+      return await new Promise((resolve, reject) => {
+        let done = false;
+        let receivedHello = false;
+        let bytesQueued = 0;
+        let apply = Promise.resolve();
+        const finish = (result, error) => {
+          if (done) return;
+          done = true;
+          clearTimeout(deadline);
+          signal?.removeEventListener("abort", abort);
+          socket.onmessage = socket.onclose = socket.onerror = null;
+          socket.close();
+          if (error) reject(error);
+          else resolve(result);
+        };
+        const fail = message => finish(undefined, new Error(message));
+        const abort = () => finish("disconnected");
+        const deadline = setTimeout(() => fail("Terminal stream timed out"), connectDeadline);
+        signal?.addEventListener("abort", abort, { once: true });
+        socket.onmessage = ({ data }) => {
+          if (done) return;
+          if (!receivedHello) {
+            try {
+              if (socket.protocol !== socketProtocol || typeof data !== "string" || data.length > 128) {
+                throw new Error("Invalid terminal stream handshake");
+              }
+              const { epoch } = JSON.parse(data);
+              if (!uuid.test(epoch ?? "")) throw new Error("Invalid terminal epoch");
+              receivedHello = true;
+              clearTimeout(deadline);
+              apply = this.#prepareRenderer(epoch, () => !done);
+              void apply.catch(error => finish(undefined, error));
+            } catch (error) {
+              finish(undefined, error);
+            }
+            return;
+          }
+          if (!(data instanceof ArrayBuffer) || !data.byteLength) {
+            fail("Invalid terminal stream record");
+            return;
+          }
+          bytesQueued += data.byteLength;
+          if (bytesQueued > maxQueuedBytes) {
+            finish("disconnected");
+            return;
+          }
+          apply = apply.then(() => {
+            bytesQueued -= data.byteLength;
+            if (done) return;
+            if (this.#renderer.accept(new Uint8Array(data)) === "resync") {
+              this.#renderer.dispose?.();
+              this.#renderer = undefined;
+              finish("resync");
+            }
+          });
+          void apply.catch(error => finish(undefined, error));
+        };
+        socket.onclose = () => {
+          if (!receivedHello) {
+            fail("Terminal stream could not open");
+            return;
+          }
+          void apply.then(() => finish("disconnected"), error => finish(undefined, error));
+        };
+        socket.onerror = () => fail("Terminal stream disconnected");
+      });
+    } finally {
+      this.#connecting = false;
+    }
+  }
+
+  async #prepareRenderer(epoch, active = () => true) {
+    if (epoch === this.#epoch && this.#renderer) return;
+    const renderer = await this.#makeRenderer();
+    if (!active()) {
+      renderer.dispose?.();
+      return;
+    }
+    this.#renderer?.dispose?.();
+    this.#renderer = renderer;
+    this.#epoch = epoch;
+  }
+
   async connect({ signal, fetchImpl = fetch } = {}) {
     if (this.#connecting) throw new Error("Terminal output is already connected");
     this.#connecting = true;
@@ -46,15 +149,10 @@ export class TerminalOutput {
         await response.body?.cancel();
         throw new Error("Invalid terminal output response");
       }
-      if (epoch !== this.#epoch || !this.#renderer) {
-        const renderer = await Promise.resolve().then(this.#makeRenderer).catch(async error => {
-          await response.body.cancel().catch(() => {});
-          throw error;
-        });
-        this.#renderer?.dispose?.();
-        this.#renderer = renderer;
-        this.#epoch = epoch;
-      }
+      await this.#prepareRenderer(epoch).catch(async error => {
+        await response.body.cancel().catch(() => {});
+        throw error;
+      });
       for await (const frame of readRecords(response.body)) {
         if (this.#renderer.accept(frame) === "resync") {
           this.#renderer.dispose?.();

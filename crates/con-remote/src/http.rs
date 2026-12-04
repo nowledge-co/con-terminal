@@ -91,6 +91,7 @@ struct DesktopState {
 
 struct OriginState {
     public_origin: String,
+    content_security_policy: HeaderValue,
     access: AccessKeyCache,
     web: web::WebAssets,
     desktop: Mutex<DesktopState>,
@@ -114,8 +115,13 @@ impl RemoteOrigin {
         if parsed.scheme() != "https" || parsed.origin().ascii_serialization() != public_origin {
             return None;
         }
+        let socket_origin = public_origin.replacen("https://", "wss://", 1);
+        let content_security_policy = HeaderValue::from_str(&format!(
+            "default-src 'self'; connect-src 'self' {socket_origin}; img-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        )).ok()?;
         Some(Self(Arc::new(OriginState {
             public_origin: public_origin.into(),
+            content_security_policy,
             access: AccessKeyCache::new(verifier).ok()?,
             web: web::WebAssets::default(),
             desktop: Mutex::new(DesktopState {
@@ -274,6 +280,7 @@ impl RemoteOrigin {
             .route("/api/workspace", post(workspace::list_workspace))
             .route("/api/surfaces/{id}/images", post(images::upload))
             .route("/api/surfaces/{id}/control", post(take_control))
+            .route("/api/surfaces/{id}/stream", get(output::socket))
             .route(
                 "/api/surfaces/{id}/output",
                 post(output::subscribe).layer(DefaultBodyLimit::max(256)),
@@ -283,7 +290,10 @@ impl RemoteOrigin {
                 post(dispatch).layer(DefaultBodyLimit::max(MAX_INPUT_JSON_BYTES)),
             )
             .layer(axum::middleware::from_fn(request_deadline))
-            .layer(axum::middleware::map_response(no_store))
+            .layer(axum::middleware::map_response_with_state(
+                self.clone(),
+                no_store,
+            ))
             .with_state(self.clone());
         let maintenance = tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(20));
@@ -400,7 +410,7 @@ async fn request_deadline(request: Request, next: Next) -> Response {
     }
 }
 
-async fn no_store(mut response: Response) -> Response {
+async fn no_store(State(origin): State<RemoteOrigin>, mut response: Response) -> Response {
     let headers = response.headers_mut();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(
@@ -411,9 +421,10 @@ async fn no_store(mut response: Response) -> Response {
         header::REFERRER_POLICY,
         HeaderValue::from_static("no-referrer"),
     );
-    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
-        "default-src 'self'; img-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-    ));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        origin.0.content_security_policy.clone(),
+    );
     response
 }
 

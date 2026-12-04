@@ -274,6 +274,12 @@ async fn read_record(
 
 #[tokio::test]
 async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
+    use futures::StreamExt;
+    use tokio_tungstenite::{
+        connect_async,
+        tungstenite::{Error, Message, client::IntoClientRequest},
+    };
+
     let fixture: Value = serde_json::from_str(include_str!("../src/fixtures/access.json")).unwrap();
     let verifier = AccessVerifier::new("con-fixture", "con-test").unwrap();
     let origin = RemoteOrigin::new(ORIGIN, verifier, Duration::from_mins(10)).unwrap();
@@ -392,9 +398,8 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
         subscribe(cursor("5")).send().await.unwrap().status(),
         StatusCode::NOT_FOUND
     );
-    let new_epoch = origin
-        .publish_output(surface, Arc::new(RecordingOutput::new()))
-        .unwrap();
+    let replacement = Arc::new(RecordingOutput::new());
+    let new_epoch = origin.publish_output(surface, replacement.clone()).unwrap();
     assert_ne!(new_epoch, epoch);
 
     let mut reattached = subscribe(cursor("5"))
@@ -418,7 +423,56 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
         .unwrap();
     assert_eq!(control.status(), StatusCode::FORBIDDEN);
 
+    let socket_request = |from: &'static str| {
+        let mut request =
+            format!("ws://{address}/api/surfaces/{surface}/stream?epoch={new_epoch}&sequence=1")
+                .into_client_request()
+                .unwrap();
+        let headers = request.headers_mut();
+        headers.insert(header::ORIGIN, from.parse().unwrap());
+        headers.insert(header::COOKIE, cookie.parse().unwrap());
+        headers.insert(
+            "cf-access-jwt-assertion",
+            fixture["valid"].as_str().unwrap().parse().unwrap(),
+        );
+        headers.insert("sec-websocket-protocol", "con-terminal-v1".parse().unwrap());
+        request
+    };
+    assert!(matches!(
+        connect_async(socket_request("https://other.example")).await,
+        Err(Error::Http(response)) if response.status() == StatusCode::FORBIDDEN
+    ));
+    let (mut socket, accepted) = connect_async(socket_request(ORIGIN)).await.unwrap();
+    assert_eq!(
+        accepted.headers()["sec-websocket-protocol"],
+        "con-terminal-v1"
+    );
+    let message = |result: Option<Result<Message, Error>>| result.unwrap().unwrap();
+    let hello = message(socket.next().await);
+    assert_eq!(
+        hello.to_text().unwrap(),
+        json!({"epoch": new_epoch}).to_string()
+    );
+    replacement.append(b"live");
+    let frame = tokio::time::timeout(Duration::from_secs(3), socket.next())
+        .await
+        .unwrap();
+    let Message::Binary(bytes) = message(frame) else {
+        panic!("expected binary terminal record")
+    };
+    assert_eq!(bytes[0], 2);
+    assert_eq!(u64::from_be_bytes(bytes[8..16].try_into().unwrap()), 2);
+    assert_eq!(&bytes[16..], b"live");
+    assert_eq!(
+        read_record(&mut reattached, &mut buffer).await,
+        (2, 2, b"live".to_vec())
+    );
+
     assert!(origin.revoke(device));
+    let closed = tokio::time::timeout(Duration::from_secs(3), socket.next())
+        .await
+        .unwrap();
+    assert!(matches!(message(closed), Message::Close(_)));
     assert!(
         tokio::time::timeout(Duration::from_secs(3), reattached.chunk())
             .await

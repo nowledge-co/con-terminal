@@ -65,3 +65,38 @@ test("a reconnect sends the applied cursor and resets on a new epoch", async () 
   assert.equal(await connect(next, null, [encode(CHECKPOINT, 3n, 10)]), "disconnected");
   assert.deepEqual(seen, [["snapshot", 7], ["data", 8], ["snapshot", 9], ["snapshot", 10]]);
 });
+
+test("a binary WebSocket resumes without losing ordered frames while the renderer starts", async () => {
+  const surface = "810ac448-f356-40ec-a1ac-912dc0c89ce1";
+  const epoch = "0282066d-f111-4b31-8f22-6c148e1b7179";
+  const received = [];
+  let renderers = 0;
+  const output = new TerminalOutput(surface, async () => {
+    renderers++;
+    await Promise.resolve();
+    return new SurfaceStream(
+      snapshot => received.push(["checkpoint", ...snapshot]),
+      data => received.push(["output", ...data]),
+      () => assert.fail("unexpected resize"),
+    );
+  });
+  const connect = (expectedSearch, frames) => output.connectSocket({
+    base: "https://con.example",
+    makeSocket(url, protocol) {
+      assert.equal(url.href, `wss://con.example/api/surfaces/${surface}/stream${expectedSearch}`);
+      assert.equal(protocol, "con-terminal-v1");
+      const socket = { protocol, close() {} };
+      queueMicrotask(() => {
+        assert.equal(socket.binaryType, "arraybuffer");
+        socket.onmessage({ data: JSON.stringify({ epoch }) });
+        for (const frame of frames) socket.onmessage({ data: frame.buffer });
+        socket.onclose();
+      });
+      return socket;
+    },
+  });
+  assert.equal(await connect("", [encode(CHECKPOINT, 1n, 10), encode(OUTPUT, 2n, 11)]), "disconnected");
+  assert.equal(await connect(`?epoch=${epoch}&sequence=2`, [encode(OUTPUT, 3n, 12)]), "disconnected");
+  assert.equal(renderers, 1);
+  assert.deepEqual(received, [["checkpoint", 10], ["output", 11], ["output", 12]]);
+});

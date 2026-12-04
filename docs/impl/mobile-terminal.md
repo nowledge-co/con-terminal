@@ -92,9 +92,15 @@ input. A failed endpoint write invalidates the lease because its effect
 may be uncertain. HTTP retries use the same sequence and lease and receive
 a duplicate acknowledgment without applying the input twice.
 
-The binary output endpoint accepts a cursor with an epoch and decimal
-sequence. It streams a checkpoint for a new epoch or an expired cursor,
-then emits ordered output and resize records. The browser retains the
+The browser opens a binary WebSocket with the `con-terminal-v1` subprotocol.
+The upgrade verifies the same Access identity, device cookie and origin as
+the HTTP API. Its resume cursor carries an epoch and decimal sequence.
+The socket sends a checkpoint for a new epoch or an expired cursor,
+then emits ordered output and resize records. The socket sends keepalive
+pings while idle and closes on revocation. The loopback HTTP output route
+remains available to integration tests. Cloudflare Tunnel can buffer plain
+HTTP streaming responses, so the browser uses WebSocket for live output.
+The browser retains the
 last applied cursor across connections and validates each record before
 passing it to libghostty. An interrupted record never advances that
 cursor. The origin bounds concurrent streams and replay batches, honors
@@ -104,6 +110,8 @@ source wakes subscribers only after committing the matching parser update.
 On the portable backend, the first viewer starts the replay journal for a
 single live parser. Unviewed terminals do not record output. It holds a weak reference to that parser and cannot keep a
 closed terminal alive. Creating another share starts a new journal.
+
+[Cloudflare Tunnel streaming documentation](https://developers.cloudflare.com/tunnel/troubleshooting/#cloudflare-tunnel-is-buffering-my-streaming-response-instead-of-streaming-it-live)
 
 The input endpoint must complete writes synchronously and avoid a callback into
 the origin. Integration with the desktop must observe these semantics at

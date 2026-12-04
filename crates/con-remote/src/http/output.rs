@@ -7,7 +7,10 @@ use std::{
 use axum::{
     Json,
     body::{Body, Bytes},
-    extract::{Path, State},
+    extract::{
+        Path, Query, State, WebSocketUpgrade,
+        ws::{Message, WebSocket},
+    },
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -21,6 +24,9 @@ use super::{Capability, DeviceId, RemoteOrigin, SurfaceInput, device_cookie};
 const STREAM_LIFETIME: Duration = Duration::from_secs(30);
 const REPLAY_BATCH: usize = 8;
 const CONTENT_TYPE: &str = "application/vnd.con.terminal-records.v1";
+const WS_PROTOCOL: &str = "con-terminal-v1";
+const PING_INTERVAL: Duration = Duration::from_secs(12);
+const WRITE_DEADLINE: Duration = Duration::from_secs(5);
 
 #[derive(Clone)]
 pub(super) struct PublishedOutput {
@@ -108,7 +114,62 @@ pub(super) async fn subscribe(
     headers: HeaderMap,
     Json(subscription): Json<Subscription>,
 ) -> Result<Response, StatusCode> {
-    let (assertion, keys_expire) = origin.assertion(&headers).await?;
+    let state = start(origin, surface, &headers, subscription).await?;
+    let epoch = state.output.epoch;
+    let body = Body::from_stream(futures::stream::unfold(state, |mut state| async {
+        let bytes = state.next().await?;
+        Some((Ok::<_, std::convert::Infallible>(bytes), state))
+    }));
+    let mut response = body.into_response();
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static(CONTENT_TYPE));
+    response.headers_mut().insert(
+        "con-terminal-epoch",
+        HeaderValue::from_str(&epoch.to_string()).expect("UUID header"),
+    );
+    Ok(response)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AttachQuery {
+    epoch: Option<Uuid>,
+    sequence: Option<String>,
+}
+
+pub(super) async fn socket(
+    State(origin): State<RemoteOrigin>,
+    Path(surface): Path<Uuid>,
+    Query(query): Query<AttachQuery>,
+    headers: HeaderMap,
+    upgrade: WebSocketUpgrade,
+) -> Result<Response, StatusCode> {
+    let upgrade = upgrade.protocols([WS_PROTOCOL]);
+    if upgrade.selected_protocol().is_none() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let resume = match (query.epoch, query.sequence) {
+        (Some(epoch), Some(sequence)) => Some(Cursor { epoch, sequence }),
+        (None, None) => None,
+        _ => return Err(StatusCode::BAD_REQUEST),
+    };
+    let state = start(origin, surface, &headers, Subscription { resume }).await?;
+    Ok(upgrade
+        .max_frame_size(128)
+        .max_message_size(128)
+        .write_buffer_size(0)
+        .max_write_buffer_size(5 * 1024 * 1024)
+        .on_upgrade(|socket| state.send_socket(socket)))
+}
+
+async fn start(
+    origin: RemoteOrigin,
+    surface: Uuid,
+    headers: &HeaderMap,
+    subscription: Subscription,
+) -> Result<SubscriptionState, StatusCode> {
+    let (assertion, keys_expire) = origin.assertion(headers).await?;
     let max_lifetime = Duration::from_secs(assertion.expires_unix_seconds).saturating_sub(
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -119,7 +180,7 @@ pub(super) async fn subscribe(
     }
     let expires =
         (tokio::time::Instant::now() + max_lifetime.min(STREAM_LIFETIME)).min(keys_expire.into());
-    let credential = device_cookie(&headers).ok_or(StatusCode::UNAUTHORIZED)?;
+    let credential = device_cookie(headers).ok_or(StatusCode::UNAUTHORIZED)?;
     let origin_changed = origin.0.output_changed.subscribe();
     let (device, output) = {
         let desktop = origin.0.desktop.lock().expect("remote desktop state");
@@ -163,8 +224,7 @@ pub(super) async fn subscribe(
             (snapshot.sequence, vec![snapshot])
         }
     };
-    let epoch = output.epoch;
-    let state = SubscriptionState {
+    Ok(SubscriptionState {
         origin,
         device,
         surface,
@@ -175,17 +235,7 @@ pub(super) async fn subscribe(
         sequence,
         pending: records.into(),
         _slot: slot,
-    };
-    let body = Body::from_stream(futures::stream::unfold(state, SubscriptionState::next));
-    let mut response = body.into_response();
-    response
-        .headers_mut()
-        .insert(header::CONTENT_TYPE, HeaderValue::from_static(CONTENT_TYPE));
-    response.headers_mut().insert(
-        "con-terminal-epoch",
-        HeaderValue::from_str(&epoch.to_string()).expect("UUID header"),
-    );
-    Ok(response)
+    })
 }
 
 struct SubscriptionState {
@@ -217,14 +267,40 @@ impl SubscriptionState {
                 .is_some_and(|published| published.epoch == self.output.epoch)
     }
 
-    async fn next(mut self) -> Option<(Result<Bytes, std::convert::Infallible>, Self)> {
+    async fn send_socket(mut self, mut socket: WebSocket) {
+        let epoch = serde_json::json!({ "epoch": self.output.epoch }).to_string();
+        if !self.authorized() || !send(&mut socket, Message::Text(epoch.into())).await {
+            return;
+        }
+        let mut ping =
+            tokio::time::interval_at(tokio::time::Instant::now() + PING_INTERVAL, PING_INTERVAL);
+        loop {
+            let outgoing = tokio::select! {
+                frame = self.next() => match frame {
+                    Some(bytes) => Message::Binary(bytes),
+                    None => break,
+                },
+                incoming = socket.recv() => match incoming {
+                    Some(Ok(Message::Pong(_) | Message::Ping(_))) => continue,
+                    _ => break,
+                },
+                _ = ping.tick() => Message::Ping(Bytes::new()),
+            };
+            if !self.authorized() || !send(&mut socket, outgoing).await {
+                break;
+            }
+        }
+        let _ = send(&mut socket, Message::Close(None)).await;
+    }
+
+    async fn next(&mut self) -> Option<Bytes> {
         loop {
             if !self.authorized() {
                 return None;
             }
             if let Some(frame) = self.pending.pop_front() {
                 self.sequence = frame.sequence;
-                return Some((Ok(Bytes::from(frame.encode())), self));
+                return Some(Bytes::from(frame.encode()));
             }
             // A slow reader that lost its cursor reconnects and gets a
             // checkpoint, without the host buffering every missed record.
@@ -243,4 +319,11 @@ impl SubscriptionState {
             }
         }
     }
+}
+
+async fn send(socket: &mut WebSocket, message: Message) -> bool {
+    matches!(
+        tokio::time::timeout(WRITE_DEADLINE, socket.send(message)).await,
+        Ok(Ok(()))
+    )
 }
