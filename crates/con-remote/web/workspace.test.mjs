@@ -29,3 +29,15 @@ test("denied inventory cannot be mistaken for an empty live workspace", async ()
   });
   assert.deepEqual(result, { status: 401, workspace: null });
 });
+
+
+test("an edge sign-in redirect stops the inventory fetch before credentials can follow it", async () => {
+  const result = await readWorkspace({
+    fetchImpl: async (path, options) => {
+      assert.equal(path, "/api/workspace");
+      assert.equal(options.redirect, "manual");
+      return { type: "opaqueredirect", ok: false, status: 0 };
+    },
+  });
+  assert.deepEqual(result, { status: 0, workspace: null, signInRequired: true });
+});

@@ -87,7 +87,7 @@
     </section>
   </main>
   <main id="setup" class="setup">
-    <section class="pair">
+    <section id="pair-panel" class="pair">
       <span class="icon terminal-icon" aria-hidden="true"></span>
       <h1 id="pair-title">Connect to con</h1>
       <p id="pair-intro">Open a mobile access link from your desktop, or enter its pairing code.</p>
@@ -102,6 +102,15 @@
       </div>
       <button class="quiet-button" id="pair-cancel" type="button" hidden>Cancel pairing</button>
       <p id="pair-error" role="status" hidden></p>
+    </section>
+    <section id="access-gate" class="pair" aria-labelledby="access-heading" hidden>
+      <h1 id="access-heading">Sign in again</h1>
+      <p>Reconnect through Cloudflare Access to open your terminals.</p>
+      <details id="access-draft" hidden>
+        <summary>Copy unsent text before leaving</summary>
+        <textarea id="access-draft-text" aria-label="Unsent text" rows="3" readonly></textarea>
+      </details>
+      <a class="primary-button access-reload" href="/">Continue to sign in</a>
     </section>
   </main>
 </body>

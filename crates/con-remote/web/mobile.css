@@ -155,6 +155,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .pair form { display: grid; gap: 8px; }
 .pair input { font-size: 16px; min-height: 46px; }
 .pair form button { margin-top: 5px; }
+#access-draft { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+#access-draft textarea { margin-top: 7px; font-family: ui-monospace, monospace; }
+.access-reload { display: inline-flex; align-items: center; text-decoration: none; }
 .pair #pair-error { margin: 12px 0 0; }
 .pair-confirmation { display: grid; gap: 4px; padding: 14px 16px; margin-top: 12px; border-radius: 12px; background: var(--fill); color: var(--muted); }
 .pair-confirmation strong { font: 620 26px/1.2 ui-monospace, monospace; letter-spacing: 0.16em; color: var(--ink); }

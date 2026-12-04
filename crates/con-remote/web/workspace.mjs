@@ -3,10 +3,11 @@ export async function readWorkspace({ signal, fetchImpl = fetch } = {}) {
   const response = await fetchImpl("/api/workspace", {
     method: "POST",
     credentials: "same-origin",
-    redirect: "error",
+    redirect: "manual",
     cache: "no-store",
     signal,
   });
+  if (response.type === "opaqueredirect") return { status: 0, workspace: null, signInRequired: true };
   if (!response.ok) return { status: response.status, workspace: null };
   const workspace = await response.json();
   if (!Array.isArray(workspace.windows)) throw new Error("Invalid workspace response");

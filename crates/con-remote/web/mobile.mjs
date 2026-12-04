@@ -6,7 +6,7 @@ import { bindNotifications } from "./notifications.mjs";
 import { findSurface, readWorkspace } from "./workspace.mjs";
 
 const ui = Object.fromEntries([
-  "workspace", "setup", "connection", "sessions-toggle", "session-list", "refresh",
+  "workspace", "setup", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
   "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
   "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
   "input", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
@@ -394,6 +394,21 @@ function showSurface(entry) {
   void follow(current);
 }
 
+function showAccessGate() {
+  const id = session?.id ?? selectedId;
+  clearSession();
+  notifications.reset();
+  ui.setup.hidden = false;
+  ui.workspace.hidden = true;
+  ui["sessions-toggle"].hidden = true;
+  ui["pair-panel"].hidden = true;
+  ui["access-gate"].hidden = false;
+  const draft = retainedDrafts.get(id) ?? "";
+  ui["access-draft-text"].value = draft;
+  ui["access-draft"].hidden = !draft;
+  connection("pair", "Sign-in required");
+}
+
 async function refreshWorkspace({ retry = true } = {}) {
   if (showingInvitation) return;
   if (workspaceTask) return workspaceTask;
@@ -401,6 +416,12 @@ async function refreshWorkspace({ retry = true } = {}) {
     try {
       const result = await readWorkspace();
       if (showingInvitation) return;
+      if (result.signInRequired) {
+        showAccessGate();
+        return;
+      }
+      ui["access-gate"].hidden = true;
+      ui["pair-panel"].hidden = false;
       if (result.status === 401 || result.status === 403) {
         clearSession();
         notifications.reset();
