@@ -196,6 +196,15 @@ impl RemoteOrigin {
             .resolve_pairing(id, approve, Instant::now())
     }
 
+    pub fn paired_devices(&self) -> Vec<crate::PairedDevice> {
+        self.0
+            .desktop
+            .lock()
+            .expect("remote desktop state")
+            .authority
+            .paired_devices(Instant::now())
+    }
+
     pub fn revoke(&self, device: DeviceId) -> bool {
         let mut desktop = self.0.desktop.lock().expect("remote desktop state");
         let DesktopState {

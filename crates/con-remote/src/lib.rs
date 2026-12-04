@@ -110,7 +110,21 @@ pub(crate) enum ClaimResult {
     Paired(DeviceId, Credential),
 }
 
+/// Desktop-only view of a grant. This never contains authentication material.
+pub struct PairedDevice {
+    pub id: DeviceId,
+    pub email: Option<String>,
+    pub confirmation: Option<String>,
+    pub scope: Scope,
+    pub capability: Capability,
+    pub paired_at: Instant,
+    pub expires: Instant,
+}
+
 struct Device {
+    email: Option<String>,
+    confirmation: Option<String>,
+    paired_at: Instant,
     credential: [u8; 32],
     principal: Principal,
     scope: Scope,
@@ -297,9 +311,18 @@ impl Authority {
             return Ok(None);
         };
         let pairing = self.pairing.take().expect("validated pending pairing");
+        let (email, confirmation) = match pairing.approval {
+            PairingApproval::Desktop(Some(claim)) => {
+                (Some(claim.request.email), Some(claim.request.confirmation))
+            }
+            _ => (None, None),
+        };
         self.devices.insert(
             id,
             Device {
+                email,
+                confirmation,
+                paired_at: now,
                 credential: digest(credential.expose()),
                 principal: principal.clone(),
                 scope: pairing.scope,
@@ -342,6 +365,25 @@ impl Authority {
                 && (device.scope == Scope::Host || device.scope == Scope::Surface(surface))
                 && (device.capability == Capability::Control || capability == Capability::View)
         })
+    }
+
+    pub fn paired_devices(&self, now: Instant) -> Vec<PairedDevice> {
+        let mut devices: Vec<_> = self
+            .devices
+            .iter()
+            .filter(|(_, device)| device.expires > now)
+            .map(|(&id, device)| PairedDevice {
+                id,
+                email: device.email.clone(),
+                confirmation: device.confirmation.clone(),
+                scope: device.scope,
+                capability: device.capability,
+                paired_at: device.paired_at,
+                expires: device.expires,
+            })
+            .collect();
+        devices.sort_by_key(|device| (std::cmp::Reverse(device.paired_at), device.id.as_uuid()));
+        devices
     }
 
     pub fn revoke(&mut self, id: DeviceId) -> bool {

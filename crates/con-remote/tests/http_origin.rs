@@ -1013,6 +1013,65 @@ async fn a_signed_phone_claim_requires_desktop_approval_and_the_original_browser
         .unwrap();
     assert_eq!(approved.status(), StatusCode::OK);
     assert!(approved.headers().contains_key(header::SET_COOKIE));
+    let mut devices = host.paired_devices();
+    assert_eq!(devices.len(), 1);
+    let first = devices.pop().unwrap();
+    assert_eq!(first.email.as_deref(), Some("person@example.test"));
+    assert_eq!(
+        first.confirmation.as_deref(),
+        Some(request.confirmation.as_str())
+    );
+    assert_eq!(first.capability, Capability::View);
+    assert_eq!(first.scope, Scope::Host);
+
+    let second_offer = host
+        .offer_pairing(Scope::Host, Capability::Control)
+        .unwrap();
+    let response = attempt("other", second_offer.code.expose(), Some(&proof))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    assert!(host.resolve_pairing(second_offer.id, true));
+    let response = attempt("other", second_offer.code.expose(), Some(&proof))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let second = host.paired_devices().remove(0);
+    assert_eq!(second.email.as_deref(), Some("other@example.test"));
+    assert_eq!(second.capability, Capability::Control);
+    assert!(host.revoke(first.id));
+    assert_eq!(
+        host.paired_devices()
+            .iter()
+            .map(|device| device.id)
+            .collect::<Vec<_>>(),
+        [second.id]
+    );
+
+    for (token, pairing, expected) in [
+        ("browser", &approved, StatusCode::UNAUTHORIZED),
+        ("other", &response, StatusCode::OK),
+    ] {
+        let cookie = pairing.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap();
+        let status = client
+            .post(format!("http://{address}/api/workspace"))
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, cookie)
+            .header("cf-access-jwt-assertion", fixture[token].as_str().unwrap())
+            .send()
+            .await
+            .unwrap()
+            .status();
+        assert_eq!(status, expected);
+    }
+
     assert!(!host.pairing_is_current(request.id));
     assert_eq!(
         attempt("browser", offer.code.expose(), Some(&proof))
