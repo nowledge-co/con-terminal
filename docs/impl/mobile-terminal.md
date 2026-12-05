@@ -159,8 +159,9 @@ origin. The portable desktop build embeds the size-optimized Ghostty WASM
 engine built from the same pinned source as its native VT parser. Narrow screens show the selected terminal with an on-demand
 session list. Wide screens show the list beside the terminal. Browsers
 exposing viewport segments keep the terminal and its controls clear of the hinge.
-The inventory groups terminals by window and tab. Phones use a continuous list
-with compact group headings and a mint selection accent. The session list and
+The inventory groups terminals by window and tab. Phones group tabs into tinted tiles inside each window. The current tab uses
+a green fill, with separate contrast for its selected surface. A floating
+toolbar provides refresh and settings while browsing sessions. The session list and
 terminal share one navigation bar, and settings open as a bottom sheet.
 On phones a single navigation bar holds the accessible session switch, active
 terminal heading and view tools. The terminal fills the width while the
