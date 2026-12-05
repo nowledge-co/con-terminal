@@ -16,6 +16,7 @@ use futures::{FutureExt, StreamExt};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 
+use gpui_component::FocusableExt as _;
 use gpui_component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_component::clipboard::Clipboard;
 use gpui_component::input::InputState;
@@ -1995,7 +1996,7 @@ impl SettingsPanel {
             self.close_confirmation_visible = false;
             self.visible = true;
             self.overlay_motion
-                .set_target(1.0, std::time::Duration::from_millis(220));
+                .set_target(1.0, std::time::Duration::from_millis(180));
             self.refresh_controls_from_config(window, cx);
         }
         cx.notify();
@@ -5035,7 +5036,7 @@ impl SettingsPanel {
                     .child(div().text_color(fg_gpui).child("README")),
             );
 
-        let mut palette_strip = div().flex().h(px(4.0));
+        let mut palette_strip = div().flex().h(px(2.0));
         for idx in 0..16 {
             let c = term_theme.ansi[idx];
             palette_strip = palette_strip.child(div().flex_1().h_full().bg(gpui::rgb(c.to_u32())));
@@ -5054,9 +5055,9 @@ impl SettingsPanel {
             .bg(if is_sel {
                 theme.primary.opacity(0.10)
             } else {
-                theme.muted.opacity(0.04)
+                theme.secondary
             })
-            .hover(|s| s.bg(theme.primary.opacity(0.06)))
+            .hover(|s| s.bg(theme.secondary_active))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, _, cx| {
@@ -5071,7 +5072,7 @@ impl SettingsPanel {
                 div()
                     .flex()
                     .items_center()
-                    .justify_center()
+                    .px(px(8.0))
                     .gap(px(4.0))
                     .min_h(rems(1.75))
                     .text_xs()
@@ -6472,12 +6473,12 @@ impl Render for SettingsPanel {
             for (index, section) in ALL_SECTIONS.iter().enumerate() {
                 self.navigation_motion[index].set_target(
                     if *section == active { 1.0 } else { 0.0 },
-                    std::time::Duration::from_millis(220),
+                    std::time::Duration::from_millis(180),
                 );
             }
             self.rendered_section = active;
             self.section_motion
-                .restart(0.0, 1.0, std::time::Duration::from_millis(220));
+                .restart(0.0, 1.0, std::time::Duration::from_millis(180));
             self.content_scroll_handle
                 .set_offset(point(px(0.0), px(0.0)));
         }
@@ -6564,6 +6565,9 @@ impl Render for SettingsPanel {
             .flex()
             .flex_col()
             .w(sidebar_w)
+            .my(px(8.))
+            .ml(px(8.))
+            .rounded(px(12.))
             .bg(theme
                 .foreground
                 .opacity(if theme.is_dark() { 0.035 } else { 0.025 }))
@@ -6587,6 +6591,8 @@ impl Render for SettingsPanel {
             let fill = selection * if theme.is_dark() { 0.09 } else { 0.065 };
             let mut nav_item = Button::new(SharedString::from(format!("nav-{}", section.label())))
                 .accessibility_label(section.label())
+                .focus_ring(false)
+                .focus_visible(|style| style.border_1().border_color(theme.foreground))
                 .custom(
                     ButtonCustomVariant::new(cx)
                         .color(theme.foreground.opacity(fill))
@@ -6671,24 +6677,10 @@ impl Render for SettingsPanel {
                     .w_full()
                     .min_w_0()
                     .relative()
-                    .top(px(4.0 * (1.0 - section_progress)))
-                    .opacity(0.35 + 0.65 * section_progress)
+                    .top(px(3.0 * (1.0 - section_progress)))
+                    .opacity(0.72 + 0.28 * section_progress)
                     .child(content),
             );
-        let save_button_tint = theme.foreground.opacity(if has_unsaved_changes {
-            if theme.is_dark() { 0.88 } else { 0.82 }
-        } else {
-            if theme.is_dark() { 0.62 } else { 0.52 }
-        });
-        let config_button_tone =
-            theme
-                .foreground
-                .opacity(if theme.is_dark() { 0.66 } else { 0.54 });
-        let save_button_style = ButtonCustomVariant::new(cx)
-            .color(save_button_tint.opacity(if has_unsaved_changes { 0.11 } else { 0.04 }))
-            .foreground(save_button_tint)
-            .hover(save_button_tint.opacity(if has_unsaved_changes { 0.16 } else { 0.04 }))
-            .active(save_button_tint.opacity(if has_unsaved_changes { 0.20 } else { 0.04 }));
         let header_density = ui_density_scale(theme);
         let surface_rounding = if self.standalone { px(0.0) } else { px(12.0) };
         let header_left_padding = if self.standalone && cfg!(target_os = "macos") {
@@ -6790,115 +6782,49 @@ impl Render for SettingsPanel {
                                     .gap(px(10.0))
                                     .flex_shrink_0()
                                     .pr(px(20.0))
-                                    .children((self.standalone && !mobile).then(|| {
-                                        let (icon, label, tone) = if has_unsaved_changes {
-                                            (
-                                                "phosphor/warning.svg",
-                                                "Unsaved",
-                                                theme.warning.opacity(if theme.is_dark() {
-                                                    0.96
-                                                } else {
-                                                    0.92
-                                                }),
-                                            )
-                                        } else {
-                                            (
-                                                "phosphor/check-circle-fill.svg",
-                                                "Saved",
-                                                theme.foreground.opacity(if theme.is_dark() {
-                                                    0.52
-                                                } else {
-                                                    0.42
-                                                }),
-                                            )
-                                        };
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(5.0))
-                                            .min_w(px(64.0))
-                                            .justify_end()
-                                            .px(px(7.0))
-                                            .h(px(24.0))
-                                            .rounded(px(6.0))
-                                            .bg(if has_unsaved_changes {
-                                                theme.warning.opacity(if theme.is_dark() {
-                                                    0.095
-                                                } else {
-                                                    0.070
-                                                })
-                                            } else {
-                                                theme.transparent
-                                            })
-                                            .child(
-                                                svg()
-                                                    .path(icon)
-                                                    .size(ui_icon_px(theme, 12.0))
-                                                    .text_color(tone),
-                                            )
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .line_height(rems(1.0))
-                                                    .font_weight(FontWeight::MEDIUM)
-                                                    .text_color(tone)
-                                                    .whitespace_nowrap()
-                                                    .child(label),
-                                            )
-                                    }))
                                     .child(
-                                        Button::new("settings-open-config")
-                                            .accessibility_label("Open settings file")
-                                            .ghost()
-                                            .small()
-                                            .compact()
-                                            .h(px(28.0 * header_density))
-                                            .w(px(28.0 * header_density))
-                                            .rounded(px(7.0 * header_density))
-                                            .tooltip(format!(
-                                                "Open {}",
-                                                con_paths::CONFIG_FILE_NAME
-                                            ))
-                                            .child(
-                                                svg()
-                                                    .path("phosphor/file-text.svg")
-                                                    .size(ui_icon_px(theme, 15.0))
-                                                    .text_color(config_button_tone),
-                                            )
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.open_configuration_file(cx);
-                                            })),
+                                        crate::dialog_style::action_button(
+                                            Button::new("settings-open-config"),
+                                            cx,
+                                            false,
+                                        )
+                                        .small()
+                                        .accessibility_label("Open settings file")
+                                        .icon(
+                                            Icon::default()
+                                                .path("phosphor/file-code.svg")
+                                                .text_color(theme.muted_foreground),
+                                        )
+                                        .when(!mobile, |button| button.label("Config file"))
+                                        .tooltip(format!("Open {}", con_paths::CONFIG_FILE_NAME))
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.open_configuration_file(cx)
+                                            }),
+                                        ),
                                     )
                                     .children(self.standalone.then(|| {
-                                        Button::new("settings-apply")
+                                        if has_unsaved_changes {
+                                            crate::dialog_style::inset_action(
+                                                Button::new("settings-apply"),
+                                                cx,
+                                            )
+                                            .label("Save changes")
                                             .accessibility_label("Save settings")
-                                            .small()
-                                            .compact()
-                                            .custom(save_button_style)
-                                            .disabled(!has_unsaved_changes)
-                                            .h(px(28.0 * header_density))
-                                            .px(px(10.0 * header_density))
-                                            .rounded(px(8.0 * header_density))
-                                            .gap(px(5.0 * header_density))
-                                            .tooltip("Save settings")
-                                            .child(
-                                                svg()
-                                                    .path("phosphor/check.svg")
-                                                    .size(ui_icon_px(theme, 12.0))
-                                                    .text_color(save_button_tint),
-                                            )
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .line_height(rems(1.0))
-                                                    .font_weight(FontWeight::MEDIUM)
-                                                    .text_color(save_button_tint)
-                                                    .whitespace_nowrap()
-                                                    .child("Save"),
-                                            )
                                             .on_click(cx.listener(|this, _, window, cx| {
-                                                this.save(window, cx);
+                                                this.save(window, cx)
                                             }))
+                                            .into_any_element()
+                                        } else {
+                                            div()
+                                                .id("settings-saved-status")
+                                                .role(gpui::Role::Status)
+                                                .px(px(8.))
+                                                .text_xs()
+                                                .text_color(theme.muted_foreground)
+                                                .child("Saved")
+                                                .into_any_element()
+                                        }
                                     })),
                             ),
                     )
@@ -7002,34 +6928,16 @@ impl Render for SettingsPanel {
                                         })),
                                 )
                                 .child(
-                                    Button::new("settings-close-prompt-save")
-                                        .accessibility_label("Save and Close")
-                                        .small()
-                                        .compact()
-                                        .custom(save_button_style)
-                                        .h(px(26.0 * header_density))
-                                        .px(px(9.0 * header_density))
-                                        .rounded(px(7.0 * header_density))
-                                        .gap(px(5.0 * header_density))
-                                        .dialog_primary(cx)
-                                        .child(
-                                            svg()
-                                                .path("phosphor/check.svg")
-                                                .size(ui_icon_px(theme, 12.0))
-                                                .text_color(save_button_tint),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .line_height(rems(1.0))
-                                                .font_weight(FontWeight::MEDIUM)
-                                                .text_color(save_button_tint)
-                                                .whitespace_nowrap()
-                                                .child("Save and Close"),
-                                        )
-                                        .on_click(cx.listener(|this, _, window, cx| {
+                                    crate::dialog_style::inset_action(
+                                        Button::new("settings-close-prompt-save"),
+                                        cx,
+                                    )
+                                    .label("Save and Close")
+                                    .on_click(cx.listener(
+                                        |this, _, window, cx| {
                                             this.save_and_close(window, cx);
-                                        })),
+                                        },
+                                    )),
                                 ),
                         )
                 }),
@@ -7065,18 +6973,6 @@ impl Render for SettingsPanel {
                     .flex_1()
                     .min_h_0()
                     .child(sidebar)
-                    .child(
-                        div()
-                            .debug_selector(|| "settings-navigation-divider".into())
-                            .w(px(1.0))
-                            .h_full()
-                            .flex_shrink_0()
-                            .bg(theme.foreground.opacity(if theme.is_dark() {
-                                0.10
-                            } else {
-                                0.08
-                            })),
-                    )
                     .child(content_scroll),
             );
 
@@ -7366,8 +7262,7 @@ fn card(theme: &gpui_component::Theme, opacity: f32) -> Div {
         .flex_shrink_0()
         .rounded(px(13.0))
         .overflow_hidden()
-        .bg(gpui::rgb(if theme.is_dark() { 0x232329 } else { 0xffffff })
-            .opacity(opacity.clamp(0.35, 1.0)))
+        .bg(theme.secondary.opacity(opacity.clamp(0.35, 1.0)))
 }
 
 fn row_separator(theme: &gpui_component::Theme) -> Div {
@@ -8334,17 +8229,12 @@ mod tests {
             let navigation = view
                 .debug_bounds("settings-navigation")
                 .expect("navigation");
-            let divider = view
-                .debug_bounds("settings-navigation-divider")
-                .expect("navigation divider");
             let body = view
                 .debug_bounds("settings-content-scroll")
                 .expect("content");
-            assert_eq!(divider.size.width, gpui::px(1.0));
-            assert_eq!(navigation.right(), divider.left());
-            assert_eq!(divider.right(), body.left());
-            assert_eq!(navigation.top(), divider.top());
-            assert_eq!(navigation.bottom(), divider.bottom());
+            assert_eq!(navigation.right(), body.left());
+            assert_eq!(navigation.top(), body.top() + gpui::px(8.0));
+            assert_eq!(navigation.bottom(), body.bottom() - gpui::px(8.0));
 
             let title = view
                 .debug_bounds("settings-window-title")

@@ -2,13 +2,21 @@
 
 ## Desktop selection and actions
 
-Desktop navigation follows the mobile canvas, ink and accent palette. The terminal determines light or dark mode and keeps its own ANSI colors. Settings groups sit on porcelain in light mode and graphite in dark mode.
+Desktop navigation, Settings and the window surround take their background, ink and accent from the resolved terminal theme, including custom colours and changes within one appearance mode. Mobile and desktop share the hierarchy of materials.
 
-The sidebar’s current session uses a shallow blue-to-lilac fill drawn inside the existing selection geometry. Respect a user-assigned tab color in both rail and list. Use the shared theme-relative tint for settings groups, palette input and disclosure feedback. Reserve semantic danger ink for destructive actions. Keep native terminal backing, clipping and resize timing independent of chrome materials.
+The sidebar’s current session uses a shallow wash of the current theme accent drawn inside the existing selection geometry. Respect a user-assigned tab color in both rail and list. Use the shared theme-relative tint for settings groups, palette input and disclosure feedback. Reserve semantic danger ink for destructive actions. Keep native terminal backing, clipping and resize timing independent of chrome materials.
 
-Start the vertical sidebar at the caption color and carry a quiet lilac tint toward its foot. Keep both gradient stops at the native backing opacity. The compact flyout uses the same tint on an opaque base. Use the larger stacked-pane illustration once in the multi-pane detail header, leaving individual rows free for their own process identities.
+In tab details, give the identity mark its own small inset, sized to the actual icon stack. Keep the session name and activity on one line when space permits, with the directory below. Theme samples retain their own terminal palette inside the preview. Their captions and selection marks use the surrounding Settings theme. In About, keep the product name, version and build channel together beside the app icon. The native window title can identify an individual build.
+
+Shade the outer edge of the vertical sidebar lightly with the theme accent and finish on the exact canvas surround colour at the terminal-facing edge. Keep both gradient stops at the native backing opacity. The compact flyout uses the same tint on an opaque base. Use the larger stacked-pane illustration once in the multi-pane detail header, leaving individual rows free for their own process identities.
 
 The file tree uses the same selection material, keeping indentation and disclosure targets fixed. See [mobile materials and posture](mobile/DESIGN.md) for the phone counterpart.
+
+Settings navigation sits inside the window canvas with an 8-point inset and rounded ends. Carry the same canvas behind the title bar and around the navigation rather than outlining the columns. Section changes share a 180ms transition with the navigation selection. Keep incoming text readable during the transition and respect Reduce Motion.
+
+In mobile setup the monitor-and-phone illustration shows what will be connected. Reserve that illustration for the invitation entry, leaving QR codes on an uninterrupted white field. Use short permission labels, directional carets for disclosures and an outbound glyph for external destinations. Keep build metadata on its own baseline and retain keyboard focus feedback for destination actions.
+
+Use the same toolbar slot to show saved state or offer Save changes. Keep the configuration file action distinct. On a coloured group, an inset action uses a shallow vertical shift within a single theme hue, dark readable ink in light mode and light ink in dark mode. Its clipboard glyph changes to a tick after copying.
 
 Place view-only phone pairing beside the saved Mobile Access configuration. Both permission levels are available in the Workspace menu and terminal context menu. Present view-only and control invitations as distinct actions with the same approval flow as the command palette.
 
@@ -101,14 +109,14 @@ user-authored tab labels; only abbreviate path-shaped generated headings.
 
 ### Settings navigation and dialog actions
 
-- Settings section changes use a short 220ms content fade with 4pt relative settling and independently
+- Settings section changes use a short 180ms content fade with 3pt relative settling and independently
   retained navigation-fill transitions. Rapid switching retargets the existing
   selection motion. Explicitly notify the settings entity on each next frame;
   requesting a frame alone does not invalidate a cached render. Reduce Motion resolves immediately. Keep the floating
   settings frame size fixed across sections; reset only the content scroll,
   preserving unsaved edits and the existing Save/Discard behavior.
 - Con-authored dialog actions use `dialog_style::DialogButtonStyle` over
-  gpui-component buttons: system typography, 32pt scaled height, 8pt scaled
+  gpui-component buttons: system typography, 32pt scaled height, 10pt scaled
   rounding, and borderless, shadowless opacity fills. Primary actions carry
   a restrained theme-accent fill; destructive actions retain semantic danger color.
   Preserve the component's focus ring, disabled handling and keyboard behavior.

@@ -225,7 +225,7 @@ impl SettingsPanel {
         let warning = cx.theme().warning;
         let page = section_content(
             "Configuration",
-            "Your terminal settings, in one place.",
+            "Open your active file or import terminal settings from Ghostty.",
             cx.theme(),
         )
         .w_full()
@@ -256,22 +256,28 @@ impl SettingsPanel {
                         .flex_wrap()
                         .gap_2()
                         .child(
-                            Button::new("configuration-open")
-                                .dialog_secondary(cx)
-                                .small()
-                                .label("Open File")
-                                .on_click(
-                                    cx.listener(|this, _, _, cx| this.open_configuration_file(cx)),
-                                ),
+                            crate::dialog_style::action_button(
+                                Button::new("configuration-open"),
+                                cx,
+                                true,
+                            )
+                            .small()
+                            .label("Open File")
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.open_configuration_file(cx)),
+                            ),
                         )
                         .child(
-                            Button::new("configuration-folder")
-                                .dialog_secondary(cx)
-                                .small()
-                                .label("Open Folder")
-                                .on_click(|_, _, cx| {
-                                    cx.reveal_path(&con_paths::app_config_dir());
-                                }),
+                            crate::dialog_style::action_button(
+                                Button::new("configuration-folder"),
+                                cx,
+                                false,
+                            )
+                            .small()
+                            .label("Open Folder")
+                            .on_click(|_, _, cx| {
+                                cx.reveal_path(&con_paths::app_config_dir());
+                            }),
                         ),
                 ),
         );
@@ -355,14 +361,17 @@ impl SettingsPanel {
                     .flex_wrap()
                     .gap_2()
                     .child(
-                        Button::new("configuration-choose")
-                            .dialog_secondary(cx)
-                            .small()
-                            .label("Choose File…")
-                            .disabled(blocked)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.choose_configuration_source(window, cx)
-                            })),
+                        crate::dialog_style::action_button(
+                            Button::new("configuration-choose"),
+                            cx,
+                            false,
+                        )
+                        .small()
+                        .label("Choose File…")
+                        .disabled(blocked)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.choose_configuration_source(window, cx)
+                        })),
                     )
                     .child(
                         Button::new("configuration-rescan")

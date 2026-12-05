@@ -125,8 +125,7 @@ use con_core::session::{
 use con_core::workspace_layout::WorkspaceLayout;
 use gpui::*;
 use gpui_component::ActiveTheme;
-#[cfg(target_os = "macos")]
-use gpui_component::link::Link;
+
 use workspace::ConWorkspace;
 
 use crate::startup_args::StartupArgs;
@@ -1434,13 +1433,12 @@ fn about_panel_version_detail() -> String {
             _ => channel.to_string(),
         }
     } else {
-        format!("Build {build} • {channel}")
+        format!("{channel} (build {build})")
     }
 }
 
 #[cfg(target_os = "macos")]
 struct AboutView {
-    app_name: String,
     version: String,
     version_detail: String,
     icon_asset: SharedString,
@@ -1451,92 +1449,86 @@ impl Render for AboutView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let repo_url = "https://github.com/nowledge-co/con-terminal";
-        let detail_surface = theme.secondary_active.opacity(0.34);
-        let quiet_text = theme.muted_foreground;
-        let muted_text = theme.muted_foreground;
-
         div()
             .size_full()
             .bg(theme.background)
+            .text_color(theme.foreground)
             .font_family(theme.font_family.clone())
-            .px(px(28.0))
-            .py(px(28.0))
+            .px(px(32.))
+            .py(px(30.))
             .child(
                 div()
                     .size_full()
                     .flex()
                     .flex_col()
-                    .items_center()
                     .justify_center()
-                    .gap(px(14.0))
-                    .child(
-                        div().size(px(88.0)).p(px(2.0)).child(
-                            img(self.icon_asset.clone())
-                                .size_full()
-                                .object_fit(ObjectFit::Contain),
-                        ),
-                    )
+                    .gap(px(20.))
                     .child(
                         div()
                             .flex()
-                            .flex_col()
                             .items_center()
-                            .max_w(px(310.0))
-                            .gap(px(5.0))
+                            .gap(px(14.))
                             .child(
-                                div()
-                                    .text_size(px(26.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(self.app_name.clone()),
+                                img(self.icon_asset.clone())
+                                    .size(px(60.))
+                                    .object_fit(ObjectFit::Contain),
                             )
                             .child(
                                 div()
-                                    .text_size(px(14.0))
-                                    .line_height(relative(1.35))
-                                    .text_align(TextAlign::Center)
-                                    .text_color(quiet_text)
-                                    .child("A GPU-accelerated terminal with AI harness."),
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(2.))
+                                    .child(
+                                        div()
+                                            .text_size(px(27.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child("con"),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_wrap()
+                                            .items_baseline()
+                                            .gap(px(10.))
+                                            .text_size(px(12.))
+                                            .text_color(theme.muted_foreground)
+                                            .child(format!("Version {}", self.version))
+                                            .child(self.version_detail.clone()),
+                                    ),
                             ),
                     )
                     .child(
                         div()
-                            .px(px(12.0))
-                            .py(px(7.0))
-                            .rounded(px(999.0))
-                            .bg(detail_surface)
-                            .font_family(theme.mono_font_family.clone())
-                            .text_size(px(11.5))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme.foreground.opacity(0.8))
-                            .child(format!("{} • {}", self.version, self.version_detail)),
+                            .text_size(px(15.))
+                            .line_height(relative(1.4))
+                            .child("A GPU-accelerated terminal with a built-in AI agent."),
                     )
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(16.0))
-                            .child(
-                                Link::new("about-website")
-                                    .href("https://con.nowledge.co")
-                                    .text_size(px(12.5))
-                                    .child("con.nowledge.co"),
-                            )
-                            .child(
-                                Link::new("about-repo")
-                                    .href(repo_url)
-                                    .text_size(px(12.5))
-                                    .child("GitHub"),
-                            ),
+                            .child(crate::dialog_style::destination(
+                                "about-website",
+                                "Website",
+                                "https://con.nowledge.co",
+                                cx,
+                            ))
+                            .child(crate::dialog_style::destination(
+                                "about-repo",
+                                "GitHub",
+                                repo_url,
+                                cx,
+                            )),
                     )
                     .child(
                         div()
                             .flex()
                             .flex_col()
-                            .items_center()
+                            .items_start()
                             .gap(px(3.0))
-                            .text_align(TextAlign::Center)
                             .text_size(px(11.5))
-                            .text_color(muted_text)
+                            .text_color(theme.muted_foreground)
                             .child("Copyright © 2026 Nowledge Labs, Inc.")
                             .child("Built with the con community."),
                     ),
@@ -1557,14 +1549,12 @@ fn show_about_window(cx: &mut App) {
         ..Default::default()
     };
 
-    let app_name = about_panel_name();
     let version = app_display_version();
     let version_detail = about_panel_version_detail();
     let icon_asset = SharedString::from(app_icon::current_asset());
 
     if let Err(err) = cx.open_window(options, move |window, cx| {
         let about = cx.new(|_| AboutView {
-            app_name: app_name.clone(),
             version: version.clone(),
             version_detail: version_detail.clone(),
             icon_asset: icon_asset.clone(),

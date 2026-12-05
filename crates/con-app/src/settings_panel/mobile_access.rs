@@ -1,8 +1,8 @@
 //! The desktop setup form for phone pairing.
 use super::*;
-use crate::mobile_qr::{action_button, surface, terminal_mark};
+use crate::dialog_style::action_button;
+use crate::mobile_qr::{surface, terminal_mark};
 use con_core::config::MobileAccessConfig;
-use gpui_component::link::Link;
 
 const SETUP_GUIDE: &str = "https://con.nowledge.co/docs/mobile-access/";
 
@@ -283,19 +283,30 @@ impl SettingsPanel {
         let ink = theme.foreground;
         let muted = theme.muted_foreground;
         let copy_setup = div().debug_selector(|| "mobile-setup-copy".into()).child(
-            action_button(Button::new("copy-mobile-setup"), cx, true)
-                .label(if fields.prompt_copied {
-                    "Prompt copied"
-                } else {
-                    "Copy setup prompt"
-                })
-                .on_click(cx.listener(|this, _, _, cx| {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(SETUP_PROMPT.to_owned()));
-                    if let Some(fields) = &mut this.mobile_access_fields {
-                        fields.prompt_copied = true;
-                    }
-                    cx.notify();
-                })),
+            crate::dialog_style::inset_action(
+                Button::new("copy-mobile-setup").icon(
+                    Icon::default()
+                        .path(if fields.prompt_copied {
+                            "phosphor/check.svg"
+                        } else {
+                            "phosphor/clipboard-text.svg"
+                        })
+                        .text_color(ink),
+                ),
+                cx,
+            )
+            .label(if fields.prompt_copied {
+                "Prompt copied"
+            } else {
+                "Copy setup prompt"
+            })
+            .on_click(cx.listener(|this, _, _, cx| {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(SETUP_PROMPT.to_owned()));
+                if let Some(fields) = &mut this.mobile_access_fields {
+                    fields.prompt_copied = true;
+                }
+                cx.notify();
+            })),
         );
         let invite = |id: &'static str, label, capability| {
             let view_only = capability == con_remote::Capability::View;
@@ -324,7 +335,7 @@ impl SettingsPanel {
                 })))
         };
         let description = if !configured {
-            "Ask your local agent to set up an HTTPS tunnel, or enter an existing tunnel in Connection settings."
+            "Copy the setup prompt into your local agent to connect this computer. Already have a tunnel? Open Connection settings."
         } else if saved_matches {
             "Scan with your phone’s camera, then approve the matching code here."
         } else {
@@ -338,22 +349,23 @@ impl SettingsPanel {
             .when(configured, |row| {
                 row.child(invite(
                     "mobile-pair-view",
-                    "View only…",
+                    "View only",
                     con_remote::Capability::View,
                 ))
                 .child(invite(
                     "mobile-pair-control",
-                    "With control…",
+                    "View and control",
                     con_remote::Capability::Control,
                 ))
             })
             .when(!configured, |row| {
-                row.child(copy_setup).child(
-                    Link::new("mobile-access-guide")
-                        .href(SETUP_GUIDE)
-                        .text_sm()
-                        .child("Setup guide"),
-                )
+                row.child(copy_setup)
+                    .child(crate::dialog_style::destination(
+                        "mobile-access-guide",
+                        "Setup guide",
+                        SETUP_GUIDE,
+                        cx,
+                    ))
             });
         let host = Url::parse(&saved.origin)
             .ok()
@@ -366,7 +378,6 @@ impl SettingsPanel {
             .items_start()
             .gap(px(16.))
             .when(compact, |row| row.flex_col().gap(px(10.)))
-            .child(terminal_mark(if compact { 42. } else { 54. }))
             .child(
                 div()
                     .flex_1()
@@ -406,6 +417,12 @@ impl SettingsPanel {
                                 .child("Control lets you type and open new tabs or panes."),
                         )
                     }),
+            )
+            .child(
+                gpui::img("mobile-pair.webp")
+                    .size(px(if compact { 64. } else { 100. }))
+                    .flex_none()
+                    .object_fit(gpui::ObjectFit::Contain),
             );
         let mut companions = div().flex().gap(px(8.)).when(compact, |row| row.flex_col());
         for (platform, id) in [
@@ -474,6 +491,15 @@ impl SettingsPanel {
         let disclosure = |id: &'static str, label: &'static str, open: bool| {
             action_button(Button::new(id), cx, false)
                 .small()
+                .icon(
+                    Icon::default()
+                        .path(if open {
+                            "phosphor/caret-down.svg"
+                        } else {
+                            "phosphor/caret-right.svg"
+                        })
+                        .text_color(muted),
+                )
                 .label(label)
                 .accessibility_label(if open {
                     label.to_string()
@@ -500,7 +526,7 @@ impl SettingsPanel {
                                     if fields.show_connection {
                                         "Hide connection settings"
                                     } else {
-                                        "Connection settings…"
+                                        "Connection settings"
                                     },
                                     fields.show_connection,
                                 )
@@ -520,7 +546,7 @@ impl SettingsPanel {
                             row.child(
                                 action_button(Button::new("manage-mobile-devices"), cx, false)
                                     .small()
-                                    .label("Paired devices…")
+                                    .label("Paired devices")
                                     .on_click(cx.listener(|_, _, _, cx| {
                                         cx.emit(MobileAccessRequested::ManageDevices)
                                     })),
@@ -550,7 +576,7 @@ impl SettingsPanel {
                                 if fields.show_advanced {
                                     "Hide advanced settings"
                                 } else {
-                                    "Advanced settings…"
+                                    "Advanced settings"
                                 },
                                 fields.show_advanced,
                             )

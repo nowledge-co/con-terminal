@@ -2623,7 +2623,7 @@ fn multi_pane_hover_content(session: &SessionEntry, window: &mut Window, cx: &mu
     let layer = layer.read(cx).clone();
     layer.read(cx).clear();
     let size = ui_icon_px(&theme, 14.0);
-    let secondary = theme.popover.blend(theme.foreground.opacity(0.60));
+    let secondary = theme.muted_foreground;
     let shared_directory = session
         .pane_details
         .first()
@@ -2745,7 +2745,7 @@ fn multi_pane_hover_content(session: &SessionEntry, window: &mut Window, cx: &mu
         .flex()
         .flex_col()
         .rounded(px(10.0))
-        .bg(theme.popover)
+        .bg(theme.popover.blend(theme.foreground.opacity(0.045)))
         .font_family(theme.font_family.clone())
         .child(
             div()
@@ -2877,7 +2877,7 @@ fn sidebar_hover_content(session: &SessionEntry, window: &mut Window, cx: &mut A
             .child(layer)
             .into_any_element()
     });
-    let secondary = theme.popover.blend(theme.foreground.opacity(0.60));
+    let secondary = theme.muted_foreground;
     let mut header = div()
         .debug_selector(|| "tab-hover-summary".into())
         .flex_shrink_0()
@@ -2893,13 +2893,24 @@ fn sidebar_hover_content(session: &SessionEntry, window: &mut Window, cx: &mut A
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .child(crate::assets::tab_identity_group(
-                    icons,
-                    ui_icon_px(theme, 16.0),
-                    theme.foreground,
-                    false,
-                    theme,
-                ))
+                .child(
+                    div()
+                        .h(ui_px(theme, 27.))
+                        .px(ui_px(theme, 5.5))
+                        .flex_none()
+                        .rounded(px(7.))
+                        .bg(theme.primary.opacity(0.09))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(crate::assets::tab_identity_group(
+                            icons,
+                            ui_icon_px(theme, 16.0),
+                            theme.foreground,
+                            false,
+                            theme,
+                        )),
+                )
                 .child(
                     div()
                         .debug_selector(|| "tab-hover-name".into())
@@ -3032,7 +3043,7 @@ fn sidebar_hover_content(session: &SessionEntry, window: &mut Window, cx: &mut A
         .flex()
         .flex_col()
         .rounded(px(10.0))
-        .bg(theme.popover)
+        .bg(theme.popover.blend(theme.foreground.opacity(0.045)))
         .font_family(theme.font_family.clone())
         .child(header)
         .when(has_body, |view| view.child(content))
