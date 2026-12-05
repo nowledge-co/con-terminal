@@ -155,6 +155,26 @@ type SplitDragCallback = std::sync::Arc<dyn Fn(SplitId, f32, &mut Window, &mut A
 type SurfaceCallback = std::sync::Arc<dyn Fn(SurfaceId, &mut Window, &mut App) + 'static>;
 type PaneCallback = std::sync::Arc<dyn Fn(PaneId, &mut Window, &mut App) + 'static>;
 
+#[derive(Debug, Clone, Copy)]
+pub enum PaneDirection {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+impl PaneDirection {
+    fn axis(self) -> SplitDirection {
+        match self {
+            Self::Left | Self::Right => SplitDirection::Horizontal,
+            Self::Up | Self::Down => SplitDirection::Vertical,
+        }
+    }
+    fn positive(self) -> bool {
+        matches!(self, Self::Right | Self::Down)
+    }
+}
+
 /// Split direction for pane layout
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SplitDirection {
@@ -1385,6 +1405,78 @@ impl PaneTree {
         }
         Self::collect_pane_bounds(&self.root, bounds, &mut result);
         result
+    }
+
+    pub fn neighbor(&self, bounds: Bounds<Pixels>, direction: PaneDirection) -> Option<PaneId> {
+        let panes = self.pane_bounds(bounds);
+        let project = |b: &Bounds<Pixels>| {
+            let x = (b.left().as_f32(), b.right().as_f32());
+            let y = (b.top().as_f32(), b.bottom().as_f32());
+            if direction.axis() == SplitDirection::Horizontal {
+                (x, y)
+            } else {
+                (y, x)
+            }
+        };
+        let (_, focused) = panes.iter().find(|(id, _)| *id == self.focused_pane_id)?;
+        let ((start, end), (near, far)) = project(focused);
+        let mut best = None;
+        let mut longest = 0.0;
+        for (id, candidate) in &panes {
+            if *id == self.focused_pane_id {
+                continue;
+            }
+            let ((a, b), (c, d)) = project(candidate);
+            let gap = if direction.positive() {
+                a - end
+            } else {
+                start - b
+            };
+            let overlap = far.min(d) - near.max(c);
+            // Split geometry leaves a one-point divider. Tree order breaks equal overlaps.
+            if (gap - 1.0).abs() < 0.01 && overlap > longest {
+                best = Some(*id);
+                longest = overlap;
+            }
+        }
+        best
+    }
+
+    pub fn resize_focused_split(&mut self, direction: PaneDirection) -> bool {
+        if self.zoomed_pane_id.is_some() || self.dragging.is_some() {
+            return false;
+        }
+        fn nearest_ratio(
+            node: &mut PaneNode,
+            id: PaneId,
+            axis: SplitDirection,
+        ) -> Option<&mut f32> {
+            let PaneNode::Split {
+                direction,
+                ratio,
+                first,
+                second,
+                ..
+            } = node
+            else {
+                return None;
+            };
+            let child = if PaneTree::contains_leaf(first, id) {
+                first
+            } else {
+                second
+            };
+            nearest_ratio(child, id, axis).or_else(|| (*direction == axis).then_some(ratio))
+        }
+        let Some(ratio) = nearest_ratio(&mut self.root, self.focused_pane_id, direction.axis())
+        else {
+            return false;
+        };
+        let delta = if direction.positive() { 0.05 } else { -0.05 };
+        let next = (*ratio + delta).clamp(0.05, 0.95);
+        let changed = next != *ratio;
+        *ratio = next;
+        changed
     }
 
     pub fn zoomed_pane_id(&self) -> Option<PaneId> {
@@ -5632,6 +5724,38 @@ mod tests {
             next_split_id: 1,
             dragging: None,
         }
+    }
+
+    #[::core::prelude::v1::test]
+    fn keyboard_panes_follow_shared_edges_and_resize_only_the_local_divider() {
+        use PaneDirection::*;
+        let mut tree = simple_two_pane_tree();
+        if let PaneNode::Split { second, .. } = &mut tree.root {
+            **second = PaneNode::Split {
+                split_id: 1,
+                direction: SplitDirection::Vertical,
+                first: Box::new(empty_leaf(1)),
+                second: Box::new(empty_leaf(2)),
+                ratio: 0.25,
+            };
+        }
+        let bounds = Bounds::new(point(px(17.), px(23.)), size(px(700.), px(400.)));
+        assert_eq!(tree.neighbor(bounds, Right), Some(2));
+        assert_eq!(tree.neighbor(bounds, Left), None);
+        tree.focused_pane_id = 1;
+        assert_eq!(tree.neighbor(bounds, Down), Some(2));
+        let before = tree.pane_bounds(bounds);
+        assert!(tree.resize_focused_split(Down));
+        let after = tree.pane_bounds(bounds);
+        assert_eq!(before[0], after[0]);
+        assert!(after[1].1.size.height > before[1].1.size.height);
+        for _ in 0..20 {
+            tree.resize_focused_split(Down);
+        }
+        assert!(!tree.resize_focused_split(Down));
+        tree.zoomed_pane_id = Some(1);
+        assert_eq!(tree.neighbor(bounds, Left), None);
+        assert!(!tree.resize_focused_split(Up));
     }
 
     #[::core::prelude::v1::test]

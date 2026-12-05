@@ -440,6 +440,52 @@ impl ConWorkspace {
         cx.notify();
     }
 
+    pub(super) fn keyboard_focus_pane(
+        &mut self,
+        direction: crate::pane_tree::PaneDirection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.has_active_tab() || self.is_modal_open(cx) {
+            return;
+        }
+        let tree = &self.tabs[self.active_tab].pane_tree;
+        let Some(bounds) = self
+            .pane_content_bounds
+            .lock()
+            .ok()
+            .and_then(|guard| *guard)
+        else {
+            return;
+        };
+        let Some(target) = tree.neighbor(bounds, direction) else {
+            return;
+        };
+        if let Some(surface) = tree.active_surface_id_for_pane(target) {
+            self.focus_surface_in_active_tab(surface, window, cx);
+        } else {
+            self.focus_pane_in_active_tab(target, window, cx);
+            self.save_session(cx);
+        }
+    }
+
+    pub(super) fn keyboard_resize_pane(
+        &mut self,
+        direction: crate::pane_tree::PaneDirection,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.has_active_tab()
+            && !self.is_modal_open(cx)
+            && self.tabs[self.active_tab]
+                .pane_tree
+                .resize_focused_split(direction)
+        {
+            self.save_session(cx);
+            cx.notify();
+        }
+    }
+
     pub(super) fn split_right(
         &mut self,
         _: &SplitRight,

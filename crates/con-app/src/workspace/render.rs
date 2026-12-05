@@ -1419,7 +1419,20 @@ impl Render for ConWorkspace {
             .font_family(theme.mono_font_family.clone());
 
         root = root
-            .key_context("ConWorkspace")
+            .key_context(
+                if self.has_active_tab()
+                    && !is_modal_open
+                    && self.tabs[self.active_tab].pane_tree.pane_count() > 1
+                    && self.tabs[self.active_tab]
+                        .pane_tree
+                        .zoomed_pane_id()
+                        .is_none()
+                {
+                    "ConWorkspace SplitLayout"
+                } else {
+                    "ConWorkspace"
+                },
+            )
             .on_drag_move::<DraggedTab>(cx.listener(
                 |this, event: &gpui::DragMoveEvent<DraggedTab>, win, cx| {
                     if this.close_confirmation.is_some() {
@@ -1645,6 +1658,30 @@ impl Render for ConWorkspace {
             .on_action(cx.listener(Self::close_tab))
             .on_action(cx.listener(Self::close_pane))
             .on_action(cx.listener(Self::toggle_pane_zoom))
+            .on_action(cx.listener(|this, _: &crate::FocusPaneLeft, window, cx| {
+                this.keyboard_focus_pane(crate::pane_tree::PaneDirection::Left, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &crate::FocusPaneRight, window, cx| {
+                this.keyboard_focus_pane(crate::pane_tree::PaneDirection::Right, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &crate::FocusPaneUp, window, cx| {
+                this.keyboard_focus_pane(crate::pane_tree::PaneDirection::Up, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &crate::FocusPaneDown, window, cx| {
+                this.keyboard_focus_pane(crate::pane_tree::PaneDirection::Down, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &crate::ResizePaneLeft, window, cx| {
+                this.keyboard_resize_pane(crate::pane_tree::PaneDirection::Left, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &crate::ResizePaneRight, window, cx| {
+                this.keyboard_resize_pane(crate::pane_tree::PaneDirection::Right, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &crate::ResizePaneUp, window, cx| {
+                this.keyboard_resize_pane(crate::pane_tree::PaneDirection::Up, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &crate::ResizePaneDown, window, cx| {
+                this.keyboard_resize_pane(crate::pane_tree::PaneDirection::Down, window, cx)
+            }))
             .on_action(cx.listener(Self::split_right))
             .on_action(cx.listener(Self::split_down))
             .on_action(cx.listener(Self::split_left))

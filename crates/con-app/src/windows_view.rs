@@ -1677,23 +1677,7 @@ impl GhosttyView {
         }
         let keystroke = &event.keystroke;
 
-        if crate::terminal_shortcuts::key_down_starts_action_binding(
-            event,
-            window,
-            &crate::TogglePaneZoom,
-        ) || crate::terminal_shortcuts::key_down_starts_action_binding(
-            event,
-            window,
-            &crate::FocusFiles,
-        ) || crate::terminal_shortcuts::key_down_starts_action_binding(
-            event,
-            window,
-            &crate::SearchFiles,
-        ) || crate::terminal_shortcuts::key_down_starts_action_binding(
-            event,
-            window,
-            &crate::FindInTerminal,
-        ) {
+        if crate::terminal_shortcuts::workspace_binding_starts(event, window) {
             return false;
         }
 
