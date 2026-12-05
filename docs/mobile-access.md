@@ -8,6 +8,11 @@ Mobile Access is a web preview for supported desktop builds. Look for
 **Mobile Access** under **Settings → General** on the computer that runs con.
 Keep that computer awake, with con and its Tunnel connector running. The phone browser renders the same running terminal using Ghostty. You can start in Safari or Chrome.
 
+On Android 9 or later, [download the signed companion APK](https://con.nowledge.co/download/android)
+to save a desktop address and check for updates in the app. On iPhone or iPad,
+open the invitation in Safari. Invited TestFlight testers can also scan from the
+iOS companion.
+
 If you use an agent to help with first-time setup, install the Mobile Access
 skill in its workspace:
 
