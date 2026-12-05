@@ -1,30 +1,27 @@
 //! Shared material, actions and pixel-aligned codes for phone pairing.
-use gpui::{Bounds, IntoElement, Styled as _, canvas, fill, point, px, rgb, size};
+use gpui::{
+    Bounds, InteractiveElement as _, IntoElement, Styled as _, canvas, fill, point, px, rgb, size,
+};
 use qrcode::{Color, QrCode};
 use std::sync::Arc;
 
 use gpui_component::{
-    ActiveTheme as _, Theme,
+    ActiveTheme as _, FocusableExt as _, Theme,
     button::{Button, ButtonCustomVariant, ButtonVariants as _},
 };
 
-/// The web companion uses daylight blue and lilac around its terminal artwork.
-/// Mix them into the local surface so a custom theme retains its luminance.
+/// Give the invitation a broad, low-contrast wash. The terminal artwork carries
+/// the saturated colour; controls and secondary panels have neutral surfaces.
 pub(crate) fn surface(theme: &Theme, prominent: bool) -> gpui::Background {
-    let dark = theme.is_dark();
     let base = theme.popover.alpha(1.);
-    let strength = match (dark, prominent) {
-        (true, true) => 0.47,
-        (false, true) => 0.46,
-        (true, false) => 0.19,
-        (false, false) => 0.17,
-    };
-    let blue = gpui::rgb(if dark { 0x586ea4 } else { 0xb5d3ff });
-    let lilac = gpui::rgb(if dark { 0x845d88 } else { 0xe3c4ed });
+    if !prominent {
+        return base.blend(theme.foreground.opacity(0.035)).into();
+    }
+    let tint = gpui::rgb(if theme.is_dark() { 0x818ca5 } else { 0xbac7db });
     gpui::linear_gradient(
         116.,
-        gpui::linear_color_stop(base.blend(blue.opacity(strength).into()), 0.),
-        gpui::linear_color_stop(base.blend(lilac.opacity(strength * 0.86).into()), 1.),
+        gpui::linear_color_stop(base.blend(tint.opacity(0.21).into()), 0.),
+        gpui::linear_color_stop(base.blend(tint.opacity(0.08).into()), 1.),
     )
 }
 
@@ -37,23 +34,40 @@ pub(crate) fn terminal_mark(side: f32) -> impl IntoElement {
 pub(crate) fn action_button(button: Button, cx: &gpui::App, prominent: bool) -> Button {
     let theme = cx.theme();
     let ink = theme.foreground;
-    let press = theme
-        .popover
-        .blend(ink.opacity(if theme.is_dark() { 0.18 } else { 0.10 }));
-    button
+    let paper = theme.popover;
+    let (label, face, hover, pressed) = if prominent {
+        (
+            paper,
+            ink,
+            ink.blend(paper.opacity(0.12)),
+            ink.blend(paper.opacity(0.20)),
+        )
+    } else {
+        (
+            ink,
+            gpui::transparent_black(),
+            ink.opacity(0.065),
+            ink.opacity(0.12),
+        )
+    };
+    let button = button
         .custom(
             ButtonCustomVariant::new(cx)
-                .foreground(ink)
-                .color(theme.popover)
-                .hover(press)
-                .active(press.blend(ink.opacity(0.06)))
+                .foreground(label)
+                .color(face)
+                .hover(hover)
+                .active(pressed)
                 .shadow(false),
         )
-        .bg(surface(theme, prominent))
-        .text_color(ink)
+        .focus_ring(false);
+    // The component tints the resting custom background towards transparent.
+    // A primary action needs an opaque face for its reversed label.
+    let button = if prominent { button.bg(face) } else { button };
+    button
+        .focus_visible(|style| style.underline())
         .h(px(34.))
-        .px(px(13.))
-        .rounded(px(11.))
+        .px(px(if prominent { 14. } else { 10. }))
+        .rounded(px(9.))
         .font_weight(gpui::FontWeight::MEDIUM)
 }
 

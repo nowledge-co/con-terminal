@@ -283,13 +283,18 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .pair-confirmation { margin-top: 18px; }
 #pair-number {
   display: block; padding: 14px 6px; border-radius: 16px; text-align: center;
-  color: var(--current-ink); background: var(--current-surface); box-shadow: var(--current-edge);
+  color: var(--ink); background: var(--fill);
   font: 540 clamp(26px, 8vw, 36px)/1.25 ui-monospace, monospace;
   font-variant-numeric: tabular-nums; letter-spacing: .06em; word-spacing: .12em; white-space: nowrap;
 }
 .pair-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.pair #pair-cancel, .pair #pair-sessions { min-height: 44px; margin-top: 4px; color: var(--muted); }
-.pair :is(#pair-cancel,#pair-sessions) { width: 100%; }
+.pair :is(#pair-cancel,#pair-sessions) {
+  width: 100%; min-height: 44px; margin-top: 4px;
+  background: transparent; color: var(--muted); font-size: 14px; font-weight: 550;
+}
+@media (hover: hover) {
+  .pair :is(#pair-cancel,#pair-sessions):hover { text-decoration: underline; text-underline-offset: .2em; }
+}
 @media (max-height: 480px) and (orientation: landscape) {
   .setup { padding-block: 12px; }
   .setup .pair { width: min(100%, 560px); padding: 16px 22px; }
@@ -1291,7 +1296,13 @@ body[data-phone-terminal] .single-surface .session .session-glyph {
 .pair .pair-mark { border-radius: 15px; box-shadow: var(--current-edge); }
 .pair #pair-another { width: 100%; }
 .pair #code { width: 100%; padding-inline: 14px; border-radius: 14px; background: var(--base); color: var(--ink); }
-.pair :is(#pair-button,#pair-another,.access-reload) { min-height: 46px; border-radius: 15px; background: var(--tool-key); color: var(--current-ink); box-shadow: var(--tool-relief); }
+.pair :is(#pair-button,#pair-another,.access-reload) {
+  min-height: 46px; border-radius: 13px; background: var(--ink); color: var(--paper);
+  font-size: 15px; font-weight: 600;
+}
+.pair :is(button,a,input,textarea):focus-visible {
+  outline: 2px solid var(--ink); outline-offset: 2px;
+}
 
 .connection:is([data-state="connecting"],[data-state="retry"]) { color: var(--muted); }
 @media (prefers-reduced-motion: no-preference) {
@@ -1302,7 +1313,7 @@ body[data-phone-terminal] .single-surface .session .session-glyph {
   @keyframes connection-pulse { to { opacity: .35; } }
 }
 
-.text-selection #selection-text:focus-visible, .pair #code:focus-visible {
+.text-selection #selection-text:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--ink) 55%, var(--tile-lilac));
   outline-offset: -2px;
 }
@@ -1313,7 +1324,8 @@ body[data-phone-terminal] .terminal-actions:has(#draft-editor:focus-visible) {
   box-shadow: var(--tool-relief), inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, var(--rim));
 }
 @media (forced-colors: active) {
-  .text-selection #selection-text:focus-visible, .pair #code:focus-visible { outline-color: Highlight; }
+  .text-selection #selection-text:focus-visible, .pair :is(button,a,input,textarea):focus-visible { outline-color: Highlight; }
+  .pair :is(#pair-button,#pair-another,.access-reload) { border: 1px solid ButtonText; }
 }
 
 /* A single session reads as one porcelain row. Carry selection in its emblem. */
