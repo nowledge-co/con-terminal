@@ -3,19 +3,17 @@ use std::{sync::Arc, time::Duration};
 
 use con_remote::{Capability, PairingRequest, http::RemoteOrigin};
 use gpui::{
-    App, AppContext as _, Bounds, ClipboardItem, Context, FocusHandle, FontWeight,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    StatefulInteractiveElement as _, Styled as _, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowOptions, canvas, div, fill, point, px, rgb, size,
+    App, AppContext as _, ClipboardItem, Context, FocusHandle, FontWeight, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowOptions, div, px, size,
 };
 use gpui_component::{ActiveTheme as _, button::Button};
-use qrcode::{Color, QrCode};
+use qrcode::QrCode;
 use uuid::Uuid;
 
-use crate::dialog_style::DialogButtonStyle as _;
+use crate::mobile_qr::{action_button, surface, terminal_mark};
 
 const QR_SIZE: f32 = 188.;
-const QUIET_ZONE: usize = 4;
 
 struct Invitation {
     origin: RemoteOrigin,
@@ -68,7 +66,7 @@ pub(super) fn open(
     cx: &mut App,
 ) -> anyhow::Result<()> {
     let (invitation, qr) = Invitation::issue(origin, base, capability)?;
-    let bounds = WindowBounds::centered(size(px(400.), px(448.)), cx);
+    let bounds = WindowBounds::centered(size(px(456.), px(460.)), cx);
     cx.open_window(
         WindowOptions {
             titlebar: Some(gpui::TitlebarOptions {
@@ -77,7 +75,7 @@ pub(super) fn open(
                 traffic_light_position: None,
             }),
             window_bounds: Some(bounds),
-            window_min_size: Some(size(px(400.), px(448.))),
+            window_min_size: Some(size(px(456.), px(460.))),
             window_background: WindowBackgroundAppearance::Opaque,
             ..Default::default()
         },
@@ -155,48 +153,6 @@ impl MobilePairing {
     }
 }
 
-fn qr_view(code: Arc<QrCode>) -> impl IntoElement {
-    let edge = code.width() + 2 * QUIET_ZONE;
-    canvas(
-        move |bounds, window, _| {
-            let scale = window.scale_factor();
-            let module = ((f32::from(bounds.size.width) * scale) / edge as f32).floor() / scale;
-            let outer = px(module * edge as f32);
-            let snap = |value: f32| px((value * scale).round() / scale);
-            let origin = point(
-                snap(f32::from(
-                    bounds.origin.x + (bounds.size.width - outer) / 2.,
-                )),
-                snap(f32::from(
-                    bounds.origin.y + (bounds.size.height - outer) / 2.,
-                )),
-            );
-            (origin, outer, px(module))
-        },
-        {
-            move |_, (origin, outer, module), window, _| {
-                window.paint_quad(fill(Bounds::new(origin, size(outer, outer)), rgb(0xffffff)));
-                for row in 0..code.width() {
-                    for column in 0..code.width() {
-                        if code[(column, row)] == Color::Dark {
-                            let top_left = origin
-                                + point(
-                                    module * (column + QUIET_ZONE) as f32,
-                                    module * (row + QUIET_ZONE) as f32,
-                                );
-                            window.paint_quad(fill(
-                                Bounds::new(top_left, size(module, module)),
-                                rgb(0x100f0f),
-                            ));
-                        }
-                    }
-                }
-            }
-        },
-    )
-    .size(px(QR_SIZE))
-}
-
 impl Render for MobilePairing {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
@@ -206,16 +162,18 @@ impl Render for MobilePairing {
             Capability::View => "View only",
             Capability::Control => "View and control",
         };
-        let close = Button::new("cancel-phone-pairing")
-            .label(if self.expired {
+        let close = action_button(
+            Button::new("cancel-phone-pairing").label(if self.expired {
                 "Done"
             } else if self.request.is_some() {
                 "Decline"
             } else {
                 "Cancel invitation"
-            })
-            .dialog_secondary(cx)
-            .on_click(|_, window, _| window.remove_window());
+            }),
+            cx,
+            false,
+        )
+        .on_click(|_, window, _| window.remove_window());
         let access_detail = match self.capability {
             Capability::View => "Read terminal output on this computer.",
             Capability::Control => "Read output, type in terminals and create tabs or panes.",
@@ -227,9 +185,32 @@ impl Render for MobilePairing {
                 .gap(px(5.))
                 .child(
                     div()
-                        .text_size(px(21.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(heading),
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(terminal_mark(41.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .text_size(px(21.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(heading),
+                                )
+                                .child(
+                                    div().truncate().text_xs().text_color(muted).child(
+                                        self.invitation
+                                            .link
+                                            .host_str()
+                                            .unwrap_or_default()
+                                            .to_owned(),
+                                    ),
+                                ),
+                        ),
                 )
                 .child(div().text_sm().text_color(muted).child(subheading))
         };
@@ -237,7 +218,7 @@ impl Render for MobilePairing {
             (
                 fields(
                     "Invitation ended",
-                    "Open Mobile Access in Settings and choose Invite to view or Invite with control to start again.",
+                    "Open a new invitation from the phone button in con.",
                 ),
                 None,
             )
@@ -256,7 +237,7 @@ impl Render for MobilePairing {
                 .gap(px(11.))
                 .p(px(15.))
                 .rounded(px(12.))
-                .bg(foreground.opacity(0.05))
+                .bg(surface(theme, true))
                 .child(div().text_xs().text_color(muted).child("Verification code"))
                 .child(
                     div()
@@ -310,13 +291,15 @@ impl Render for MobilePairing {
                 .gap(px(10.))
                 .child(card),
                 Some(
-                    Button::new("allow-phone")
-                        .label(match self.capability {
+                    action_button(
+                        Button::new("allow-phone").label(match self.capability {
                             Capability::View => "Allow viewing",
                             Capability::Control => "Allow control",
-                        })
-                        .dialog_primary(cx)
-                        .on_click(allow),
+                        }),
+                        cx,
+                        true,
+                    )
+                    .on_click(allow),
                 ),
             )
         } else {
@@ -332,41 +315,30 @@ impl Render for MobilePairing {
             });
             (
                 fields(
-                    "Scan your invitation",
-                    "Use your phone’s camera. You’ll confirm its request here before it can connect.",
+                    "Pair in a browser",
+                    "Scan with your phone’s camera to open con in Safari or Chrome. No app needed.",
                 )
-                .child(
-                    div()
-                        .flex()
-                        .justify_center()
-                        .py(px(9.))
-                        .mt(px(5.))
-                        .rounded(px(12.))
-                        .bg(foreground.opacity(0.035))
-                        .child(
-                            div()
-                                .id("invitation-qr").role(gpui::Role::Image).aria_label("Pairing invitation QR code; Copy invitation link is also available")
-                                .debug_selector(|| "phone-pairing-code".into())
-                                .child(qr_view(Arc::clone(&self.qr))),
-                        ),
-                )
-                .child(
-                    div().flex().items_center().justify_between().gap(px(5.)).mt(px(4.))
-                        .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(permission))
-                        .child(Button::new("change-invite-permission")
-                            .label(match self.capability { Capability::View => "Invite with control instead", Capability::Control => "Invite to view instead" })
-                            .dialog_secondary(cx)
-                            .on_click(cx.listener(|view, _, window, cx| view.change_permission(window, cx)))),
-                )
-                .child(div().text_xs().text_color(muted).child(access_detail)),
-                Some(
-                    Button::new("copy-phone-link")
-                        .label(if self.copied {
-                            "Link copied"
-                        } else {
-                            "Copy invitation link"
-                        })
-                        .dialog_secondary(cx)
+                .child(div().flex().items_center().gap(px(14.)).mt(px(6.))
+                    .p(px(10.)).rounded(px(16.)).bg(surface(theme, true))
+                    .child(div().flex_none().p(px(2.)).rounded(px(10.)).bg(gpui::white())
+                        .child(div().id("invitation-qr").role(gpui::Role::Image)
+                            .aria_label("Private pairing QR code. You can also copy the invitation link.")
+                            .debug_selector(|| "phone-pairing-code".into())
+                            .child(crate::mobile_qr::qr_view(Arc::clone(&self.qr), QR_SIZE))))
+                    .child(div().flex().flex_col().flex_1().min_w_0().gap(px(5.))
+                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(permission))
+                        .child(div().text_xs().text_color(muted).child(access_detail))
+                        .child(div().mt(px(5.)).child(action_button(Button::new("change-invite-permission")
+                            .label(match self.capability { Capability::View => "Switch to control", Capability::Control => "Switch to view only" }), cx, false)
+                            .on_click(cx.listener(|view, _, window, cx| view.change_permission(window, cx)))))))
+                .child(div().flex().items_center().gap(px(7.)).mt(px(8.))
+                    .child(div().flex_1().text_sm().font_weight(FontWeight::MEDIUM).child("Get the app"))
+                    .child(action_button(Button::new("get-ios-companion").label("iPhone & iPad"), cx, false)
+                        .on_click(|_, _, cx| crate::settings_panel::open_ios_download(cx)))
+                    .child(action_button(Button::new("get-android-companion").label("Android"), cx, false)
+                        .on_click(|_, _, cx| crate::settings_panel::open_android_download(cx)))),
+                Some(action_button(Button::new("copy-phone-link")
+                        .label(if self.copied { "Link copied" } else { "Copy invitation link" }), cx, true)
                         .on_click(copy),
                 ),
             )
