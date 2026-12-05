@@ -627,50 +627,50 @@ body[data-phone-terminal] {
   .list-header h2 { font-size: 21px; font-weight: 560; letter-spacing: -.025em; }
   .tree { padding: 8px 0 calc(74px + env(safe-area-inset-bottom)); }
   .workspace-window {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
-    background: var(--paper); border-radius: 25px; padding: 7px;
-    box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact), 0 5px 12px -4px var(--lift);
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
   }
-  .workspace-window + .workspace-window { margin-top: 12px; }
-  .window-label { grid-column: 1 / -1; margin: 10px 10px 8px; color: var(--ink); font-size: 18px; font-weight: 520; letter-spacing: -.02em; }
+  .workspace-window + .workspace-window { margin-top: 22px; }
+  .window-label {
+    grid-column: 1 / -1; margin: 0 6px 1px; color: var(--muted);
+    font-size: 14px; font-weight: 570; letter-spacing: .005em;
+  }
   .workspace-tab {
-    display: grid; grid-template-columns: minmax(0, 1fr); align-content: start;
-    min-width: 0; margin: 0; padding: 8px; border-radius: 18px; --tile: var(--tile-blue);
-    background: radial-gradient(ellipse at 4% 0%, color-mix(in srgb, var(--paper) 24%, transparent), transparent 67%),
-      linear-gradient(165deg, var(--tile) 4%, color-mix(in srgb, var(--tile) 36%, var(--paper)) 98%);
-    box-shadow: inset 0 1px var(--rim), inset 0 -1px 1px var(--lift);
+    display: grid; grid-template-columns: minmax(0, 1fr); align-content: end;
+    min-width: 0; margin: 0; padding: 8px; border-radius: 19px;
+    background: var(--paper);
+    box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact), 0 3px 9px -5px var(--lift);
   }
-  .workspace-tab:nth-of-type(even) { --tile: var(--tile-lilac); }
-  .workspace-tab:has(.open-pane-previews), .workspace-tab:has(.surface-stack),
-  .workspace-tab:only-of-type { grid-column: 1 / -1; }
-  .workspace-tab:has(.session[aria-current="true"]) { --tile: var(--tile-green); }
-  .tab-label { margin: 6px 7px 9px; color: var(--ink); font-size: clamp(20px, 5.7vw, 25px); line-height: 1.12; letter-spacing: -.035em; font-weight: 490; }
-  .open-pane-previews { margin: 0; color: var(--muted); font-size: 13px; font-weight: 500; }
+  .workspace-tab:has(.surface-stack), .workspace-tab:only-of-type,
+  .workspace-tab:has(.open-pane-previews) { grid-column: 1 / -1; }
+  .workspace-tab .tab-label {
+    margin: 7px 6px 10px; color: var(--ink); line-height: 1.16;
+    font-size: 17px; font-weight: 540; letter-spacing: -.018em;
+  }
+  .workspace-tab:has(.session[aria-current="true"]) {
+    background: radial-gradient(ellipse at 94% 0%, var(--tile-lilac), transparent 63%),
+      linear-gradient(155deg, color-mix(in srgb, var(--tile-blue) 72%, var(--paper)), var(--paper) 96%);
+  }
   .workspace-pane { grid-column: 1 / -1; min-width: 0; }
   .workspace-tab:has(.open-pane-previews) {
-    grid-template-columns: minmax(80px, .85fr) minmax(0, 1.8fr); gap: 4px 7px;
+    grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px;
   }
-  .workspace-tab:has(.open-pane-previews) .tab-label { grid-column: 1 / -1; }
-  .workspace-tab:has(.open-pane-previews) .workspace-pane { grid-column: 2; }
+  .workspace-tab:has(.open-pane-previews) .tab-label {
+    font-size: 23px; font-weight: 520; margin: 8px 7px;
+  }
   .open-pane-previews {
-    grid-column: 1; grid-row: 2 / span 2; align-self: start;
-    display: grid; justify-items: center; gap: 2px; padding: 0 0 7px;
+    grid-column: 2; grid-row: 1; display: flex; align-items: center;
+    gap: 4px; min-height: 48px; padding: 0 7px; color: var(--ink); font-size: 12px;
   }
   .open-pane-previews::before {
-    content: ""; width: min(100%, 88px); height: 76px;
+    content: ""; width: 39px; height: 39px;
     background: url("/assets/session-panes.webp") center / contain no-repeat;
   }
-  .workspace-tab:not(:has(.open-pane-previews)):has(.tab-label)::before {
-    content: ""; height: 57px; margin: 4px 8px 2px;
-    background: url("/assets/session-terminal.webp") left center / contain no-repeat;
+  .surface-stack {
+    display: grid; gap: 1px; padding: 0; overflow: hidden;
+    border-radius: 12px; background: var(--rule);
   }
-  .workspace-tab:not(:has(.open-pane-previews)) + .workspace-tab:not(:has(.open-pane-previews))::before {
-    display: none;
-  }
-  .workspace-tab:not(:has(.open-pane-previews)) + .workspace-tab:not(:has(.open-pane-previews)) {
-    align-content: space-between;
-  }
-  .surface-stack { background: transparent; padding: 0; }
+  .surface-stack .session { margin: 0; border-radius: 0; background: var(--paper); }
+  .surface-stack .session[aria-current="true"] { background: color-mix(in srgb, var(--tile-blue) 14%, var(--paper)); }
   .session {
     position: relative; min-height: 46px; gap: 9px; background: var(--tile-row);
     padding-inline: 8px 17px; border-radius: 12px; font-size: 14px; font-weight: 430;
@@ -789,12 +789,12 @@ body[data-phone-terminal] {
   #view-options-list .icon-button::before { display: none; }
   #view-options-list .icon-button::after { content: attr(aria-label); }
   .workspace:not([data-navigating]) .terminal {
-    margin: 2px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
-    border-radius: 20px; padding: 3px;
-    background: linear-gradient(150deg, var(--paper), var(--tile-blue) 65%, var(--tile-lilac));
-    box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact), 0 4px 10px -3px var(--lift);
+    margin: 0 max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    border-radius: 0 0 22px 22px; padding: 0 3px 3px;
+    background: var(--paper);
+    box-shadow: 0 2px 3px var(--contact), 0 5px 14px -6px var(--lift);
   }
-  .screen { border-radius: 17px; padding-inline: 8px; }
+  .screen { border-radius: 14px 14px 18px 18px; padding-inline: 8px; }
   .terminal-actions:has(> :not([hidden])) {
     background: var(--base); border-radius: 15px; margin-top: 3px; padding: 3px 5px;
   }
@@ -802,7 +802,7 @@ body[data-phone-terminal] {
 
 /* Float the tools on the title rail so every terminal row remains touchable. */
 body[data-phone-terminal] {
-  .session-switch:not([aria-expanded="true"]) .icon { --symbol: url("/assets/sidebar-simple.svg"); color: var(--ink); }
+
   #current-panes .icon { --symbol: url("/assets/caret-down.svg"); transform: none; }
   .terminal-header .view-tools {
     position: relative; isolation: isolate;
@@ -820,4 +820,33 @@ body[data-phone-terminal] {
     transform: rotate(90deg); color: var(--ink);
   }
   .terminal-header .keyboard-icon { color: var(--ink); }
+}
+
+/* The session identity and its canvas share a single framed surface. */
+body[data-phone-terminal]:not(:has(.workspace[data-navigating])) .masthead:has(.terminal-header) {
+  margin: max(5px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
+  padding: 0 5px 0 2px; min-height: 49px; border-radius: 22px 22px 0 0;
+  background: linear-gradient(110deg, var(--paper) 6%, color-mix(in srgb, var(--tile-blue) 19%, var(--paper)) 71%, color-mix(in srgb, var(--tile-lilac) 26%, var(--paper)));
+  box-shadow: inset 0 1px var(--rim);
+}
+body[data-phone-terminal] {
+  .masthead .terminal-header { min-height: 49px; }
+  .terminal-header .heading { padding-inline-start: 34px; }
+  .terminal-header .heading::before {
+    content: ""; position: absolute; inset-inline-start: -1px; top: 50%; translate: 0 -50%;
+    width: 31px; height: 34px; pointer-events: none;
+    background: url("/assets/session-terminal.webp") center / contain no-repeat;
+  }
+  .terminal-header h1 { font-size: 16px; font-weight: 590; letter-spacing: -.012em; }
+  .terminal-header p { margin-top: 0; font-size: 11px; }
+  .session-switch:not([aria-expanded="true"]) .icon {
+    --symbol: url("/assets/caret-down.svg"); transform: rotate(90deg); width: 18px; height: 18px; color: var(--ink);
+  }
+  .workspace-tab:not(:has(.session[aria-current="true"])) .session { background: var(--fill); }
+  .workspace-tab:not(:has(.tab-label, .open-pane-previews, .surface-stack)) { padding: 3px; }
+  .workspace-tab:not(:has(.tab-label, .open-pane-previews, .surface-stack)) .session { background: transparent; }
+}
+@media (max-width: 359px) {
+  body[data-phone-terminal] .terminal-header .heading { padding-inline-start: 0; }
+  body[data-phone-terminal] .terminal-header .heading::before { display: none; }
 }
