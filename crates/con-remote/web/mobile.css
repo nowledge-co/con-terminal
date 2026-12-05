@@ -591,7 +591,7 @@ body[data-phone-terminal] .composer:has([data-composing]) .key-row,
   --symbol: url("/assets/arrow-up-bold.svg"); transform: rotate(180deg);
 }
 /* Handheld chrome has its own palette and a continuous list surface. */
-body:has(.workspace:not([hidden])) {
+body {
   --base: #f3f2f5;
   --tile-blue: #afcefb;
   --tile-lilac: #f4d8f5;
@@ -781,7 +781,7 @@ body[data-phone-terminal] {
   .key-row, .compose-row, .compose-row:focus-within { background: transparent; }
 
 }
-:root[data-scheme="dark"] body:has(.workspace:not([hidden])) {
+:root[data-scheme="dark"] body {
   --base: #15151a;
   --tile-blue: #293448;
   --tile-lilac: #392f43;
@@ -1223,11 +1223,42 @@ body[data-phone-terminal] .pane-preview-open > .pane-caption {
 .pane-caption-label { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 
 /* One reading surface for a terminal selection; keep actions outside the text. */
-.text-selection { background: var(--paper); border-radius: 20px; box-shadow: var(--current-edge); }
-.selection-top, .selection-bottom { min-height: 44px; padding-inline: 16px 8px; }
-.selection-top h2 { font: 600 16px/1.25 system-ui; letter-spacing: -.02em; }
-.selection-top button, .selection-bottom button, #recover-draft { color: var(--accent); }
-.text-selection textarea { border: 0; padding: 12px 16px; background: var(--base); }
+body {
+  --tool-glass: linear-gradient(150deg, var(--paper), color-mix(in srgb, var(--paper) 80%, var(--tile-blue)));
+  --tool-key: linear-gradient(145deg, color-mix(in srgb, var(--accent) 85%, var(--tile-blue)), var(--accent));
+}
+.text-selection {
+  margin: 2px; padding: 4px; border-radius: 19px;
+  background: var(--tool-glass); box-shadow: var(--current-edge);
+}
+.selection-top, .selection-bottom { min-height: 48px; padding-inline: 12px 4px; }
+.selection-top h2 { display: flex; align-items: center; gap: 8px; font: 600 16px/1.25 system-ui; letter-spacing: -.025em; }
+.selection-top h2::before {
+  content: ""; width: 20px; height: 20px; background: var(--current-ink);
+  mask: url("/assets/selection-all.svg") center / contain no-repeat;
+}
+.text-selection #selection-text {
+  min-width: 0; margin: 0; padding: 14px; border: 0; border-radius: 15px;
+  color: var(--ink); background: var(--paper); caret-color: var(--accent);
+  box-shadow: inset 0 1px 2px var(--contact); line-height: 1.55;
+}
+#selection-text::selection { color: var(--ink); background: color-mix(in srgb, var(--tile-blue) 70%, var(--accent)); }
+.terminal .text-selection #selection-done { color: var(--accent); background: transparent; box-shadow: none; }
+body .workspace .terminal .text-selection #selection-copy:not(:disabled),
+body[data-phone-terminal] .workspace .terminal #composer #editable-draft #insert-draft:not(:disabled) {
+  padding-inline: 14px; border-radius: 15px; color: var(--on-accent);
+  background: var(--tool-key); box-shadow: var(--current-edge);
+}
+#recover-draft { color: var(--accent); }
+body[data-phone-terminal] .terminal-actions:has(.composer[data-input-open]) { padding: 4px; border-radius: 20px; }
+body[data-phone-terminal] .terminal .composer[data-input-open] #write-draft,
+body[data-phone-terminal] .terminal .composer[data-input-open] #choose-image {
+  border-radius: 15px; background: var(--tool-glass); color: var(--current-ink); box-shadow: var(--current-edge);
+}
+body[data-phone-terminal] .composer[data-input-open] .key { border-radius: 10px; background: var(--tool-glass); box-shadow: var(--current-edge); }
+body[data-phone-terminal] .composer[data-input-open] .key[aria-pressed="true"],
+body[data-phone-terminal] .terminal .composer[data-input-open] .key.enter { background: var(--current-surface); color: var(--current-ink); }
+body[data-phone-terminal] .composer[data-input-open] { column-gap: 4px; }
 #drafts { padding: 8px 12px; border-radius: 14px; color: var(--ink); background: var(--paper); }
 #drafts summary { padding-block: 5px; font-weight: 550; }
 #draft-text { width: 100%; margin: 4px 0; background: var(--base); border: 0; border-radius: 8px; }
@@ -1239,4 +1270,21 @@ body[data-phone-terminal] .workspace-tab.single-surface {
 body[data-phone-terminal] .workspace-tab.single-surface:has([aria-current="true"]) { background: var(--current-surface); }
 body[data-phone-terminal] .single-surface .session .session-glyph {
   width: 32px; height: 32px; border-radius: 10px; background: var(--paper); box-shadow: var(--current-edge);
+}
+
+.setup .pair {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--tile-blue) 22%, var(--paper)), var(--paper) 48%);
+  border-radius: 26px; box-shadow: var(--current-edge), 0 6px 20px -14px var(--contact);
+}
+.pair .pair-mark { border-radius: 15px; box-shadow: var(--current-edge); }
+.pair #code { width: 100%; padding-inline: 14px; border-radius: 14px; background: var(--base); color: var(--ink); }
+.pair :is(#pair-button,.access-reload) { min-height: 46px; border-radius: 15px; background: var(--tool-key); color: var(--on-accent); }
+.pair .pair-confirmation strong { background: var(--current-surface); color: var(--current-ink); box-shadow: var(--current-edge); border-radius: 16px; }
+.connection:is([data-state="connecting"],[data-state="retry"]) { color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .connection:is([data-state="connecting"],[data-state="retry"])::before {
+    content: ""; display: inline-block; width: .48em; height: .48em; margin-inline-end: .4em;
+    border-radius: 50%; background: var(--accent); animation: connection-pulse 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes connection-pulse { to { opacity: .35; } }
 }

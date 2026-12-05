@@ -1039,12 +1039,22 @@ ui["select-text"].addEventListener("click", () => {
   const text = session.renderer.visibleText();
   ui["selection-text"].value = text;
   ui["selection-copy"].disabled = !text;
-  ui["selection-status"].textContent = text ? "Select a passage or copy all." : "No visible text.";
+  ui["selection-copy"].textContent = "Copy all";
+  ui["selection-status"].textContent = text ? "Hold to select text" : "No visible text.";
   ui["text-selection"].hidden = false;
   ui["select-text"].setAttribute("aria-expanded", "true");
   ui["selection-done"].focus();
 });
 ui["selection-done"].addEventListener("click", () => closeSelection(true));
+function showSelectionAction() {
+  if (ui["text-selection"].hidden) return;
+  const field = ui["selection-text"];
+  const selected = field.selectionEnd > field.selectionStart;
+  ui["selection-copy"].textContent = selected ? "Copy selection" : "Copy all";
+  ui["selection-status"].textContent = selected ? "Text selected" : field.value ? "Hold to select text" : "No visible text.";
+}
+ui["selection-text"].addEventListener("select", showSelectionAction);
+ui["selection-text"].addEventListener("selectionchange", showSelectionAction);
 ui["selection-copy"].addEventListener("click", async () => {
   const text = ui["selection-text"];
   const { selectionStart, selectionEnd, value } = text;

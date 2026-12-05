@@ -39,3 +39,5 @@ In landscape, separate the return action, session identity and trailing tools in
 Use compact Bold directional symbols and Duotone object symbols at handset sizes. Put the pane identity at the leading edge of its caption and the check on its tinted disc at the trailing edge. The preview itself stays unobstructed. Preserve official agent marks and retain the 44px action target.
 
 Phone Type opens a native text editor. Keep dictation, revisions and selection local until Insert; live terminal keys are an explicit mode for interactive programs. Recovered input belongs to its original surface and requires an explicit insert.
+
+Pairing, confirmation and reconnection use the workspace canvas and action colors even before a workspace is available. Keep a terminal selection on one inset reading surface and label the copy action with its current scope.
