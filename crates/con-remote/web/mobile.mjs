@@ -402,7 +402,9 @@ function notice(message) {
 function toggleDraft(open) {
   ui["editable-draft"].hidden = !open;
   ui["write-draft"].setAttribute("aria-expanded", String(open));
-  ui["write-draft"].textContent = open ? "Back to keys" : "Draft";
+  const label = open ? "Back to keys" : "Draft";
+  ui["write-draft"].firstElementChild.textContent = label;
+  ui["write-draft"].setAttribute("aria-label", label);
 }
 ui["write-draft"].addEventListener("click", () => {
   const open = ui["editable-draft"].hidden;

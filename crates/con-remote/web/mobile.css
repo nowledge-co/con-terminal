@@ -170,7 +170,7 @@ h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.025em; }
 .terminal-header { flex: none; display: flex; align-items: center; gap: 4px; min-height: 54px; padding: 0 2px 5px calc(var(--content-inset) - var(--panel-inset)); }
 .heading { flex: 1; min-width: 0; }
 h1 { margin: 0; font-size: 19px; line-height: 1.25; font-weight: 650; letter-spacing: -.026em; }
-.heading > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.heading > *, .terminal-title-line h1 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .heading p { color: var(--muted); margin: 3px 0 0; font-size: 12px; line-height: 1.3; }
 .heading p:empty { display: none; }
 .view-tools {
@@ -763,8 +763,15 @@ body[data-phone-terminal] {
   .terminal-header h1 { font-size: 19px; font-weight: 570; letter-spacing: -.035em; }
   .terminal-header p { font-size: 11px; }
   .terminal-header .view-tools { margin-inline-start: auto; gap: 0; }
-  .heading:has(#current-panes:not([hidden])) { padding-inline-end: 17px; }
-  #current-panes { align-items: flex-start; padding: 7px 0 0; }
+  .heading:has(#current-panes:not([hidden])) { padding-inline-end: 0; }
+  .terminal-title-line { display: flex; align-items: center; gap: 4px; }
+  .terminal-title-line h1 { min-width: 0; }
+  .heading:has(#current-panes:not([hidden])) .terminal-title-line::after {
+    content: ""; flex: none; width: 12px; height: 12px; background: var(--muted);
+    mask: url("/assets/caret-down.svg") center / contain no-repeat;
+  }
+  #current-panes { inset-block-start: 50%; height: 44px; translate: 0 -50%; }
+  #current-panes .icon { display: none; }
   #view-options { position: relative; }
   #view-options:not(:has(button:not([hidden]))) { display: none; }
   #view-options summary {
@@ -800,7 +807,6 @@ body[data-phone-terminal] {
 /* Float the tools on the title rail so every terminal row remains touchable. */
 body[data-phone-terminal] {
 
-  #current-panes .icon { --symbol: url("/assets/caret-down.svg"); transform: none; }
   .terminal-header .view-tools {
     position: relative; isolation: isolate;
     padding-inline: 2px; border-radius: 24px;
@@ -830,8 +836,8 @@ body[data-phone-terminal] {
   .masthead .terminal-header { min-height: 49px; }
   .terminal-header .heading { padding-inline-start: 34px; }
   .terminal-header .heading::before {
-    content: ""; position: absolute; inset-inline-start: -1px; top: 50%; translate: 0 -50%;
-    width: 31px; height: 34px; pointer-events: none;
+    content: ""; position: absolute; inset-inline-start: 0; top: 50%; translate: 0 -50%;
+    width: 30px; height: 30px; pointer-events: none;
     background: url("/assets/session-terminal.webp") center / contain no-repeat;
   }
   .terminal-header h1 { font-size: 16px; font-weight: 590; letter-spacing: -.012em; }
@@ -851,9 +857,10 @@ body[data-phone-terminal] {
 #history-rail, #take-control > .icon, #live-output > .icon { display: none; }
 
 body[data-phone-terminal] {
-  --action-surface: color-mix(in srgb, var(--paper) 89%, var(--tile-blue));
+  --action-surface: linear-gradient(160deg, var(--paper), color-mix(in srgb, var(--paper) 87%, var(--tile-blue)));
+  --floating-edge: inset 0 1px 1px var(--rim), inset 0 -1px var(--contact), 0 1px 2px var(--contact), 0 4px 8px -4px var(--contact);
   --action-lift: inset 0 1px var(--rim), inset 0 -1px var(--contact), 0 1px 3px var(--lift);
-  .terminal-header .view-tools::before { background: var(--action-surface); box-shadow: var(--action-lift); }
+  .terminal-header .view-tools::before { background: var(--action-surface); box-shadow: var(--floating-edge); }
   .terminal-header .view-tools:has(#take-control:not([hidden]))::before { display: none; }
   #take-control, #live-output {
     position: relative; isolation: isolate; display: inline-flex; align-items: center;
@@ -871,7 +878,7 @@ body[data-phone-terminal] {
     content: ""; position: absolute; z-index: -1; inset: 5px 0;
     pointer-events: none; border-radius: inherit; box-shadow: var(--action-lift);
   }
-  #take-control::before { background: linear-gradient(170deg, var(--paper), color-mix(in srgb, var(--paper) 86%, var(--tile-blue))); }
+  #take-control::before { background: var(--action-surface); box-shadow: var(--floating-edge); }
   #live-output { color: var(--ink); }
   #live-output::before { background: var(--action-surface); }
   #take-control > .icon, #live-output > .icon { display: block; color: inherit; width: 16px; height: 16px; }
@@ -900,7 +907,8 @@ body[data-phone-terminal] {
 /* One input surface follows the keyboard. Only the text field grows. */
 body[data-phone-terminal] {
   .terminal-actions:has(.composer[data-input-open]) {
-    margin-top: 2px; padding: 2px 3px; background: var(--paper); border-radius: 14px 14px 18px 18px;
+    margin: 4px 3px 2px; padding: 1px 2px; background: var(--action-surface);
+    border-radius: 19px; box-shadow: var(--floating-edge);
   }
   .control-bar { padding: 0; }
   .composer[data-input-open] { gap: 2px; }
@@ -917,6 +925,7 @@ body[data-phone-terminal] {
   .composer:has(#editable-draft:not([hidden])) #write-draft {
     grid-area: 1 / 1; display: grid; place-items: center; width: 44px; padding: 0; font-size: 0;
   }
+  #write-draft[aria-expanded="true"] > span { display: none; }
   #write-draft[aria-expanded="true"]::before {
     content: ""; width: 19px; height: 19px; background: currentColor;
     mask: url("/assets/keyboard.svg") center / contain no-repeat;

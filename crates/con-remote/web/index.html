@@ -45,7 +45,7 @@
       <div id="terminal-view" class="terminal-view">
         <div id="terminal-header" class="terminal-header">
           <div class="heading">
-            <h1 id="terminal-title">Sessions</h1>
+            <div class="terminal-title-line"><h1 id="terminal-title">Sessions</h1></div>
             <p id="terminal-location"></p>
             <button id="current-panes" type="button" aria-label="Preview panes in current tab" aria-haspopup="dialog" hidden><span class="icon" aria-hidden="true"></span></button>
           </div>
@@ -102,7 +102,7 @@
               <button class="key enter" data-key="Enter">Return</button>
             </div>
             <div class="compose-row">
-              <button id="write-draft" class="quiet-button" type="button" aria-expanded="false" aria-controls="editable-draft">Draft</button>
+              <button id="write-draft" class="quiet-button" type="button" aria-expanded="false" aria-controls="editable-draft"><span>Draft</span></button>
               <textarea id="input" aria-label="Terminal input" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Type in terminal"></textarea>
               <button id="choose-image" class="icon-button" type="button" aria-label="Attach image" hidden>
                 <span class="icon image-icon" aria-hidden="true"></span>
