@@ -20,7 +20,15 @@ that you already approved, choose **Mobile Devices…** in the command palette.
 
 ### Browser or companion
 
-Safari on iPhone and iPad and Chrome on Android can open the invitation directly.
+To use the web app, scan the **pairing QR code** from con with your phone’s
+camera. Safari on iPhone and iPad and Chrome on Android can open the invitation
+directly.
+
+For a native app, open **Settings → General → Mobile Access** on the computer
+and choose iOS or Android. Scan the **download QR code** with the phone where
+you want to install the app. Once installed, return to the desktop invitation
+to pair. The download link is public; keep the pairing invitation private.
+
 For a saved desktop shortcut on Android 9 or later, [download the signed companion APK](https://con.nowledge.co/download/android).
 On iPhone or iPad, [check the public TestFlight invitation](https://testflight.apple.com/join/am1WZ2dx).
 If TestFlight is closed to new testers, scan with Camera and continue in Safari.
