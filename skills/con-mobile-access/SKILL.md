@@ -12,7 +12,7 @@ and [Tunnel guide](https://developers.cloudflare.com/cloudflare-one/networks/con
 
 ## Reuse first
 
-- Check that the desktop build shows **Settings → Mobile Access** (under **General** in older releases).
+- Check that the desktop build shows **Settings → Mobile** (under **General** in older releases).
   Keep the running instance and its workspace intact.
 - Use the user's intended hostname, Access identity, and existing connector
   when known. For restart recovery, check the connector is installed as an OS service and that con has Reconnect on Launch enabled. Inspect existing DNS, routes, and Access apps before creating
