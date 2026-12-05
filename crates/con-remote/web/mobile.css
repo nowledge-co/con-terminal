@@ -285,7 +285,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   padding: 14px 10px;
 }
 .pair #pair-cancel { margin: 10px 0 0 -12px; }
-@media (min-width: 720px) {
+@media (min-width: 720px) and (min-height: 540px) {
   .workspace { grid-template-columns: clamp(206px, 25vw, 278px) minmax(0, 1fr); }
   .session-list { display: block; position: static; background: var(--paper); }
   #sessions-toggle { display: none; }
@@ -1074,4 +1074,62 @@ body[data-phone-terminal] {
   }
   #terminal-identity .session-glyph { color: var(--ink); background: var(--fill); }
   #terminal-identity .icon { width: 18px; height: 18px; }
+}
+
+/* A short, wide phone keeps the terminal from edge to edge. */
+@media (orientation: landscape) and (max-height: 539px) {
+  body[data-phone-terminal] .pane-previews { grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); }
+  body[data-phone-terminal] .pane-preview-frame { aspect-ratio: 2.4; }
+  body[data-phone-terminal] .masthead .terminal-header { min-height: 44px; }
+  body[data-phone-terminal] .settings-sheet { max-height: calc(100dvh - 12px); overflow-y: auto; }
+}
+/* Room for a permanent navigation column, including a book fold's left leaf. */
+@media (min-width: 720px) and (min-height: 540px), (horizontal-viewport-segments: 2) {
+  .session-list { padding: 8px; }
+  .list-header { gap: 2px; flex-wrap: wrap; padding-inline: 6px 0; }
+  .list-header .sessions-heading-group { flex: 1; }
+  .list-header h2 { font-size: 20px; letter-spacing: -.025em; }
+  .session-tools { background: transparent; }
+  .workspace-tab:has(.open-pane-previews) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  }
+  .workspace-tab .tab-label { margin: 0 6px; }
+  .workspace-tab .workspace-pane { grid-column: 1 / -1; }
+  .open-pane-previews { grid-column: 2; grid-row: 1; padding-inline: 6px; margin: 0; }
+  .composer:has(#editable-draft:not([hidden])) {
+    display: grid; grid-template-columns: auto auto 1fr; gap: 0;
+    padding: 4px; border-radius: 14px; background: var(--fill);
+  }
+  .composer:has(#editable-draft:not([hidden])) :is(.compose-row, #editable-draft) { display: contents; }
+  #editable-draft #draft-editor {
+    grid-column: 1 / -1; grid-row: 1; background: transparent;
+    min-height: 46px; height: auto; field-sizing: content; max-height: 15dvh;
+  }
+  #insert-draft { justify-self: end; }
+  .surface-stack { padding: 0; overflow: hidden; }
+  .surface-stack .session { position: relative; border-radius: 0; }
+  .surface-stack .session + .session::before {
+    content: ""; position: absolute; inset: 0 0 auto 42px; height: 1px; background: var(--fill);
+  }
+  .settings-sheet { padding: 16px; border-radius: 20px; }
+}
+@media (horizontal-viewport-segments: 2) {
+  /* Open each dialog on the same leaf as the action that opened it. */
+  .settings-sheet {
+    --leaf-left: env(viewport-segment-left 0 0);
+    --leaf-width: env(viewport-segment-width 0 0);
+    inset-inline: auto; left: calc(var(--leaf-left) + var(--leaf-width) / 2);
+    width: min(420px, calc(var(--leaf-width) - 24px)); margin-inline: 0;
+    transform: translateX(-50%);
+  }
+  .pane-switcher[data-from-terminal] {
+    --leaf-left: env(viewport-segment-left 1 0);
+    --leaf-width: env(viewport-segment-width 1 0);
+  }
+}
+@media (vertical-viewport-segments: 2) {
+  .settings-sheet {
+    top: env(viewport-segment-top 0 1); bottom: 0;
+    max-height: calc(env(viewport-segment-height 0 1) - 16px); overflow-y: auto;
+  }
 }

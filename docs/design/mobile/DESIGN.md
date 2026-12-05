@@ -31,3 +31,5 @@ Inspect actual rendered surfaces in both appearances. Exercise a short and multi
 Use verb labels for Take control, Type and Done. Only the first action changes input ownership. Align settings labels and values on opposite reading edges inside one surface. Settings and pane sheets settle by 8px on entry and exit. Reduced motion uses immediate state changes.
 
 Sessions reflects the authorized workspace. Single surfaces get compact cards, stacks share an inset separator aligned to their labels, and split tabs open live pane previews. Reuse each surface’s desktop presentation icon for lists and preview captions. Renaming a surface changes its label only.
+
+Dock Sessions when the viewport has at least 720 × 540 CSS pixels. Short landscape phones keep a single header and a full-width terminal. Across a book hinge, keep each dialog on its opening control’s segment. In tabletop posture, keep output above the hinge and controls and dialogs below. Preserve the selected surface and an open draft across rotation and folding.

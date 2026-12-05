@@ -73,7 +73,7 @@ ui["mobile-settings"].addEventListener("close", () => {
 });
 const canvas = ui["terminal-canvas"];
 const storeKey = "con.remote.surface";
-const wideLayout = matchMedia("(min-width: 720px), (horizontal-viewport-segments: 2)");
+const wideLayout = matchMedia("(min-width: 720px) and (min-height: 540px), (horizontal-viewport-segments: 2)");
 const tabletopLayout = matchMedia("(vertical-viewport-segments: 2)");
 const sidebarDocked = () => wideLayout.matches && !tabletopLayout.matches;
 const fragment = new URLSearchParams(location.hash.slice(1));
@@ -100,7 +100,7 @@ if (viewport) {
       layoutFrame = 0;
       const body = document.body;
       const phone = body.hasAttribute("data-phone-terminal");
-      const typing = phone ? ui.composer.hasAttribute("data-input-open") : document.activeElement === ui.input;
+      const typing = phone ? ui.composer.hasAttribute("data-input-open") : ui.composer.contains(document.activeElement);
       if (typing && Math.abs(viewport.scale - 1) < 0.01 && viewport.height > 0) {
         body.style.setProperty("--visible-input-height", `${Math.floor(viewport.height)}px`);
         if (phone) body.style.setProperty("--visible-input-top", `${Math.max(0, viewport.offsetTop)}px`);
@@ -112,8 +112,9 @@ if (viewport) {
   };
   viewport.addEventListener("resize", updateInputViewport);
   viewport.addEventListener("scroll", updateInputViewport);
-  ui.input.addEventListener("focus", updateInputViewport);
-  ui.input.addEventListener("blur", updateInputViewport);
+  ui.composer.addEventListener("focusin", updateInputViewport);
+  ui.composer.addEventListener("focusout", updateInputViewport);
+  window.addEventListener("resize", updateInputViewport);
   ui["toggle-keyboard"].addEventListener("click", updateInputViewport);
 }
 
@@ -144,7 +145,13 @@ function rememberSelection(id) {
 
 function layoutTerminalHeader() {
   const phone = !ui.workspace.hidden && !wideLayout.matches && !tabletopLayout.matches;
-  if (!phone && ui.composer.hasAttribute("data-input-open")) closePhoneInput();
+  if (phone !== document.body.hasAttribute("data-phone-terminal")) {
+    // Rotating or unfolding must not dismiss a focused editor or its unsubmitted draft.
+    const editing = phone && ui.composer.contains(document.activeElement);
+    ui.composer.toggleAttribute("data-input-open", editing);
+    ui["toggle-keyboard"].setAttribute("aria-expanded", String(editing));
+    document.body.style.removeProperty("--visible-input-top");
+  }
   document.body.toggleAttribute("data-phone-terminal", phone);
   const options = ui["view-options"];
   const tools = phone ? ui["view-options-list"] : options.parentElement;
@@ -267,6 +274,7 @@ function showPanePreviews(tab, opener) {
   const request = new AbortController();
   previewRequest = request;
   previewOpener = opener;
+  dialog.toggleAttribute("data-from-terminal", opener === ui["current-panes"]);
   ui["pane-switcher-context"].textContent = tab.title || "";
   const items = [];
   const cards = tab.panes.filter(pane => pane.surfaces.length).map(pane => {
