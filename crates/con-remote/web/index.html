@@ -134,7 +134,10 @@
   </main>
   <dialog id="pane-switcher" class="settings-sheet pane-switcher" aria-labelledby="pane-switcher-title">
     <header class="settings-heading">
-      <h2 id="pane-switcher-title">Panes</h2>
+      <div class="pane-switcher-heading">
+        <h2 id="pane-switcher-title" tabindex="-1" autofocus>Panes</h2>
+        <p id="pane-switcher-context"></p>
+      </div>
       <form method="dialog">
         <button class="icon-button" aria-label="Close pane previews">
           <span class="icon remove-icon" aria-hidden="true"></span>

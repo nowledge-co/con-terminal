@@ -18,7 +18,7 @@ const ui = Object.fromEntries([
   "pair-confirmation", "pair-number", "pair-cancel",
   "choose-image", "image-file",
   "return-terminal", "open-settings", "mobile-settings", "keyboard-visibility",
-  "current-panes", "pane-switcher", "pane-switcher-title", "pane-previews",
+  "current-panes", "pane-switcher", "pane-switcher-context", "pane-previews",
   "notifications", "notifications-toggle", "notifications-detail",
   "image-preview", "image-thumb", "image-name", "image-size", "image-insert", "image-remove",
 ].map(id => [id, document.getElementById(id)]));
@@ -215,10 +215,13 @@ async function paintPanePreview(surface, target, request) {
     request.signal.throwIfAborted();
     mirror.accept(checkpoint);
     mirror.paint(terminalTheme());
-    const fit = Math.min(320 / source.width, 180 / source.height, 1);
-    target.width = Math.max(1, Math.round(source.width * fit));
-    target.height = Math.max(1, Math.round(source.height * fit));
-    target.getContext("2d").drawImage(source, 0, 0, target.width, target.height);
+    // A fixed number of cells stays recognizable even on a very wide host.
+    target.width = Math.min(36 * 6, source.width);
+    target.height = Math.min(12 * 12, source.height);
+    const top = Math.max(0, Math.min(source.height - target.height, ((mirror.cursorRow ?? 0) - 8) * 12));
+    target.getContext("2d").drawImage(source, 0, top, target.width, target.height,
+      0, 0, target.width, target.height);
+    target.parentElement.style.backgroundColor = mirror.background;
     target.hidden = false;
   } finally {
     mirror.dispose();
@@ -239,7 +242,7 @@ function showPanePreviews(tab, opener) {
   const request = new AbortController();
   previewRequest = request;
   previewOpener = opener;
-  ui["pane-switcher-title"].textContent = tab.title || "Panes";
+  ui["pane-switcher-context"].textContent = tab.title || "";
   const items = [];
   const cards = tab.panes.filter(pane => pane.surfaces.length).map(pane => {
     const surface = pane.surfaces.find(candidate => candidate.id === selectedId) ?? pane.surfaces[0];
@@ -302,7 +305,11 @@ ui["pane-switcher"].addEventListener("close", () => {
   previewRequest?.abort();
   previewRequest = undefined;
   ui["pane-previews"].replaceChildren();
-  if (previewOpener?.getClientRects().length) previewOpener.focus({ preventScroll: true });
+  let opener = previewOpener;
+  if (opener && !opener.isConnected && opener.dataset.previewSurface) {
+    opener = ui.tree.querySelector(`[data-preview-surface="${CSS.escape(opener.dataset.previewSurface)}"]`);
+  }
+  if (opener?.getClientRects().length) opener.focus({ preventScroll: true });
   previewOpener = undefined;
 });
 
@@ -332,6 +339,7 @@ function drawTree() {
       if (tab.panes.length > 1) {
         const preview = document.createElement("button");
         preview.type = "button";
+        preview.dataset.previewSurface = tab.panes.find(pane => pane.surfaces.length)?.surfaces[0].id ?? "";
         preview.className = "quiet-button open-pane-previews";
         preview.textContent = tab.panes.length + " panes";
         preview.setAttribute("aria-label", "Preview panes");

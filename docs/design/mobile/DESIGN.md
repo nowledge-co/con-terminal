@@ -1,0 +1,29 @@
+# con mobile
+
+This working design describes the mobile remote-terminal preview. Treat desktop adoption as a separate design review after mobile acceptance.
+
+## Reading the terminal
+
+The terminal occupies the largest continuous surface. Keep its cell grid, cursor, selection and scroll gestures clear of floating controls. Use OpenMono Nerd for cells and the system UI face for navigation. Device appearance selects Paper Light or Flexoki Dark. The explicit desktop appearance option also applies to pane previews.
+
+The header identifies the surface first and its location second. Keep the disclosure mark next to the surface name, even when the path is longer. Use the front-facing terminal emblem for identity and Phosphor silhouettes for actions. Use the paired emblem only where a tap opens multiple panes. A 44 CSS pixel hit target can contain a much smaller visible glyph.
+
+## Edges and input
+
+The terminal shell has a 22px lower radius. The input rail sits 6px inside its side and bottom edges, with a 16px radius. The common center of these curves keeps the gap even through the corners. The rail owns the highlight and shadow. The draft text sits directly on that material. The caret identifies the insertion point, and keyboard focus marks the perimeter of the whole rail. Buttons retain their own keyboard focus indicators.
+
+A short draft fits in one row with a 44px field and 1px of vertical padding on either side. Let only the field grow for longer text and scroll once it reaches its height limit. Insert pastes the draft. Return sends the terminal key separately. During IME composition, give marked text the width of the rail. Only committed text goes to the terminal.
+
+Use elevation for the input rail and title tools. Use graphite text, neutral surfaces and blue for interaction. Program colors belong to the terminal. Read-only sessions expose viewing tools. A control-capable session offers Take control in the header and then the keyboard in the same place. While reading history, Back to live sits beneath output and returns focus to the viewport.
+
+## Choosing a pane
+
+The sheet title names the destination, **Panes**. Its secondary line names the tab. Keep the heading and previews on the same leading alignment. Each pane has one primary target containing a checkpoint preview and its surface name. Other stacked surfaces are separate named targets below it.
+
+Show the current surface with a check beside its name and an accent around its preview. Let content and typography differentiate siblings. The terminal sample covers up to 36 columns and 12 rows around the cursor's vertical position. A wide host should still produce recognizable terminal marks. A preview failure retains the named selection target.
+
+On phones the sheet uses two columns, switching below 350px to rows with the image beside its caption. Allow long names to wrap and a tall inventory to scroll. Keep system safe areas clear. On dismissal return focus to the opener if it still exists.
+
+## Reviewing a change
+
+Inspect actual rendered surfaces in both appearances. Exercise a short and multiline draft, IME composition, attachment selection, a scrollback return and a view-only session. Open the pane sheet from both the header and Sessions, select a stacked surface, and test long names and unavailable snapshots. Compare a narrow phone, an ordinary phone and a docked tablet. Check real mobile keyboards and safe areas on hardware before declaring mobile interaction accepted.
