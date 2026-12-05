@@ -26,7 +26,11 @@ const notifications = bindNotifications(ui.notifications, ui["notifications-togg
 const screen = ui.screen;
 const buffer = ui["terminal-buffer"];
 const deviceScheme = matchMedia("(prefers-color-scheme: dark)");
+let session;
 let terminalBackground;
+function terminalTheme() {
+  return ui.appearance.value === "terminal" ? undefined : document.documentElement.dataset.scheme;
+}
 function updateAppearance() {
   const choice = ui.appearance.value;
   let scheme = deviceScheme.matches ? "dark" : "light";
@@ -37,6 +41,7 @@ function updateAppearance() {
     scheme = brightness < 128 ? "dark" : "light";
   }
   document.documentElement.dataset.scheme = scheme;
+  session?.repaint?.();
 }
 try {
   const saved = localStorage.getItem("con.remote.appearance");
@@ -113,7 +118,7 @@ if (viewport) {
 }
 
 let snapshot = { windows: [] };
-let session;
+
 let workspaceTask;
 let wasm;
 let selectedImage;
@@ -204,7 +209,7 @@ async function paintPanePreview(surface, target, request) {
   try {
     request.signal.throwIfAborted();
     mirror.accept(checkpoint);
-    mirror.paint();
+    mirror.paint(terminalTheme());
     const fit = Math.min(320 / source.width, 180 / source.height, 1);
     target.width = Math.max(1, Math.round(source.width * fit));
     target.height = Math.max(1, Math.round(source.height * fit));
@@ -679,7 +684,7 @@ async function follow(current) {
     current.paint = requestAnimationFrame(() => {
       current.paint = 0;
       if (signal.aborted || current.renderer !== mirror) return;
-      mirror.paint();
+      mirror.paint(terminalTheme());
       screen.style.backgroundColor = mirror.background;
       if (terminalBackground !== mirror.background) {
         terminalBackground = mirror.background;

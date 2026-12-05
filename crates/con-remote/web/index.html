@@ -54,7 +54,7 @@
               <span class="icon keyboard-icon" aria-hidden="true"></span>
             </button>
             <details id="view-options" hidden>
-              <summary aria-label="Terminal options"><span aria-hidden="true">•••</span></summary>
+              <summary aria-label="Terminal options"><span class="icon more-icon" aria-hidden="true"></span></summary>
               <div id="view-options-list"></div>
             </details>
             <button id="select-text" class="icon-button" aria-label="Select text" title="Select text" aria-controls="text-selection" aria-expanded="false" hidden>
@@ -152,12 +152,12 @@
       </form>
     </header>
     <label class="settings-row" for="appearance">
-      <span class="setting-name">Appearance<small>Control colors</small></span>
+      <span class="setting-name">Appearance<small>Terminal and controls</small></span>
       <select id="appearance">
-        <option value="terminal">Match terminal</option>
         <option value="system">Device</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
+        <option value="terminal">Match desktop terminal</option>
+        <option value="light">Paper Light</option>
+        <option value="dark">Flexoki Dark</option>
       </select>
     </label>
     <label class="settings-row" for="keyboard-visibility">

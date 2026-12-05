@@ -57,6 +57,16 @@ try {
   draws.length = 0;
   assert.equal(mirror.paint(), 0);
   assert.deepEqual(draws, []);
+  const hostBackground = mirror.background;
+  for (const [theme, bg, red] of [
+    ["light", "#faf9f5", "#e05a52"], ["dark", "#100f0f", "#d14d41"], [undefined, hostBackground, "#cc6666"],
+  ]) {
+    draws.length = 0;
+    assert.equal(mirror.paint(theme), 36);
+    assert.equal(mirror.background, bg);
+    assert.ok(draws.some(draw => draw[0] === "glyph" && draw[1] === red && draw[2] === "你"));
+    assert.equal(mirror.paint(theme), 0);
+  }
   const edit = new TextEncoder().encode("\u001b[8;1HChanged");
   assert.equal(await receive(encodeRecord(OUTPUT, 2n, edit), "1"), "disconnected");
   assert.equal(mirror.paint(), 2);

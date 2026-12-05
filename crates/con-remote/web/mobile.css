@@ -799,3 +799,25 @@ body[data-phone-terminal] {
     background: var(--base); border-radius: 15px; margin-top: 3px; padding: 3px 5px;
   }
 }
+
+/* Float the tools on the title rail so every terminal row remains touchable. */
+body[data-phone-terminal] {
+  .session-switch:not([aria-expanded="true"]) .icon { --symbol: url("/assets/sidebar-simple.svg"); color: var(--ink); }
+  #current-panes .icon { --symbol: url("/assets/caret-down.svg"); transform: none; }
+  .terminal-header .view-tools {
+    position: relative; isolation: isolate;
+    padding-inline: 2px; border-radius: 24px;
+  }
+  .terminal-header .view-tools::before {
+    content: ""; pointer-events: none; position: absolute; z-index: -1; inset: 4px 1px;
+    border-radius: inherit;
+    background: linear-gradient(155deg, var(--paper), color-mix(in srgb, var(--paper) 82%, var(--tile-blue)));
+    box-shadow: inset 0 1px var(--rim), inset 0 -1px var(--contact), 0 2px 5px var(--lift);
+  }
+  .terminal-header .view-tools > .icon-button::before { background: transparent; box-shadow: none; }
+  #view-options summary .more-icon {
+    --symbol: url("/assets/dots-three-vertical.svg"); width: 20px; height: 20px;
+    transform: rotate(90deg); color: var(--ink);
+  }
+  .terminal-header .keyboard-icon { color: var(--ink); }
+}

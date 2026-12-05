@@ -144,6 +144,18 @@ pub(super) async fn asset(
         "session-panes.webp" => {
             static_asset("image/webp", include_bytes!("../../web/session-panes.webp"))
         }
+        "dots-three-vertical.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/dots-three-vertical.svg"),
+        ),
+        "caret-down.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/caret-down.svg"),
+        ),
+        "sidebar-simple.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/sidebar-simple.svg"),
+        ),
         "keyboard.svg" => static_asset(
             "image/svg+xml",
             include_bytes!("../../../../assets/icons/phosphor/keyboard.svg"),

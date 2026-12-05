@@ -60,11 +60,12 @@ listed below its preview.
 Scroll to read earlier output and use **Back to live** to return to the running
 terminal. **Fit terminal width** changes how the grid is drawn on the phone
 and keeps the desktop terminal size. Use **Select text** to copy visible output.
-The terminal uses bundled OpenMono Nerd and follows the colors of the desktop
-terminal, including its selected theme. **Sessions → Mobile settings → Appearance**
-defaults to **Match terminal**, which picks light or dark controls from the
-active terminal background. Choose **Device**, **Light**, or **Dark** for a
-browser-specific preference.
+On phones, open **•••** for both actions. The terminal uses bundled OpenMono
+Nerd. **Sessions → Mobile settings → Appearance** follows the device by default,
+with **Paper Light** in light mode and **Flexoki Dark** in dark mode. Choose
+either theme to keep it throughout the day, or choose **Match desktop terminal**
+to see the host palette. The browser remembers your choice. Programs retain
+their explicit RGB colors in each mode.
 
 For a control pairing, choose **Take control**. On phones, tap the keyboard
 icon in the terminal header to type or attach an image. Tap it again to return

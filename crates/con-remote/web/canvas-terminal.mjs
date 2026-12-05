@@ -1,5 +1,19 @@
 import { SurfaceStream } from "./records.mjs";
 
+// First sixteen ANSI entries match con-terminal's built-in terminal themes.
+const themes = {
+  light: {
+    foreground: 0x141413, background: 0xfaf9f5,
+    ansi: [0x3d3d3a, 0xe05a52, 0x139352, 0xa37200, 0x356ad1, 0x8741bb, 0x0e7e83, 0x595953,
+      0x858580, 0xe05a52, 0x139352, 0xa37200, 0x356ad1, 0x8741bb, 0x0e7e83, 0xfaf9f5],
+  },
+  dark: {
+    foreground: 0xcecdc3, background: 0x100f0f,
+    ansi: [0x100f0f, 0xd14d41, 0x879a39, 0xd0a215, 0x4385be, 0x8b7ec8, 0x3aa99f, 0xcecdc3,
+      0x575653, 0xd14d41, 0x879a39, 0xd0a215, 0x4385be, 0xce5d97, 0x3aa99f, 0xcecdc3],
+  },
+};
+
 // The host supplies VT state and dimensions. CSS can scale this canvas to fit
 // the available screen without changing the terminal's character grid.
 export async function openCanvasTerminal(module, canvas, metrics) {
@@ -153,6 +167,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       }
       if (state) api.ghostty_render_state_free(state);
       if (terminal) api.ghostty_terminal_free(terminal);
+      appliedTheme = undefined;
       terminal = next;
       state = fresh;
       fullPaint = true;
@@ -163,8 +178,20 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     (...dimensions) => check(api.ghostty_terminal_resize(terminal, ...dimensions)),
   );
 
-  function paint() {
+  let appliedTheme;
+  const styleColor = types.GhosttyStyleColor.fields;
+  const paletteTag = types.GhosttyStyleColorTag.values.PALETTE;
+  function paletteIndex(field) {
+    const ptr = scratch + styleLayout.fields[field].offset;
+    return view().getUint8(ptr + styleColor.tag.offset) === paletteTag
+      ? view().getUint8(ptr + styleColor.value.offset) : -1;
+  }
+
+  function paint(name) {
     if (disposed || !terminal) return 0;
+    const theme = themes[name];
+    if (theme !== appliedTheme) fullPaint = true;
+    appliedTheme = theme;
     check(api.ghostty_render_state_update(state, terminal));
     const cols = uint16(render.COLS);
     const rows = uint16(render.ROWS);
@@ -192,9 +219,9 @@ export async function openCanvasTerminal(module, canvas, metrics) {
 
     view().setUint32(scratch, colorLayout.size, true);
     check(api.ghostty_render_state_get(state, render.COLORS, scratch));
-    const fg = rgb(scratch + colorLayout.fields.foreground.offset);
-    const bg = rgb(scratch + colorLayout.fields.background.offset);
-    const cursorColor = view().getUint8(scratch + colorLayout.fields.cursor_has_value.offset)
+    const fg = theme?.foreground ?? rgb(scratch + colorLayout.fields.foreground.offset);
+    const bg = theme?.background ?? rgb(scratch + colorLayout.fields.background.offset);
+    const cursorColor = theme ? fg : view().getUint8(scratch + colorLayout.fields.cursor_has_value.offset)
       ? rgb(scratch + colorLayout.fields.cursor.offset) : fg;
     background = cssColor(bg);
     view().setUint32(scratch, cursorLayout.size, true);
@@ -240,12 +267,19 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       };
       for (let col = 0; col < Math.min(cols, count); col++) {
         // Bulk cell access lets empty default cells skip per-cell WASM calls.
-        if (view().getBigUint64(ptr + col * cellLayout.size, true) === 0n) continue;
+        const raw = view().getBigUint64(ptr + col * cellLayout.size, true);
+        if (raw === 0n) continue;
         const x = col * cellWidth;
         const style = cellStyle(col);
         const has = name => hasFlag(style, name);
-        let ink = color(cellKinds.FG_COLOR, fg);
-        let paper = color(cellKinds.BG_COLOR, bg);
+        // Read both indices before another Ghostty call reuses scratch.
+        const inkIndex = theme ? paletteIndex("fg_color") : -1;
+        let paperIndex = theme ? paletteIndex("bg_color") : -1;
+        if (theme && Number(raw & 3n) === types.GhosttyCellContentTag.values.BG_COLOR_PALETTE) {
+          paperIndex = Number((raw >> BigInt(cellLayout.bits.content.lsb)) & 255n);
+        }
+        let ink = theme?.ansi[inkIndex] ?? color(cellKinds.FG_COLOR, fg);
+        let paper = theme?.ansi[paperIndex] ?? color(cellKinds.BG_COLOR, bg);
         if (has("inverse")) [ink, paper] = [paper, ink];
         if (paper !== bg) {
           fill(paper);
