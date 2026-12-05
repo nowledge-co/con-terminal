@@ -544,7 +544,7 @@ body[data-phone-terminal] .composer[data-keys-on-focus]:not(:focus-within) .key-
 .pane-preview-frame canvas {
   display: block;
   width: 100% !important; height: 100% !important;
-  object-fit: cover; object-position: left top;
+  object-fit: contain; object-position: left top;
 }
 .pane-preview-sibling { width: 100%; text-align: start; padding-inline: 9px; }
 @media (hover: hover) {
@@ -574,3 +574,41 @@ body[data-phone-terminal] .composer:has([data-composing]) .key-row,
 #editable-draft { padding: 4px; text-align: end; background: var(--paper); border-radius: 14px; }
 #editable-draft textarea { display: block; height: 4.5em; text-align: start; }
 #insert-draft { color: var(--accent); }
+
+.heading { position: relative; }
+.heading:has(#current-panes:not([hidden])) { padding-inline-end: 20px; }
+#current-panes {
+  position: absolute; inset: 0; width: 100%; min-height: 44px;
+  display: flex; align-items: center; justify-content: end;
+  background: transparent; color: var(--muted); border-radius: 8px;
+}
+#current-panes .icon {
+  width: 12px; height: 12px;
+  --symbol: url("/assets/arrow-up.svg"); transform: rotate(180deg);
+}
+body[data-phone-terminal] {
+  .masthead { background: var(--terminal); }
+  .terminal-header .view-tools, .list-header .view-tools { background: transparent; gap: 0; }
+  .session-switch { background: transparent; }
+  .session-list { background: var(--base); padding: 0 max(16px, var(--side)) 20px; border-radius: 0; }
+  .list-header { padding: 4px 0 12px; }
+  .list-header h2 { font-size: 28px; letter-spacing: -.045em; }
+  .tree { padding: 0; }
+  .window-label { margin: 16px 2px 8px; font-size: 12px; color: var(--muted); }
+  .workspace-tab {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center; padding: 5px; background: var(--paper); border-radius: 16px;
+  }
+  .tab-label { margin: 8px; color: var(--ink); font-size: 14px; }
+  .open-pane-previews { grid-column: 2; grid-row: 1; margin: 0; color: var(--muted); font-size: 12px; }
+  .workspace-pane { grid-column: 1 / -1; }
+  .surface-stack { background: transparent; padding: 0; }
+  .session { min-height: 46px; gap: 10px; }
+  .session-glyph { background: var(--fill); }
+  .settings-sheet { padding: 14px; border-radius: 24px; background: var(--base); }
+  .settings-heading { padding: 0 0 8px 6px; }
+  .settings-row { background: var(--paper); padding-inline: 14px 5px; }
+  .settings-row select { background: transparent; color: var(--muted); }
+  .pane-previews { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pane-preview-frame { aspect-ratio: 1.55; }
+}

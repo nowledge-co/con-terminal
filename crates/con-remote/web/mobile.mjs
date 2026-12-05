@@ -18,7 +18,7 @@ const ui = Object.fromEntries([
   "pair-confirmation", "pair-number", "pair-cancel",
   "choose-image", "image-file",
   "open-settings", "mobile-settings", "keyboard-visibility",
-  "pane-switcher", "pane-switcher-title", "pane-previews",
+  "current-panes", "pane-switcher", "pane-switcher-title", "pane-previews",
   "notifications", "notifications-toggle", "notifications-detail",
   "image-preview", "image-thumb", "image-name", "image-size", "image-insert", "image-remove",
 ].map(id => [id, document.getElementById(id)]));
@@ -192,9 +192,10 @@ async function paintPanePreview(surface, target, request) {
     request.signal.throwIfAborted();
     mirror.accept(checkpoint);
     mirror.paint();
-    target.width = Math.min(320, source.width);
-    target.height = Math.min(180, source.height);
-    target.getContext("2d").drawImage(source, 0, 0);
+    const fit = Math.min(320 / source.width, 180 / source.height, 1);
+    target.width = Math.max(1, Math.round(source.width * fit));
+    target.height = Math.max(1, Math.round(source.height * fit));
+    target.getContext("2d").drawImage(source, 0, 0, target.width, target.height);
     target.hidden = false;
   } finally {
     mirror.dispose();
@@ -309,7 +310,8 @@ function drawTree() {
         const preview = document.createElement("button");
         preview.type = "button";
         preview.className = "quiet-button open-pane-previews";
-        preview.textContent = "Preview panes";
+        preview.textContent = tab.panes.length + " panes";
+        preview.setAttribute("aria-label", "Preview panes");
         preview.setAttribute("aria-haspopup", "dialog");
         preview.addEventListener("click", () => showPanePreviews(tab, preview));
         tabGroup.append(preview);
@@ -780,7 +782,13 @@ async function follow(current) {
   });
 }
 
+ui["current-panes"].addEventListener("click", () => {
+  const entry = findSurface(snapshot, selectedId);
+  if (entry) showPanePreviews(entry.tab, ui["current-panes"]);
+});
+
 function showSurface(entry) {
+  ui["current-panes"].hidden = !(entry?.tab.panes.length > 1);
   if (!entry) {
     clearSession();
     ui["terminal-title"].textContent = "Sessions";
