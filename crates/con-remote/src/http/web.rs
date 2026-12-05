@@ -137,6 +137,13 @@ pub(super) async fn asset(
             "image/svg+xml",
             include_bytes!("../../../../assets/icons/phosphor/gear.svg"),
         ),
+        "session-terminal.webp" => static_asset(
+            "image/webp",
+            include_bytes!("../../web/session-terminal.webp"),
+        ),
+        "session-panes.webp" => {
+            static_asset("image/webp", include_bytes!("../../web/session-panes.webp"))
+        }
         "keyboard.svg" => static_asset(
             "image/svg+xml",
             include_bytes!("../../../../assets/icons/phosphor/keyboard.svg"),

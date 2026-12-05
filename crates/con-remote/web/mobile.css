@@ -630,16 +630,35 @@ body[data-phone-terminal] {
   .window-label { grid-column: 1 / -1; margin: 9px 9px 6px; color: var(--ink); font-size: 16px; font-weight: 620; }
   .workspace-tab {
     display: grid; grid-template-columns: minmax(0, 1fr); align-content: start;
-    min-width: 0; margin: 0; padding: 8px; border-radius: 18px; background: var(--tile-blue);
+    min-width: 0; margin: 0; padding: 8px; border-radius: 18px; --tile: var(--tile-blue);
+    background: linear-gradient(155deg, var(--tile), color-mix(in srgb, var(--tile) 42%, var(--paper)));
+    box-shadow: inset 0 1px 1px rgb(255 255 255 / .18);
   }
-  .workspace-tab:nth-of-type(even) { background: var(--tile-lilac); }
+  .workspace-tab:nth-of-type(even) { --tile: var(--tile-lilac); }
   .workspace-tab:has(.open-pane-previews), .workspace-tab:has(.surface-stack),
   .workspace-tab:only-of-type { grid-column: 1 / -1; }
-  .workspace-tab:has(.session[aria-current="true"]) { background: var(--tile-green); }
+  .workspace-tab:has(.session[aria-current="true"]) { --tile: var(--tile-green); }
   .tab-label { margin: 6px 7px 9px; color: var(--ink); font-size: 17px; font-weight: 610; }
   .workspace-tab:has(.open-pane-previews) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .open-pane-previews { grid-column: 2; grid-row: 1; margin: 0; color: var(--muted); font-size: 12px; }
   .workspace-pane { grid-column: 1 / -1; min-width: 0; }
+  .workspace-tab:has(.open-pane-previews) {
+    grid-template-columns: minmax(80px, .85fr) minmax(0, 1.8fr); gap: 4px 7px;
+  }
+  .workspace-tab:has(.open-pane-previews) .tab-label { grid-column: 1 / -1; }
+  .workspace-tab:has(.open-pane-previews) .workspace-pane { grid-column: 2; }
+  .open-pane-previews {
+    grid-column: 1; grid-row: 2 / span 2; align-self: start;
+    display: grid; justify-items: center; gap: 2px; padding: 0 0 7px;
+  }
+  .open-pane-previews::before {
+    content: ""; width: min(100%, 88px); height: 76px;
+    background: url("/assets/session-panes.webp") center / contain no-repeat;
+  }
+  .workspace-tab:not(:has(.open-pane-previews)):has(.tab-label)::before {
+    content: ""; height: 57px; margin: 2px 4px 0;
+    background: url("/assets/session-terminal.webp") left center / contain no-repeat;
+  }
   .surface-stack { background: transparent; padding: 0; }
   .session {
     position: relative; min-height: 46px; gap: 9px; background: var(--tile-row);
@@ -650,8 +669,14 @@ body[data-phone-terminal] {
   .masthead .list-header .view-tools {
     position: fixed; z-index: 4; inset-inline-start: 50%; translate: -50% 0;
     bottom: max(12px, env(safe-area-inset-bottom)); padding: 3px 9px; gap: 6px;
-    background: var(--dock); backdrop-filter: blur(14px);
-    box-shadow: 0 3px 15px rgb(22 24 32 / .13);
+    background: var(--dock);
+    box-shadow: inset 0 1px 1px rgb(255 255 255 / .75), inset 0 -1px 1px rgb(50 50 70 / .12), 0 5px 18px rgb(22 24 32 / .16);
+    @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+      background: linear-gradient(120deg, color-mix(in srgb, var(--paper) 82%, transparent),
+        color-mix(in srgb, var(--paper) 57%, transparent));
+      -webkit-backdrop-filter: blur(18px) saturate(1.45);
+      backdrop-filter: blur(18px) saturate(1.45);
+    }
   }
   .session[aria-current="true"]::after {
     content: ""; position: absolute; inset-inline-end: 8px; width: 5px;
