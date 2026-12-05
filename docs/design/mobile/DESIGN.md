@@ -20,7 +20,7 @@ Use elevation for the input rail. Keep trailing title actions on the navigation 
 
 The sheet title names the destination, **Panes**. Its secondary line names the tab. Keep the heading and previews on the same leading alignment. Each pane has one primary target containing a checkpoint preview and its surface name. Other stacked surfaces are separate named targets below it.
 
-Show the current surface with a check beside its name and an accent around its preview. Let content and typography differentiate siblings. The terminal sample covers up to 36 columns and 12 rows around the cursor's vertical position. A wide host should still produce recognizable terminal marks. A preview failure retains the named selection target.
+A selected session card, pane preview frame and identity tile share the blue-to-lilac material from Sessions. Use `--current-surface` for that fill, `--current-edge` for the top light and lower contact edge, and `--current-ink` for the symbol. Give each preview the same 3px inset. The terminal sample keeps its own palette. Keyboard focus retains its independent high-contrast outline. Let content and typography differentiate siblings. The terminal sample covers up to 36 columns and 12 rows around the cursor's vertical position. A wide host should still produce recognizable terminal marks. A preview failure retains the named selection target.
 
 On phones the sheet uses two columns, switching below 350px to rows with the image beside its caption. Allow long names to wrap and a tall inventory to scroll. Keep system safe areas clear. On dismissal return focus to the opener if it still exists.
 
@@ -36,4 +36,4 @@ Dock Sessions when the viewport has at least 720 × 540 CSS pixels. Short landsc
 
 In landscape, separate the return action, session identity and trailing tools into compact floating groups above the uninterrupted terminal. Docked layouts align the Sessions and terminal headings on one baseline and put connection state beside the session title. Keep the Paper Light or Flexoki Dark palette inside the terminal while the surrounding navigation retains the mobile materials.
 
-Use compact Bold directional symbols and Duotone object symbols at handset sizes. Put the pane identity at the leading edge of its caption and the filled current-selection mark at the trailing edge. The preview itself stays unobstructed. Preserve official agent marks and retain the 44px action target.
+Use compact Bold directional symbols and Duotone object symbols at handset sizes. Put the pane identity at the leading edge of its caption and the check on its tinted disc at the trailing edge. The preview itself stays unobstructed. Preserve official agent marks and retain the 44px action target.

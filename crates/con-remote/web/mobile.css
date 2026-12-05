@@ -595,6 +595,10 @@ body:has(.workspace:not([hidden])) {
   --base: #f3f2f5;
   --tile-blue: #afcefb;
   --tile-lilac: #f4d8f5;
+  --current-surface: radial-gradient(ellipse at 94% 0%, var(--tile-lilac), transparent 66%),
+    linear-gradient(155deg, color-mix(in srgb, var(--tile-blue) 72%, var(--paper)), var(--paper) 96%);
+  --current-edge: inset 0 1px var(--rim), inset 0 -1px var(--contact);
+  --current-ink: color-mix(in srgb, var(--ink) 78%, var(--accent));
   --tile-row: rgb(255 255 255 / .72);
   --dock: rgb(255 255 255 / .90);
   --paper: #fff;
@@ -651,8 +655,7 @@ body[data-phone-terminal] {
     font-size: 17px; font-weight: 540; letter-spacing: -.018em;
   }
   .workspace-tab:has(.session[aria-current="true"]) {
-    background: radial-gradient(ellipse at 94% 0%, var(--tile-lilac), transparent 63%),
-      linear-gradient(155deg, color-mix(in srgb, var(--tile-blue) 72%, var(--paper)), var(--paper) 96%);
+    background: var(--current-surface);
   }
   .workspace-pane { grid-column: 1 / -1; min-width: 0; }
   .workspace-tab:has(.open-pane-previews) {
@@ -714,7 +717,7 @@ body[data-phone-terminal] {
     height: 19px; border-radius: 3px; background: var(--accent);
   }
   .session-glyph { background: var(--fill); color: var(--muted); border-radius: 8px; }
-  .session[aria-current="true"] .session-glyph { background: var(--accent); color: var(--on-accent); }
+  .session[aria-current="true"] .session-glyph { background: var(--current-surface); color: var(--current-ink); box-shadow: var(--current-edge); }
   .settings-sheet {
     color: var(--ink); width: min(100%, 440px); padding: 12px 20px max(18px, env(safe-area-inset-bottom));
     margin-block-end: 0; border-radius: 24px 24px 0 0; background: var(--base);
@@ -748,7 +751,7 @@ body[data-phone-terminal] {
   .pane-previews { align-items: start; gap: 15px 12px; }
   .pane-preview { padding: 0; background: transparent; }
   .pane-preview-open { border-radius: 14px; }
-  .pane-preview-open[aria-current="true"] { background: transparent; color: var(--ink); }
+
   .pane-preview-frame {
     position: relative; width: 100%; padding: 8px; border-radius: 14px;
     box-shadow: inset 0 0 0 1px var(--rule);
@@ -756,10 +759,6 @@ body[data-phone-terminal] {
   .pane-preview-frame canvas {
     position: absolute; inset: 8px;
     width: calc(100% - 16px) !important; height: calc(100% - 16px) !important;
-  }
-  .pane-preview-open[aria-current="true"] .pane-preview-frame::after {
-    content: ""; position: absolute; inset: 0; border-radius: inherit;
-    box-shadow: inset 0 0 0 1.5px var(--accent); pointer-events: none;
   }
   .pane-preview-open > span {
     padding: 5px 4px; align-self: start; min-height: 30px; display: block;
@@ -1054,7 +1053,7 @@ body[data-phone-terminal] {
   .workspace-tab.single-surface .workspace-pane > .session { background: transparent; }
   .single-surface .session span:last-child { white-space: normal; overflow-wrap: anywhere; }
   .single-surface .session .session-glyph { background: var(--fill); color: var(--ink); }
-  .single-surface .session[aria-current="true"] .session-glyph { background: var(--accent); color: var(--on-accent); }
+  .single-surface .session[aria-current="true"] .session-glyph { background: var(--current-surface); color: var(--current-ink); box-shadow: var(--current-edge); }
   .pane-preview-sibling { gap: 3px; }
 }
 
@@ -1157,14 +1156,14 @@ body[data-docked-terminal] {
     box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact);
   }
   .workspace-tab:has([aria-current="true"]) {
-    background: linear-gradient(145deg, color-mix(in srgb,var(--tile-blue) 48%,var(--paper)),var(--paper) 78%);
+    background: var(--current-surface);
   }
   .window-label { margin: 12px 6px 6px; }
   .tab-label { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
   .workspace-tab.single-surface .tab-label { padding-top: 5px; }
   .session[aria-current="true"] { color: var(--ink); background: var(--paper); }
   .session-glyph { color: var(--muted); background: var(--fill); }
-  .session[aria-current="true"] .session-glyph { background: var(--accent); color: var(--on-accent); }
+  .session[aria-current="true"] .session-glyph { background: var(--current-surface); color: var(--current-ink); box-shadow: var(--current-edge); }
   .surface-stack { background: var(--paper); }
   .screen { border-radius: 20px; border: 1px solid var(--contact); box-shadow: 0 1px 2px var(--contact); }
   .control-bar { background: var(--paper); padding: 4px; margin-top: 5px; border-radius: 16px; }
@@ -1205,8 +1204,20 @@ body[data-phone-terminal] .pane-preview-open > .pane-caption {
 }
 .pane-caption .icon, .pane-preview-sibling .icon { width: 18px; height: 18px; }
 .pane-caption .program-glyph, .pane-preview-sibling .program-glyph { font-size: 19px; }
-.pane-preview-open[aria-current="true"] .pane-caption::after {
-  content: ""; width: 20px; height: 20px; border-radius: 50%;
-  background: var(--accent); mask: url("/assets/check-circle-fill.svg") center / contain no-repeat;
+/* Reserve the same inset on every card; changing selection never moves the image. */
+.pane-preview-open { padding: 3px; border-radius: 17px; }
+.pane-preview-open[aria-current="true"] {
+  background: var(--current-surface); color: var(--ink); box-shadow: var(--current-edge);
+}
+.pane-preview-open[aria-current="true"] .pane-caption .session-glyph {
+  background: var(--current-surface); color: var(--current-ink); box-shadow: var(--current-edge);
+}
+.pane-current-mark {
+  width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--current-surface); box-shadow: var(--current-edge); color: var(--current-ink);
+}
+.pane-current-mark::after {
+  content: ""; width: 15px; height: 15px; background: currentColor;
+  mask: url("/assets/check.svg") center / contain no-repeat;
 }
 .pane-caption-label { min-width: 0; white-space: normal; overflow-wrap: anywhere; }

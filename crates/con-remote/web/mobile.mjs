@@ -301,6 +301,12 @@ function showPanePreviews(tab, opener) {
     label.className = "pane-caption-label";
     label.textContent = surface.title || "Terminal";
     title.append(surfaceGlyph(surface), label);
+    if (surface.id === selectedId) {
+      const mark = document.createElement("span");
+      mark.className = "pane-current-mark";
+      mark.setAttribute("aria-hidden", "true");
+      title.append(mark);
+    }
     button.append(frame, title);
     button.addEventListener("click", () => {
       previewOpener = undefined;
