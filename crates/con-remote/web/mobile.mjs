@@ -9,7 +9,7 @@ import { findSurface, readWorkspace } from "./workspace.mjs";
 const ui = Object.fromEntries([
   "workspace", "setup", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
   "masthead", "list-header", "terminal-header", "terminal-view", "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
-  "live-output", "terminal-buffer",
+  "live-output", "terminal-buffer", "view-options", "view-options-list",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
   "appearance", "editable-draft", "draft-editor", "write-draft", "insert-draft",
@@ -140,6 +140,11 @@ function layoutTerminalHeader() {
   const phone = !ui.workspace.hidden && !wideLayout.matches && !tabletopLayout.matches;
   if (!phone && ui.composer.hasAttribute("data-input-open")) closePhoneInput();
   document.body.toggleAttribute("data-phone-terminal", phone);
+  const options = ui["view-options"];
+  const tools = phone ? ui["view-options-list"] : options.parentElement;
+  if (ui.fit.parentElement !== tools) tools.append(ui["select-text"], ui.fit);
+  options.hidden = !phone;
+  if (!phone || ui.workspace.hasAttribute("data-navigating")) options.open = false;
   const listHeader = ui["list-header"];
   const browsing = phone && ui.workspace.hasAttribute("data-navigating");
   ui["return-terminal"].hidden = !browsing || !session;
@@ -534,7 +539,7 @@ function closeSelection(restoreFocus = false) {
   ui["selection-text"].value = "";
   ui["selection-status"].textContent = "";
   ui["select-text"].setAttribute("aria-expanded", "false");
-  if (restoreFocus) ui["select-text"].focus();
+  if (restoreFocus) (ui["view-options"].hidden ? ui["select-text"] : ui["view-options"].firstElementChild).focus();
 }
 
 function positionViewport(current, y) {
@@ -935,8 +940,20 @@ window.addEventListener("online", () => void refreshWorkspace());
 setInterval(() => {
   if (!document.hidden && !ui.workspace.hidden) void refreshWorkspace();
 }, 5000);
+const viewOptions = ui["view-options"];
+document.addEventListener("pointerdown", event => {
+  if (viewOptions.open && !viewOptions.contains(event.target)) viewOptions.open = false;
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && viewOptions.open) {
+    viewOptions.open = false;
+    viewOptions.firstElementChild.focus();
+    event.preventDefault();
+  }
+});
 ui["select-text"].addEventListener("click", () => {
   if (!ui["text-selection"].hidden || !session?.renderer || canvas.hidden) return;
+  viewOptions.open = false;
   const text = session.renderer.visibleText();
   ui["selection-text"].value = text;
   ui["selection-copy"].disabled = !text;
@@ -963,6 +980,10 @@ ui["selection-copy"].addEventListener("click", async () => {
 });
 ui["live-output"].addEventListener("click", () => jumpToLive(session));
 ui.fit.addEventListener("click", () => {
+  if (viewOptions.open) {
+    viewOptions.open = false;
+    viewOptions.firstElementChild.focus();
+  }
   const fitted = screen.toggleAttribute("data-fit");
   ui.fit.setAttribute("aria-pressed", String(fitted));
   if (session) synchronizeViewport(session, true);

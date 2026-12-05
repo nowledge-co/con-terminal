@@ -759,3 +759,43 @@ body[data-phone-terminal] {
   --accent: #87d8bd;
   --on-accent: #102720;
 }
+
+body[data-phone-terminal] {
+  .masthead:has(.terminal-header):not(:has(.list-header)) { gap: 4px; z-index: 2; }
+  .terminal-header .heading { flex: 0 1 auto; max-width: 100%; }
+  .terminal-header h1 { font-size: 19px; font-weight: 570; letter-spacing: -.035em; }
+  .terminal-header p { font-size: 11px; }
+  .terminal-header .view-tools { margin-inline-start: auto; gap: 0; }
+  .heading:has(#current-panes:not([hidden])) { padding-inline-end: 17px; }
+  #current-panes { align-items: flex-start; padding: 7px 0 0; }
+  #view-options { position: relative; }
+  #view-options:not(:has(button:not([hidden]))) { display: none; }
+  #view-options summary {
+    display: grid; place-items: center; width: 44px; height: 44px;
+    cursor: pointer; color: var(--muted); border-radius: 50%;
+    font: 600 12px/1 system-ui; letter-spacing: 1px;
+  }
+  #view-options summary::-webkit-details-marker { display: none; }
+  #view-options[open] summary { background: var(--fill); }
+  #view-options-list {
+    position: absolute; z-index: 3; inset-inline-end: 0; top: 100%;
+    min-width: max-content; background: var(--paper); border-radius: 16px;
+    padding: 5px; box-shadow: inset 0 1px var(--rim), 0 2px 5px var(--contact), 0 8px 24px var(--lift);
+  }
+  #view-options-list .icon-button {
+    display: flex; align-items: center; gap: 10px; width: 100%; padding-inline: 12px;
+    justify-content: start; font: 500 14px/1.2 system-ui; border-radius: 11px;
+  }
+  #view-options-list .icon-button::before { display: none; }
+  #view-options-list .icon-button::after { content: attr(aria-label); }
+  .workspace:not([data-navigating]) .terminal {
+    margin: 2px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    border-radius: 20px; padding: 3px;
+    background: linear-gradient(150deg, var(--paper), var(--tile-blue) 65%, var(--tile-lilac));
+    box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact), 0 4px 10px -3px var(--lift);
+  }
+  .screen { border-radius: 17px; padding-inline: 8px; }
+  .terminal-actions:has(> :not([hidden])) {
+    background: var(--base); border-radius: 15px; margin-top: 3px; padding: 3px 5px;
+  }
+}
