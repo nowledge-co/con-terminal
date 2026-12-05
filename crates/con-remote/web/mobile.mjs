@@ -9,7 +9,7 @@ import { findSurface, readWorkspace } from "./workspace.mjs";
 const ui = Object.fromEntries([
   "workspace", "setup", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
   "masthead", "list-header", "terminal-header", "terminal-view", "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
-  "live-output", "terminal-buffer", "view-options", "view-options-list",
+  "live-output", "history-rail", "terminal-buffer", "view-options", "view-options-list",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
   "appearance", "editable-draft", "draft-editor", "write-draft", "insert-draft",
@@ -148,6 +148,11 @@ function layoutTerminalHeader() {
   const options = ui["view-options"];
   const tools = phone ? ui["view-options-list"] : options.parentElement;
   if (ui.fit.parentElement !== tools) tools.append(ui["select-text"], ui.fit);
+  const control = ui["take-control"];
+  const controlParent = phone ? options.parentElement : ui["control-bar"];
+  if (control.parentElement !== controlParent) controlParent.prepend(control);
+  const liveParent = phone ? ui["history-rail"] : options.parentElement;
+  if (ui["live-output"].parentElement !== liveParent) liveParent.append(ui["live-output"]);
   options.hidden = !phone;
   if (!phone || ui.workspace.hasAttribute("data-navigating")) options.open = false;
   const listHeader = ui["list-header"];
@@ -439,7 +444,7 @@ function setControl(allowed, active) {
   if (!active) toggleDraft(false);
   ui["toggle-keyboard"].hidden = !active;
   ui["control-bar"].hidden = !allowed;
-  ui["take-control"].hidden = active;
+  ui["take-control"].hidden = !allowed || active;
   ui["take-control"].disabled = !session?.live || Boolean(session?.takingControl);
   ui.composer.hidden = !active;
   ui["choose-image"].hidden = !active || !session?.canAttachImage;
@@ -983,7 +988,10 @@ ui["selection-copy"].addEventListener("click", async () => {
     ui["selection-status"].textContent = "Use your device’s Copy command.";
   }
 });
-ui["live-output"].addEventListener("click", () => jumpToLive(session));
+ui["live-output"].addEventListener("click", () => {
+  jumpToLive(session);
+  screen.focus({ preventScroll: true });
+});
 ui.fit.addEventListener("click", () => {
   if (viewOptions.open) {
     viewOptions.open = false;

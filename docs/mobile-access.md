@@ -58,7 +58,8 @@ For a tab with multiple panes, choose **Preview panes** to see a snapshot of
 each pane and open a terminal. Other terminals stacked in the same pane are
 listed below its preview.
 Scroll to read earlier output and use **Back to live** to return to the running
-terminal. **Fit terminal width** changes how the grid is drawn on the phone
+terminal. On phones, **Back to live** appears below the output while reading
+history. **Fit terminal width** changes how the grid is drawn on the phone
 and keeps the desktop terminal size. Use **Select text** to copy visible output.
 On phones, open **•••** for both actions. The terminal uses bundled OpenMono
 Nerd. **Sessions → Mobile settings → Appearance** follows the device by default,
@@ -67,8 +68,9 @@ either theme to keep it throughout the day, or choose **Match desktop terminal**
 to see the host palette. The browser remembers your choice. Programs retain
 their explicit RGB colors in each mode.
 
-For a control pairing, choose **Take control**. On phones, tap the keyboard
-icon in the terminal header to type or attach an image. Tap it again to return
+For a control pairing, choose **Take control**. On phones, the button in the
+terminal header becomes a keyboard button once control is granted. Tap it to
+type or attach an image. Tap it again to return
 to the full-height terminal. The desktop can take control back through terminal
 input. Direct typing appears at the terminal cursor. Choose **Draft** to edit
 a longer prompt locally, then **Insert into terminal** to paste it. Return is a

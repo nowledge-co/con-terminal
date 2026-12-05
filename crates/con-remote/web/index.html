@@ -60,18 +60,19 @@
             <button id="select-text" class="icon-button" aria-label="Select text" title="Select text" aria-controls="text-selection" aria-expanded="false" hidden>
               <span class="icon selection-icon" aria-hidden="true"></span>
             </button>
-            <button id="live-output" class="quiet-button" hidden>Back to live</button>
+            <button id="live-output" class="quiet-button" hidden><span class="icon live-arrow" aria-hidden="true"></span>Back to live</button>
             <button id="fit" class="icon-button" aria-label="Fit terminal width" title="Fit terminal width" aria-pressed="false" hidden>
               <span class="icon fit-icon" aria-hidden="true"></span>
             </button>
           </div>
         </div>
-        <div id="screen" class="screen">
+        <div id="screen" class="screen" tabindex="-1" role="region" aria-label="Terminal viewport">
           <div id="terminal-buffer" class="terminal-buffer">
             <canvas id="terminal-canvas" aria-label="Terminal output" hidden></canvas>
           </div>
           <div id="screen-message" class="screen-message" role="status">Choose a session</div>
         </div>
+        <div id="history-rail"><span>Scrollback</span></div>
         <section id="text-selection" class="text-selection" aria-labelledby="selection-title" hidden>
           <div class="selection-top">
             <h2 id="selection-title">Visible text</h2>
@@ -86,7 +87,7 @@
       </div>
       <div class="terminal-actions">
         <div id="control-bar" class="control-bar" hidden>
-          <button id="take-control" class="primary-button">Take control</button>
+          <button id="take-control" class="primary-button" type="button" hidden><span class="icon keyboard-icon" aria-hidden="true"></span>Take control</button>
           <div id="composer" class="composer" hidden>
             <div class="key-row" role="group" aria-label="Terminal keys">
               <div class="key-scroll">
