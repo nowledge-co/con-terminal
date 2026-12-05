@@ -10,8 +10,9 @@ Keep the computer awake with con and its tunnel running.
 3. **With both devices in front of you**, request pairing on the phone. Compare the six digits on both screens, then approve on the computer if they match. The digits are for comparison only; you do not type them anywhere.
 
 The title-bar shortcut invites a phone to **view** running terminals. To type,
-attach images or create panes, choose **Workspace → Pair Phone (Control)…**
-on the computer before scanning. After pairing, select a terminal on your phone
+attach images or create panes, choose **Invite with control instead** in the
+desktop invitation before scanning. This creates a fresh QR code. You can also
+start with **Workspace → Pair Phone (Control)…**. After pairing, select a terminal on your phone
 and choose **Take control** when you want to type.
 
 If an invitation ends, create a fresh one on the computer. To remove a phone
