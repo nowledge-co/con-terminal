@@ -500,8 +500,8 @@ impl ConWorkspace {
         cx.subscribe_in(
             &settings_panel,
             window,
-            |this, _, _: &crate::settings_panel::PairPhoneRequested, window, cx| {
-                this.pair_mobile_device(con_remote::Capability::View, window, cx);
+            |this, _, request: &crate::settings_panel::PairPhoneRequested, window, cx| {
+                this.pair_mobile_device(request.0, window, cx);
             },
         )
         .detach();

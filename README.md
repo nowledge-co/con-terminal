@@ -46,8 +46,8 @@ Choose the phone icon in the desktop title bar to set up Mobile Access. Use a Cl
 
 On Android 9 or later, [download the signed APK](https://con.nowledge.co/download/android).
 The app checks GitHub Releases for updates and asks before installing. On iPhone
-or iPad, scan with Camera and open in Safari. The iOS companion is in internal
-TestFlight testing.
+or iPad, scan with Camera and open in Safari. The iOS companion has a
+[public TestFlight group](https://testflight.apple.com/join/am1WZ2dx).
 
 ## Work with coding agents
 

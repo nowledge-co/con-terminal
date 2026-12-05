@@ -56,7 +56,7 @@ pub struct ThemePreview(pub String);
 /// immediately but should not persist/rebuild the full agent config.
 pub struct AppearancePreview;
 
-pub(crate) struct PairPhoneRequested;
+pub(crate) struct PairPhoneRequested(pub con_remote::Capability);
 
 #[derive(Debug, Clone, Default)]
 struct ProviderOAuthState {
