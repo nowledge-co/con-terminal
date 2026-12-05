@@ -313,7 +313,33 @@ pub fn canonical_terminal_font_family(name: &str) -> String {
 
 /// Resolve a fresh config so same-mode palette changes are not registry-deduplicated.
 fn dynamic_theme(tt: &TerminalTheme, cx: &App) -> Rc<ThemeConfig> {
-    let json = generate_gpui_theme_json(tt);
+    // Navigation and settings inherit only light/dark contrast from the terminal.
+    let mut chrome = if tt.is_dark() {
+        TerminalTheme::flexoki_dark()
+    } else {
+        TerminalTheme::flexoki_light()
+    };
+    (
+        chrome.background,
+        chrome.foreground,
+        chrome.ansi[4],
+        chrome.ansi[5],
+    ) = if tt.is_dark() {
+        (
+            Color::rgb(0x15, 0x15, 0x1a),
+            Color::rgb(0xef, 0xed, 0xf2),
+            Color::rgb(0xa7, 0xbe, 0xff),
+            Color::rgb(0xbd, 0xa7, 0xe3),
+        )
+    } else {
+        (
+            Color::rgb(0xf3, 0xf2, 0xf5),
+            Color::rgb(0x24, 0x24, 0x2b),
+            Color::rgb(0x31, 0x5c, 0xaf),
+            Color::rgb(0x95, 0x77, 0xaf),
+        )
+    };
+    let json = generate_gpui_theme_json(&chrome);
     match serde_json::from_str::<gpui_component::ThemeSet>(&json) {
         Ok(theme_set) => Rc::new(
             theme_set
@@ -704,7 +730,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn native_palette_changes_reload_without_a_name_or_mode_change(cx: &mut gpui::TestAppContext) {
+    fn native_palette_changes_keep_desktop_chrome_stable(cx: &mut gpui::TestAppContext) {
         cx.update(gpui_component::init);
         cx.update(|cx| {
             init_theme(
@@ -717,14 +743,11 @@ mod tests {
             assert_eq!(Theme::global(cx).mode, ThemeMode::Dark);
 
             let mut terminal = TerminalTheme::flexoki_dark();
-            for (background, expected) in [
-                (Color::rgb(0x12, 0x28, 0x35), 0x122835),
-                (Color::rgb(0x30, 0x18, 0x25), 0x301825),
-            ] {
+            for background in [Color::rgb(0x12, 0x28, 0x35), Color::rgb(0x30, 0x18, 0x25)] {
                 terminal.background = background;
                 sync_gpui_theme(&terminal, "Ioskeley Mono", ".SystemUIFont", 19.0, cx);
                 let theme = Theme::global(cx);
-                assert_eq!(theme.background, gpui::rgb(expected).into());
+                assert_eq!(theme.background, gpui::rgb(0x15151a).into());
                 assert_eq!(theme.mode, ThemeMode::Dark);
                 assert_eq!(
                     gpui_base::Theme::global(cx).tokens.colors.background,

@@ -7319,8 +7319,8 @@ fn card(theme: &gpui_component::Theme, opacity: f32) -> Div {
         .flex_shrink_0()
         .rounded(px(13.0))
         .overflow_hidden()
-        .bg(crate::theme::current_tint(theme)
-            .opacity((if theme.is_dark() { 0.045 } else { 0.025 }) * opacity.clamp(0.35, 1.0)))
+        .bg(gpui::rgb(if theme.is_dark() { 0x232329 } else { 0xffffff })
+            .opacity(opacity.clamp(0.35, 1.0)))
 }
 
 fn row_separator(theme: &gpui_component::Theme) -> Div {
