@@ -4,6 +4,17 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.196` - 2026-12-05
+
+### Added
+
+- **Mobile Access.** Pair a phone or tablet through a Cloudflare Tunnel to read live terminal output and preview panes. With a control pairing you can enter text, attach an image, open a tab, or split a pane. _(PR [#586](https://github.com/nowledge-co/con-terminal/pull/586) by [@wey-gu](https://github.com/wey-gu))_
+
+### Changed
+
+- **Agent.** The built-in agent now uses Rig 0.41. _(PR [#585](https://github.com/nowledge-co/con-terminal/pull/585) by [@wey-gu](https://github.com/wey-gu))_
+- **Updates.** Refreshed Sparkle on macOS and the portable updater dependencies on Windows and Linux. _(PR [#584](https://github.com/nowledge-co/con-terminal/pull/584) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.195` - 2026-12-03
 
 ### Added

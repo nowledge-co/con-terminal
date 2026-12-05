@@ -32,6 +32,8 @@ use std::sync::Arc;
 use url::Url;
 
 mod configuration;
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+mod mobile_access;
 #[cfg(target_os = "macos")]
 mod native_sessions;
 mod subscription;
@@ -53,6 +55,8 @@ pub struct ThemePreview(pub String);
 /// Emitted for lightweight appearance changes that should be visible
 /// immediately but should not persist/rebuild the full agent config.
 pub struct AppearancePreview;
+
+pub(crate) struct PairPhoneRequested;
 
 #[derive(Debug, Clone, Default)]
 struct ProviderOAuthState {
@@ -252,6 +256,7 @@ pub struct SettingsPanel {
     registry: ModelRegistry,
     oauth_runtime: Arc<tokio::runtime::Runtime>,
     focus_handle: FocusHandle,
+    mobile_setup_first: bool,
     active_section: SettingsSection,
     content_scroll_handle: ScrollHandle,
     update_preference_error: Option<String>,
@@ -324,6 +329,9 @@ pub struct SettingsPanel {
     #[cfg(target_os = "macos")]
     recording_resume_keybindings: Option<con_core::config::KeybindingConfig>,
 
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+    mobile_access_fields: Option<mobile_access::MobileAccessFields>,
+
     // Network / proxy
     http_proxy_input: Entity<InputState>,
     https_proxy_input: Entity<InputState>,
@@ -385,7 +393,13 @@ struct EndpointPreset {
 }
 
 impl SettingsPanel {
+    pub(crate) fn show_mobile_setup(&mut self, cx: &mut Context<Self>) {
+        self.show_updates(cx);
+        self.mobile_setup_first = true;
+    }
+
     pub(crate) fn show_updates(&mut self, cx: &mut Context<Self>) {
+        self.mobile_setup_first = false;
         self.active_section = SettingsSection::General;
         self.content_scroll_handle
             .set_offset(point(px(0.0), px(0.0)));
@@ -1616,6 +1630,9 @@ impl SettingsPanel {
             s.set_placeholder("Save as, e.g. flexoki-amber", window, cx);
             s
         });
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+        let mobile_access_fields = (con_ghostty::mobile_host_supported() || cfg!(test))
+            .then(|| mobile_access::MobileAccessFields::new(&config.mobile, window, cx));
         let http_proxy_input = cx.new(|cx| {
             let mut s = InputState::new(window, cx);
             let val = config.network.http_proxy.clone().unwrap_or_default();
@@ -1868,6 +1885,7 @@ impl SettingsPanel {
             registry,
             oauth_runtime,
             focus_handle: cx.focus_handle(),
+            mobile_setup_first: false,
             active_section: SettingsSection::General,
             content_scroll_handle: ScrollHandle::new(),
             update_preference_error: None,
@@ -1935,6 +1953,8 @@ impl SettingsPanel {
             recording_key: None,
             #[cfg(target_os = "macos")]
             recording_resume_keybindings: None,
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+            mobile_access_fields,
             http_proxy_input,
             https_proxy_input,
         }
@@ -2178,6 +2198,10 @@ impl SettingsPanel {
         self.provider_model_status = None;
         self.provider_model_status_error = false;
         self.set_recording_key(None);
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+        if let Some(fields) = &self.mobile_access_fields {
+            fields.reset(&self.config.mobile, window, cx);
+        }
         // Network / proxy — repopulate so reopening the panel shows current values.
         self.http_proxy_input.update(cx, |s, cx| {
             s.set_value(
@@ -2847,6 +2871,16 @@ impl SettingsPanel {
         );
         self.config.appearance.background_image_repeat = self.background_image_repeat;
 
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+        if let Some(fields) = &self.mobile_access_fields {
+            let saved = self
+                .preview_snapshot
+                .as_ref()
+                .map(|config| &config.mobile)
+                .unwrap_or(&self.config.mobile);
+            self.config.mobile = fields.read(saved, self.config.mobile.start_on_launch, cx)?;
+        }
+
         // Network / proxy
         // Blank field → None (leave inherited env untouched).
         // Non-empty   → Some(value) (override or clear on next startup).
@@ -3397,6 +3431,12 @@ impl SettingsPanel {
         );
 
         #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        if self.mobile_setup_first
+            && let Some(fields) = &self.mobile_access_fields
+        {
+            container = container.child(self.render_mobile_access(fields, mobile, cx));
+        }
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         if show_updates {
             let updater_status = crate::updater::status();
             let latest_state = crate::updater::latest_check();
@@ -3760,6 +3800,13 @@ impl SettingsPanel {
                     theme,
                 mobile))),
         )
+        .map(|general| {
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+            if !self.mobile_setup_first && let Some(fields) = &self.mobile_access_fields {
+                return general.child(self.render_mobile_access(fields, mobile, cx));
+            }
+            general
+        })
         // Skills paths
         .child(
             div()
@@ -4225,7 +4272,7 @@ impl SettingsPanel {
                 }));
             let preview_btn = Button::new("preview-custom-theme")
                 .label("Preview")
-                .icon(Icon::default().path("phosphor/eye.svg"))
+                .icon(Icon::default().path("phosphor/eye-fill.svg"))
                 .small()
                 .ghost()
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -5879,7 +5926,7 @@ impl SettingsPanel {
                 let reset_button = if show_reset {
                     Some(
                         Button::new(SharedString::from(format!("key-reset-{field}")))
-                            .icon(Icon::default().path("phosphor/arrow-clockwise.svg"))
+                            .icon(Icon::default().path("phosphor/arrow-clockwise-bold.svg"))
                             .ghost()
                             .small()
                             .tooltip("Reset to default")
@@ -6317,7 +6364,7 @@ impl SettingsPanel {
 
         let reset_all_btn = Button::new("keybindings-reset-all")
             .label("Reset All")
-            .icon(Icon::default().path("phosphor/arrow-clockwise.svg"))
+            .icon(Icon::default().path("phosphor/arrow-clockwise-bold.svg"))
             .small()
             .ghost()
             .on_click(cx.listener(|this, _, _, cx| {
@@ -6395,6 +6442,7 @@ impl SettingsPanel {
 }
 
 impl EventEmitter<SaveSettings> for SettingsPanel {}
+impl EventEmitter<PairPhoneRequested> for SettingsPanel {}
 impl EventEmitter<ThemePreview> for SettingsPanel {}
 impl EventEmitter<AppearancePreview> for SettingsPanel {}
 
@@ -7283,11 +7331,10 @@ fn card(theme: &gpui_component::Theme, opacity: f32) -> Div {
         .flex()
         .flex_col()
         .flex_shrink_0()
-        .rounded(px(10.0))
+        .rounded(px(13.0))
         .overflow_hidden()
-        .bg(theme
-            .foreground
-            .opacity((if theme.is_dark() { 0.045 } else { 0.025 }) * opacity.clamp(0.35, 1.0)))
+        .bg(gpui::rgb(if theme.is_dark() { 0x232329 } else { 0xffffff })
+            .opacity(opacity.clamp(0.35, 1.0)))
 }
 
 fn row_separator(theme: &gpui_component::Theme) -> Div {

@@ -44,7 +44,8 @@ entries are fallbacks. Native examples include `font-family`, `font-size`, `them
 `background-image`.
 
 Con-owned fields are dotted keys rooted at `con.appearance`, `con.agent`,
-`con.keybindings`, `con.skills`, `con.network`, or `con.experimental`. The part
+`con.keybindings`, `con.skills`, `con.network`, `con.mobile`, or
+`con.experimental`. The part
 after the namespace uses
 the existing Rust field's `snake_case` spelling. Lists are represented by repeating
 the key. Unknown or malformed `con.*` keys are errors; unknown native keys are

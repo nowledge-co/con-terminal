@@ -147,6 +147,10 @@ pub(crate) mod frame;
 mod helpers;
 mod input_events;
 mod lifecycle;
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+mod mobile;
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+pub(crate) use mobile::validate_mobile_access_settings;
 mod native_sessions;
 mod pane_actions;
 mod program_resume;

@@ -1,6 +1,6 @@
 //! Shared `libghostty-vt` FFI bindings + render-state snapshot.
 //!
-//! Matches the stable libghostty-vt 1.0 C API (currently `vt-1.0.2`).
+//! Matches the libghostty-vt 1.0 C API at the revision pinned in build.rs.
 //! Keep consumed enum values, fixed layouts and function contracts aligned
 //! with the pinned headers and the linked runtime ABI manifest.
 //! Key lifecycle:
@@ -51,6 +51,8 @@ use image::{ImageFormat, ImageReader, Limits};
 use parking_lot::Mutex;
 
 mod program_resume;
+mod remote;
+pub use remote::{RemoteVtInput, RemoteVtInputError, RemoteVtOutput, RemoteVtTerminal};
 mod search;
 pub use search::SearchProgress;
 
@@ -149,6 +151,7 @@ pub enum GhosttyTerminalData {
     CursorVisible = 7,
     KittyKeyboardFlags = 8,
     Scrollbar = 9,
+    MouseTracking = 11,
     Title = 12,
     Pwd = 13,
     KittyImageStorageLimit = 26,
@@ -228,9 +231,11 @@ pub enum GhosttyTerminalOption {
     Selection = 22,
     PwdChanged = 26,
     ClipboardWrite = 27,
+    ScrollbackMaxBytes = 28,
     ScrollbackMaxLines = 29,
     DesktopNotification = 30,
     ProgressReport = 31,
+    ContinuationMaxBytes = 32,
     Mode = 35,
     UnknownSequence = 36,
     UnknownMaxBytes = 37,
@@ -1077,6 +1082,9 @@ unsafe extern "C" {
     fn ghostty_free(allocator: *const GhosttyAllocator, ptr: *mut u8, len: usize);
     fn ghostty_sys_set(option: GhosttySysOption, value: *const c_void) -> GhosttyResult;
 
+    // Snapshot (`snapshot.h`).
+    fn ghostty_snapshot_encode(terminal: GhosttyTerminal, writer: GhosttyWriter) -> GhosttyResult;
+
     // Terminal (`terminal.h`)
     pub fn ghostty_terminal_new(
         allocator: *const GhosttyAllocator,
@@ -1803,6 +1811,8 @@ impl SnapshotMetadata {
 // ── Safe wrapper ───────────────────────────────────────────────────────
 
 pub struct VtScreen {
+    remote_source_id: OnceLock<uuid::Uuid>,
+    local_input_generation: Mutex<u64>,
     inner: Arc<Mutex<VtInner>>,
     render: Mutex<VtRenderState>,
     search: Mutex<Option<search::Search>>,
@@ -2077,6 +2087,97 @@ impl MouseEncoderState {
         Ok(state)
     }
 
+    fn encode<'a>(
+        &self,
+        event: VtMouseEvent,
+        inline: &'a mut [u8],
+        overflow: &'a mut Vec<u8>,
+    ) -> anyhow::Result<&'a [u8]> {
+        let any_button_pressed = event.action == VtMouseAction::Press
+            || (event.action == VtMouseAction::Motion && event.button.is_some());
+
+        unsafe {
+            vt_check(
+                ghostty_mouse_encoder_set(
+                    self.encoder,
+                    GhosttyMouseEncoderOption::AnyButtonPressed,
+                    &any_button_pressed as *const _ as *const c_void,
+                ),
+                "ghostty_mouse_encoder_set",
+            )?;
+            vt_check(
+                ghostty_mouse_event_set_action(self.event, ghostty_mouse_action(event.action)),
+                "ghostty_mouse_event_set_action",
+            )?;
+            if let Some(button) = event.button {
+                vt_check(
+                    ghostty_mouse_event_set_button(self.event, ghostty_mouse_button(button)),
+                    "ghostty_mouse_event_set_button",
+                )?;
+            } else {
+                vt_check(
+                    ghostty_mouse_event_clear_button(self.event),
+                    "ghostty_mouse_event_clear_button",
+                )?;
+            }
+            vt_check(
+                ghostty_mouse_event_set_mods(self.event, ghostty_mouse_modifiers(event.modifiers)),
+                "ghostty_mouse_event_set_mods",
+            )?;
+            vt_check(
+                ghostty_mouse_event_set_position(
+                    self.event,
+                    GhosttyMousePosition {
+                        x: event.surface_x_px,
+                        y: event.surface_y_px,
+                    },
+                ),
+                "ghostty_mouse_event_set_position",
+            )?;
+        }
+
+        let mut len = 0_usize;
+        let mut rc = unsafe {
+            ghostty_mouse_encoder_encode(
+                self.encoder,
+                self.event,
+                inline.as_mut_ptr().cast(),
+                inline.len(),
+                &mut len,
+            )
+        };
+
+        let bytes = if rc == GHOSTTY_OUT_OF_SPACE {
+            overflow.resize(len, 0);
+            rc = unsafe {
+                ghostty_mouse_encoder_encode(
+                    self.encoder,
+                    self.event,
+                    overflow.as_mut_ptr().cast(),
+                    overflow.len(),
+                    &mut len,
+                )
+            };
+            if rc != GHOSTTY_SUCCESS {
+                anyhow::bail!("ghostty_mouse_encoder_encode retry failed: rc={rc}");
+            }
+            if len > overflow.len() {
+                anyhow::bail!("ghostty mouse encoder exceeded its requested output size");
+            }
+            &overflow[..len]
+        } else {
+            if rc != GHOSTTY_SUCCESS {
+                anyhow::bail!("ghostty_mouse_encoder_encode failed: rc={rc}");
+            }
+            if len > inline.len() {
+                anyhow::bail!("ghostty mouse encoder returned an invalid output size");
+            }
+            &inline[..len]
+        };
+
+        Ok(bytes)
+    }
+
     unsafe fn free(&mut self) {
         if !self.event.is_null() {
             unsafe { ghostty_mouse_event_free(self.event) };
@@ -2104,6 +2205,7 @@ struct VtInner {
     rows: u16,
     generation: u64,
     output_generation: u64,
+    remote: Option<remote::RemoteJournal>,
     required_full_snapshot_generation: u64,
 }
 
@@ -2882,6 +2984,8 @@ impl VtScreen {
 
         callback_state.capture.get_mut().kitty.kitty_placement_iter = kitty_placement_iter;
         Ok(Self {
+            remote_source_id: OnceLock::new(),
+            local_input_generation: Mutex::new(0),
             search: Mutex::new(None),
             inner: Arc::new(Mutex::new(VtInner {
                 terminal,
@@ -2898,6 +3002,7 @@ impl VtScreen {
                 rows,
                 generation: 0,
                 output_generation: 0,
+                remote: None,
                 required_full_snapshot_generation: 0,
             })),
             render: Mutex::new(VtRenderState {
@@ -3030,6 +3135,9 @@ impl VtScreen {
     pub fn set_theme(&self, theme: &ThemeColors) {
         let mut inner = self.inner.lock();
         unsafe { apply_theme_to_terminal(inner.terminal, theme) };
+        if let Some(remote) = &mut inner.remote {
+            remote.invalidate();
+        }
         inner.generation = inner.generation.wrapping_add(1);
         inner.required_full_snapshot_generation = inner.generation;
     }
@@ -3482,13 +3590,17 @@ impl VtScreen {
     /// Enqueue raw user input through the same ordering boundary as encoded
     /// keys and parser replies.
     pub fn write_input(&self, bytes: &[u8]) -> std::io::Result<()> {
-        self.write_bytes(bytes, PtyWriteClass::Regular, false)
+        self.with_local_input(!bytes.is_empty(), || {
+            self.write_bytes(bytes, PtyWriteClass::Regular, false)
+        })
     }
 
     /// Committed user text, unlike tool writes or protocol replies, acknowledges
     /// this surface only after the host accepts the nonempty input.
     pub fn write_user_input(&self, bytes: &[u8]) -> std::io::Result<()> {
-        self.write_bytes(bytes, PtyWriteClass::Regular, true)
+        self.with_local_input(!bytes.is_empty(), || {
+            self.write_bytes(bytes, PtyWriteClass::Regular, true)
+        })
     }
 
     /// Enqueue a state-balancing host report, such as a key or mouse release,
@@ -3589,6 +3701,14 @@ impl VtScreen {
         result
     }
 
+    fn with_local_input<T>(&self, claims_control: bool, write: impl FnOnce() -> T) -> T {
+        let mut generation = self.local_input_generation.lock();
+        if claims_control {
+            *generation = generation.wrapping_add(1);
+        }
+        write()
+    }
+
     /// Feed bytes from the PTY into the parser. Non-reentrant per
     /// upstream: do not call from inside a registered callback.
     pub fn feed(&self, bytes: &[u8]) {
@@ -3624,6 +3744,9 @@ impl VtScreen {
         refresh_terminal_metadata(&mut inner);
         inner.output_generation = inner.output_generation.wrapping_add(1);
         inner.generation = generation.wrapping_add(1);
+        if let Some(remote) = &mut inner.remote {
+            remote.output(bytes);
+        }
     }
 
     pub fn render_hold_deadline(&self) -> Option<Instant> {
@@ -3657,6 +3780,9 @@ impl VtScreen {
         capture.pending = None;
         drop(capture);
         inner.generation = inner.generation.wrapping_add(1);
+        if let Some(remote) = &mut inner.remote {
+            remote.invalidate();
+        }
         true
     }
 
@@ -3701,6 +3827,12 @@ impl VtScreen {
     /// Encode one normalized pointer event with Ghostty's effective terminal
     /// mouse mode and synchronously write any resulting protocol bytes.
     pub fn send_mouse_event(&self, event: VtMouseEvent) -> anyhow::Result<VtMouseOutcome> {
+        self.with_local_input(event.action == VtMouseAction::Press, || {
+            self.encode_and_write_mouse(event)
+        })
+    }
+
+    fn encode_and_write_mouse(&self, event: VtMouseEvent) -> anyhow::Result<VtMouseOutcome> {
         if !event.surface_x_px.is_finite() || !event.surface_y_px.is_finite() {
             anyhow::bail!("terminal mouse position must be finite");
         }
@@ -3719,89 +3851,9 @@ impl VtScreen {
         };
         let write_failed = callback_state.write_failed.clone();
         let write_order = callback_state.write_order.clone();
-        let any_button_pressed = event.action == VtMouseAction::Press
-            || (event.action == VtMouseAction::Motion && event.button.is_some());
-
-        unsafe {
-            vt_check(
-                ghostty_mouse_encoder_set(
-                    mouse.encoder,
-                    GhosttyMouseEncoderOption::AnyButtonPressed,
-                    &any_button_pressed as *const _ as *const c_void,
-                ),
-                "ghostty_mouse_encoder_set",
-            )?;
-            vt_check(
-                ghostty_mouse_event_set_action(mouse.event, ghostty_mouse_action(event.action)),
-                "ghostty_mouse_event_set_action",
-            )?;
-            if let Some(button) = event.button {
-                vt_check(
-                    ghostty_mouse_event_set_button(mouse.event, ghostty_mouse_button(button)),
-                    "ghostty_mouse_event_set_button",
-                )?;
-            } else {
-                vt_check(
-                    ghostty_mouse_event_clear_button(mouse.event),
-                    "ghostty_mouse_event_clear_button",
-                )?;
-            }
-            vt_check(
-                ghostty_mouse_event_set_mods(mouse.event, ghostty_mouse_modifiers(event.modifiers)),
-                "ghostty_mouse_event_set_mods",
-            )?;
-            vt_check(
-                ghostty_mouse_event_set_position(
-                    mouse.event,
-                    GhosttyMousePosition {
-                        x: event.surface_x_px,
-                        y: event.surface_y_px,
-                    },
-                ),
-                "ghostty_mouse_event_set_position",
-            )?;
-        }
-
         let mut inline = [0_u8; 128];
-        let mut len = 0_usize;
-        let mut rc = unsafe {
-            ghostty_mouse_encoder_encode(
-                mouse.encoder,
-                mouse.event,
-                inline.as_mut_ptr().cast(),
-                inline.len(),
-                &mut len,
-            )
-        };
-
         let mut overflow = Vec::new();
-        let bytes = if rc == GHOSTTY_OUT_OF_SPACE {
-            overflow.resize(len, 0);
-            rc = unsafe {
-                ghostty_mouse_encoder_encode(
-                    mouse.encoder,
-                    mouse.event,
-                    overflow.as_mut_ptr().cast(),
-                    overflow.len(),
-                    &mut len,
-                )
-            };
-            if rc != GHOSTTY_SUCCESS {
-                anyhow::bail!("ghostty_mouse_encoder_encode retry failed: rc={rc}");
-            }
-            if len > overflow.len() {
-                anyhow::bail!("ghostty mouse encoder exceeded its requested output size");
-            }
-            &overflow[..len]
-        } else {
-            if rc != GHOSTTY_SUCCESS {
-                anyhow::bail!("ghostty_mouse_encoder_encode failed: rc={rc}");
-            }
-            if len > inline.len() {
-                anyhow::bail!("ghostty mouse encoder returned an invalid output size");
-            }
-            &inline[..len]
-        };
+        let bytes = mouse.encode(event, &mut inline, &mut overflow)?;
 
         if bytes.is_empty() {
             return Ok(VtMouseOutcome::default());
@@ -3837,6 +3889,12 @@ impl VtScreen {
     /// protected by one mutex so DECCKM/modifyOtherKeys/Kitty state cannot
     /// change between parsing output and encoding the next key.
     pub fn send_key(&self, event: &VtKeyEvent<'_>) -> anyhow::Result<VtKeyOutcome> {
+        self.with_local_input(event.action != VtKeyAction::Release, || {
+            self.encode_and_write_key(event)
+        })
+    }
+
+    fn encode_and_write_key(&self, event: &VtKeyEvent<'_>) -> anyhow::Result<VtKeyOutcome> {
         let inner = self.inner.lock();
         let callback_state = &inner.callback_state;
         let Some(write_pty) = callback_state.write_pty.clone() else {
@@ -3993,6 +4051,17 @@ impl VtScreen {
         source: VtPasteSource,
         confirm_unsafe_paste: bool,
     ) -> anyhow::Result<VtPasteResult> {
+        self.with_local_input(!text.is_empty(), || {
+            self.encode_and_write_paste(text, source, confirm_unsafe_paste)
+        })
+    }
+
+    fn encode_and_write_paste(
+        &self,
+        text: &str,
+        source: VtPasteSource,
+        confirm_unsafe_paste: bool,
+    ) -> anyhow::Result<VtPasteResult> {
         if text.len() > TERMINAL_PASTE_LIMIT_BYTES {
             anyhow::bail!(
                 "terminal paste exceeds the {} byte safety limit",
@@ -4111,6 +4180,14 @@ impl VtScreen {
             .store(cell_height_px.max(1), Ordering::Release);
         inner.generation = inner.generation.wrapping_add(1);
         inner.required_full_snapshot_generation = inner.generation;
+        if let Some(remote) = &mut inner.remote {
+            remote.resize(con_terminal::remote_stream::TerminalSize {
+                columns: cols,
+                rows,
+                cell_width: cell_width_px,
+                cell_height: cell_height_px,
+            });
+        }
         Ok(())
     }
 
@@ -5666,6 +5743,20 @@ fn selection_text_locked(inner: &VtInner) -> anyhow::Result<Option<String>> {
     Ok(Some(String::from_utf8(bytes?)?))
 }
 
+fn set_snapshot_continuation_limit(terminal: GhosttyTerminal, bytes: usize) -> anyhow::Result<()> {
+    let rc = unsafe {
+        ghostty_terminal_set(
+            terminal,
+            GhosttyTerminalOption::ContinuationMaxBytes,
+            (&raw const bytes).cast(),
+        )
+    };
+    if rc != GHOSTTY_SUCCESS {
+        anyhow::bail!("snapshot continuation option failed: rc={rc}");
+    }
+    Ok(())
+}
+
 fn empty_snapshot(cols: u16, rows: u16, generation: u64) -> ScreenSnapshot {
     ScreenSnapshot {
         cols,
@@ -6175,7 +6266,8 @@ impl Drop for VtScreen {
         // Free tracked search pins while terminal access is exclusive, even
         // when a PTY callback still owns an inner Arc.
         {
-            let _inner = self.inner.lock();
+            let mut inner = self.inner.lock();
+            inner.remote.take();
             self.search.get_mut().take();
         }
         if let Some(mutex) = Arc::get_mut(&mut self.inner) {
@@ -6223,6 +6315,79 @@ mod tests {
     use std::ffi::CStr;
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn remote_checkpoint_orders_real_vt_output_and_resize() {
+        use con_terminal::remote_stream::{Kind, SurfaceOutput};
+
+        let screen = Arc::new(VtScreen::new(100, 36, None).unwrap());
+        screen.feed(b"\x1b[?1049h\x1b[31mready");
+        let output = screen.open_remote_output().unwrap();
+        let mut changes = output.changes();
+        screen.feed(b" before subscription");
+        assert!(!changes.has_changed().unwrap());
+        let checkpoint = output.checkpoint().unwrap();
+        assert_eq!(checkpoint.sequence, 1);
+        assert_eq!(checkpoint.kind, Kind::Checkpoint);
+        assert!(!checkpoint.payload().is_empty());
+        screen.feed("你好".as_bytes());
+        screen.resize(80, 28, 8, 16).unwrap();
+        assert!(changes.has_changed().unwrap());
+        changes.borrow_and_update();
+        let replay = output.replay_after(checkpoint.sequence, 2).unwrap();
+        assert_eq!(replay.len(), 2);
+        assert_eq!(replay[0].sequence, checkpoint.sequence + 1);
+        assert_eq!(replay[0].payload(), "你好".as_bytes());
+        assert_eq!(replay[1].kind, Kind::Resize);
+        assert_eq!(output.checkpoint().unwrap().sequence, replay[1].sequence);
+        assert!(screen.open_remote_output().is_err());
+        drop(output);
+        assert!(changes.has_changed().is_err());
+        let reopened = screen.open_remote_output().unwrap();
+        assert_eq!(reopened.checkpoint().unwrap().sequence, 1);
+        drop(screen);
+        assert!(reopened.checkpoint().is_err());
+    }
+
+    #[test]
+    fn oversized_history_uses_a_viewport_checkpoint_and_keeps_the_replay_cursor() {
+        use con_terminal::remote_stream::{Kind, SurfaceOutput};
+
+        let screen = Arc::new(VtScreen::new(600, 30, None).unwrap());
+        let limit = 64 * 1024 * 1024_usize;
+        {
+            let inner = screen.inner.lock();
+            assert_eq!(
+                unsafe {
+                    ghostty_terminal_set(
+                        inner.terminal,
+                        GhosttyTerminalOption::ScrollbackMaxBytes,
+                        (&raw const limit).cast(),
+                    )
+                },
+                GHOSTTY_SUCCESS,
+            );
+        }
+        let mut block = Vec::new();
+        for row in 0..1000 {
+            for index in 0..595 {
+                block.push(b'!' + ((row * 29 + index * 17) % 82) as u8);
+            }
+            block.extend_from_slice(b"\r\n");
+        }
+        for _ in 0..12 {
+            screen.feed(&block);
+        }
+        screen.feed(b"Visible checkpoint");
+        let output = screen.open_remote_output().unwrap();
+        let record = output.checkpoint().unwrap();
+        assert_eq!(record.kind, Kind::ViewportCheckpoint);
+        assert!(record.payload().len() < 128 * 1024);
+        screen.feed(b" and new output");
+        let replay = output.replay_after(record.sequence, 1).unwrap();
+        assert_eq!(replay[0].sequence, record.sequence + 1);
+        assert_eq!(replay[0].payload(), b" and new output");
+    }
 
     #[test]
     fn snapshot_preserves_graphemes_and_terminal_widths() {
@@ -6474,7 +6639,7 @@ mod tests {
         for (name, key, expected) in [
             ("VERSION_MAJOR", 6, 1),
             ("VERSION_MINOR", 7, 0),
-            ("VERSION_PATCH", 8, 2),
+            ("VERSION_PATCH", 8, 3),
         ] {
             assert_eq!(
                 types["GhosttyBuildInfo"]["values"][name].as_i64(),
@@ -8051,6 +8216,38 @@ mod tests {
             surface_x_px: x,
             surface_y_px: y,
         }
+    }
+
+    #[test]
+    fn remote_tap_is_one_write_and_checks_the_grid_and_live_mouse_mode() {
+        use con_terminal::remote_stream::SurfaceOutput;
+
+        let (screen, writes) = mouse_test_screen(80, 24);
+        let screen = Arc::new(screen);
+        let output = screen.open_remote_output().unwrap();
+        output.checkpoint().unwrap();
+        let mut input = screen.remote_input();
+        input.claim().unwrap();
+        input.tap(1, 0, 80, 24).unwrap();
+        assert!(writes.lock().is_empty());
+
+        screen.feed(b"\x1b[?1000h\x1b[?1006h");
+        input.tap(1, 0, 79, 24).unwrap();
+        assert!(writes.lock().is_empty());
+        input.tap(1, 0, 80, 24).unwrap();
+        assert_eq!(
+            writes.lock().as_slice(),
+            [(b"\x1b[<0;2;1M\x1b[<0;2;1m".to_vec(), PtyWriteClass::Regular)],
+        );
+        screen
+            .send_mouse_event(test_mouse_event(
+                VtMouseAction::Press,
+                Some(VtMouseButton::Left),
+                5.0,
+                5.0,
+            ))
+            .unwrap();
+        assert_eq!(input.tap(1, 0, 80, 24), Err(RemoteVtInputError::LeaseLost));
     }
 
     #[test]

@@ -25,6 +25,7 @@ pub struct TerminalPane {
     program_resume_record: std::rc::Rc<std::cell::Cell<Option<uuid::Uuid>>>,
     pub(crate) program_resume_tracking: std::rc::Rc<std::cell::RefCell<ProgramResumeTracking>>,
     entity: Entity<GhosttyView>,
+    pub(crate) mobile_id: std::rc::Rc<std::cell::Cell<uuid::Uuid>>,
     subscriptions: std::rc::Rc<std::cell::RefCell<Vec<Subscription>>>,
     presentation_icon: std::rc::Rc<std::cell::Cell<&'static str>>,
     #[cfg(target_os = "macos")]
@@ -38,6 +39,7 @@ impl TerminalPane {
             program_resume_record: Default::default(),
             program_resume_tracking: Default::default(),
             entity,
+            mobile_id: std::rc::Rc::new(std::cell::Cell::new(uuid::Uuid::new_v4())),
             subscriptions: Default::default(),
             presentation_icon: std::rc::Rc::new(std::cell::Cell::new(
                 crate::terminal_identity::TERMINAL,
@@ -271,6 +273,21 @@ impl TerminalPane {
             view.ensure_initialized_for_control(window, cx);
             view.show_terminal_find(String::new(), window, cx);
         });
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    pub(crate) fn prepare_mobile_output(
+        &self,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        #[cfg(target_os = "macos")]
+        self.entity.update(cx, |view, cx| {
+            view.prepare_unpresented_surface(bounds, window, cx)
+        });
+        #[cfg(not(target_os = "macos"))]
+        self.sync_surface_layout(bounds, window, cx);
     }
 
     pub fn sync_surface_layout(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {

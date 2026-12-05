@@ -376,6 +376,7 @@ impl ConWorkspace {
         self.next_tab_summary_id += 1;
 
         Tab {
+            remote_id: Default::default(),
             pane_tree,
             title: if tab_state.title.trim().is_empty() {
                 format!("Terminal {}", summary_id + 1)

@@ -691,3 +691,46 @@ GhosttyResult ghostty_render_state_row_cells_get_multi(
     if (out_written) { *out_written = count; }
     return 0;
 }
+
+typedef struct {
+    bool (*write)(void *, const uint8_t *, size_t);
+    void *userdata;
+} GhosttySnapshotWriter;
+
+int ghostty_snapshot_encode(void *terminal, GhosttySnapshotWriter writer) {
+    (void)terminal;
+    (void)writer;
+    return -8;
+}
+
+int ghostty_snapshot_decoder_new_buf(const void *allocator, void **decoder, const uint8_t *data, size_t length) {
+    (void)allocator;
+    (void)data;
+    (void)length;
+    if (decoder) { *decoder = NULL; }
+    return -8;
+}
+
+void ghostty_snapshot_decoder_free(void *decoder) {
+    (void)decoder;
+}
+
+int ghostty_snapshot_decoder_set(void *decoder, int option, const void *data) {
+    (void)decoder;
+    (void)option;
+    (void)data;
+    return -8;
+}
+
+int ghostty_snapshot_decoder_ready(void *decoder, void **terminal) {
+    (void)decoder;
+    if (terminal) { *terminal = NULL; }
+    return -8;
+}
+
+int ghostty_snapshot_decoder_get(void *decoder, int key, void *out) {
+    (void)decoder;
+    (void)key;
+    (void)out;
+    return -8;
+}

@@ -11,6 +11,7 @@ The module split keeps those responsibilities explicit:
 | `mod.rs` | `ConWorkspace` field definitions and shared imports. Keep this file structural. |
 | `types.rs` | Workspace-local data shapes such as tabs, pane drag state, pending control requests, and suggestion results. |
 | `lifecycle.rs` | Workspace construction, terminal creation, native view visibility, and deferred window-aware work. |
+| `mobile.rs` | Opt-in mobile host, live workspace publication and portable terminal input bindings. |
 | `control_surfaces.rs`, `control_requests.rs`, `control_agent_tools.rs` | Socket/control-plane routing, pane/surface targeting, and agent-visible terminal operations. |
 | `session_worker.rs`, `session_state.rs`, `terminal_factory.rs` | Session persistence, layout/profile restore, and Ghostty terminal construction helpers. |
 | `agent_panel_events.rs`, `input_events.rs`, `sidebar_settings.rs`, `editor_actions.rs` | UI event handlers for agent panel, input bar, sidebar, editor actions, palette, settings, and theme changes. |

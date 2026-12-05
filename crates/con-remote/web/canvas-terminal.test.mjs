@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { openCanvasTerminal } from "./canvas-terminal.mjs";
+import { CHECKPOINT, OUTPUT, VIEWPORT_CHECKPOINT, encodeRecord } from "./records.mjs";
+
+const [wasmPath, checkpointPath, viewportPath] = process.argv.slice(2);
+const draws = [];
+const context = {
+  setTransform(...transform) { draws.push(["transform", ...transform]); },
+  fillRect(...rect) { draws.push(["rect", this.fillStyle, ...rect]); },
+  strokeRect(...rect) { draws.push(["outline", ...rect]); },
+  fillText(...glyph) { draws.push(["glyph", this.fillStyle, ...glyph]); },
+};
+const canvas = { width: 0, height: 0, style: {}, getContext: () => context };
+const { TerminalOutput } = await import("./terminal-output.mjs");
+const wasm = await WebAssembly.compile(await readFile(wasmPath));
+const snapshot = await readFile(checkpointPath);
+let mirror;
+const output = new TerminalOutput("810ac448-f356-40ec-a1ac-912dc0c89ce1", async () => {
+  mirror = await openCanvasTerminal(wasm, canvas, {
+    cellWidth: 8, cellHeight: 16, baseline: 12, pixelRatio: 2, font: "14px monospace",
+  });
+  return mirror;
+});
+const receive = (frame, sequence) => output.connect({
+  fetchImpl: async (_, request) => {
+    assert.equal(JSON.parse(request.body).resume?.sequence, sequence);
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(frame.subarray(0, 5));
+        controller.enqueue(frame.subarray(5));
+        controller.close();
+      },
+    }), {
+      headers: {
+        "content-type": "application/vnd.con.terminal-records.v1",
+        "con-terminal-epoch": "0282066d-f111-4b31-8f22-6c148e1b7179",
+      },
+    });
+  },
+});
+try {
+  assert.equal(await receive(encodeRecord(CHECKPOINT, 1n, snapshot)), "disconnected");
+  assert.equal(mirror.paint(), 36);
+  assert.deepEqual([canvas.width, canvas.height], [1600, 1152]);
+  assert.deepEqual(canvas.style, { width: "800px", height: "576px" });
+  assert.deepEqual(draws[0], ["transform", 2, 0, 0, 2, 0, 0]);
+  const wide = draws.find(draw => draw[0] === "glyph" && draw[2] === "你");
+  const next = draws.find(draw => draw[0] === "glyph" && draw[2] === "好");
+  assert.equal(next[3] - wide[3], 16);
+  assert.equal(wide[1], "#cc6666");
+  // The fixture leaves DEC 2027 off. Respect the individual cells Ghostty
+  // gives us, even when their text would form a grapheme if concatenated.
+  assert.ok(draws.some(draw => draw[0] === "glyph" && draw[2] === "🧑"));
+  assert.ok(!draws.some(draw => draw[0] === "glyph" && draw[2] === "🧑🏽‍💻"));
+  assert.match(mirror.visibleText(), /你好/);
+  draws.length = 0;
+  assert.equal(mirror.paint(), 0);
+  assert.deepEqual(draws, []);
+  const hostBackground = mirror.background;
+  for (const [theme, bg, red] of [
+    ["light", "#faf9f5", "#e05a52"], ["dark", "#100f0f", "#d14d41"], [undefined, hostBackground, "#cc6666"],
+  ]) {
+    draws.length = 0;
+    assert.equal(mirror.paint(theme), 36);
+    assert.equal(mirror.background, bg);
+    assert.ok(draws.some(draw => draw[0] === "glyph" && draw[1] === red && draw[2] === "你"));
+    assert.equal(mirror.paint(theme), 0);
+  }
+  const edit = new TextEncoder().encode("\u001b[8;1HChanged");
+  assert.equal(await receive(encodeRecord(OUTPUT, 2n, edit), "1"), "disconnected");
+  assert.equal(mirror.paint(), 2);
+  assert.ok(draws.some(draw => draw[0] === "glyph" && draw[2] === "C" && draw[4] === 124));
+  assert.equal(await receive(encodeRecord(CHECKPOINT, 3n, snapshot), "2"), "disconnected");
+  assert.equal(mirror.paint(), 36);
+  draws.length = 0;
+  const graphemeMode = new TextEncoder().encode("\u001b[?2027h\u001b[8;1H🧑🏽‍💻X");
+  assert.equal(await receive(encodeRecord(OUTPUT, 4n, graphemeMode), "3"), "disconnected");
+  mirror.paint();
+  const grapheme = draws.find(draw => draw[0] === "glyph" && draw[2] === "🧑🏽‍💻");
+  const adjacent = draws.find(draw => draw[0] === "glyph" && draw[2] === "X");
+  assert.ok(grapheme, "Ghostty's whole cluster is sent to Canvas in one draw");
+  assert.equal(adjacent[3] - grapheme[3], 16, "the adjacent cell keeps its native column");
+  assert.match(mirror.visibleText(), /🧑🏽‍💻X/);
+  const maskedAndWrapped = new TextEncoder().encode(
+    "\x1b[2J\x1b[H  你\x1b[8mhidden界\x1b[28mX\r\n" +
+    "a".repeat(99) + "好Z",
+  );
+  assert.equal(await receive(encodeRecord(OUTPUT, 5n, maskedAndWrapped), "4"), "disconnected");
+  assert.match(mirror.visibleText(), /🧑🏽‍💻X/, "selection reads the last painted frame");
+  mirror.paint();
+  const selected = mirror.visibleText();
+  assert.equal(selected, "  你        X\n" + "a".repeat(99) + "好Z");
+  assert.equal(mirror.paint(), 0, "selection does not invalidate or consume dirty rows");
+  const history = new TextEncoder().encode("\x1b[?1049l\x1b[2J\x1b[H" +
+    Array.from({ length: 75 }, (_, row) => `history ${row}`).join("\r\n"));
+  assert.equal(await receive(encodeRecord(OUTPUT, 6n, history), "5"), "disconnected");
+  mirror.paint();
+  const tail = mirror.viewport();
+  assert.equal(tail.offset, tail.total - tail.rows);
+  assert.match(mirror.visibleText(), /history 74/);
+  mirror.scrollToRow(0);
+  mirror.paint();
+  assert.equal(mirror.viewport().offset, 0);
+  assert.match(mirror.visibleText(), /history 0/);
+  assert.doesNotMatch(mirror.visibleText(), /history 74/);
+  mirror.scrollToRow();
+  mirror.paint();
+  assert.deepEqual(mirror.viewport(), tail);
+  assert.match(mirror.visibleText(), /history 74/);
+  if (viewportPath) {
+    const prefix = await readFile(viewportPath);
+    assert.equal(await receive(encodeRecord(VIEWPORT_CHECKPOINT, 7n, prefix), "6"), "disconnected");
+    const continuation = new TextEncoder().encode("1mContinued");
+    assert.equal(await receive(encodeRecord(OUTPUT, 8n, continuation), "7"), "disconnected");
+    draws.length = 0;
+    mirror.paint();
+    assert.match(mirror.visibleText(), /Live prefix\nContinued/);
+    assert.ok(draws.some(draw => draw[0] === "glyph" && draw[1] === "#cc6666" && draw[2] === "C"));
+  }
+  // The phone anchors its short viewport to the painted cursor. A hidden
+  // native cursor must not act as a scroll target.
+  const last = viewportPath ? 8n : 6n;
+  assert.equal(await receive(encodeRecord(OUTPUT, last + 1n, Buffer.from("\x1b[?25h\x1b[30;1H")),
+    String(last)), "disconnected");
+  mirror.paint();
+  assert.equal(mirror.cursorRow, 29);
+  assert.equal(await receive(encodeRecord(OUTPUT, last + 2n, Buffer.from("\x1b[?25l")),
+    String(last + 1n)), "disconnected");
+  mirror.paint();
+  assert.equal(mirror.cursorRow, null);
+  const themed = new TextEncoder().encode(
+    "\x1b]10;#100f0f\x07\x1b]11;#fffcf0\x07\x1b]12;#205ea6\x07" +
+    "\x1b]4;1;#af3029\x07\x1b[?25h\x1b[2 q\x1b[1;1H\x1b[31mZ\x1b[0m",
+  );
+  assert.equal(await receive(encodeRecord(OUTPUT, last + 3n, themed),
+    String(last + 2n)), "disconnected");
+  draws.length = 0;
+  mirror.paint();
+  assert.equal(mirror.background, "#fffcf0");
+  assert.ok(draws.some(draw => draw[0] === "glyph" && draw[1] === "#af3029" && draw[2] === "Z"));
+  assert.ok(draws.some(draw => draw[0] === "rect" && draw[1] === "#205ea6"));
+  mirror.setFont('13.333px "OpenMono Nerd"');
+  assert.equal(mirror.paint(), 36, "a late-loading face repaints existing output");
+  console.log("Canvas adapter verified against native Ghostty checkpoint and WASM dirty rows");
+} finally {
+  mirror?.dispose();
+}

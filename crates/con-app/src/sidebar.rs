@@ -1450,6 +1450,9 @@ impl SessionSidebar {
                         .size(px(RAIL_SELECTION_SIZE))
                         .rounded(px(10.0))
                         .bg(pill_bg)
+                        .when(is_active && session.color.is_none(), |s| {
+                            s.bg(crate::theme::current_surface(theme, pill_bg.a))
+                        })
                         .group_hover(
                             SharedString::from(format!("rail-tab-group-{i}")),
                             move |s| {
@@ -1591,10 +1594,10 @@ impl SessionSidebar {
                 // continuous surface and exposes the terminal beneath it.
                 .overflow_hidden()
                 .occlude()
-                .bg(Hsla {
-                    a: 1.0,
-                    ..background
-                })
+                .bg(crate::theme::navigation_background(
+                    cx.theme(),
+                    background.alpha(1.0),
+                ))
                 .font_family(cx.theme().font_family.clone())
                 .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                     this.set_navigation_hover(*hovered, cx);
@@ -2201,6 +2204,9 @@ impl SessionSidebar {
                     .inset(px(layout.selection_inset))
                     .rounded(px(layout.selection_radius))
                     .bg(row_bg)
+                    .when(is_active && accent_color.is_none(), |s| {
+                        s.bg(crate::theme::current_surface(theme, row_bg.a))
+                    })
                     .group_hover(row_group.clone(), move |s| {
                         if is_active {
                             s
@@ -2471,7 +2477,7 @@ fn sidebar_selection_fill(theme: &gpui_component::Theme) -> Hsla {
     } else {
         0.065
     };
-    theme.foreground.opacity(opacity)
+    crate::theme::current_tint(theme).opacity(opacity * 1.6)
 }
 
 /// An open component tooltip follows live tab facts without subscribing the
@@ -2748,45 +2754,59 @@ fn multi_pane_hover_content(session: &SessionEntry, window: &mut Window, cx: &mu
                 .pt(px(13.0))
                 .pb(px(10.0))
                 .flex()
-                .flex_col()
-                .gap(px(5.0))
+                .items_center()
+                .gap(px(10.))
+                .child(
+                    gpui::img("mobile/session-panes.webp")
+                        .size(px(32.))
+                        .flex_shrink_0()
+                        .object_fit(gpui::ObjectFit::Contain),
+                )
                 .child(
                     div()
                         .min_w_0()
-                        .truncate()
-                        .text_size(ui_px(&theme, 13.0))
-                        .line_height(ui_px(&theme, 20.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme.foreground)
-                        .child(hover_tab_heading(session)),
-                )
-                .children(shared_directory.map(|directory| {
-                    div()
+                        .flex_1()
                         .flex()
-                        .items_center()
-                        .gap(px(6.0))
-                        .min_w_0()
-                        .child(
-                            svg()
-                                .path("phosphor/folder.svg")
-                                .size(px(12.0))
-                                .flex_shrink_0()
-                                .text_color(secondary),
-                        )
+                        .flex_col()
+                        .gap(px(3.))
                         .child(
                             div()
-                                .id("tab-shared-directory")
-                                .debug_selector(|| "tab-hover-shared-path".into())
-                                .role(gpui::Role::Label)
-                                .aria_label(directory.clone())
                                 .min_w_0()
                                 .truncate()
-                                .text_size(ui_px(&theme, 11.0))
-                                .line_height(ui_px(&theme, 16.0))
-                                .text_color(secondary)
-                                .child(hover_directory_label(directory)),
+                                .text_size(ui_px(&theme, 13.0))
+                                .line_height(ui_px(&theme, 20.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme.foreground)
+                                .child(hover_tab_heading(session)),
                         )
-                })),
+                        .children(shared_directory.map(|directory| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .min_w_0()
+                                .child(
+                                    svg()
+                                        .path("phosphor/folder.svg")
+                                        .size(px(12.0))
+                                        .flex_shrink_0()
+                                        .text_color(secondary),
+                                )
+                                .child(
+                                    div()
+                                        .id("tab-shared-directory")
+                                        .debug_selector(|| "tab-hover-shared-path".into())
+                                        .role(gpui::Role::Label)
+                                        .aria_label(directory.clone())
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_size(ui_px(&theme, 11.0))
+                                        .line_height(ui_px(&theme, 16.0))
+                                        .text_color(secondary)
+                                        .child(hover_directory_label(directory)),
+                                )
+                        })),
+                ),
         )
         .child(rows)
         .children(session.native_session_hint.as_ref().map(|hint| {

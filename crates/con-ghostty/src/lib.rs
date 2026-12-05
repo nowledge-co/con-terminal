@@ -18,6 +18,35 @@
 
 pub mod openmono;
 
+/// Whether the build can publish a terminal and accept input from a phone.
+pub const fn mobile_host_supported() -> bool {
+    cfg!(con_ghostty_mobile_engine)
+        && cfg!(any(
+            target_os = "windows",
+            target_os = "linux",
+            all(
+                target_os = "macos",
+                con_ghostty_surface_capture,
+                con_ghostty_remote_input
+            )
+        ))
+}
+
+/// The browser parser built alongside the portable native parser.
+pub fn mobile_engine() -> Option<&'static [u8]> {
+    #[cfg(con_ghostty_mobile_engine)]
+    {
+        Some(include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mobile-engine/bin/ghostty-vt.wasm"
+        )))
+    }
+    #[cfg(not(con_ghostty_mobile_engine))]
+    {
+        None
+    }
+}
+
 #[cfg(any(
     target_os = "windows",
     target_os = "linux",

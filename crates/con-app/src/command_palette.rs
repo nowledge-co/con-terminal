@@ -62,6 +62,41 @@ const CLOSE_SURFACE_SHORTCUT: &str = "secondary-alt-shift-w";
 const CLOSE_SURFACE_SHORTCUT: &str = "alt-shift-x";
 
 const PALETTE_ACTIONS: &[PaletteAction] = &[
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    PaletteAction {
+        id: "pair-mobile-view",
+        label: "Pair Phone (View Only)…",
+        shortcut: "",
+        category: "Workspace",
+    },
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    PaletteAction {
+        id: "pair-mobile-control",
+        label: "Pair Phone (Control)…",
+        shortcut: "",
+        category: "Workspace",
+    },
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    PaletteAction {
+        id: "mobile-devices",
+        label: "Mobile Devices…",
+        shortcut: "",
+        category: "Workspace",
+    },
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    PaletteAction {
+        id: "start-mobile-access",
+        label: "Start Mobile Access",
+        shortcut: "",
+        category: "Workspace",
+    },
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    PaletteAction {
+        id: "stop-mobile-access",
+        label: "Stop Mobile Access",
+        shortcut: "",
+        category: "Workspace",
+    },
     PaletteAction {
         id: "review-program-resume",
         label: "Review Program Resume…",
@@ -303,6 +338,10 @@ pub struct CommandPalette {
     overlay_motion: MotionValue,
     handoff_enabled: bool,
     program_resume_available: bool,
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    mobile_configured: bool,
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    mobile_running: bool,
 }
 
 /// Emitted when the user selects an action
@@ -336,6 +375,10 @@ impl CommandPalette {
             overlay_motion: MotionValue::new(0.0),
             handoff_enabled: true,
             program_resume_available: false,
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+            mobile_configured: false,
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+            mobile_running: false,
         }
     }
 
@@ -347,6 +390,12 @@ impl CommandPalette {
 
     pub fn set_program_resume_available(&mut self, available: bool) {
         self.program_resume_available = available;
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    pub fn set_mobile_actions(&mut self, configured: bool, running: bool) {
+        self.mobile_configured = configured;
+        self.mobile_running = running;
     }
 
     pub fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -404,6 +453,12 @@ impl CommandPalette {
         let available = |action: &&PaletteAction| match action.id {
             "handoff-agent" => handoff_enabled,
             "review-program-resume" => program_resume_available,
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+            "pair-mobile-view" | "pair-mobile-control" => self.mobile_configured,
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+            "mobile-devices" | "stop-mobile-access" => self.mobile_running,
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+            "start-mobile-access" => self.mobile_configured && !self.mobile_running,
             _ => true,
         };
         if self.query_text.is_empty() {
@@ -697,10 +752,10 @@ impl Render for CommandPalette {
                         .h(px(44.0))
                         .px(px(12.0))
                         .rounded(px(12.0))
-                        .bg(theme.foreground.opacity(0.055))
+                        .bg(crate::theme::current_surface(theme, 0.075))
                         .child(
                             svg()
-                                .path("phosphor/magnifying-glass.svg")
+                                .path("phosphor/list-magnifying-glass.svg")
                                 .size(ui_icon_px(theme, 15.0))
                                 .flex_shrink_0()
                                 .text_color(theme.muted_foreground.opacity(0.72)),

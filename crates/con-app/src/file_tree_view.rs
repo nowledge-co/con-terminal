@@ -623,9 +623,8 @@ impl Render for FileTreeView {
         }
 
         let active_path = self.active_path().map(Path::to_path_buf);
-        let accent_bg = theme
-            .primary
-            .opacity(if theme.is_dark() { 0.12 } else { 0.075 });
+        let accent_bg =
+            crate::theme::current_surface(theme, if theme.is_dark() { 0.15 } else { 0.09 });
         let hover_bg = theme
             .foreground
             .opacity(if theme.is_dark() { 0.046 } else { 0.026 });
@@ -670,7 +669,7 @@ impl Render for FileTreeView {
                     let row_bg = if is_active {
                         accent_bg
                     } else {
-                        list_theme.transparent
+                        list_theme.transparent.into()
                     };
 
                     let weak = weak.clone();
@@ -686,6 +685,7 @@ impl Render for FileTreeView {
                         .pl(px(indent))
                         .pr(px(8.0))
                         .gap(px(5.0))
+                        .rounded(ui_px(&list_theme, 6.0))
                         .bg(row_bg)
                         .cursor_pointer()
                         .hover(move |s| {

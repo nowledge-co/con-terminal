@@ -9,6 +9,7 @@ members = [
     "crates/con-cli",
     "crates/con-process",
     "crates/con-update",
+    "crates/con-remote",
     "crates/con-test",
 ]
 default-members = ["crates/con-app"]

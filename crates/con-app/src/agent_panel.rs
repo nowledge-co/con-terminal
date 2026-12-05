@@ -2861,8 +2861,8 @@ fn render_result_text(content: &str, color: Hsla, theme: &gpui_component::Theme)
 fn trace_disclosure_style(cx: &App, theme: &Theme) -> ButtonCustomVariant {
     ButtonCustomVariant::new(cx)
         .foreground(theme.muted_foreground)
-        .hover(theme.foreground.opacity(0.035))
-        .active(theme.foreground.opacity(0.055))
+        .hover(crate::theme::current_tint(theme).opacity(0.065))
+        .active(crate::theme::current_tint(theme).opacity(0.105))
 }
 
 fn trace_step_header_surface(theme: &gpui_component::Theme) -> Hsla {

@@ -1047,6 +1047,38 @@ impl Default for ExperimentalConfig {
     }
 }
 
+/// Connection settings for the opt-in mobile terminal origin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MobileAccessConfig {
+    pub origin: String,
+    pub access_team: String,
+    pub access_audience: String,
+    pub port: u16,
+    pub start_on_launch: bool,
+}
+
+impl Default for MobileAccessConfig {
+    fn default() -> Self {
+        Self {
+            origin: String::new(),
+            access_team: String::new(),
+            access_audience: String::new(),
+            port: 7846,
+            start_on_launch: false,
+        }
+    }
+}
+
+impl MobileAccessConfig {
+    pub fn same_connection(&self, other: &Self) -> bool {
+        self.origin == other.origin
+            && self.access_team == other.access_team
+            && self.access_audience == other.access_audience
+            && self.port == other.port
+    }
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -1056,6 +1088,7 @@ pub struct Config {
     pub keybindings: KeybindingConfig,
     pub skills: SkillsConfig,
     pub network: NetworkConfig,
+    pub mobile: MobileAccessConfig,
     pub experimental: ExperimentalConfig,
     /// Authored source/provenance used for lossless, collision-safe saves.
     #[serde(skip)]
@@ -1071,6 +1104,7 @@ impl Clone for Config {
             keybindings: self.keybindings.clone(),
             skills: self.skills.clone(),
             network: self.network.clone(),
+            mobile: self.mobile.clone(),
             experimental: self.experimental.clone(),
             source: std::sync::Mutex::new(
                 self.source

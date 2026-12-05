@@ -1,0 +1,47 @@
+# con mobile
+
+This working design describes the mobile remote-terminal preview. Treat desktop adoption as a separate design review after mobile acceptance.
+
+## Reading the terminal
+
+The terminal occupies the largest continuous surface. Keep its cell grid, cursor, selection and scroll gestures clear of floating controls. Use OpenMono Nerd for cells and the system UI face for navigation. Device appearance selects Paper Light or Flexoki Dark. The explicit desktop appearance option also applies to pane previews.
+
+The header identifies the surface first and its location second. Keep the disclosure mark next to the surface name, even when the path is longer. Use the front-facing terminal emblem for identity and Phosphor silhouettes for actions. Use the paired emblem only where a tap opens multiple panes. A 44 CSS pixel hit target can contain a much smaller visible glyph.
+
+## Edges and input
+
+All four terminal corners have a 22px radius. A 3px inset follows the viewport’s 19px radius. The viewport owns its border so the top edge survives clipping. The input rail sits 6px inside its side and bottom edges, with a 16px radius. The common center of these curves keeps the gap even through the corners. The rail owns the highlight and shadow. The draft text sits directly on that material. The caret identifies the insertion point, and keyboard focus marks the perimeter of the whole rail. Buttons retain their own keyboard focus indicators.
+
+Copy, Insert and pairing actions share a shallow diagonal pearl highlight and a high-contrast ink label. Show keyboard focus around the selection field with a muted ink ring. Preserve the system highlight in forced-color mode.
+
+A short draft fits in one row with a 44px field and 1px of vertical padding on either side. Let only the field grow for longer text and scroll once it reaches its height limit. Insert pastes the draft. Return sends the terminal key separately. During IME composition, give marked text the width of the rail. Only committed text goes to the terminal.
+
+Use elevation for the input rail. Keep trailing title actions on the navigation surface. Connecting and reconnecting temporarily occupy the location line beneath the title. Use graphite text, neutral surfaces and blue for interaction. Program colors belong to the terminal. Read-only sessions expose viewing tools. A control-capable session offers Take control in the header and then Type and Done in the same place. While reading history, Back to live sits beneath output and returns focus to the viewport.
+
+The single-terminal row in light mode has a porcelain face. Concentrate the selected color in the terminal emblem so the full width of the row stays quiet. For host-control pairings, the plus in Sessions opens New terminal. Name the source above New tab, Split right and Split down. Explicit creation selects the result in the paired desktop window and on the phone. Browsing Sessions alone leaves desktop focus in place.
+
+## Choosing a pane
+
+The sheet title names the destination, **Panes**. Its secondary line names the tab. Keep the heading and previews on the same leading alignment. Each pane has one primary target containing a checkpoint preview and its surface name. Other stacked surfaces are separate named targets below it.
+
+A selected session card, pane preview frame and identity tile share the blue-to-lilac material from Sessions. Use `--current-surface` for that fill, `--current-edge` for the top light and lower contact edge, and `--current-ink` for the symbol. Give each preview the same 3px inset. The terminal sample keeps its own palette. Keyboard focus retains its independent high-contrast outline. Let content and typography differentiate siblings. The terminal sample covers up to 36 columns and 12 rows around the cursor's vertical position. A wide host should still produce recognizable terminal marks. A preview failure retains the named selection target.
+
+On phones the sheet uses two columns, switching below 350px to rows with the image beside its caption. Allow long names to wrap and a tall inventory to scroll. Keep system safe areas clear. On dismissal return focus to the opener if it still exists.
+
+## Reviewing a change
+
+Inspect actual rendered surfaces in both appearances. Exercise a short and multiline draft, IME composition, attachment selection, a scrollback return and a view-only session. Open the pane sheet from both the header and Sessions, select a stacked surface, and test long names and unavailable snapshots. Compare a narrow phone, an ordinary phone and a docked tablet. Check real mobile keyboards and safe areas on hardware before declaring mobile interaction accepted.
+
+Use verb labels for Take control, Type and Done. Only the first action changes input ownership. Align settings labels and values on opposite reading edges inside one surface. Settings and pane sheets settle by 8px on entry and exit. Reduced motion uses immediate state changes.
+
+Sessions reflects the authorized workspace. Single surfaces get compact cards, stacks share an inset separator aligned to their labels, and split tabs open live pane previews. Reuse each surface’s desktop presentation icon for lists and preview captions. Renaming a surface changes its label only.
+
+Dock Sessions when the viewport has at least 720 × 540 CSS pixels. Short landscape phones keep a single header and a full-width terminal. Across a book hinge, keep each dialog on its opening control’s segment. In tabletop posture, keep output above the hinge and controls and dialogs below. Preserve the selected surface and an open draft across rotation and folding.
+
+In landscape, separate the return action, session identity and trailing tools into compact floating groups above the uninterrupted terminal. Docked layouts align the Sessions and terminal headings on one baseline and put connection state beside the session title. Keep the Paper Light or Flexoki Dark palette inside the terminal while the surrounding navigation retains the mobile materials.
+
+Use compact Bold directional symbols and Duotone object symbols at handset sizes. Put the pane identity at the leading edge of its caption and the check on its tinted disc at the trailing edge. The preview itself stays unobstructed. Preserve official agent marks and retain the 44px action target.
+
+Phone Type opens a native text editor. Keep dictation, revisions and selection local until Insert; live terminal keys are an explicit mode for interactive programs. Recovered input belongs to its original surface and requires an explicit insert.
+
+Pairing, confirmation and reconnection use the workspace canvas and action colors even before a workspace is available. Keep a terminal selection on one inset reading surface and label the copy action with its current scope.

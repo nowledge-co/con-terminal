@@ -2,6 +2,55 @@
 
 #include <ghostty.h>
 
+#ifdef CON_GHOSTTY_SURFACE_CAPTURE
+typedef void (*con_capture_output_cb)(void*, uint64_t, const uint8_t*, size_t);
+typedef void (*con_capture_resize_cb)(void*, uint64_t, uint16_t, uint16_t, uint32_t, uint32_t);
+typedef void (*con_capture_invalidate_cb)(void*, uint64_t);
+typedef bool (*con_capture_write_cb)(void*, const uint8_t*, size_t);
+typedef void (*con_capture_set_fn)(ghostty_surface_t, const ghostty_surface_capture_callbacks_s*);
+typedef int (*con_capture_snapshot_fn)(ghostty_surface_t, ghostty_surface_capture_writer_s, uint64_t*);
+typedef size_t (*con_capture_prefix_fn)(const uint8_t*, size_t);
+
+_Static_assert(_Generic(&ghostty_surface_set_capture, con_capture_set_fn: 1, default: 0),
+               "embedded capture registration signature changed");
+_Static_assert(_Generic(&ghostty_surface_capture_snapshot, con_capture_snapshot_fn: 1, default: 0),
+               "embedded capture checkpoint signature changed");
+_Static_assert(_Generic(&ghostty_surface_capture_snapshot_prefix, con_capture_prefix_fn: 1, default: 0),
+               "embedded capture prefix signature changed");
+
+#define ASSERT_CAPTURE_CALLBACK(type, member, expected, index)                         \
+    _Static_assert(_Generic(((type*)0)->member, expected: 1, default: 0),                \
+                   #type "." #member " type changed");                                \
+    _Static_assert(offsetof(type, member) == (index) * sizeof(void*),                   \
+                   #type "." #member " position changed")
+
+ASSERT_CAPTURE_CALLBACK(ghostty_surface_capture_callbacks_s, userdata, void*, 0);
+ASSERT_CAPTURE_CALLBACK(ghostty_surface_capture_callbacks_s, output, con_capture_output_cb, 1);
+ASSERT_CAPTURE_CALLBACK(ghostty_surface_capture_callbacks_s, resize, con_capture_resize_cb, 2);
+ASSERT_CAPTURE_CALLBACK(ghostty_surface_capture_callbacks_s, invalidate, con_capture_invalidate_cb, 3);
+ASSERT_CAPTURE_CALLBACK(ghostty_surface_capture_writer_s, write, con_capture_write_cb, 0);
+ASSERT_CAPTURE_CALLBACK(ghostty_surface_capture_writer_s, userdata, void*, 1);
+_Static_assert(sizeof(ghostty_surface_capture_callbacks_s) == 4 * sizeof(void*),
+               "embedded capture callback table layout changed");
+_Static_assert(sizeof(ghostty_surface_capture_writer_s) == 2 * sizeof(void*),
+               "embedded capture writer layout changed");
+#undef ASSERT_CAPTURE_CALLBACK
+#endif
+
+#ifdef CON_GHOSTTY_REMOTE_INPUT
+typedef int (*con_remote_text_fn)(ghostty_surface_t, const uint8_t*, size_t);
+typedef int (*con_remote_key_fn)(ghostty_surface_t, const uint8_t*, size_t, ghostty_input_mods_e);
+typedef int (*con_remote_tap_fn)(ghostty_surface_t, uint16_t, uint16_t, uint16_t, uint16_t);
+_Static_assert(_Generic(&ghostty_surface_remote_text, con_remote_text_fn: 1, default: 0),
+               "remote text signature changed");
+_Static_assert(_Generic(&ghostty_surface_remote_paste, con_remote_text_fn: 1, default: 0),
+               "remote paste signature changed");
+_Static_assert(_Generic(&ghostty_surface_remote_key, con_remote_key_fn: 1, default: 0),
+               "remote key signature changed");
+_Static_assert(_Generic(&ghostty_surface_remote_tap, con_remote_tap_fn: 1, default: 0),
+               "remote tap signature changed");
+#endif
+
 _Static_assert(GHOSTTY_EMBEDDED_OSC_TERMINATOR_ST == 0, "embedded OSC ST value");
 _Static_assert(GHOSTTY_EMBEDDED_OSC_TERMINATOR_BEL == 1, "embedded OSC BEL value");
 

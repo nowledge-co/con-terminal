@@ -1,0 +1,28 @@
+[package]
+name = "con-remote"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+con-terminal.workspace = true
+futures.workspace = true
+base64 = "0.22"
+getrandom = "0.4"
+sha2 = "0.10"
+subtle = "2.6"
+uuid = { workspace = true, features = ["serde"] }
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs"] }
+serde.workspace = true
+serde_json.workspace = true
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
+tokio.workspace = true
+url = "2"
+tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+
+reqwest.workspace = true
+webpush = "=0.1.0"
+
+[dev-dependencies]
+tokio-tungstenite = "0.29"

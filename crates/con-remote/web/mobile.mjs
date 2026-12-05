@@ -1,0 +1,1322 @@
+import { openCanvasTerminal } from "./canvas-terminal.mjs";
+import { TerminalControl } from "./terminal-control.mjs";
+import { bindTerminalInput } from "./terminal-input.mjs";
+import { TerminalOutput, followVisibleOutput } from "./terminal-output.mjs";
+import { bindNotifications } from "./notifications.mjs";
+import { CHECKPOINT, VIEWPORT_CHECKPOINT, decodeRecord, readRecords } from "./records.mjs";
+import { findSurface, readWorkspace } from "./workspace.mjs";
+
+const ui = Object.fromEntries([
+  "new-terminal", "create-sheet", "create-context", "create-status", "workspace", "setup", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
+  "masthead", "list-header", "terminal-header", "terminal-view", "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
+  "live-output", "history-rail", "terminal-buffer", "view-options", "view-options-list",
+  "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
+  "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
+  "appearance", "editable-draft", "draft-editor", "write-draft", "insert-draft",
+  "input", "toggle-keyboard", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
+  "code", "pair-button", "pair-error", "pair-title", "pair-intro",
+  "pair-confirmation", "pair-number", "pair-cancel",
+  "choose-image", "image-file",
+  "return-terminal", "open-settings", "mobile-settings", "keyboard-visibility",
+  "current-panes", "pane-switcher", "pane-switcher-context", "pane-previews",
+  "notifications", "notifications-toggle", "notifications-detail",
+  "image-preview", "image-thumb", "image-name", "image-size", "image-insert", "image-remove",
+].map(id => [id, document.getElementById(id)]));
+const notifications = bindNotifications(ui.notifications, ui["notifications-toggle"], ui["notifications-detail"]);
+const screen = ui.screen;
+const buffer = ui["terminal-buffer"];
+const deviceScheme = matchMedia("(prefers-color-scheme: dark)");
+let session;
+let terminalBackground;
+function terminalTheme() {
+  return ui.appearance.value === "terminal" ? undefined : document.documentElement.dataset.scheme;
+}
+function updateAppearance() {
+  const choice = ui.appearance.value;
+  let scheme = deviceScheme.matches ? "dark" : "light";
+  if (choice === "light" || choice === "dark") scheme = choice;
+  else if (choice === "terminal" && terminalBackground) {
+    const color = parseInt(terminalBackground.slice(1), 16);
+    const brightness = .213 * (color >> 16) + .715 * ((color >> 8) & 255) + .072 * (color & 255);
+    scheme = brightness < 128 ? "dark" : "light";
+  }
+  document.documentElement.dataset.scheme = scheme;
+  session?.repaint?.();
+}
+try {
+  const saved = localStorage.getItem("con.remote.appearance");
+  if (["terminal", "system", "light", "dark"].includes(saved)) ui.appearance.value = saved;
+} catch { /* Storage is optional. */ }
+ui.appearance.addEventListener("change", () => {
+  updateAppearance();
+  try { localStorage.setItem("con.remote.appearance", ui.appearance.value); } catch { /* Optional. */ }
+});
+deviceScheme.addEventListener("change", updateAppearance);
+updateAppearance();
+const settingsKey = "con.remote.terminal-keys";
+const keyboardVisibility = ui["keyboard-visibility"];
+function applyKeyboardVisibility() {
+  ui.composer.toggleAttribute("data-keys-on-focus", keyboardVisibility.value === "typing");
+}
+try {
+  if (localStorage.getItem(settingsKey) === "always") keyboardVisibility.value = "always";
+} catch { /* The setting still applies for this visit. */ }
+applyKeyboardVisibility();
+keyboardVisibility.addEventListener("change", () => {
+  applyKeyboardVisibility();
+  try { localStorage.setItem(settingsKey, keyboardVisibility.value); } catch { /* Storage is optional. */ }
+});
+ui["open-settings"].addEventListener("click", () => ui["mobile-settings"].showModal());
+ui["mobile-settings"].addEventListener("close", () => {
+  const opener = ui["open-settings"];
+  if (opener.getClientRects().length) opener.focus({ preventScroll: true });
+});
+const canvas = ui["terminal-canvas"];
+const storeKey = "con.remote.surface";
+const wideLayout = matchMedia("(min-width: 720px) and (min-height: 540px), (horizontal-viewport-segments: 2)");
+const tabletopLayout = matchMedia("(vertical-viewport-segments: 2)");
+const sidebarDocked = () => wideLayout.matches && !tabletopLayout.matches;
+const fragment = new URLSearchParams(location.hash.slice(1));
+const pairingCode = fragment.get("pair");
+let selectedId = fragment.get("surface");
+let showingInvitation = Boolean(pairingCode);
+let pairRequest;
+let browserClaim;
+if (pairingCode) {
+  history.replaceState(null, "", location.pathname + location.search);
+  ui.code.value = pairingCode;
+  ui["pair-cancel"].hidden = false;
+}
+try { selectedId ??= localStorage.getItem(storeKey); } catch { /* Storage can be disabled. */ }
+
+// WebKit can pan the visual viewport as well as shrink it when showing
+// the software keyboard. Keep the phone shell inside that visible rectangle.
+const viewport = window.visualViewport;
+if (viewport) {
+  let layoutFrame = 0;
+  const updateInputViewport = () => {
+    if (layoutFrame) return;
+    layoutFrame = requestAnimationFrame(() => {
+      layoutFrame = 0;
+      const body = document.body;
+      const phone = body.hasAttribute("data-phone-terminal");
+      const typing = phone ? ui.composer.hasAttribute("data-input-open") : ui.composer.contains(document.activeElement);
+      if (typing && Math.abs(viewport.scale - 1) < 0.01 && viewport.height > 0) {
+        body.style.setProperty("--visible-input-height", `${Math.floor(viewport.height)}px`);
+        if (phone) body.style.setProperty("--visible-input-top", `${Math.max(0, viewport.offsetTop)}px`);
+      } else {
+        body.style.removeProperty("--visible-input-height");
+        body.style.removeProperty("--visible-input-top");
+      }
+    });
+  };
+  viewport.addEventListener("resize", updateInputViewport);
+  viewport.addEventListener("scroll", updateInputViewport);
+  ui.composer.addEventListener("focusin", updateInputViewport);
+  ui.composer.addEventListener("focusout", updateInputViewport);
+  window.addEventListener("resize", updateInputViewport);
+  ui["toggle-keyboard"].addEventListener("click", updateInputViewport);
+}
+
+let snapshot = { windows: [] };
+
+let workspaceTask;
+let wasm;
+let selectedImage;
+let previewRequest;
+let previewOpener;
+const retainedDrafts = new Map();
+
+function connection(state, text) {
+  ui.connection.dataset.state = state;
+  if (ui.connection.textContent !== text) ui.connection.textContent = text;
+}
+
+function screenMessage(text, { connectionHint = false } = {}) {
+  ui["screen-message"].toggleAttribute("data-connection-hint", connectionHint);
+  ui["screen-message"].textContent = text;
+  ui["screen-message"].hidden = !text;
+}
+
+function rememberSelection(id) {
+  selectedId = id;
+  try { localStorage.setItem(storeKey, id); } catch { /* Selection still applies. */ }
+}
+
+function layoutTerminalHeader() {
+  const phone = !ui.workspace.hidden && !wideLayout.matches && !tabletopLayout.matches;
+  if (phone !== document.body.hasAttribute("data-phone-terminal")) {
+    // Rotating or unfolding must not dismiss a focused editor or its unsubmitted draft.
+    const editing = phone && ui.composer.contains(document.activeElement);
+    ui.composer.toggleAttribute("data-input-open", editing);
+    ui["toggle-keyboard"].setAttribute("aria-expanded", String(editing));
+    document.body.style.removeProperty("--visible-input-top");
+  }
+  const docked = !ui.workspace.hidden && sidebarDocked();
+  document.body.toggleAttribute("data-phone-terminal", phone);
+  document.body.toggleAttribute("data-docked-terminal", docked);
+  const options = ui["view-options"];
+  const tools = phone ? ui["view-options-list"] : options.parentElement;
+  if (ui.fit.parentElement !== tools) tools.append(ui["select-text"], ui.fit);
+  const control = ui["take-control"];
+  const controlParent = phone || docked ? options.parentElement : ui["control-bar"];
+  if (control.parentElement !== controlParent) controlParent.prepend(control);
+  const liveParent = phone ? ui["history-rail"] : options.parentElement;
+  if (ui["live-output"].parentElement !== liveParent) liveParent.append(ui["live-output"]);
+  options.hidden = !phone;
+  if (!phone || ui.workspace.hasAttribute("data-navigating")) options.open = false;
+  const listHeader = ui["list-header"];
+  const browsing = phone && ui.workspace.hasAttribute("data-navigating");
+  ui["return-terminal"].hidden = !browsing || !session;
+  const statusParent = !phone && !docked ? ui.masthead : browsing ? listHeader.querySelector(".sessions-heading-group")
+    : ui["terminal-location"].parentElement;
+  if (ui.connection.parentElement !== statusParent) statusParent.append(ui.connection);
+  const statusAnchor = statusParent === ui.masthead ? ui.connection : null;
+  const listParent = browsing ? ui.masthead : ui["session-list"];
+  if (listHeader.parentElement !== listParent) {
+    if (browsing) listParent.insertBefore(listHeader, statusAnchor);
+    else listParent.prepend(listHeader);
+  }
+  const parent = phone ? ui.masthead : ui["terminal-view"];
+  const header = ui["terminal-header"];
+  if (header.parentElement !== parent) {
+    const focused = header.contains(document.activeElement) ? document.activeElement : null;
+    if (phone) parent.insertBefore(header, statusAnchor);
+    else parent.prepend(header);
+    focused?.focus({ preventScroll: true });
+  }
+}
+
+function navigate(open, restoreFocus = false) {
+  const show = open && !sidebarDocked();
+  ui.workspace.toggleAttribute("data-navigating", show);
+  ui["sessions-toggle"].setAttribute("aria-expanded", String(show));
+  if (show) closePhoneInput();
+  ui.terminal.inert = show;
+  layoutTerminalHeader();
+  if (show) (ui.tree.querySelector('[aria-current="true"]') ?? ui.refresh).focus();
+  if (restoreFocus) ui["sessions-toggle"].focus();
+}
+
+async function paintPanePreview(surface, target, request) {
+  const timeout = AbortSignal.timeout(4500);
+  const signal = AbortSignal.any([request.signal, timeout]);
+  const response = await fetch(`/api/surfaces/${surface.id}/output`, {
+    method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ resume: null }), signal,
+  });
+  if (!response.ok || !response.body ||
+      response.headers.get("content-type") !== "application/vnd.con.terminal-records.v1") {
+    await response.body?.cancel();
+    throw new Error("Preview unavailable");
+  }
+  let checkpoint;
+  for await (const frame of readRecords(response.body)) {
+    const { kind } = decodeRecord(frame);
+    if (kind === CHECKPOINT || kind === VIEWPORT_CHECKPOINT) checkpoint = frame;
+    break;
+  }
+  if (!checkpoint) throw new Error("Preview checkpoint unavailable");
+  const module = await wasmModule();
+  request.signal.throwIfAborted();
+  const source = document.createElement("canvas");
+  const mirror = await openCanvasTerminal(module, source, {
+    cellWidth: 6, cellHeight: 12, baseline: 9, pixelRatio: 1,
+    font: '10px "OpenMono Nerd", "Menlo", "Consolas", monospace',
+  });
+  try {
+    request.signal.throwIfAborted();
+    mirror.accept(checkpoint);
+    mirror.paint(terminalTheme());
+    // A fixed number of cells stays recognizable even on a very wide host.
+    target.width = Math.min(36 * 6, source.width);
+    target.height = Math.min(12 * 12, source.height);
+    const top = Math.max(0, Math.min(source.height - target.height, ((mirror.cursorRow ?? 0) - 8) * 12));
+    target.getContext("2d").drawImage(source, 0, top, target.width, target.height,
+      0, 0, target.width, target.height);
+    target.parentElement.style.backgroundColor = mirror.background;
+    target.hidden = false;
+  } finally {
+    mirror.dispose();
+  }
+}
+
+function chooseSurface(id) {
+  const surface = findSurface(snapshot, id);
+  if (!surface) return;
+  showSurface(surface);
+  drawTree();
+  navigate(false, !sidebarDocked());
+}
+
+// Only desktop presentation metadata chooses an icon. A renamed terminal keeps its identity.
+function surfaceGlyph(surface) {
+  const glyph = document.createElement("span");
+  glyph.className = "session-glyph";
+  glyph.setAttribute("aria-hidden", "true");
+  const symbol = document.createElement("span");
+  const icon = surface?.icon;
+  if (icon?.glyph && /^[\uE000-\uF8FF]$/u.test(icon.glyph)) {
+    symbol.className = "program-glyph";
+    symbol.textContent = icon.glyph;
+  } else {
+    symbol.className = "icon terminal-icon";
+    if (/^[a-z][a-z0-9-]*\.svg$/.test(icon?.asset ?? "")) {
+      symbol.style.setProperty("--symbol", `url("/assets/${icon.asset}")`);
+    }
+  }
+  glyph.append(symbol);
+  return glyph;
+}
+
+function showPanePreviews(tab, opener) {
+  const dialog = ui["pane-switcher"];
+  previewRequest?.abort();
+  const request = new AbortController();
+  previewRequest = request;
+  previewOpener = opener;
+  dialog.toggleAttribute("data-from-terminal", opener === ui["current-panes"]);
+  ui["pane-switcher-context"].textContent = tab.title || "";
+  const items = [];
+  const cards = tab.panes.filter(pane => pane.surfaces.length).map(pane => {
+    const surface = pane.surfaces.find(candidate => candidate.id === selectedId) ?? pane.surfaces[0];
+    const card = document.createElement("section");
+    card.className = "pane-preview";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pane-preview-open";
+    if (surface.id === selectedId) button.setAttribute("aria-current", "true");
+    const frame = document.createElement("div");
+    frame.className = "pane-preview-frame";
+    frame.setAttribute("aria-hidden", "true");
+    const picture = document.createElement("canvas");
+    picture.hidden = true;
+    const status = document.createElement("span");
+    status.textContent = "Loading preview";
+    frame.append(picture, status);
+    const title = document.createElement("span");
+    title.className = "pane-caption";
+    const label = document.createElement("span");
+    label.className = "pane-caption-label";
+    label.textContent = surface.title || "Terminal";
+    title.append(surfaceGlyph(surface), label);
+    if (surface.id === selectedId) {
+      const mark = document.createElement("span");
+      mark.className = "pane-current-mark";
+      mark.setAttribute("aria-hidden", "true");
+      title.append(mark);
+    }
+    button.append(frame, title);
+    button.addEventListener("click", () => {
+      previewOpener = undefined;
+      dialog.close();
+      chooseSurface(surface.id);
+    });
+    card.append(button);
+    for (const sibling of pane.surfaces) {
+      if (sibling.id === surface.id) continue;
+      const stackEntry = document.createElement("button");
+      stackEntry.type = "button";
+      stackEntry.className = "quiet-button pane-preview-sibling";
+      stackEntry.textContent = sibling.title || "Terminal";
+      stackEntry.prepend(surfaceGlyph(sibling));
+      stackEntry.addEventListener("click", () => {
+        previewOpener = undefined;
+        dialog.close();
+        chooseSurface(sibling.id);
+      });
+      card.append(stackEntry);
+    }
+    items.push({ surface, picture, status });
+    return card;
+  });
+  ui["pane-previews"].replaceChildren(...cards);
+  dialog.showModal();
+  void (async () => {
+    for (const { surface, picture, status } of items) {
+      if (request.signal.aborted) break;
+      try {
+        await paintPanePreview(surface, picture, request);
+        status.hidden = true;
+      } catch {
+        status.textContent = "Preview unavailable";
+      }
+    }
+  })();
+}
+
+ui["pane-switcher"].addEventListener("close", () => {
+  if (ui["pane-switcher"].open) return;
+  previewRequest?.abort();
+  previewRequest = undefined;
+  ui["pane-previews"].replaceChildren();
+  let opener = previewOpener;
+  if (opener && !opener.isConnected && opener.dataset.previewSurface) {
+    opener = ui.tree.querySelector(`[data-preview-surface="${CSS.escape(opener.dataset.previewSurface)}"]`);
+  }
+  if (opener?.getClientRects().length) opener.focus({ preventScroll: true });
+  previewOpener = undefined;
+});
+
+function drawTree() {
+  const focused = ui.tree.contains(document.activeElement)
+    ? document.activeElement.dataset.surface : undefined;
+  const groups = snapshot.windows.map((window, index) => {
+    const group = document.createElement("section");
+    group.className = "workspace-window";
+    if (snapshot.windows.length > 1) {
+      const heading = document.createElement("h3");
+      heading.className = "window-label";
+      heading.textContent = window.title || `Window ${index + 1}`;
+      group.append(heading);
+    }
+    for (const tab of window.tabs) {
+      const tabGroup = document.createElement("div");
+      tabGroup.className = "workspace-tab";
+      const single = tab.panes.length === 1 && tab.panes[0].surfaces.length === 1
+        ? tab.panes[0].surfaces[0] : null;
+      if (single) tabGroup.classList.add("single-surface");
+      if (tab.title && (!single || tab.title !== single.title)) {
+        const heading = document.createElement("h4");
+        heading.className = "tab-label";
+        heading.textContent = tab.title;
+        tabGroup.append(heading);
+      }
+      if (tab.panes.length > 1) {
+        const preview = document.createElement("button");
+        preview.type = "button";
+        preview.dataset.previewSurface = tab.panes.find(pane => pane.surfaces.length)?.surfaces[0].id ?? "";
+        preview.className = "quiet-button open-pane-previews";
+        preview.textContent = tab.panes.length + " panes";
+        preview.setAttribute("aria-label", "Preview panes");
+        preview.setAttribute("aria-haspopup", "dialog");
+        preview.addEventListener("click", () => showPanePreviews(tab, preview));
+        tabGroup.append(preview);
+      }
+      for (const [index, pane] of tab.panes.entries()) {
+        const stack = document.createElement("div");
+        stack.className = "workspace-pane";
+        if (tab.panes.length > 1) {
+          stack.setAttribute("role", "group");
+          stack.setAttribute("aria-label", `Pane ${index + 1}`);
+        }
+        if (pane.surfaces.length > 1) stack.classList.add("surface-stack");
+        for (const surface of pane.surfaces) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "session";
+          button.dataset.surface = surface.id;
+          if (surface.id === selectedId) button.setAttribute("aria-current", "true");
+          const title = document.createElement("span");
+          title.textContent = surface.title || "Terminal";
+          button.append(surfaceGlyph(surface), title);
+          stack.append(button);
+        }
+        tabGroup.append(stack);
+      }
+      group.append(tabGroup);
+    }
+    return group;
+  });
+  if (!groups.length) {
+    const message = document.createElement("p");
+    message.className = "notice";
+    message.textContent = "No shared terminals";
+    groups.push(message);
+  }
+  ui.tree.replaceChildren(...groups);
+  if (focused) {
+    const row = [...ui.tree.querySelectorAll("[data-surface]")]
+      .find(button => button.dataset.surface === focused);
+    (row ?? ui.refresh).focus({ preventScroll: true });
+  }
+}
+
+function setDrafts(id, pending) {
+  const text = pending?.unsent.map(input => input.text).filter(Boolean).join("") ?? "";
+  if (text) retainedDrafts.set(id, (retainedDrafts.get(id) ?? "") + text);
+  if (session?.id === id) {
+    ui["draft-text"].value = retainedDrafts.get(id) ?? "";
+    ui.drafts.hidden = !ui["draft-text"].value;
+    if (pending?.ambiguous) notice("The last input may have reached the terminal.");
+  }
+}
+
+function notice(message) {
+  ui["input-notice"].textContent = message;
+  ui["input-notice"].hidden = !message;
+}
+
+function toggleDraft(open) {
+  ui["editable-draft"].hidden = !open;
+  ui["write-draft"].setAttribute("aria-expanded", String(open));
+  const label = open ? "Live terminal keys" : "Compose";
+  ui["write-draft"].firstElementChild.textContent = label;
+  ui["write-draft"].setAttribute("aria-label", label);
+}
+ui["write-draft"].addEventListener("click", () => {
+  const open = ui["editable-draft"].hidden;
+  toggleDraft(open);
+  (open ? ui["draft-editor"] : ui.input).focus({ preventScroll: true });
+});
+document.getElementById("recover-draft").addEventListener("click", () => {
+  if (!session?.controlled) return;
+  const saved = retainedDrafts.get(session.id);
+  if (!saved) return;
+  ui["draft-editor"].value += saved;
+  ui["insert-draft"].disabled = false;
+  retainedDrafts.delete(session.id);
+  setDrafts(session.id);
+  ui.composer.setAttribute("data-input-open", "");
+  ui["toggle-keyboard"].setAttribute("aria-expanded", "true");
+  toggleDraft(true);
+  ui["draft-editor"].focus({ preventScroll: true });
+});
+ui["draft-editor"].addEventListener("input", () => {
+  ui["insert-draft"].disabled = !ui["draft-editor"].value;
+});
+ui["insert-draft"].addEventListener("click", () => {
+  const text = ui["draft-editor"].value;
+  if (!text || !session?.controlled) return;
+  if (new TextEncoder().encode(text).byteLength > 40 * 1024) {
+    notice("Insert up to 40 KB at a time.");
+    return;
+  }
+  enqueue({ kind: "paste", text });
+  ui["draft-editor"].value = "";
+  ui["insert-draft"].disabled = true;
+  ui["draft-editor"].focus({ preventScroll: true });
+});
+function closePhoneInput() {
+  if (!ui.composer.hasAttribute("data-input-open")) return;
+  ui["draft-editor"].blur();
+  toggleDraft(false);
+  ui.input.blur();
+  ui.composer.removeAttribute("data-input-open");
+  ui["toggle-keyboard"].setAttribute("aria-expanded", "false");
+  document.body.style.removeProperty("--visible-input-height");
+  document.body.style.removeProperty("--visible-input-top");
+}
+
+function setControl(allowed, active) {
+  if (!active) {
+    closePhoneInput();
+    terminalInput.clearControl();
+  }
+  if (!active) toggleDraft(false);
+  ui["toggle-keyboard"].hidden = !active;
+  ui["control-bar"].hidden = !allowed;
+  ui["take-control"].hidden = !allowed || active;
+  ui["take-control"].disabled = !session?.live || Boolean(session?.takingControl);
+  document.getElementById("recover-draft").hidden = !active;
+  ui.composer.hidden = !active;
+  ui["choose-image"].hidden = !active || !session?.canAttachImage;
+}
+
+function clearImage() {
+  if (selectedImage) URL.revokeObjectURL(selectedImage.url);
+  selectedImage = undefined;
+  ui["image-thumb"].removeAttribute("src");
+  ui["image-preview"].hidden = true;
+  ui["image-file"].value = "";
+}
+
+function presentImage(file) {
+  if (!session?.controlled || !session.canAttachImage) return;
+  if (selectedImage?.busy || selectedImage?.queued) {
+    notice("Finish the current image attachment first.");
+    return;
+  }
+  if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) {
+    notice("Choose a PNG, JPEG, WebP, or GIF image.");
+    return;
+  }
+  if (file.size > 10_000_000) {
+    notice("Choose an image smaller than 10 MB.");
+    return;
+  }
+  clearImage();
+  selectedImage = { file, url: URL.createObjectURL(file), busy: false, queued: false };
+  ui["image-thumb"].src = selectedImage.url;
+  ui["image-name"].textContent = file.name && file.name !== "image.png" ? file.name : "Image attachment";
+  ui["image-size"].textContent = file.size < 1_000_000
+    ? `${Math.max(1, Math.round(file.size / 1000))} KB`
+    : `${(file.size / 1_000_000).toFixed(1)} MB`;
+  ui["image-insert"].disabled = false;
+  ui["image-remove"].disabled = false;
+  ui["image-preview"].hidden = false;
+  notice("");
+}
+
+function unlockImage() {
+  if (!selectedImage) return;
+  selectedImage.busy = false;
+  selectedImage.queued = false;
+  ui["image-insert"].disabled = false;
+  ui["image-remove"].disabled = false;
+}
+
+function controlEnded(current, result, message) {
+  current.controlled = false;
+  setControl(current.canControl, false);
+  unlockImage();
+  notice(message);
+  setDrafts(current.id, result.drafts);
+}
+
+async function send(current) {
+  if (current !== session || !current.live || !current.controlled) return;
+  ui["retry-input"].hidden = true;
+  const control = current.control;
+  const result = await control.flush({ signal: current.abort.signal });
+  if (current !== session || current.control !== control) return;
+  if (selectedImage?.ticket && result.uploads?.includes(selectedImage.ticket)) clearImage();
+  if (result.state === "lease_lost" || result.state === "rejected" || result.state === "image_expired") {
+    const messages = {
+      lease_lost: "Remote control ended.",
+      rejected: selectedImage?.queued
+        ? "The terminal refused the image path."
+        : "The desktop blocked this paste. The text is kept below.",
+      image_expired: "The image expired. Take control and insert it again.",
+    };
+    controlEnded(current, result, messages[result.state]);
+  } else if (result.state === "unconfirmed") {
+    notice("Waiting for input confirmation.");
+    ui["retry-input"].hidden = false;
+  } else {
+    notice("");
+  }
+}
+
+function enqueue(input) {
+  const current = session;
+  if (!current) return;
+  if (!current.live || !current.controlled || !current.control.enqueue(input)) {
+    if (input.text) {
+      setDrafts(current.id, { unsent: [input] });
+      notice("Input saved for recovery.");
+    } else {
+      notice(current.live ? "Input is on hold." : "Key ignored while reconnecting.");
+    }
+    return;
+  }
+  if (input.kind !== "tap" && !current.followTail) jumpToLive(current);
+  void send(current);
+}
+
+let selectionRevision = 0;
+function closeSelection(restoreFocus = false) {
+  if (ui["text-selection"].hidden) return;
+  selectionRevision++;
+  ui["text-selection"].hidden = true;
+  ui["selection-text"].value = "";
+  ui["selection-status"].textContent = "";
+  ui["select-text"].setAttribute("aria-expanded", "false");
+  if (restoreFocus) (ui["view-options"].hidden ? ui["select-text"] : ui["view-options"].firstElementChild).focus();
+}
+
+function positionViewport(current, y) {
+  const end = screen.scrollHeight - screen.clientHeight;
+  screen.scrollTop = Math.max(0, Math.min(y, end));
+  current.programmaticScroll = screen.scrollTop;
+  ui["live-output"].hidden = current.followTail;
+}
+
+function synchronizeViewport(current, resized = false) {
+  const range = current.renderer?.viewport();
+  if (resized || !current.canvasHeight) current.canvasHeight = canvas.getBoundingClientRect().height;
+  const height = current.canvasHeight;
+  if (!range?.rows || !height || canvas.hidden) return;
+  const rowHeight = height / range.rows;
+  const maxRow = Math.max(0, range.total - range.rows);
+  const history = maxRow * rowHeight;
+  const geometryChanged = current.rowHeight !== rowHeight || current.viewportRows !== range.rows ||
+    current.historyHeight !== history;
+  if (geometryChanged) {
+    buffer.style.setProperty("--canvas-height", `${height}px`);
+    buffer.style.setProperty("--history-height", `${history}px`);
+    current.historyHeight = history;
+    current.rowHeight = rowHeight;
+    current.viewportRows = range.rows;
+  }
+  const cursor = current.renderer.cursorRow;
+  if (current.followTail) {
+    if (resized || geometryChanged || current.scrollRow !== range.offset || current.cursorRow !== cursor) {
+      // The live grid can be taller than the phone after the keyboard opens.
+      // Follow the cursor within that grid instead of scrolling to its last row.
+      const padding = getComputedStyle(screen);
+      const visibleHeight = screen.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+      const start = Math.min(Math.ceil(history), screen.scrollHeight - screen.clientHeight);
+      let offset = Math.max(0, screen.scrollTop - start);
+      if (cursor !== null) {
+        const cursorTop = cursor * rowHeight;
+        offset = Math.max(0, Math.min(cursorTop, Math.max(offset, cursorTop + rowHeight - visibleHeight)));
+      }
+      positionViewport(current, start + offset);
+    }
+  } else if (current.scrollRow !== range.offset || (resized && geometryChanged)) {
+    positionViewport(current, range.offset * rowHeight);
+  }
+  current.cursorRow = cursor;
+  current.scrollRow = range.offset;
+}
+
+function jumpToLive(current) {
+  if (!current?.renderer || canvas.hidden) return;
+  current.followTail = true;
+  current.renderer.scrollToRow();
+  positionViewport(current, Math.ceil(current.historyHeight ?? 0));
+  current.scrollRow = undefined;
+  current.repaint?.();
+}
+
+canvas.addEventListener("click", event => {
+  if (!session?.live || !session.controlled || event.button !== 0 || !event.detail) return;
+  const position = session.renderer?.hitTest(event.clientX, event.clientY);
+  if (position) enqueue({ kind: "tap", ...position });
+});
+screen.addEventListener("scroll", () => {
+  const current = session;
+  const range = current?.renderer?.viewport();
+  if (!range?.rows || !current.rowHeight || canvas.hidden ||
+      screen.scrollTop === current.programmaticScroll) return;
+  current.programmaticScroll = undefined;
+  const liveStart = Math.min(current.historyHeight, screen.scrollHeight - screen.clientHeight);
+  current.followTail = screen.scrollTop >= liveStart - 1;
+  ui["live-output"].hidden = current.followTail;
+  const maxRow = Math.max(0, range.total - range.rows);
+  const row = current.followTail ? maxRow : Math.max(0, Math.floor(screen.scrollTop / current.rowHeight));
+  if (row === range.offset) return;
+  current.renderer.scrollToRow(row === maxRow ? undefined : row);
+  current.scrollRow = row;
+  current.repaint?.();
+}, { passive: true });
+const viewSize = new ResizeObserver(() => {
+  if (session?.renderer) synchronizeViewport(session, true);
+});
+viewSize.observe(screen);
+viewSize.observe(canvas);
+
+function clearSession() {
+  closeSelection();
+  ui["select-text"].hidden = true;
+  clearImage();
+  if (session) {
+    const draft = ui.input.value + ui["draft-editor"].value;
+    if (draft) setDrafts(session.id, { unsent: [{ text: draft }] });
+    setDrafts(session.id, session.control.retire());
+    session.abort.abort();
+    session.renderer?.dispose();
+    cancelAnimationFrame(session.paint);
+  }
+  toggleDraft(false);
+  ui["draft-editor"].value = "";
+  ui["insert-draft"].disabled = true;
+  session = undefined;
+  canvas.hidden = true;
+  canvas.width = canvas.height = 0;
+  buffer.style.removeProperty("--canvas-height");
+  buffer.style.removeProperty("--history-height");
+  ui["live-output"].hidden = true;
+  screen.style.removeProperty("background-color");
+  terminalBackground = undefined;
+  updateAppearance();
+  ui.input.value = "";
+  ui.fit.hidden = true;
+  ui.drafts.hidden = true;
+  ui["retry-input"].hidden = true;
+  notice("");
+  setControl(false, false);
+}
+
+function wasmModule() {
+  wasm ??= fetch("/assets/ghostty-vt.wasm").then(response => {
+    if (!response.ok) throw new Error("Could not load the terminal engine");
+    return WebAssembly.compileStreaming(response);
+  }).catch(error => {
+    wasm = undefined;
+    throw error;
+  });
+  return wasm;
+}
+
+const terminalFallback = '"Menlo", "Consolas", "PingFang SC", ui-monospace, monospace';
+// OpenMono's 600/1000 advance occupies exactly one eight-pixel cell.
+const terminalFont = `13.333333px "OpenMono Nerd", ${terminalFallback}`;
+let terminalFontLoad;
+
+async function follow(current) {
+  const { signal } = current.abort;
+  function schedulePaint(mirror) {
+    if (current.paint) return;
+    current.paint = requestAnimationFrame(() => {
+      current.paint = 0;
+      if (signal.aborted || current.renderer !== mirror) return;
+      mirror.paint(terminalTheme());
+      screen.style.backgroundColor = mirror.background;
+      if (terminalBackground !== mirror.background) {
+        terminalBackground = mirror.background;
+        updateAppearance();
+      }
+      canvas.hidden = false;
+      ui.fit.hidden = false;
+      ui["select-text"].hidden = false;
+      screenMessage("");
+      synchronizeViewport(current);
+      if (current.caughtUp && !current.live) {
+        current.live = true;
+        setControl(current.canControl, current.controlled);
+        connection("live", "Connected");
+      }
+    });
+  }
+  const output = new TerminalOutput(current.id, async () => {
+    const module = await wasmModule();
+    if (signal.aborted) throw new Error("Terminal closed");
+    const mirror = await openCanvasTerminal(module, canvas, {
+      cellWidth: 8, cellHeight: 17, baseline: 13, pixelRatio: devicePixelRatio,
+      font: `14px ${terminalFallback}`,
+    });
+    if (signal.aborted) {
+      mirror.dispose();
+      throw new Error("Terminal closed");
+    }
+    current.renderer = mirror;
+    current.repaint = () => schedulePaint(mirror);
+    terminalFontLoad ??= document.fonts.load(terminalFont).catch(() => []);
+    void terminalFontLoad.then(faces => {
+      if (!faces.length || signal.aborted || current.renderer !== mirror) return;
+      mirror.setFont(terminalFont);
+      if (current.live) schedulePaint(mirror);
+    });
+    return {
+      get sequence() { return mirror.sequence; },
+      accept(frame) {
+        const result = mirror.accept(frame);
+        if (result === "applied" && current.caughtUp) schedulePaint(mirror);
+        return result;
+      },
+      dispose() {
+        cancelAnimationFrame(current.paint);
+        current.paint = 0;
+        mirror.dispose();
+        if (current === session && current.renderer === mirror) {
+          closeSelection();
+          current.followTail = true;
+          current.canvasHeight = undefined;
+          ui["live-output"].hidden = true;
+          canvas.hidden = true;
+          ui.fit.hidden = true;
+          ui["select-text"].hidden = true;
+        }
+      },
+    };
+  }, epoch => {
+    if (current !== session) return;
+    const replaced = Boolean(current.epoch);
+    if (replaced) {
+      closeSelection();
+      current.followTail = true;
+      ui["live-output"].hidden = true;
+      canvas.hidden = true;
+      ui.fit.hidden = true;
+      ui["select-text"].hidden = true;
+      screenMessage("Connecting to terminal", { connectionHint: true });
+    }
+    const wasControlling = current.controlled || current.takingControl;
+    if (replaced && ui.input.value) {
+      setDrafts(current.id, { unsent: [{ text: ui.input.value }] });
+      ui.input.value = "";
+    }
+    const drafts = current.control.retire();
+    current.epoch = epoch;
+    current.controlled = current.takingControl = false;
+    current.control = new TerminalControl(current.id, fetch, { epoch });
+    ui["retry-input"].hidden = true;
+    if (replaced && wasControlling) {
+      controlEnded(current, { drafts }, "The terminal restarted. Take control again to type.");
+    } else {
+      setControl(current.canControl, false);
+    }
+  });
+  await followVisibleOutput({
+    async connect(options) {
+      try {
+        await output.connectSocket({
+          ...options,
+          onCaughtUp() {
+            current.caughtUp = true;
+            schedulePaint(current.renderer);
+          },
+        });
+      } finally {
+        if (current === session && !signal.aborted) {
+          current.caughtUp = current.live = false;
+          cancelAnimationFrame(current.paint);
+          current.paint = 0;
+          setControl(current.canControl, current.controlled);
+          connection("retry", "Reconnecting");
+        }
+      }
+    },
+    signal,
+    onRetry(firstFailure) {
+      if (firstFailure) void refreshWorkspace();
+      connection("retry", "Reconnecting");
+      if (canvas.hidden) screenMessage("Waiting for the terminal", { connectionHint: true });
+    },
+  });
+}
+
+ui["current-panes"].addEventListener("click", () => {
+  const entry = findSurface(snapshot, selectedId);
+  if (entry) showPanePreviews(entry.tab, ui["current-panes"]);
+});
+
+function showSurface(entry) {
+  ui["new-terminal"].hidden = !snapshot.can_create || !entry;
+  const identity = document.getElementById("terminal-identity");
+  const iconKey = entry?.surface.icon?.asset || entry?.surface.icon?.glyph || "";
+  if (identity.dataset.key !== iconKey) {
+    identity.dataset.key = iconKey;
+    identity.replaceChildren(...(iconKey ? [surfaceGlyph(entry.surface)] : []));
+  }
+  ui["current-panes"].hidden = !(entry?.tab.panes.length > 1);
+  if (!entry) {
+    clearSession();
+    ui["terminal-title"].textContent = "Sessions";
+    ui["terminal-location"].textContent = "";
+    screenMessage(selectedId ? "This session is unavailable." : "No shared terminals");
+    return;
+  }
+  const { surface, window, tab } = entry;
+  ui["terminal-title"].textContent = surface.title || "Terminal";
+  ui["terminal-location"].textContent = [window.title, tab.title]
+    .filter(title => title && title !== surface.title).join(" / ");
+  if (session?.id === surface.id) {
+    session.canControl = surface.can_control;
+    session.canAttachImage = surface.can_attach_image;
+    if (!session.canAttachImage) clearImage();
+    setControl(session.canControl, session.controlled && session.canControl);
+    return;
+  }
+  clearSession();
+  const current = {
+    id: surface.id, canControl: surface.can_control, canAttachImage: surface.can_attach_image, controlled: false,
+    abort: new AbortController(), control: new TerminalControl(surface.id), paint: 0, followTail: true,
+  };
+  session = current;
+  connection("connecting", "Connecting");
+  rememberSelection(current.id);
+  setDrafts(current.id);
+  screen.scrollTop = screen.scrollLeft = 0;
+  screenMessage("Connecting to terminal", { connectionHint: true });
+  setControl(current.canControl, false);
+  void follow(current);
+}
+
+function showAccessGate() {
+  ui["create-sheet"].close();
+  ui["mobile-settings"].close();
+  ui["pane-switcher"].close();
+  const id = session?.id ?? selectedId;
+  clearSession();
+  notifications.reset();
+  ui.setup.hidden = false;
+  ui.workspace.hidden = true;
+  navigate(false);
+  ui["sessions-toggle"].hidden = true;
+  ui["pair-panel"].hidden = true;
+  ui["access-gate"].hidden = false;
+  const draft = retainedDrafts.get(id) ?? "";
+  ui["access-draft-text"].value = draft;
+  ui["access-draft"].hidden = !draft;
+  connection("pair", "Sign-in required");
+}
+
+async function refreshWorkspace({ retry = true } = {}) {
+  if (showingInvitation) return;
+  if (workspaceTask) return workspaceTask;
+  workspaceTask = (async () => {
+    try {
+      const result = await readWorkspace();
+      if (showingInvitation) return;
+      if (result.signInRequired) {
+        showAccessGate();
+        return;
+      }
+      ui["access-gate"].hidden = true;
+      ui["pair-panel"].hidden = false;
+      if (result.status === 401 || result.status === 403) {
+        ui["mobile-settings"].close();
+        ui["pane-switcher"].close();
+        clearSession();
+        ui["create-sheet"].close();
+        notifications.reset();
+        ui.setup.hidden = false;
+        ui.workspace.hidden = true;
+        navigate(false);
+        ui["sessions-toggle"].hidden = true;
+        connection("pair", "Pairing required");
+        return;
+      }
+      if (!result.workspace) throw new Error("Workspace unavailable");
+      const changed = JSON.stringify(snapshot) !== JSON.stringify(result.workspace);
+      const wasClosed = ui.workspace.hidden;
+      snapshot = result.workspace;
+      ui.setup.hidden = true;
+      ui.workspace.hidden = false;
+      layoutTerminalHeader();
+      ui["sessions-toggle"].hidden = false;
+      showSurface(findSurface(snapshot, selectedId));
+      if (changed || wasClosed) {
+        ui["pane-switcher"].close();
+        drawTree();
+      }
+      if (wasClosed) void notifications.prepare();
+      if (!session) connection("ready", "Connected");
+      else if (session.live) connection("live", "Connected");
+    } catch {
+      if (!session?.live) connection("retry", "Reconnecting");
+      if (retry) setTimeout(() => void refreshWorkspace({ retry: false }), 1500);
+    }
+  })().finally(() => { workspaceTask = undefined; });
+  return workspaceTask;
+}
+
+ui["sessions-toggle"].addEventListener("click", () => navigate(!ui.workspace.hasAttribute("data-navigating")));
+for (const query of [wideLayout, tabletopLayout]) {
+  query.addEventListener("change", () => navigate(false));
+}
+ui["return-terminal"].addEventListener("click", () => navigate(false, true));
+let createAnchor;
+let creating = false;
+ui["new-terminal"].addEventListener("click", () => {
+  const entry = findSurface(snapshot, selectedId);
+  if (!entry || !snapshot.can_create || creating) return;
+  createAnchor = entry.surface.id;
+  ui["create-context"].textContent = [entry.window.title, entry.tab.title, entry.surface.title]
+    .filter((name, i, names) => name && names.indexOf(name) === i).join(" / ");
+  ui["create-status"].textContent = "";
+  ui["create-sheet"].showModal();
+});
+
+ui["create-sheet"].addEventListener("click", async event => {
+  const kind = event.target.closest("[data-create]")?.dataset.create;
+  if (!kind || creating || !createAnchor) return;
+  creating = true;
+  const sheet = ui["create-sheet"];
+  const buttons = sheet.querySelectorAll("[data-create]");
+  for (const button of buttons) button.disabled = true;
+  ui["create-status"].textContent = "Opening terminal…";
+  try {
+    const response = await fetch("/api/surfaces/" + encodeURIComponent(createAnchor) + "/create", {
+      method: "POST", credentials: "same-origin", redirect: "error",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(kind),
+    });
+    if (!response.ok) throw new Error(response.status === 409
+      ? "Check the selected terminal and any open dialog on the desktop."
+      : response.status === 403 ? "This device needs host control access." : "Check the desktop connection.");
+    const {surface_id: id} = await response.json();
+    // The PTY and its output endpoint appear after desktop layout creation.
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await refreshWorkspace({ retry: false });
+      if (findSurface(snapshot, id)) {
+        if (sheet.open) { sheet.close(); chooseSurface(id); }
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    ui["create-status"].textContent = "Created on the desktop. Refresh Sessions to open it.";
+  } catch (error) {
+    ui["create-status"].textContent = error instanceof TypeError
+      ? "Connection interrupted. Check Sessions before trying again." : error.message;
+  } finally {
+    creating = false;
+    for (const button of buttons) button.disabled = false;
+  }
+});
+
+ui.refresh.addEventListener("click", () => void refreshWorkspace());
+ui.tree.addEventListener("click", event => {
+  const id = event.target.closest("[data-surface]")?.dataset.surface;
+  if (!id) return;
+  chooseSurface(id);
+});
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || ui["create-sheet"].open || ui["mobile-settings"].open || ui["pane-switcher"].open) return;
+  if (ui.workspace.hasAttribute("data-navigating")) navigate(false, true);
+  else closeSelection(true);
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    terminalInput.clearControl();
+    closeSelection();
+  } else void refreshWorkspace();
+});
+window.addEventListener("pageshow", event => {
+  if (event.persisted) void refreshWorkspace();
+});
+navigator.serviceWorker?.addEventListener("message", event => {
+  const worker = new URL("/mobile-worker.mjs", location.origin).href;
+  if (event.source?.scriptURL !== worker || event.data?.type !== "open-surface") return;
+  const { surface } = event.data;
+  if (typeof surface !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(surface)) return;
+  navigate(false);
+  selectedId = surface;
+  showSurface(findSurface(snapshot, surface));
+  drawTree();
+  void refreshWorkspace();
+});
+window.addEventListener("online", () => void refreshWorkspace());
+setInterval(() => {
+  if (!document.hidden && !ui.workspace.hidden) void refreshWorkspace();
+}, 5000);
+const viewOptions = ui["view-options"];
+document.addEventListener("pointerdown", event => {
+  if (viewOptions.open && !viewOptions.contains(event.target)) viewOptions.open = false;
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && viewOptions.open) {
+    viewOptions.open = false;
+    viewOptions.firstElementChild.focus();
+    event.preventDefault();
+  }
+});
+ui["select-text"].addEventListener("click", () => {
+  if (!ui["text-selection"].hidden || !session?.renderer || canvas.hidden) return;
+  viewOptions.open = false;
+  const text = session.renderer.visibleText();
+  ui["selection-text"].value = text;
+  ui["selection-copy"].disabled = !text;
+  ui["selection-copy"].textContent = "Copy all";
+  ui["selection-status"].textContent = text ? "Hold to select text" : "No visible text.";
+  ui["text-selection"].hidden = false;
+  ui["select-text"].setAttribute("aria-expanded", "true");
+  ui["selection-done"].focus();
+});
+ui["selection-done"].addEventListener("click", () => closeSelection(true));
+function showSelectionAction() {
+  if (ui["text-selection"].hidden) return;
+  const field = ui["selection-text"];
+  const selected = field.selectionEnd > field.selectionStart;
+  ui["selection-copy"].textContent = selected ? "Copy selection" : "Copy all";
+  ui["selection-status"].textContent = selected ? "Text selected" : field.value ? "Hold to select text" : "No visible text.";
+}
+ui["selection-text"].addEventListener("select", showSelectionAction);
+ui["selection-text"].addEventListener("selectionchange", showSelectionAction);
+ui["selection-copy"].addEventListener("click", async () => {
+  const text = ui["selection-text"];
+  const { selectionStart, selectionEnd, value } = text;
+  const revision = selectionRevision;
+  const hasSelection = selectionStart !== selectionEnd;
+  try {
+    await navigator.clipboard.writeText(hasSelection ? value.slice(selectionStart, selectionEnd) : value);
+    if (revision === selectionRevision) ui["selection-status"].textContent = "Copied.";
+  } catch {
+    if (revision !== selectionRevision) return;
+    text.focus();
+    text.setSelectionRange(hasSelection ? selectionStart : 0, hasSelection ? selectionEnd : value.length);
+    ui["selection-status"].textContent = "Use your device’s Copy command.";
+  }
+});
+ui["live-output"].addEventListener("click", () => {
+  jumpToLive(session);
+  screen.focus({ preventScroll: true });
+});
+ui.fit.addEventListener("click", () => {
+  if (viewOptions.open) {
+    viewOptions.open = false;
+    viewOptions.firstElementChild.focus();
+  }
+  const fitted = screen.toggleAttribute("data-fit");
+  ui.fit.setAttribute("aria-pressed", String(fitted));
+  if (session) synchronizeViewport(session, true);
+});
+ui["retry-input"].addEventListener("click", () => { if (session) void send(session); });
+ui["take-control"].addEventListener("click", async () => {
+  const current = session;
+  if (!current?.live || current.takingControl) return;
+  current.takingControl = true;
+  ui["take-control"].disabled = true;
+  const control = current.control;
+  const result = await control.takeControl({ signal: current.abort.signal });
+  if (current !== session || current.control !== control) return;
+  current.takingControl = false;
+  current.controlled = result.state === "controlled";
+  setControl(current.canControl, current.controlled);
+  notice(current.controlled ? "" : "Control is unavailable. Try again.");
+  setDrafts(current.id, result.drafts);
+  if (current.controlled && !document.body.hasAttribute("data-phone-terminal")) {
+    ui.input.focus({ preventScroll: true });
+  } else if (current.controlled) {
+    ui["toggle-keyboard"].focus({ preventScroll: true });
+  }
+});
+ui["toggle-keyboard"].addEventListener("click", () => {
+  if (!session?.controlled) return;
+  if (ui.composer.hasAttribute("data-input-open")) {
+    closePhoneInput();
+    ui["toggle-keyboard"].focus({ preventScroll: true });
+    return;
+  }
+  ui.composer.setAttribute("data-input-open", "");
+  ui["toggle-keyboard"].setAttribute("aria-expanded", "true");
+  // Keep the native editor and its selection alive throughout dictation and IME edits.
+  toggleDraft(true);
+  ui["draft-editor"].focus({ preventScroll: true });
+});
+ui.input.addEventListener("compositionstart", () => ui.input.toggleAttribute("data-composing", true));
+ui.input.addEventListener("compositionend", () => ui.input.removeAttribute("data-composing"));
+ui.composer.addEventListener("pointerdown", event => {
+  if (event.target.closest("[data-key], [data-modifier], #write-draft, #choose-image")) event.preventDefault();
+});
+ui.composer.addEventListener("click", event => {
+  const key = event.target.closest("[data-key]")?.dataset.key;
+  if (key) terminalInput.sendKey(key);
+});
+ui["keyboard-control"].addEventListener("click", () => {
+  terminalInput.toggleControl();
+  ui.input.focus({ preventScroll: true });
+});
+const terminalInput = bindTerminalInput(ui.input, {
+  onInput: enqueue,
+  onControlChanged: active => ui["keyboard-control"].setAttribute("aria-pressed", String(active)),
+  onRejected: text => {
+    if (session) setDrafts(session.id, { unsent: [{ text }] });
+    notice("This input was kept as a draft.");
+  },
+  onImage: presentImage,
+});
+
+ui["choose-image"].addEventListener("click", () => ui["image-file"].click());
+ui["image-file"].addEventListener("change", () => {
+  const [file] = ui["image-file"].files;
+  if (file) presentImage(file);
+});
+ui["image-remove"].addEventListener("click", clearImage);
+ui["image-insert"].addEventListener("click", async () => {
+  const current = session;
+  const image = selectedImage;
+  if (!current?.live || !current.controlled || !image || image.busy || image.queued) return;
+  image.busy = true;
+  ui["image-insert"].disabled = true;
+  ui["image-remove"].disabled = true;
+  notice("Uploading image");
+  const control = current.control;
+  const result = await control.queueImage(image.file, { signal: current.abort.signal });
+  if (current !== session || current.control !== control || image !== selectedImage) return;
+  if (result.state === "queued") {
+    image.queued = true;
+    image.ticket = result.uploadId;
+    await send(current);
+    return;
+  }
+  if (result.state === "lease_lost") {
+    controlEnded(current, result, "Remote control ended. The image is still here.");
+    return;
+  }
+  unlockImage();
+  notice(result.status === 415
+    ? "The desktop could not read this image."
+    : "The image could not be queued. Try again.");
+});
+
+function showPairConfirmation(confirmation) {
+  const waiting = Boolean(confirmation);
+  ui["pair-title"].textContent = waiting ? "Confirm on your desktop" : "Connect to con";
+  ui["pair-number"].textContent = confirmation ?? "";
+  ui["pair-intro"].hidden = waiting;
+  ui["pair-form"].hidden = waiting;
+  ui["pair-confirmation"].hidden = !waiting;
+}
+
+function clearPairingView() {
+  showingInvitation = false;
+  ui.code.value = "";
+  showPairConfirmation();
+  ui["pair-cancel"].hidden = true;
+  ui["pair-error"].hidden = true;
+  browserClaim = undefined;
+}
+
+ui["pair-cancel"].addEventListener("click", () => {
+  const request = pairRequest;
+  pairRequest = undefined;
+  request?.abort();
+  clearPairingView();
+  ui["pair-button"].disabled = false;
+  void refreshWorkspace();
+});
+
+ui["pair-form"].addEventListener("submit", async event => {
+  event.preventDefault();
+  if (pairRequest) return;
+  const request = new AbortController();
+  pairRequest = request;
+  showingInvitation = true;
+  ui["pair-button"].disabled = true;
+  ui["pair-error"].hidden = true;
+  ui["pair-cancel"].hidden = false;
+  const deadline = setTimeout(() => request.abort(), 125_000);
+  try {
+    const code = ui.code.value.trim();
+    if (browserClaim?.code !== code) {
+      const entropy = crypto.getRandomValues(new Uint8Array(32));
+      const proof = btoa(String.fromCharCode(...entropy)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      browserClaim = { code, proof };
+    }
+    const body = JSON.stringify(browserClaim);
+    while (!request.signal.aborted) {
+      const response = await fetch("/api/pair", {
+        method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body,
+        signal: request.signal,
+      });
+      request.signal.throwIfAborted();
+      if (response.status === 202) {
+        const { confirmation } = await response.json();
+        request.signal.throwIfAborted();
+        if (typeof confirmation !== "string" || !/^\d{6}$/.test(confirmation)) throw new Error("Invalid pairing response");
+        showPairConfirmation(confirmation);
+        connection("pair", "Awaiting desktop");
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        continue;
+      }
+      if (!response.ok) {
+        ui["pair-error"].textContent = response.status === 403
+          ? "Pairing ended. Copy a fresh link from the desktop to try again."
+          : "Pairing is temporarily unavailable. Try again.";
+        ui["pair-error"].hidden = false;
+        return;
+      }
+      clearPairingView();
+      selectedId = fragment.get("surface");
+      try { localStorage.removeItem(storeKey); } catch { /* Selection was reset. */ }
+      await refreshWorkspace();
+      return;
+    }
+    throw new Error("Pairing expired");
+  } catch {
+    if (pairRequest !== request) return;
+    ui["pair-error"].textContent = request.signal.aborted
+      ? "Pairing expired. Copy a fresh link from the desktop."
+      : "The desktop could not be reached. Try again.";
+    ui["pair-error"].hidden = false;
+  } finally {
+    clearTimeout(deadline);
+    if (pairRequest === request) {
+      pairRequest = undefined;
+      showPairConfirmation();
+      ui["pair-button"].disabled = false;
+      if (showingInvitation) connection("pair", "Pairing required");
+    }
+  }
+});
+if (showingInvitation) {
+  connection("pair", "Pairing required");
+} else {
+  void refreshWorkspace();
+}

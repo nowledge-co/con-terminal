@@ -1,0 +1,251 @@
+use std::sync::OnceLock;
+
+use axum::{
+    body::{Body, Bytes},
+    extract::{Path, State},
+    http::{HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+
+use super::RemoteOrigin;
+
+const MAX_ENGINE_BYTES: usize = 4 * 1024 * 1024;
+const ENGINE_HEADER: &[u8] = b"\0asm\x01\0\0\0";
+
+#[derive(Default)]
+pub(super) struct WebAssets {
+    engine: OnceLock<Bytes>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum MobileEngineError {
+    InvalidWasm,
+    AlreadyInstalled,
+}
+
+impl RemoteOrigin {
+    /// Install the bundled Ghostty engine from a trusted application asset.
+    /// The launcher must pair it with the desktop checkpoint ABI.
+    pub fn install_mobile_engine(&self, wasm: impl Into<Bytes>) -> Result<(), MobileEngineError> {
+        let wasm = wasm.into();
+        if wasm.len() > MAX_ENGINE_BYTES || !wasm.starts_with(ENGINE_HEADER) {
+            return Err(MobileEngineError::InvalidWasm);
+        }
+        self.0
+            .web
+            .engine
+            .set(wasm)
+            .map_err(|_| MobileEngineError::AlreadyInstalled)
+    }
+}
+
+pub(super) async fn index(State(origin): State<RemoteOrigin>) -> Response {
+    if origin.0.web.engine.get().is_none() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    static_asset(
+        "text/html; charset=utf-8",
+        include_bytes!("../../web/index.html"),
+    )
+}
+
+pub(super) async fn notification_worker(State(origin): State<RemoteOrigin>) -> Response {
+    if origin.0.web.engine.get().is_none() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    static_asset(
+        "text/javascript; charset=utf-8",
+        include_bytes!("../../web/mobile-worker.mjs"),
+    )
+}
+
+pub(super) async fn asset(
+    State(origin): State<RemoteOrigin>,
+    Path(path): Path<String>,
+) -> Response {
+    let Some(engine) = origin.0.web.engine.get() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    macro_rules! script {
+        ($file:literal) => {
+            static_asset(
+                "text/javascript; charset=utf-8",
+                include_bytes!(concat!("../../web/", $file)),
+            )
+        };
+    }
+    macro_rules! icon_assets {
+        ($dir:literal, $($file:literal),+ $(,)?) => {
+            match path.as_str() {
+                $($file => return static_asset("image/svg+xml", include_bytes!(concat!(
+                    "../../../../assets/icons/", $dir, "/", $file
+                ))),)+
+                _ => {}
+            }
+        };
+    }
+    icon_assets!(
+        "agents",
+        "amp.svg",
+        "claude.svg",
+        "cline.svg",
+        "codex.svg",
+        "cursor.svg",
+        "dim.svg",
+        "droid.svg",
+        "gemini.svg",
+        "goose.svg",
+        "grok.svg",
+        "herdr.svg",
+        "hermes.svg",
+        "kilo.svg",
+        "kimi.svg",
+        "kiro.svg",
+        "mimo.svg",
+        "opencode.svg",
+        "pi.svg",
+        "qoder.svg",
+        "qwen.svg"
+    );
+    icon_assets!(
+        "phosphor",
+        "code.svg",
+        "file-code.svg",
+        "plus.svg",
+        "columns.svg",
+        "app-window.svg",
+        "globe.svg",
+        "pulse.svg",
+        "book-open.svg"
+    );
+    icon_assets!(
+        "phosphor",
+        "arrow-clockwise-bold.svg",
+        "arrow-up-bold.svg",
+        "caret-down-bold.svg",
+        "caret-left-bold.svg",
+        "dots-three-bold.svg",
+        "x-bold.svg",
+        "gear-duotone.svg",
+        "image-duotone.svg",
+        "check-circle-fill.svg",
+        "terminal-duotone.svg",
+        "keyboard-fill.svg"
+    );
+    match path.as_str() {
+        "ghostty-vt.wasm" => {
+            let mut response = Body::from(engine.clone()).into_response();
+            response.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/wasm"),
+            );
+            response
+        }
+        "mobile.webmanifest" => static_asset(
+            "application/manifest+json",
+            include_bytes!("../../web/mobile.webmanifest"),
+        ),
+        "icon-192.png" => static_asset("image/png", include_bytes!("../../web/icon-192.png")),
+        "icon-512.png" => static_asset("image/png", include_bytes!("../../web/icon-512.png")),
+        "mobile.mjs" => static_asset(
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../web/mobile.mjs"),
+        ),
+        "mobile.css" => static_asset(
+            "text/css; charset=utf-8",
+            include_bytes!("../../web/mobile.css"),
+        ),
+        "canvas-terminal.mjs" => script!("canvas-terminal.mjs"),
+        "input-queue.mjs" => script!("input-queue.mjs"),
+        "notifications.mjs" => script!("notifications.mjs"),
+        "records.mjs" => script!("records.mjs"),
+        "terminal-control.mjs" => script!("terminal-control.mjs"),
+        "terminal-input.mjs" => script!("terminal-input.mjs"),
+        "terminal-output.mjs" => script!("terminal-output.mjs"),
+        "workspace.mjs" => script!("workspace.mjs"),
+        "openmono-nerd.woff2" => static_asset(
+            "font/woff2",
+            include_bytes!("../../../../assets/fonts/openmono/OpenMonoNerd-Regular.woff2"),
+        ),
+        "openmono-license.txt" => static_asset(
+            "text/plain; charset=utf-8",
+            include_bytes!("../../../../assets/fonts/openmono/OFL.txt"),
+        ),
+        "list.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/list.svg"),
+        ),
+        "terminal.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/terminal.svg"),
+        ),
+        "selection-all.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/selection-all.svg"),
+        ),
+        "arrows-in-simple.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/arrows-in-simple.svg"),
+        ),
+        "arrows-out-simple.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/arrows-out-simple.svg"),
+        ),
+        "gear.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/gear.svg"),
+        ),
+        "session-terminal.webp" => static_asset(
+            "image/webp",
+            include_bytes!("../../web/session-terminal.webp"),
+        ),
+        "session-panes.webp" => {
+            static_asset("image/webp", include_bytes!("../../web/session-panes.webp"))
+        }
+        "dots-three-vertical.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/dots-three-vertical.svg"),
+        ),
+        "caret-down.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/caret-down.svg"),
+        ),
+        "sidebar-simple.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/sidebar-simple.svg"),
+        ),
+        "check.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/check.svg"),
+        ),
+        "keyboard.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/keyboard.svg"),
+        ),
+        "image.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/image.svg"),
+        ),
+        "x.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/x.svg"),
+        ),
+        "arrow-up.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/arrow-up.svg"),
+        ),
+        "arrow-clockwise.svg" => static_asset(
+            "image/svg+xml",
+            include_bytes!("../../../../assets/icons/phosphor/arrow-clockwise.svg"),
+        ),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+fn static_asset(content_type: &'static str, body: &'static [u8]) -> Response {
+    let mut response = body.into_response();
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    response
+}

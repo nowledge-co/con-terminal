@@ -163,6 +163,8 @@ actions!(
         SplitUp,
         ClearTerminal,
         ClearRestoredTerminalHistory,
+        PairPhoneView,
+        PairPhoneControl,
         ExportWorkspaceLayout,
         AddWorkspaceLayoutTabs,
         OpenWorkspaceLayoutWindow,
@@ -1023,6 +1025,7 @@ fn workspace_path_error_session(path: &std::path::Path, err: &anyhow::Error) -> 
             cwd: cwd.clone(),
             active_surface_id: Some(0),
             surfaces: vec![SurfaceState {
+                mobile_id: None,
                 program_resume: None,
                 native_agent_session: None,
                 surface_id: 0,
@@ -3007,6 +3010,9 @@ fn main() {
             Menu {
                 name: "Workspace".into(),
                 items: vec![
+                    MenuItem::action("Pair Phone (View Only)…", PairPhoneView),
+                    MenuItem::action("Pair Phone (Control)…", PairPhoneControl),
+                    MenuItem::separator(),
                     MenuItem::action("Save Layout Profile…", ExportWorkspaceLayout),
                     MenuItem::separator(),
                     MenuItem::action("Add Tabs from Layout Profile…", AddWorkspaceLayoutTabs),

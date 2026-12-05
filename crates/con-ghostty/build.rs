@@ -10,8 +10,9 @@ use std::process::Command;
 /// libghostty-vt and then drops it in the full embedded runtime. This
 /// revision forwards those reports, prompt starts, and full resets when
 /// the embedder opts in. The fork also carries complete unknown OSC
-/// framing and a bounded full-embedding callback for OSC 7577. Replace this
-/// with ghostty-org/ghostty once both protocols have equivalent support.
+/// framing and a bounded full-embedding callback for OSC 7577, plus ordered
+/// surface capture and terminal-only input for Mobile Access. Return to
+/// ghostty-org/ghostty once those embedding interfaces have equivalents.
 const GHOSTTY_REPO: &str = "https://github.com/wey-gu/ghostty.git";
 /// Pinned Ghostty revision. Bump together when updating either the
 /// macOS full-libghostty build or the Windows/Linux libghostty-vt build —
@@ -59,13 +60,18 @@ const GHOSTTY_REPO: &str = "https://github.com/wey-gu/ghostty.git";
 /// plus the unchanged scoped embedding bridge. Public VT declarations and
 /// the upstream full embedding header are unchanged. Zig remains 0.17.0.
 ///
+/// 2026-12-05 mobile bump: upstream main at `9807565491` with the OSC
+/// bridges and ordered embedded capture/input. VT header changes since
+/// vt-1.0.2 are version macros only. Zig remains 0.17.0.
+///
 /// The VT C API is stable from 1.0; the full macOS embedding API is not.
 /// Future bumps must update the handwritten FFI bindings as needed, compile
 /// the ABI assertions, and run real build/link/runtime checks on all three
 /// platforms rather than treating this as a source-only dependency bump.
 // Scoped public-fork exceptions for OSC 7501 (2026-10-09) and OSC 7577
 // (2026-11-26). #444 tracks replacement with official upstream.
-const GHOSTTY_REV: &str = "6e4acbf8edf9a66fe4e48680593a18ed14ba8e7f";
+// Mobile access uses the ordered capture and terminal-only input ABI.
+const GHOSTTY_REV: &str = "3ffb220637f3a28c5ab334502e389a6328f2f6a1";
 const GHOSTTY_ENV: &str = "CON_GHOSTTY_SOURCE_DIR";
 const GHOSTTY_INITIAL_OUTPUT_REQUIRE_ENV: &str = "CON_REQUIRE_GHOSTTY_INITIAL_OUTPUT";
 const GHOSTTY_PREFETCH_DEPS_ENV: &str = "CON_GHOSTTY_PREFETCH_DEPS";
@@ -125,8 +131,27 @@ fn build_macos() {
     let initial_output_restore_enabled = apply_embedded_initial_output_patch(&ghostty_dir);
     let include_dir = ghostty_dir.join("include");
     let optimize = ghostty_optimize();
+    let header = fs::read_to_string(include_dir.join("ghostty.h"))
+        .expect("read the embedded Ghostty ABI header");
+    let has_capture = embedded_surface_capture_available(&header);
+    let has_remote_input = has_capture
+        && [
+            "ghostty_surface_remote_text(",
+            "ghostty_surface_remote_key(",
+            "ghostty_surface_remote_paste(",
+            "ghostty_surface_remote_tap(",
+        ]
+        .iter()
+        .all(|declaration| header.contains(declaration));
 
     let mut ffi_abi = cc::Build::new();
+    if has_remote_input {
+        ffi_abi.define("CON_GHOSTTY_REMOTE_INPUT", None);
+        println!("cargo:rustc-cfg=con_ghostty_remote_input");
+    }
+    if has_capture {
+        ffi_abi.define("CON_GHOSTTY_SURFACE_CAPTURE", None);
+    }
     ffi_abi
         .file("src/ffi_abi.c")
         .include(&include_dir)
@@ -254,6 +279,25 @@ fn build_macos() {
         "cargo:rustc-env=CON_GHOSTTY_RESOURCES_DIR={}",
         ghostty_dir.join("zig-out/share/ghostty").display()
     );
+
+    if has_capture {
+        println!("cargo:rustc-cfg=con_ghostty_surface_capture");
+        if env::var_os("CARGO_FEATURE_VT_TESTS").is_none() {
+            build_mobile_engine(&zig_bin, &ghostty_dir, zig_global_cache_dir.as_deref());
+        }
+    }
+}
+
+fn embedded_surface_capture_available(header: &str) -> bool {
+    [
+        "ghostty_surface_capture_callbacks_s",
+        "ghostty_surface_capture_writer_s",
+        "ghostty_surface_set_capture(",
+        "ghostty_surface_capture_snapshot(",
+        "ghostty_surface_capture_snapshot_prefix(",
+    ]
+    .iter()
+    .all(|declaration| header.contains(declaration))
 }
 
 fn ghostty_optimize() -> String {
@@ -489,6 +533,41 @@ fn build_vt_backend(target_os: &str) {
 
     let include_dir = ghostty_dir.join("include");
     println!("cargo:include={}", include_dir.display());
+
+    build_mobile_engine(&zig_bin, &ghostty_dir, zig_global_cache_dir.as_deref());
+}
+
+// Use a separate prefix so the browser target cannot overwrite a native
+// archive or its installed headers.
+fn build_mobile_engine(
+    zig_bin: &std::ffi::OsStr,
+    ghostty_dir: &Path,
+    zig_global_cache_dir: Option<&Path>,
+) {
+    let prefix =
+        PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR missing")).join("mobile-engine");
+    let wasm_args = [
+        "build".into(),
+        "-Demit-lib-vt=true".into(),
+        "-Dtarget=wasm32-freestanding".into(),
+        "-Doptimize=ReleaseSmall".into(),
+        "--prefix".into(),
+        prefix
+            .to_str()
+            .expect("non-UTF-8 mobile engine path")
+            .into(),
+    ];
+    let status = run_zig_command_status(zig_bin, ghostty_dir, zig_global_cache_dir, &wasm_args)
+        .expect("failed to run zig build for the mobile Ghostty engine");
+    assert!(
+        status.success(),
+        "failed to build the mobile Ghostty engine"
+    );
+    assert!(
+        prefix.join("bin/ghostty-vt.wasm").is_file(),
+        "Ghostty did not install its WebAssembly engine"
+    );
+    println!("cargo:rustc-cfg=con_ghostty_mobile_engine");
 }
 
 /// Probe `zig build -h` and pick how to invoke a libghostty-vt build.

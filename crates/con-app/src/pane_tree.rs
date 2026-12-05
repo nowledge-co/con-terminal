@@ -412,6 +412,7 @@ impl PaneContent {
 enum PaneNode {
     Leaf {
         id: PaneId,
+        remote_id: std::cell::OnceCell<uuid::Uuid>,
         content: PaneContent,
     },
     Split {
@@ -459,6 +460,7 @@ impl PaneTree {
         Self {
             root: PaneNode::Leaf {
                 id: 0,
+                remote_id: Default::default(),
                 content: PaneContent::Terminal {
                     surfaces: vec![surface],
                     active_surface_id: 0,
@@ -478,6 +480,7 @@ impl PaneTree {
         Self {
             root: PaneNode::Leaf {
                 id: 0,
+                remote_id: Default::default(),
                 content: PaneContent::Editor { view: editor_view },
             },
             focused_pane_id: 0,
@@ -689,6 +692,7 @@ impl PaneTree {
 
         let new_leaf = PaneNode::Leaf {
             id: new_id,
+            remote_id: Default::default(),
             content: PaneContent::Editor { view: editor_view },
         };
 
@@ -912,6 +916,7 @@ impl PaneTree {
         let placeholder = if let Some(t) = Self::try_first_terminal(&self.root) {
             PaneNode::Leaf {
                 id: 0,
+                remote_id: Default::default(),
                 content: PaneContent::Terminal {
                     surfaces: vec![PaneSurface::new(0, t.clone())],
                     active_surface_id: 0,
@@ -1029,7 +1034,7 @@ impl PaneTree {
             ids: &mut Vec<(usize, usize)>,
         ) {
             match node {
-                PaneNode::Leaf { id, content } => {
+                PaneNode::Leaf { id, content, .. } => {
                     if *id == focused {
                         *new_focus = *pane;
                     }
@@ -1195,6 +1200,22 @@ impl PaneTree {
         let mut ids = Vec::new();
         collect(&self.root, &mut ids);
         ids
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+    pub(crate) fn remote_pane_id(&self, target: PaneId) -> Option<uuid::Uuid> {
+        fn find(node: &PaneNode, target: PaneId) -> Option<uuid::Uuid> {
+            match node {
+                PaneNode::Leaf { id, remote_id, .. } if *id == target => {
+                    Some(*remote_id.get_or_init(uuid::Uuid::new_v4))
+                }
+                PaneNode::Leaf { .. } => None,
+                PaneNode::Split { first, second, .. } => {
+                    find(first, target).or_else(|| find(second, target))
+                }
+            }
+        }
+        find(&self.root, target)
     }
 
     /// Get all pane IDs with their terminal panes.
@@ -1829,6 +1850,7 @@ impl PaneTree {
                     node,
                     PaneNode::Leaf {
                         id: new_id,
+                        remote_id: Default::default(),
                         content: PaneContent::Terminal {
                             surfaces: vec![surface.clone()],
                             active_surface_id: new_surface_id,
@@ -1837,6 +1859,7 @@ impl PaneTree {
                 );
                 let new_leaf = PaneNode::Leaf {
                     id: new_id,
+                    remote_id: Default::default(),
                     content: PaneContent::Terminal {
                         surfaces: vec![surface],
                         active_surface_id: new_surface_id,
@@ -2064,6 +2087,7 @@ impl PaneTree {
     fn empty_placeholder_node() -> PaneNode {
         PaneNode::Leaf {
             id: PaneId::MAX,
+            remote_id: Default::default(),
             content: PaneContent::Terminal {
                 surfaces: Vec::new(),
                 active_surface_id: 0,
@@ -2298,7 +2322,7 @@ impl PaneTree {
         cx: &App,
     ) -> AnyElement {
         match node {
-            PaneNode::Leaf { id, content } => Self::render_leaf(
+            PaneNode::Leaf { id, content, .. } => Self::render_leaf(
                 *id,
                 content.surfaces(),
                 content.active_surface_id(),
@@ -2532,7 +2556,7 @@ impl PaneTree {
         cx: &App,
     ) -> Option<AnyElement> {
         match node {
-            PaneNode::Leaf { id, content } if *id == target_id => Some(Self::render_leaf(
+            PaneNode::Leaf { id, content, .. } if *id == target_id => Some(Self::render_leaf(
                 *id,
                 content.surfaces(),
                 content.active_surface_id(),
@@ -3996,6 +4020,7 @@ impl PaneTree {
                     PaneContent::Terminal {
                         active_surface_id, ..
                     },
+                ..
             } if *id == pane_id => Some(*active_surface_id),
             PaneNode::Leaf { .. } => None,
             PaneNode::Split { first, second, .. } => Self::find_active_surface_id(first, pane_id)
@@ -4037,6 +4062,7 @@ impl PaneTree {
                             cx,
                         );
                         SurfaceState {
+                            mobile_id: Some(surface.terminal.mobile_id.get()),
                             program_resume: surface.terminal.saved_program_resume(),
                             native_agent_session: surface.terminal.saved_native_session(cx),
                             surface_id: surface.id,
@@ -4107,6 +4133,7 @@ impl PaneTree {
                         Self::allocate_restored_surface_id(None, next_surface_id, used_surface_ids);
                     return PaneNode::Leaf {
                         id: *pane_id,
+                        remote_id: Default::default(),
                         content: PaneContent::Terminal {
                             surfaces: vec![PaneSurface::new(
                                 surface_id,
@@ -4143,6 +4170,9 @@ impl PaneTree {
                         surface_id,
                         make_terminal(restore_cwd, restored_text, force_restored_screen_text),
                     );
+                    if let Some(id) = state.mobile_id.filter(|id| !id.is_nil()) {
+                        surface.terminal.mobile_id.set(id);
+                    }
                     if let Some(reference) = state.native_agent_session.clone() {
                         surface
                             .terminal
@@ -4177,6 +4207,7 @@ impl PaneTree {
                     restored_active_surface_id.unwrap_or(restored_surfaces[0].id);
                 PaneNode::Leaf {
                     id: *pane_id,
+                    remote_id: Default::default(),
                     content: PaneContent::Terminal {
                         surfaces: restored_surfaces,
                         active_surface_id,
@@ -5490,6 +5521,7 @@ mod tests {
     fn empty_leaf(id: PaneId) -> PaneNode {
         PaneNode::Leaf {
             id,
+            remote_id: Default::default(),
             content: PaneContent::Terminal {
                 surfaces: Vec::new(),
                 active_surface_id: 0,
@@ -5672,6 +5704,28 @@ mod tests {
     }
 
     #[test]
+    fn remote_pane_identity_follows_leaf_through_transfer() {
+        let mut source = simple_two_pane_tree();
+        let id = source.remote_pane_id(1).unwrap();
+        let extracted = source.take_pane(1).unwrap();
+        let mut destination = simple_two_pane_tree();
+        let sibling = destination.remote_pane_id(1).unwrap();
+        let map = destination.insert_tree(
+            1,
+            extracted,
+            SplitDirection::Vertical,
+            SplitPlacement::Before,
+        );
+        let [(old, new)] = map.as_slice() else {
+            panic!("one pane transferred")
+        };
+        assert_eq!(*old, 1);
+        assert_eq!(destination.remote_pane_id(*new), Some(id));
+        assert_ne!(sibling, id);
+        assert_eq!(destination.remote_pane_id(1), Some(sibling));
+    }
+
+    #[test]
     fn extracted_pane_leaves_siblings_and_can_be_inserted_at_a_nested_target() {
         let mut source = simple_two_pane_tree();
         source.focused_pane_id = 1;
@@ -5760,6 +5814,16 @@ mod tests {
                 &mut |_, _, _| terminal(cx),
             );
             let restored_stack = restored.surface_infos(Some(restored.focused_pane_id()));
+            assert_eq!(
+                restored_stack[0].terminal.mobile_id.get(),
+                first.mobile_id.get()
+            );
+            assert_eq!(
+                restored_stack[1].terminal.mobile_id.get(),
+                second.mobile_id.get()
+            );
+            assert_ne!(restored_stack[0].terminal.entity_id(), first.entity_id());
+
             assert_eq!(restored_stack[0].terminal.saved_program_resume(), None);
             assert_eq!(
                 restored_stack[1].terminal.saved_program_resume(),
@@ -5886,6 +5950,7 @@ mod tests {
             first: Box::new(empty_leaf(0)),
             second: Box::new(PaneNode::Leaf {
                 id: 1,
+                remote_id: Default::default(),
                 content: PaneContent::Editor { view: editor },
             }),
             ratio: 0.5,

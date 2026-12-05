@@ -1803,9 +1803,23 @@ impl GhosttyView {
             point(px(0.0), px(0.0)),
             size(px(width as f32 / scale), px(height as f32 / scale)),
         );
+        self.prepare_unpresented_surface(bounds, window, cx);
+    }
+
+    /// Start the PTY from a known viewport size while desktop painting is
+    /// suspended. Only the canvas can commit its on-screen position.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn prepare_unpresented_surface(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.initialized {
+            return;
+        }
+        self.awaiting_first_layout_visibility = true;
         self.ensure_initialized(bounds, window, cx);
-        // Do not publish the bootstrap as current pane layout. Activation must
-        // run on_layout/update_frame before exposing this native view.
         self.last_bounds = None;
         self.awaiting_first_layout_visibility = true;
         self.apply_native_visibility();

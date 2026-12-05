@@ -18,14 +18,19 @@ log.workspace = true
 parking_lot.workspace = true
 libc = "0.2"
 uuid.workspace = true
+tokio = { version = "1", default-features = false, features = ["sync"] }
 
 [build-dependencies]
 cc = "1"
 
 [dev-dependencies]
+con-remote = { path = "../con-remote" }
+reqwest.workspace = true
+tokio.workspace = true
 sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde_json.workspace = true
+tempfile = "3"
 cc = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]

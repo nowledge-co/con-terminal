@@ -343,6 +343,7 @@ impl ConWorkspace {
                     PaneTree::new(make_terminal(cwd, None, false, window, cx))
                 };
                 Tab {
+                    remote_id: Default::default(),
                     pane_tree,
                     title: if tab_state.title.is_empty() {
                         format!("Terminal {}", i + 1)
@@ -373,6 +374,7 @@ impl ConWorkspace {
         if tabs.is_empty() {
             let terminal = make_terminal(None, None, false, window, cx);
             tabs.push(Tab {
+                remote_id: Default::default(),
                 pane_tree: PaneTree::new(terminal),
                 title: "Terminal".to_string(),
                 user_label: None,
@@ -493,6 +495,14 @@ impl ConWorkspace {
             &input_bar,
             window,
             Self::on_toggle_pane_scope_picker_requested,
+        )
+        .detach();
+        cx.subscribe_in(
+            &settings_panel,
+            window,
+            |this, _, _: &crate::settings_panel::PairPhoneRequested, window, cx| {
+                this.pair_mobile_device(con_remote::Capability::View, window, cx);
+            },
         )
         .detach();
         cx.subscribe_in(&settings_panel, window, Self::on_settings_saved)
@@ -1067,6 +1077,8 @@ impl ConWorkspace {
                 if !workspace.window_close_prepared {
                     workspace.save_session(cx);
                 }
+                #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+                owner.update(cx, |workspace, cx| workspace.restore_mobile_access(cx));
             }
         });
         workspace

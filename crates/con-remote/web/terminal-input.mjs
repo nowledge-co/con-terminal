@@ -1,0 +1,154 @@
+const namedKeys = new Set([
+  "Enter", "Escape", "Tab", "Backspace", "Delete", "ArrowUp", "ArrowDown",
+  "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown", "Insert",
+]);
+const virtualKeys = new Map([
+  ["insertLineBreak", "Enter"],
+  ["insertParagraph", "Enter"],
+  ["deleteContentBackward", "Backspace"],
+  ["deleteContentForward", "Delete"],
+]);
+const encoder = new TextEncoder();
+const printable = value => !/[\p{Cc}\p{Cs}]/u.test(value);
+
+export function terminalKey(event) {
+  const { key, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta } = event;
+  if (!key || event.isComposing || event.keyCode === 229 || meta) return null;
+  if (ctrl && !alt && (key.toLowerCase() === "v" || (shift && key.toLowerCase() === "c"))) {
+    return null; // Allow the browser to deliver its clipboard operation.
+  }
+  const named = namedKeys.has(key) || /^F(?:[1-9]|1\d|2[0-4])$/.test(key);
+  const modifiedCharacter = (ctrl || alt) && !event.getModifierState?.("AltGraph")
+    && Array.from(key).length === 1 && printable(key);
+  if (!named && !modifiedCharacter) return null;
+  return { kind: "key", key, modifiers: { ctrl: !!ctrl, alt: !!alt, shift: !!shift, meta: false } };
+}
+
+/**
+ * Binds a terminal's input textarea. onInput receives intentions, not VT bytes.
+ * The surrounding client must bind them to an active input lease and handle
+ * acknowledgment and reconnect. onImage receives a file for the separate
+ * staged-upload workflow. It never inserts a path or submits a key.
+ */
+export function bindTerminalInput(textarea, {
+  onInput, onImage, onRejected, onControlChanged,
+  schedule = callback => requestAnimationFrame(callback),
+  cancel = handle => cancelAnimationFrame(handle),
+}) {
+  let composing = false;
+  let control = false;
+  let pending = null;
+  let pendingKind = "text";
+  const bindings = [];
+  function listen(type, callback) {
+    textarea.addEventListener(type, callback);
+    bindings.push([type, callback]);
+  }
+  function setControl(active) {
+    if (control === active) return;
+    control = active;
+    onControlChanged?.(active);
+  }
+  function emitKey(operation) {
+    if (control) {
+      setControl(false);
+      operation = { ...operation, modifiers: { ...operation.modifiers, ctrl: true } };
+    }
+    onInput(operation);
+  }
+  function emitText(kind, text) {
+    if (!text) return;
+    const valid = kind === "paste" ? printable(text.replace(/[\t\r\n]/g, "")) : printable(text);
+    if (!valid || encoder.encode(text).byteLength > 40 * 1024) {
+      onRejected?.(text);
+      return;
+    }
+    onInput({ kind, text });
+  }
+  function flush() {
+    pending = null;
+    if (composing) return;
+    const text = textarea.value;
+    textarea.value = "";
+    const kind = pendingKind;
+    pendingKind = "text";
+    if (control && kind === "text" && /^[a-z]$/i.test(text)) {
+      emitKey({ kind: "key", key: text.toLowerCase() });
+    } else {
+      if (text) setControl(false);
+      emitText(kind, text);
+    }
+  }
+  function queue(kind = "text") {
+    if (kind === "paste") pendingKind = kind;
+    if (pending === null) pending = schedule(flush);
+  }
+  function flushBeforeOperation() {
+    if (pending !== null) cancel(pending);
+    flush();
+  }
+
+  listen("compositionstart", () => {
+    setControl(false);
+    composing = true;
+  });
+  listen("compositionend", () => {
+    composing = false;
+    // Safari and Chromium place the final committed input on different sides
+    // of compositionend. Read the textarea once after the event batch.
+    queue();
+  });
+  listen("input", event => {
+    if (!event.isComposing && !composing) {
+      if (event.inputType !== "insertText") setControl(false);
+      if (event.inputType === "insertText" && pending === null) {
+        flush();
+        return;
+      }
+      queue(["insertFromPaste", "insertFromDrop"].includes(event.inputType) ? "paste" : "text");
+    }
+  });
+  listen("keydown", event => {
+    if (composing || event.defaultPrevented) return;
+    const operation = terminalKey(event);
+    if (!operation) return;
+    event.preventDefault();
+    flushBeforeOperation();
+    emitKey(operation);
+  });
+  listen("beforeinput", event => {
+    if (composing || event.isComposing || event.defaultPrevented || !event.cancelable) return;
+    const key = virtualKeys.get(event.inputType);
+    if (!key) return;
+    event.preventDefault();
+    flushBeforeOperation();
+    emitKey({ kind: "key", key });
+  });
+  listen("paste", event => {
+    if (composing || event.defaultPrevented || !event.clipboardData) return;
+    const file = Array.from(event.clipboardData.files ?? []).find(item => item.type.startsWith("image/"));
+    const text = event.clipboardData.getData("text/plain");
+    if (!file && !text) return;
+    event.preventDefault();
+    flushBeforeOperation();
+    setControl(false);
+    if (file && onImage) onImage(file);
+    else emitText("paste", text);
+  });
+  function detach() {
+    for (const [type, callback] of bindings) textarea.removeEventListener(type, callback);
+    if (pending !== null) cancel(pending);
+  }
+  detach.sendKey = key => {
+    if (composing) return;
+    flushBeforeOperation();
+    emitKey({ kind: "key", key });
+  };
+  detach.toggleControl = () => {
+    if (composing) return;
+    flushBeforeOperation();
+    setControl(!control);
+  };
+  detach.clearControl = () => setControl(false);
+  return detach;
+}

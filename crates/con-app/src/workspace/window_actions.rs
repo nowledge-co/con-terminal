@@ -254,9 +254,16 @@ impl ConWorkspace {
             .try_active_terminal()
             .and_then(TerminalPane::recoverable_program_resume)
             .is_some();
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        let mobile_running = Self::mobile_host_running(cx);
         self.command_palette.update(cx, |palette, cx| {
             palette.set_program_resume_available(program_resume_available);
             palette.set_handoff_enabled(self.config.experimental.handoff);
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+            palette.set_mobile_actions(
+                con_ghostty::mobile_host_supported() && !self.config.mobile.origin.is_empty(),
+                mobile_running,
+            );
             palette.show(window, cx);
         });
         cx.notify();
@@ -298,6 +305,19 @@ impl ConWorkspace {
                 panel
             });
             *opened_panel_for_window.borrow_mut() = Some(panel.clone());
+
+            let workspace_for_pair = workspace.clone();
+            cx.subscribe(
+                &panel,
+                move |_, _: &crate::settings_panel::PairPhoneRequested, cx| {
+                    let _ = main_window.update(cx, |_, window, cx| {
+                        let _ = workspace_for_pair.update(cx, |workspace, cx| {
+                            workspace.pair_mobile_device(con_remote::Capability::View, window, cx);
+                        });
+                    });
+                },
+            )
+            .detach();
 
             let workspace_for_save = workspace.clone();
             let main_window_for_save = main_window;
@@ -451,6 +471,7 @@ impl ConWorkspace {
         self.next_tab_summary_id += 1;
 
         self.tabs.push(Tab {
+            remote_id: Default::default(),
             pane_tree: PaneTree::new(terminal),
             title: format!("Terminal {}", tab_number),
             user_label: None,

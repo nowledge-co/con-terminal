@@ -606,6 +606,21 @@ mod tests {
     }
 
     #[test]
+    fn mobile_configuration_respects_schema_and_preserves_authored_lines() {
+        let source = "con.version = 1\n# mobile access\ncon.mobile.origin = https://mobile.example.com\ncon.mobile.access_team = example-team\ncon.mobile.access_audience = example-audience\ncon.mobile.port = 8150\ncon.mobile.start_on_launch = true\n";
+        let config = parse(source, None).unwrap();
+        assert_eq!(config.mobile.origin, "https://mobile.example.com");
+        assert_eq!(config.mobile.access_team, "example-team");
+        assert_eq!(config.mobile.access_audience, "example-audience");
+        assert_eq!(config.mobile.port, 8150);
+        assert!(config.mobile.start_on_launch);
+        assert!(!parse("", None).unwrap().mobile.start_on_launch);
+        assert_eq!(render(&config).unwrap(), source);
+        assert!(parse("con.mobile.port = 65536", None).is_err());
+        assert!(parse("", None).unwrap().mobile.origin.is_empty());
+    }
+
+    #[test]
     fn experimental_flags_default_on_and_parse() {
         assert!(parse("", None).unwrap().experimental.handoff);
         assert!(

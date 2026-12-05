@@ -174,9 +174,8 @@ where
     } else {
         theme.muted_foreground
     };
-    let active_bg = theme
-        .foreground
-        .opacity(if theme.is_dark() { 0.105 } else { 0.052 });
+    let active_bg =
+        crate::theme::current_tint(theme).opacity(if theme.is_dark() { 0.105 } else { 0.052 });
     let hover_bg = theme
         .foreground
         .opacity(if theme.is_dark() { 0.060 } else { 0.034 });
@@ -199,7 +198,7 @@ where
         .child(
             svg()
                 .path(icon)
-                .size(ui_icon_px(theme, 13.5))
+                .size(ui_icon_px(theme, 15.0))
                 .text_color(icon_color),
         )
         .child(

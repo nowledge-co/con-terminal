@@ -366,6 +366,8 @@ impl ConWorkspace {
     pub(super) fn refresh_terminal_presentation(&mut self, cx: &mut Context<Self>) {
         let now = Instant::now();
         let mut live = HashSet::new();
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        let mobile_running = Self::mobile_host_running(cx);
         let state = &mut self.terminal_presentation;
         for tab in &self.tabs {
             for terminal in tab.pane_tree.all_surface_terminals() {
@@ -485,7 +487,25 @@ impl ConWorkspace {
                     .upgrade()
                     .map(|terminal| terminal.take_program_events())
                     .unwrap_or_default();
+                #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+                let previous = (mobile_running && !events.is_empty())
+                    .then(|| surface.status.program_snapshot().contribution().attention)
+                    .flatten();
                 apply_program_events(&mut surface.status, events, now);
+                #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+                if let Some(previous) = previous
+                    && let Some(kind) = mobile_notice(
+                        Some(previous.state),
+                        surface
+                            .status
+                            .program_snapshot()
+                            .contribution()
+                            .attention
+                            .map(|attention| attention.state),
+                    )
+                {
+                    Self::notify_mobile_terminal(terminal.entity_id(), kind, cx);
+                }
                 surface.status.observe_title(title.as_deref(), now);
                 surface
                     .status
@@ -711,6 +731,20 @@ impl ConWorkspace {
             });
         })
         .detach();
+    }
+}
+
+#[cfg(any(test, target_os = "macos", target_os = "windows", target_os = "linux"))]
+fn mobile_notice(
+    previous: Option<program_status::State>,
+    current: Option<program_status::State>,
+) -> Option<con_remote::push::NoticeKind> {
+    use con_remote::push::NoticeKind;
+    use program_status::State;
+    match (previous, current) {
+        (Some(State::Working), Some(State::Blocked)) => Some(NoticeKind::Attention),
+        (Some(State::Working), Some(State::Done)) => Some(NoticeKind::Finished),
+        _ => None,
     }
 }
 
@@ -951,6 +985,23 @@ mod tests {
     use std::time::Instant;
 
     use con_ghostty::ProgramStatusEvent;
+
+    #[test]
+    fn remote_mobile_notice_requires_a_live_working_transition() {
+        use super::mobile_notice;
+        use con_core::program_status::State;
+        use con_remote::push::NoticeKind;
+        assert!(mobile_notice(None, Some(State::Blocked)).is_none());
+        assert!(mobile_notice(Some(State::Blocked), Some(State::Blocked)).is_none());
+        assert!(matches!(
+            mobile_notice(Some(State::Working), Some(State::Blocked)),
+            Some(NoticeKind::Attention)
+        ));
+        assert!(matches!(
+            mobile_notice(Some(State::Working), Some(State::Done)),
+            Some(NoticeKind::Finished)
+        ));
+    }
 
     #[test]
     fn pane_details_update_when_the_tabs_aggregate_activity_does_not() {

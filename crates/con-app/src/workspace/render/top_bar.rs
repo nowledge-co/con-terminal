@@ -2352,7 +2352,7 @@ impl ConWorkspace {
                         ),
                         None => tab_selected_surface(
                             top_bar_surface_color,
-                            theme.foreground,
+                            crate::theme::current_tint(theme),
                             theme.is_dark(),
                         ),
                     };
@@ -3087,6 +3087,29 @@ impl ConWorkspace {
                 this.toggle_agent_panel(&ToggleAgentPanel, window, cx);
             })),
         );
+
+        if con_ghostty::mobile_host_supported() {
+            tab_controls = tab_controls.child(
+                chrome_button(
+                    "pair-phone",
+                    "phosphor/device-mobile.svg",
+                    None,
+                    "Pair a phone",
+                    None,
+                    cx,
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    if super::super::validate_mobile_access_settings(&this.config.mobile).is_err() {
+                        this.open_settings_window(window, cx);
+                        if let Some(panel) = &this.settings_window_panel {
+                            panel.update(cx, |panel, cx| panel.show_mobile_setup(cx));
+                        }
+                    } else {
+                        this.pair_mobile_device(con_remote::Capability::View, window, cx);
+                    }
+                })),
+            );
+        }
 
         // Settings button — only on platforms without a native menu
         // bar. macOS exposes Settings through `App → Settings…` (and
