@@ -250,25 +250,25 @@ pub(crate) fn current_tint(theme: &Theme) -> gpui::Hsla {
 }
 
 pub(crate) fn current_surface(theme: &Theme, alpha: f32) -> gpui::Background {
-    let lilac = current_tint(theme).blend(gpui::rgb(0xb69bd1).opacity(0.32).into());
+    let tint = current_tint(theme);
     gpui::linear_gradient(
         120.,
-        gpui::linear_color_stop(current_tint(theme).opacity(alpha), 0.),
-        gpui::linear_color_stop(lilac.opacity(alpha * 0.75), 1.),
+        gpui::linear_color_stop(tint.opacity(alpha), 0.),
+        gpui::linear_color_stop(theme.primary.opacity(alpha * 0.75), 1.),
     )
 }
 
 /// Keep the caption seam and native backing opacity continuous through the navigation column.
 pub(crate) fn navigation_background(theme: &Theme, base: gpui::Hsla) -> gpui::Background {
-    let tint = gpui::rgb(if theme.is_dark() { 0x494052 } else { 0xe4dcee });
-    let lower = base
+    let outside = base
         .alpha(1.)
-        .blend(tint.opacity(0.46).into())
+        .blend(current_tint(theme).opacity(0.055))
         .alpha(base.a);
+    // The inside edge meets the uniform canvas surround. End on its exact colour.
     gpui::linear_gradient(
-        165.,
-        gpui::linear_color_stop(base, 0.),
-        gpui::linear_color_stop(lower, 1.),
+        90.,
+        gpui::linear_color_stop(outside, 0.),
+        gpui::linear_color_stop(base, 1.),
     )
 }
 
@@ -327,33 +327,7 @@ pub fn canonical_terminal_font_family(name: &str) -> String {
 
 /// Resolve a fresh config so same-mode palette changes are not registry-deduplicated.
 fn dynamic_theme(tt: &TerminalTheme, cx: &App) -> Rc<ThemeConfig> {
-    // Navigation and settings inherit only light/dark contrast from the terminal.
-    let mut chrome = if tt.is_dark() {
-        TerminalTheme::flexoki_dark()
-    } else {
-        TerminalTheme::flexoki_light()
-    };
-    (
-        chrome.background,
-        chrome.foreground,
-        chrome.ansi[4],
-        chrome.ansi[5],
-    ) = if tt.is_dark() {
-        (
-            Color::rgb(0x15, 0x15, 0x1a),
-            Color::rgb(0xef, 0xed, 0xf2),
-            Color::rgb(0xa7, 0xbe, 0xff),
-            Color::rgb(0xbd, 0xa7, 0xe3),
-        )
-    } else {
-        (
-            Color::rgb(0xf3, 0xf2, 0xf5),
-            Color::rgb(0x24, 0x24, 0x2b),
-            Color::rgb(0x31, 0x5c, 0xaf),
-            Color::rgb(0x95, 0x77, 0xaf),
-        )
-    };
-    let json = generate_gpui_theme_json(&chrome);
+    let json = generate_gpui_theme_json(tt);
     match serde_json::from_str::<gpui_component::ThemeSet>(&json) {
         Ok(theme_set) => Rc::new(
             theme_set
@@ -744,7 +718,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn native_palette_changes_keep_desktop_chrome_stable(cx: &mut gpui::TestAppContext) {
+    fn same_mode_palette_changes_recolour_window_and_navigation(cx: &mut gpui::TestAppContext) {
         cx.update(gpui_component::init);
         cx.update(|cx| {
             init_theme(
@@ -761,7 +735,8 @@ mod tests {
                 terminal.background = background;
                 sync_gpui_theme(&terminal, "Ioskeley Mono", ".SystemUIFont", 19.0, cx);
                 let theme = Theme::global(cx);
-                assert_eq!(theme.background, gpui::rgb(0x15151a).into());
+                assert_eq!(theme.background, gpui::rgb(background.to_u32()).into());
+                assert_eq!(theme.title_bar, theme.background);
                 assert_eq!(theme.mode, ThemeMode::Dark);
                 assert_eq!(
                     gpui_base::Theme::global(cx).tokens.colors.background,
@@ -769,6 +744,21 @@ mod tests {
                 );
                 assert_eq!(theme.font_size, gpui::px(19.0));
             }
+
+            // An accent-only edit must refresh both gradients even when the
+            // terminal background, theme name and appearance mode stay put.
+            let materials = |theme: &Theme| {
+                (
+                    navigation_background(theme, theme.title_bar.alpha(0.72)),
+                    current_surface(theme, 0.14),
+                )
+            };
+            let before = materials(Theme::global(cx));
+            terminal.ansi[4] = Color::rgb(0xe1, 0x9f, 0x72);
+            sync_gpui_theme(&terminal, "Ioskeley Mono", ".SystemUIFont", 19.0, cx);
+            let after = materials(Theme::global(cx));
+            assert_ne!(before.0, after.0);
+            assert_ne!(before.1, after.1);
         });
     }
 

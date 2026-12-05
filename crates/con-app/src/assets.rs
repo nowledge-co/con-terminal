@@ -14,6 +14,7 @@ struct ConIcons;
 #[derive(rust_embed::RustEmbed)]
 #[folder = "../../assets"]
 #[include = "*.png"]
+#[include = "mobile-pair.webp"]
 struct ConImages;
 
 /// Alternate selectable raccoon app icons.

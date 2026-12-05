@@ -54,7 +54,7 @@ Use a hostname in a domain you manage through Cloudflare, such as
 1. Run the Cloudflare Tunnel connector on the computer running con. Route your
    public HTTPS hostname to `http://127.0.0.1:7846`.
    [Cloudflare Tunnel setup](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/).
-2. In **Settings → Mobile**, open **Connection settings…**, enter the **Public URL**, and save.
+2. In **Settings → Mobile**, open **Connection settings**, enter the **Public URL**, and save.
    A visitor to that URL can load the pairing page. Viewing terminals requires
    a one-use invitation and approval on your desktop.
 

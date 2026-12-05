@@ -11,7 +11,8 @@ use gpui_component::{ActiveTheme as _, button::Button};
 use qrcode::QrCode;
 use uuid::Uuid;
 
-use crate::mobile_qr::{action_button, surface, terminal_mark};
+use crate::dialog_style::action_button;
+use crate::mobile_qr::{surface, terminal_mark};
 
 const QR_SIZE: f32 = 188.;
 
