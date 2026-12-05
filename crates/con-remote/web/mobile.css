@@ -589,12 +589,15 @@ body[data-phone-terminal] .composer:has([data-composing]) .key-row,
 /* Handheld chrome has its own palette and a continuous list surface. */
 body[data-phone-terminal] {
   --base: #f3f2f5;
-  --tile-green: #d9f6be;
-  --tile-blue: #dceaff;
-  --tile-lilac: #efe4fa;
+  --tile-green: #cefab0;
+  --tile-blue: #afcefb;
+  --tile-lilac: #f4d8f5;
   --tile-row: rgb(255 255 255 / .72);
   --dock: rgb(255 255 255 / .90);
   --paper: #fff;
+  --rim: rgb(255 255 255 / .78);
+  --contact: rgb(45 39 54 / .10);
+  --lift: rgb(45 39 54 / .06);
   --ink: #192622;
   --muted: #52645e;
   --accent: #006c59;
@@ -620,27 +623,28 @@ body[data-phone-terminal] {
   }
   .masthead .list-header { flex: 1; min-width: 0; padding: 0; }
   .session-switch[aria-expanded="true"] .sessions-icon { --symbol: url("/assets/x.svg"); }
-  .list-header h2 { font-size: 20px; font-weight: 620; letter-spacing: -.045em; }
+  .list-header h2 { font-size: 21px; font-weight: 560; letter-spacing: -.025em; }
   .tree { padding: 8px 0 calc(74px + env(safe-area-inset-bottom)); }
   .workspace-window {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
     background: var(--paper); border-radius: 25px; padding: 7px;
+    box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact), 0 5px 12px -4px var(--lift);
   }
   .workspace-window + .workspace-window { margin-top: 12px; }
-  .window-label { grid-column: 1 / -1; margin: 9px 9px 6px; color: var(--ink); font-size: 16px; font-weight: 620; }
+  .window-label { grid-column: 1 / -1; margin: 10px 10px 8px; color: var(--ink); font-size: 18px; font-weight: 520; letter-spacing: -.02em; }
   .workspace-tab {
     display: grid; grid-template-columns: minmax(0, 1fr); align-content: start;
     min-width: 0; margin: 0; padding: 8px; border-radius: 18px; --tile: var(--tile-blue);
-    background: linear-gradient(155deg, var(--tile), color-mix(in srgb, var(--tile) 42%, var(--paper)));
-    box-shadow: inset 0 1px 1px rgb(255 255 255 / .18);
+    background: radial-gradient(ellipse at 4% 0%, color-mix(in srgb, var(--paper) 24%, transparent), transparent 67%),
+      linear-gradient(165deg, var(--tile) 4%, color-mix(in srgb, var(--tile) 36%, var(--paper)) 98%);
+    box-shadow: inset 0 1px var(--rim), inset 0 -1px 1px var(--lift);
   }
   .workspace-tab:nth-of-type(even) { --tile: var(--tile-lilac); }
   .workspace-tab:has(.open-pane-previews), .workspace-tab:has(.surface-stack),
   .workspace-tab:only-of-type { grid-column: 1 / -1; }
   .workspace-tab:has(.session[aria-current="true"]) { --tile: var(--tile-green); }
-  .tab-label { margin: 6px 7px 9px; color: var(--ink); font-size: 17px; font-weight: 610; }
-  .workspace-tab:has(.open-pane-previews) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-  .open-pane-previews { grid-column: 2; grid-row: 1; margin: 0; color: var(--muted); font-size: 12px; }
+  .tab-label { margin: 6px 7px 9px; color: var(--ink); font-size: clamp(20px, 5.7vw, 25px); line-height: 1.12; letter-spacing: -.035em; font-weight: 490; }
+  .open-pane-previews { margin: 0; color: var(--muted); font-size: 13px; font-weight: 500; }
   .workspace-pane { grid-column: 1 / -1; min-width: 0; }
   .workspace-tab:has(.open-pane-previews) {
     grid-template-columns: minmax(80px, .85fr) minmax(0, 1.8fr); gap: 4px 7px;
@@ -656,21 +660,27 @@ body[data-phone-terminal] {
     background: url("/assets/session-panes.webp") center / contain no-repeat;
   }
   .workspace-tab:not(:has(.open-pane-previews)):has(.tab-label)::before {
-    content: ""; height: 57px; margin: 2px 4px 0;
+    content: ""; height: 57px; margin: 4px 8px 2px;
     background: url("/assets/session-terminal.webp") left center / contain no-repeat;
+  }
+  .workspace-tab:not(:has(.open-pane-previews)) + .workspace-tab:not(:has(.open-pane-previews))::before {
+    display: none;
+  }
+  .workspace-tab:not(:has(.open-pane-previews)) + .workspace-tab:not(:has(.open-pane-previews)) {
+    align-content: space-between;
   }
   .surface-stack { background: transparent; padding: 0; }
   .session {
     position: relative; min-height: 46px; gap: 9px; background: var(--tile-row);
-    padding-inline: 8px 17px; border-radius: 12px; font-weight: 490;
+    padding-inline: 8px 17px; border-radius: 12px; font-size: 14px; font-weight: 430;
   }
   .session + .session { margin-top: 3px; }
-  .session[aria-current="true"] { color: var(--ink); background: var(--paper); font-weight: 610; }
+  .session[aria-current="true"] { color: var(--ink); background: var(--paper); font-weight: 550; }
   .masthead .list-header .view-tools {
     position: fixed; z-index: 4; inset-inline-start: 50%; translate: -50% 0;
     bottom: max(12px, env(safe-area-inset-bottom)); padding: 3px 9px; gap: 6px;
     background: var(--dock);
-    box-shadow: inset 0 1px 1px rgb(255 255 255 / .75), inset 0 -1px 1px rgb(50 50 70 / .12), 0 5px 18px rgb(22 24 32 / .16);
+    box-shadow: inset 0 1px 1px var(--rim), inset 0 -1px 1px rgb(50 50 70 / .12), 0 5px 18px rgb(22 24 32 / .16);
     @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
       background: linear-gradient(120deg, color-mix(in srgb, var(--paper) 82%, transparent),
         color-mix(in srgb, var(--paper) 57%, transparent));
@@ -719,7 +729,10 @@ body[data-phone-terminal] {
   --tile-lilac: #392f43;
   --tile-row: rgb(17 18 24 / .55);
   --dock: rgb(42 42 50 / .94);
-  --paper: #1b2424;
+  --paper: #212528;
+  --rim: rgb(255 255 255 / .09);
+  --contact: rgb(0 0 0 / .24);
+  --lift: rgb(0 0 0 / .18);
   --ink: #edf3ef;
   --muted: #a3b3ac;
   --accent: #87d8bd;
