@@ -35,7 +35,7 @@ Use a hostname in a domain you manage through Cloudflare, such as
 | Setting | What to enter |
 | --- | --- |
 | Public URL | The HTTPS origin for your hostname, such as `https://mobile.example.com` |
-| Access Team | Your team name, such as `example-team` for `example-team.cloudflareaccess.com` |
+| Access Team | Your team name or the team domain copied from Access, such as `example-team.cloudflareaccess.com` |
 | Application Audience | The **AUD** tag from the self-hosted Access application |
 | Local Port | The service port from the Tunnel route, `7846` in this example |
 

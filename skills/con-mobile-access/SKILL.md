@@ -30,8 +30,8 @@ and [Tunnel guide](https://developers.cloudflare.com/cloudflare-one/networks/con
    published hostname to `http://127.0.0.1:7846`, or the user's chosen local
    port. Publish the route only after the Access policy is in place. Avoid
    replacing existing DNS or routes without the user's direction.
-3. In con paste the **Public URL**, **Access Team** (the team slug from
-   `TEAM.cloudflareaccess.com`), **Application Audience**, and **Local Port**.
+3. In con paste the **Public URL**, **Access Team** (the team name or team domain
+   copied from Access), **Application Audience**, and **Local Port**.
    Save. Keep the hostname and port consistent with the route.
 4. Check the public URL from a signed-out browser. Expect an Access login
    or rejection. The con listener starts when you open pairing on the desktop.

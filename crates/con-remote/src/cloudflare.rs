@@ -30,6 +30,9 @@ pub struct VerifiedAssertion {
 
 impl AccessVerifier {
     pub fn new(team: &str, audience: &str) -> Option<Self> {
+        let host = team.strip_prefix("https://").unwrap_or(team);
+        let host = host.strip_suffix('/').unwrap_or(host);
+        let team = host.strip_suffix(".cloudflareaccess.com").unwrap_or(team);
         if team.is_empty()
             || team.len() > 63
             || team.starts_with('-')
@@ -102,6 +105,26 @@ impl AccessVerifier {
 mod tests {
     use super::*;
     use serde_json::Value;
+
+    #[test]
+    fn accepts_the_team_domain_from_the_dashboard() {
+        let bare = AccessVerifier::new("my-team", "example-aud").unwrap();
+        for team in [
+            "my-team.cloudflareaccess.com",
+            "https://my-team.cloudflareaccess.com/",
+        ] {
+            let from_dashboard = AccessVerifier::new(team, "example-aud").unwrap();
+            assert_eq!(from_dashboard.issuer, bare.issuer);
+        }
+        for wrong in [
+            "https://my-team.cloudflareaccess.com/path",
+            "https://my-team",
+            "my-team.cloudflareaccess.com.example.com",
+            "http://my-team.cloudflareaccess.com",
+        ] {
+            assert!(AccessVerifier::new(wrong, "example-aud").is_none());
+        }
+    }
 
     #[test]
     fn validates_signature_identity_audience_and_lifetime() {

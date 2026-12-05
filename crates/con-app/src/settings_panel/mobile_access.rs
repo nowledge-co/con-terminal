@@ -3,7 +3,7 @@ use super::*;
 use con_core::config::MobileAccessConfig;
 use gpui_component::link::Link;
 
-const SETUP_GUIDE: &str = "https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/";
+const SETUP_GUIDE: &str = "https://con.nowledge.co/docs/mobile-access/";
 
 pub(super) struct MobileAccessFields {
     origin: Entity<InputState>,
@@ -24,7 +24,7 @@ impl MobileAccessFields {
         };
         Self {
             origin: input(&settings.origin, "https://mobile.example.com"),
-            team: input(&settings.access_team, "example-team"),
+            team: input(&settings.access_team, "example-team.cloudflareaccess.com"),
             audience: input(&settings.access_audience, "Application AUD tag"),
             port: input(&settings.port.to_string(), "7846"),
         }
@@ -93,9 +93,9 @@ impl SettingsPanel {
                 .child(div().flex().flex_col().gap(px(5.))
                     .px(rems(1.0)).pt(rems(0.75))
                     .child(div().text_sm().text_color(theme.muted_foreground)
-                        .child("Connect phones through Cloudflare Access. After saving, choose Pair Phone in the command palette."))
+                        .child("Set up a protected URL once. After saving, open Pair Phone from the command palette to connect a device."))
                     .child(Link::new("mobile-access-guide").href(SETUP_GUIDE)
-                        .text_xs().child("Set up Cloudflare Access")))
+                        .text_xs().child("Set up Mobile Access")))
                 .child(row_field("Public URL", &fields.origin, compact))
                 .child(row_field("Access Team", &fields.team, compact))
                 .child(row_field("Application Audience", &fields.audience, compact))
