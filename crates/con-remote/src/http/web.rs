@@ -115,6 +115,20 @@ pub(super) async fn asset(
         "pulse.svg",
         "book-open.svg"
     );
+    icon_assets!(
+        "phosphor",
+        "arrow-clockwise-bold.svg",
+        "arrow-up-bold.svg",
+        "caret-down-bold.svg",
+        "caret-left-bold.svg",
+        "dots-three-bold.svg",
+        "x-bold.svg",
+        "gear-duotone.svg",
+        "image-duotone.svg",
+        "check-circle-fill.svg",
+        "terminal-duotone.svg",
+        "keyboard-fill.svg"
+    );
     match path.as_str() {
         "ghostty-vt.wasm" => {
             let mut response = Body::from(engine.clone()).into_response();

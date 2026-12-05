@@ -296,9 +296,11 @@ function showPanePreviews(tab, opener) {
     status.textContent = "Loading preview";
     frame.append(picture, status);
     const title = document.createElement("span");
-    title.textContent = surface.title || "Terminal";
     title.className = "pane-caption";
-    title.prepend(surfaceGlyph(surface));
+    const label = document.createElement("span");
+    label.className = "pane-caption-label";
+    label.textContent = surface.title || "Terminal";
+    title.append(surfaceGlyph(surface), label);
     button.append(frame, title);
     button.addEventListener("click", () => {
       previewOpener = undefined;

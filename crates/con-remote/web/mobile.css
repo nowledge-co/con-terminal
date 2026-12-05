@@ -129,10 +129,10 @@ h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.025em; }
 }
 .icon { display: block; width: 20px; height: 20px; background-color: currentColor; mask: var(--symbol) center / contain no-repeat; }
 .sessions-icon { --symbol: url("/assets/list.svg"); }
-.image-icon { --symbol: url("/assets/image.svg"); }
-.remove-icon { --symbol: url("/assets/x.svg"); }
-.refresh-icon { --symbol: url("/assets/arrow-clockwise.svg"); }
-.terminal-icon { --symbol: url("/assets/terminal.svg"); }
+.image-icon { --symbol: url("/assets/image-duotone.svg"); }
+.remove-icon { --symbol: url("/assets/x-bold.svg"); }
+.refresh-icon { --symbol: url("/assets/arrow-clockwise-bold.svg"); }
+.terminal-icon { --symbol: url("/assets/terminal-duotone.svg"); }
 .selection-icon { --symbol: url("/assets/selection-all.svg"); }
 .fit-icon { --symbol: url("/assets/arrows-in-simple.svg"); }
 #fit[aria-pressed="true"] .fit-icon { --symbol: url("/assets/arrows-out-simple.svg"); }
@@ -238,7 +238,7 @@ body:has(.text-selection:not([hidden])) :is(
 .key { background: transparent; min-width: 44px; padding: 0 6px; font-size: 12px; font-weight: 560; flex: 1 0 auto; }
 .key-scroll .key:focus-visible { outline-offset: -2px; }
 .direction-key { display: grid; place-items: center; }
-.direction-key .icon { width: 15px; height: 15px; --symbol: url("/assets/arrow-up.svg"); }
+.direction-key .icon { width: 15px; height: 15px; --symbol: url("/assets/arrow-up-bold.svg"); }
 .direction-key[data-key="ArrowDown"] .icon { transform: rotate(180deg); }
 .direction-key[data-key="ArrowLeft"] .icon { transform: rotate(-90deg); }
 .direction-key[data-key="ArrowRight"] .icon { transform: rotate(90deg); }
@@ -453,7 +453,7 @@ body[data-phone-terminal] .compose-row .icon-button {
   :is(.icon-button, .session-switch, .key, .primary-button):active { scale: .95; }
 }
 
-.settings-icon { --symbol: url("/assets/gear.svg"); }
+.settings-icon { --symbol: url("/assets/gear-duotone.svg"); }
 .settings-sheet {
   width: min(420px, calc(100% - 2 * var(--gap)));
   max-height: calc(100dvh - 2 * var(--gap));
@@ -588,7 +588,7 @@ body[data-phone-terminal] .composer:has([data-composing]) .key-row,
 }
 #current-panes .icon {
   width: 12px; height: 12px;
-  --symbol: url("/assets/arrow-up.svg"); transform: rotate(180deg);
+  --symbol: url("/assets/arrow-up-bold.svg"); transform: rotate(180deg);
 }
 /* Handheld chrome has its own palette and a continuous list surface. */
 body:has(.workspace:not([hidden])) {
@@ -627,7 +627,7 @@ body[data-phone-terminal] {
     width: 1px; height: 1px; position: absolute; clip-path: inset(50%); overflow: hidden;
   }
   .masthead .list-header { flex: 1; min-width: 0; padding: 0; }
-  .session-switch[aria-expanded="true"] .sessions-icon { --symbol: url("/assets/x.svg"); }
+  .session-switch[aria-expanded="true"] .sessions-icon { --symbol: url("/assets/x-bold.svg"); }
   .list-header h2 { font-size: 21px; font-weight: 560; letter-spacing: -.025em; }
   .tree { padding: 8px 0 calc(74px + env(safe-area-inset-bottom)); }
   .workspace-window {
@@ -766,19 +766,10 @@ body[data-phone-terminal] {
     font-size: 15px; font-weight: 560; letter-spacing: -.01em; line-height: 1.3;
     white-space: normal; overflow-wrap: anywhere;
   }
-  .pane-preview-open[aria-current="true"] > span::before {
-    content: ""; display: inline-block; width: 14px; height: 14px;
-    margin-inline-end: 4px; vertical-align: -2px; background: var(--accent);
-    mask: url("/assets/check.svg") center / contain no-repeat;
-  }
   .pane-preview-sibling {
     display: flex; align-items: center; gap: 7px; padding-inline: 7px; border-radius: 10px;
     background: var(--paper); font-size: 13px; font-weight: 500;
     white-space: normal; overflow-wrap: anywhere;
-  }
-  .pane-preview-sibling::before {
-    content: ""; flex: none; width: 15px; height: 15px; background: var(--muted);
-    mask: url("/assets/terminal.svg") center / contain no-repeat;
   }
   .pane-preview-sibling + .pane-preview-sibling { margin-top: 2px; }
   #insert-draft:not(:disabled) {
@@ -818,7 +809,7 @@ body[data-phone-terminal] {
   .terminal-title-line h1 { min-width: 0; }
   .heading:has(#current-panes:not([hidden])) .terminal-title-line::after {
     content: ""; flex: none; width: 12px; height: 12px; background: var(--muted);
-    mask: url("/assets/caret-down.svg") center / contain no-repeat;
+    mask: url("/assets/caret-down-bold.svg") center / contain no-repeat;
   }
   #current-panes { inset-block-start: 50%; height: 44px; translate: 0 -50%; }
   #current-panes .icon { display: none; }
@@ -860,8 +851,8 @@ body[data-phone-terminal] {
   .terminal-header .view-tools { gap: 1px; }
   .terminal-header .view-tools > #toggle-keyboard::before { content: none; }
   #view-options summary .more-icon {
-    --symbol: url("/assets/dots-three-vertical.svg"); width: 20px; height: 20px;
-    transform: rotate(90deg); color: var(--ink);
+    --symbol: url("/assets/dots-three-bold.svg"); width: 22px; height: 22px;
+    color: var(--ink);
   }
 }
 
@@ -881,7 +872,7 @@ body[data-phone-terminal] {
   .terminal-header h1 { font-size: 16px; font-weight: 590; letter-spacing: -.012em; }
   .terminal-header p { margin-top: 0; font-size: 11px; }
   .session-switch:not([aria-expanded="true"]) .icon {
-    --symbol: url("/assets/caret-down.svg"); transform: rotate(90deg); width: 18px; height: 18px; color: var(--ink);
+    --symbol: url("/assets/caret-left-bold.svg"); width: 18px; height: 18px; color: var(--ink);
   }
   .workspace-tab:not(:has(.session[aria-current="true"])) .session { background: var(--fill); }
   .workspace-tab:not(:has(.tab-label, .open-pane-previews, .surface-stack)) { padding: 3px; }
@@ -926,7 +917,7 @@ body[data-phone-terminal] {
   #live-output { color: var(--ink); }
   #live-output::before { background: var(--action-surface); }
   #live-output > .icon { display: block; color: inherit; width: 16px; height: 16px; }
-  .live-arrow { --symbol: url("/assets/arrow-up.svg"); transform: rotate(180deg); }
+  .live-arrow { --symbol: url("/assets/arrow-up-bold.svg"); transform: rotate(180deg); }
   #take-control:disabled { opacity: .55; }
   #live-output:active::before { filter: brightness(.92); }
   #history-rail:has(#live-output:not([hidden])) {
@@ -972,7 +963,7 @@ body[data-phone-terminal] {
   #write-draft[aria-expanded="true"] > span { display: none; }
   #write-draft[aria-expanded="true"]::before {
     content: ""; width: 19px; height: 19px; background: currentColor;
-    mask: url("/assets/keyboard.svg") center / contain no-repeat;
+    mask: url("/assets/keyboard-fill.svg") center / contain no-repeat;
   }
   #editable-draft #draft-editor {
     grid-area: 1 / 2; min-width: 0; width: 100%; margin: 0;
@@ -1046,7 +1037,7 @@ body[data-phone-terminal] #mobile-settings {
   margin-inline-end: 4px; background: transparent; color: var(--muted);
 }
 .pane-caption .icon, .pane-preview-sibling .icon { width: 16px; height: 16px; }
-body[data-phone-terminal] .pane-preview-sibling::before { display: none; }
+
 body[data-phone-terminal] {
   .masthead:has(.list-header) { padding-inline: max(16px, env(safe-area-inset-left)) max(6px, env(safe-area-inset-right)); gap: 0; }
   .masthead:has(.list-header) #sessions-toggle { order: 2; background: transparent; }
@@ -1200,3 +1191,22 @@ body[data-docked-terminal] {
     .workspace-tab:has(.open-pane-previews), .workspace-tab:has(.surface-stack) { grid-column: auto; }
   }
 }
+
+/* Separate identity at the reading edge from selection at the trailing edge. */
+.pane-preview-open > .pane-caption,
+body[data-phone-terminal] .pane-preview-open > .pane-caption {
+  display: grid; grid-template-columns: 24px minmax(0,1fr) auto;
+  gap: 6px; align-items: center; text-align: start;
+  padding: 6px 3px; min-height: 36px; line-height: 1.25;
+}
+.pane-caption .session-glyph, .pane-preview-sibling .session-glyph {
+  width: 24px; height: 24px; border-radius: 7px; margin: 0;
+  background: var(--fill); color: var(--ink);
+}
+.pane-caption .icon, .pane-preview-sibling .icon { width: 18px; height: 18px; }
+.pane-caption .program-glyph, .pane-preview-sibling .program-glyph { font-size: 19px; }
+.pane-preview-open[aria-current="true"] .pane-caption::after {
+  content: ""; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--accent); mask: url("/assets/check-circle-fill.svg") center / contain no-repeat;
+}
+.pane-caption-label { min-width: 0; white-space: normal; overflow-wrap: anywhere; }

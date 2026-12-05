@@ -35,3 +35,5 @@ Sessions reflects the authorized workspace. Single surfaces get compact cards, s
 Dock Sessions when the viewport has at least 720 × 540 CSS pixels. Short landscape phones keep a single header and a full-width terminal. Across a book hinge, keep each dialog on its opening control’s segment. In tabletop posture, keep output above the hinge and controls and dialogs below. Preserve the selected surface and an open draft across rotation and folding.
 
 In landscape, separate the return action, session identity and trailing tools into compact floating groups above the uninterrupted terminal. Docked layouts align the Sessions and terminal headings on one baseline and put connection state beside the session title. Keep the Paper Light or Flexoki Dark palette inside the terminal while the surrounding navigation retains the mobile materials.
+
+Use compact Bold directional symbols and Duotone object symbols at handset sizes. Put the pane identity at the leading edge of its caption and the filled current-selection mark at the trailing edge. The preview itself stays unobstructed. Preserve official agent marks and retain the 44px action target.
