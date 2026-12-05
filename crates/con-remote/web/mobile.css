@@ -344,8 +344,28 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .image-meta small { color: var(--muted); font-size: 11px; }
 
 
+#toggle-keyboard { display: none; }
+.keyboard-icon { --symbol: url("/assets/keyboard.svg"); }
+
 /* A single navigation bar on phones. Docked and tabletop layouts keep the
    terminal header inside its own pane. */
+body[data-phone-terminal] {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--visible-input-top, 0px);
+}
+body[data-phone-terminal] #toggle-keyboard { display: grid; }
+body[data-phone-terminal] #toggle-keyboard[aria-expanded="true"] {
+  background: var(--selected);
+}
+body[data-phone-terminal] #toggle-keyboard[aria-expanded="true"] .icon { color: var(--accent); }
+body[data-phone-terminal] .composer:not([data-input-open]),
+body[data-phone-terminal] .control-bar:not(:has(> :not([hidden], .composer), [data-input-open])),
+body[data-phone-terminal] .terminal-actions:not(:has(
+  .control-bar:not([hidden]) > :not([hidden], .composer),
+  .composer[data-input-open],
+  > :not([hidden], .control-bar)
+)) { display: none; }
 body[data-phone-terminal] .masthead {
   position: relative;
   gap: 8px;
@@ -400,6 +420,7 @@ body[data-phone-terminal] .session-list {
   padding-inline: var(--side) var(--right);
   border-radius: var(--panel-radius) var(--panel-radius) 0 0;
 }
+body[data-phone-terminal]:has(.composer[data-input-open]) .screen { min-height: 0; }
 body[data-phone-terminal] .key-row {
   width: 100%;
   border-radius: var(--console-radius);

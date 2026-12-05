@@ -63,12 +63,13 @@ and keeps the desktop terminal size. Use **Select text** to copy visible output.
 The terminal uses bundled OpenMono Nerd and follows the colors of the desktop
 terminal, including its selected theme.
 
-For a control pairing, choose **Take control** before typing. The desktop can
-take control back through terminal input. The key strip includes **Esc**, **Tab**
-and the arrow keys. Tap **Ctrl** before the next key to send a Control
-combination. On narrow screens, scroll the key strip to reach more keys.
-On phones it appears while typing by default. Change that under
-**Sessions → Mobile settings**.
+For a control pairing, choose **Take control**. On phones, tap the keyboard
+icon in the terminal header to type or attach an image. Tap it again to return
+to the full-height terminal. The desktop can take control back through terminal
+input. The key strip includes **Esc**, **Tab** and the arrow keys. Tap **Ctrl**
+before the next key to send a Control combination. On narrow screens, scroll
+the key strip to reach more keys. **Sessions → Mobile settings** controls when
+terminal keys are shown within the input area.
 
 Paste or choose an image to preview it. **Insert path** uploads the image and
 pastes its quoted path into the active terminal. Press Return yourself when the

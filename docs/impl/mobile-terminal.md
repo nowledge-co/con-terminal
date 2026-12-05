@@ -168,10 +168,13 @@ covers the terminal while focus is in the list. Only the list content animates
 on open, with motion disabled when the browser requests reduced motion.
 The terminal header gives the surface title the most space, with its tab context
 beneath it and labeled Phosphor controls for selection and width. Connection status stays in the header, with live status readable by assistive
-technology on phones and reconnecting status shown visually. Return stays outside the scrollable key strip so it
-remains reachable on the foldable cover screen. When the keyboard shortens the viewport, the
-live grid keeps the painted cursor visible. Browsing scrollback retains its
-position while output continues.
+technology on phones and reconnecting status shown visually. Taking control
+on a phone adds a keyboard button to the header. Its tap opens and focuses the
+input in the same gesture so WebKit can raise the software keyboard. While the
+input is open, the phone shell uses the visual viewport's height and vertical
+position at normal zoom. Return stays outside the scrollable key strip so it
+remains reachable on the foldable cover screen. The live grid keeps its painted
+cursor visible, and browsing scrollback retains its position as output continues.
 The terminal draws at device scale within a bounded pixel budget and offers
 fit-to-width without resizing the desktop PTY. Viewing and taking control
 are separate actions. Drafts are retained in the page when a session

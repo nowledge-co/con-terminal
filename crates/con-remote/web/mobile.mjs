@@ -12,7 +12,7 @@ const ui = Object.fromEntries([
   "live-output", "terminal-buffer",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
-  "input", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
+  "input", "toggle-keyboard", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
   "pair-confirmation", "pair-number", "pair-cancel",
   "choose-image", "image-file",
@@ -60,26 +60,32 @@ if (pairingCode) {
 }
 try { selectedId ??= localStorage.getItem(storeKey); } catch { /* Storage can be disabled. */ }
 
-// Earlier WebKit versions resize only the visual viewport for the software
-// keyboard. Keep pinch zoom and unfocused browsing on the CSS layout.
+// WebKit can pan the visual viewport as well as shrink it when showing
+// the software keyboard. Keep the phone shell inside that visible rectangle.
 const viewport = window.visualViewport;
 if (viewport) {
   let layoutFrame = 0;
-  const updateInputHeight = () => {
+  const updateInputViewport = () => {
     if (layoutFrame) return;
     layoutFrame = requestAnimationFrame(() => {
       layoutFrame = 0;
-      const focused = document.activeElement === ui.input;
-      if (focused && Math.abs(viewport.scale - 1) < 0.01 && viewport.height > 0) {
-        document.body.style.setProperty("--visible-input-height", `${Math.floor(viewport.height)}px`);
+      const body = document.body;
+      const phone = body.hasAttribute("data-phone-terminal");
+      const typing = phone ? ui.composer.hasAttribute("data-input-open") : document.activeElement === ui.input;
+      if (typing && Math.abs(viewport.scale - 1) < 0.01 && viewport.height > 0) {
+        body.style.setProperty("--visible-input-height", `${Math.floor(viewport.height)}px`);
+        if (phone) body.style.setProperty("--visible-input-top", `${Math.max(0, viewport.offsetTop)}px`);
       } else {
-        document.body.style.removeProperty("--visible-input-height");
+        body.style.removeProperty("--visible-input-height");
+        body.style.removeProperty("--visible-input-top");
       }
     });
   };
-  viewport.addEventListener("resize", updateInputHeight);
-  ui.input.addEventListener("focus", updateInputHeight);
-  ui.input.addEventListener("blur", updateInputHeight);
+  viewport.addEventListener("resize", updateInputViewport);
+  viewport.addEventListener("scroll", updateInputViewport);
+  ui.input.addEventListener("focus", updateInputViewport);
+  ui.input.addEventListener("blur", updateInputViewport);
+  ui["toggle-keyboard"].addEventListener("click", updateInputViewport);
 }
 
 let snapshot = { windows: [] };
@@ -108,6 +114,7 @@ function rememberSelection(id) {
 
 function layoutTerminalHeader() {
   const phone = !ui.workspace.hidden && !wideLayout.matches && !tabletopLayout.matches;
+  if (!phone && ui.composer.hasAttribute("data-input-open")) closePhoneInput();
   document.body.toggleAttribute("data-phone-terminal", phone);
   const parent = phone ? ui.masthead : ui["terminal-view"];
   const header = ui["terminal-header"];
@@ -123,6 +130,7 @@ function navigate(open, restoreFocus = false) {
   const show = open && !sidebarDocked();
   ui.workspace.toggleAttribute("data-navigating", show);
   ui["sessions-toggle"].setAttribute("aria-expanded", String(show));
+  if (show) closePhoneInput();
   ui.terminal.inert = show;
   layoutTerminalHeader();
   if (show) (ui.tree.querySelector('[aria-current="true"]') ?? ui.refresh).focus();
@@ -342,8 +350,21 @@ function notice(message) {
   ui["input-notice"].hidden = !message;
 }
 
+function closePhoneInput() {
+  if (!ui.composer.hasAttribute("data-input-open")) return;
+  ui.input.blur();
+  ui.composer.removeAttribute("data-input-open");
+  ui["toggle-keyboard"].setAttribute("aria-expanded", "false");
+  document.body.style.removeProperty("--visible-input-height");
+  document.body.style.removeProperty("--visible-input-top");
+}
+
 function setControl(allowed, active) {
-  if (!active) terminalInput.clearControl();
+  if (!active) {
+    closePhoneInput();
+    terminalInput.clearControl();
+  }
+  ui["toggle-keyboard"].hidden = !active;
   ui["control-bar"].hidden = !allowed;
   ui["take-control"].hidden = active;
   ui["take-control"].disabled = !session?.live || Boolean(session?.takingControl);
@@ -881,7 +902,23 @@ ui["take-control"].addEventListener("click", async () => {
   setControl(current.canControl, current.controlled);
   notice(current.controlled ? "" : "Control is unavailable. Try again.");
   setDrafts(current.id, result.drafts);
-  if (current.controlled) ui.input.focus();
+  if (current.controlled && !document.body.hasAttribute("data-phone-terminal")) {
+    ui.input.focus({ preventScroll: true });
+  } else if (current.controlled) {
+    ui["toggle-keyboard"].focus({ preventScroll: true });
+  }
+});
+ui["toggle-keyboard"].addEventListener("click", () => {
+  if (!session?.controlled) return;
+  if (ui.composer.hasAttribute("data-input-open")) {
+    closePhoneInput();
+    ui["toggle-keyboard"].focus({ preventScroll: true });
+    return;
+  }
+  ui.composer.setAttribute("data-input-open", "");
+  ui["toggle-keyboard"].setAttribute("aria-expanded", "true");
+  // Safari requires focus in the original user gesture to open the keyboard.
+  ui.input.focus({ preventScroll: true });
 });
 ui.composer.addEventListener("pointerdown", event => {
   if (event.target.closest("[data-key], [data-modifier]")) event.preventDefault();
