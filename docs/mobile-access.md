@@ -85,8 +85,7 @@ command or prompt is ready.
 ## Alerts and reconnecting
 
 Open **Sessions → Settings → Notifications** on the mobile device and choose **Turn on**.
-On iPhone or iPad, add con to the Home Screen and open it there before enabling
-notifications. The browser asks for permission.
+In the iOS companion (TestFlight build 2 or later), connect to a desktop running beta.197 or later, turn on notifications, and allow alerts when iOS asks. If an enrollment alert appears, tap it to finish. In Safari, first add con to the Home Screen, open it there, then enable notifications.
 [WebKit Home Screen notifications](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
 
 Alerts can report terminal attention and supported agent status changes.
@@ -101,6 +100,8 @@ change the Access application.
 
 Use **Mobile Devices… → Revoke access** on the desktop to disconnect a single
 device. **Stop Mobile Access** closes the listener and revokes all devices.
+
+For automatic recovery after a laptop restart, install Cloudflare’s connector as an operating system service and enable **Reconnect on Launch** in con. Both the connector and con must be running. After the laptop wakes and regains network access, the connector retries. A sleeping laptop is unreachable. [Cloudflare Tunnel as a service](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/as-a-service/)
 
 If Access keeps returning to sign-in, check that the public hostname, team and
 AUD belong to the same Access application. If the hostname loads an origin

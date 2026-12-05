@@ -4,6 +4,15 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.197` - 2026-12-05
+
+### Added
+
+- **Android and iOS.** Install the Android companion to pair with your desktop and receive signed APK updates from GitHub Releases. The iOS companion adds QR pairing for internal TestFlight testers. _(PR [#587](https://github.com/nowledge-co/con-terminal/pull/587) by [@wey-gu](https://github.com/wey-gu))_
+- **Split panes.** Use directional shortcuts to focus a neighboring pane or move its divider. All eight bindings are configurable in Settings → Keys. _(PR [#588](https://github.com/nowledge-co/con-terminal/pull/588) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile downloads.** Find Android downloads, iPhone access options and pairing instructions in the README and install guide. _(PR [#589](https://github.com/nowledge-co/con-terminal/pull/589) by [@wey-gu](https://github.com/wey-gu))_
+- **iOS alerts.** A paired iPhone can receive terminal attention and completion notifications. Tap an alert to reopen the surface. Revoke the device on the desktop to stop delivery. _(PR [#590](https://github.com/nowledge-co/con-terminal/pull/590) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.196` - 2026-12-05
 
 ### Added
