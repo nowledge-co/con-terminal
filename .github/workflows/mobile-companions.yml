@@ -1,0 +1,91 @@
+name: Mobile companions
+on:
+  pull_request:
+    paths: ["mobile/**", ".github/workflows/mobile-companions.yml"]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Distribution channel
+        type: choice
+        options: [verify, android, testflight]
+        default: verify
+      version:
+        description: Marketing version
+        default: "0.1.0"
+        required: true
+      build:
+        description: Positive build number above the last distributed build
+        default: "1"
+        required: true
+      notes:
+        description: Android update prompt text
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: github.event_name == 'pull_request' || inputs.channel == 'verify'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: "8.14.3"}
+      - run: gradle -p mobile/android :app:assembleDebug
+  ios:
+    if: github.event_name == 'pull_request' || inputs.channel == 'verify'
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v xcodegen || brew install xcodegen
+      - working-directory: mobile/ios
+        run: |
+          xcodegen generate
+          xcodebuild -scheme ConMobile -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+
+  publish-android:
+    if: github.event_name == 'workflow_dispatch' && inputs.channel == 'android' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: mobile-android
+    permissions: {contents: write}
+    concurrency: con-mobile-android-publication
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: "8.14.3"}
+      - name: Sign APK and publish feed
+        env:
+          MOBILE_VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.build }}
+          UPDATE_NOTES: ${{ inputs.notes }}
+          KEYSTORE_BASE64: ${{ secrets.CON_ANDROID_KEYSTORE_BASE64 }}
+          CON_ANDROID_STORE_PASSWORD: ${{ secrets.CON_ANDROID_STORE_PASSWORD }}
+          CON_ANDROID_KEY_ALIAS: ${{ secrets.CON_ANDROID_KEY_ALIAS }}
+          CON_ANDROID_KEY_PASSWORD: ${{ secrets.CON_ANDROID_KEY_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: mobile/scripts/publish-android.sh
+
+  testflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.channel == 'testflight' && github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    environment: mobile-testflight
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v xcodegen || brew install xcodegen
+      - name: Upload internal TestFlight build
+        env:
+          MOBILE_VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.build }}
+          IOS_DISTRIBUTION_P12: ${{ secrets.IOS_DISTRIBUTION_P12 }}
+          IOS_DISTRIBUTION_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_PASSWORD }}
+          IOS_DISTRIBUTION_PROFILE: ${{ secrets.IOS_DISTRIBUTION_PROFILE }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_API_KEY_BASE64: ${{ secrets.ASC_API_KEY_BASE64 }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: mobile/scripts/testflight.sh

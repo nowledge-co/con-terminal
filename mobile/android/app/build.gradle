@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' version '8.12.0' }
+
+android {
+    namespace 'co.nowledge.terminal.mobile'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'co.nowledge.terminal.mobile'
+        testInstrumentationRunner 'co.nowledge.terminal.mobile.UpdateProbe'
+        minSdk 28
+        targetSdk 36
+        versionCode providers.gradleProperty('buildNumber').getOrElse('1').toInteger()
+        versionName providers.gradleProperty('mobileVersion').getOrElse('0.1.0')
+    }
+    signingConfigs {
+        if (System.getenv('CON_ANDROID_KEYSTORE')) {
+            release {
+                storeFile file(System.getenv('CON_ANDROID_KEYSTORE'))
+                storePassword System.getenv('CON_ANDROID_STORE_PASSWORD')
+                keyAlias System.getenv('CON_ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('CON_ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.debug' }
+        release { if (signingConfigs.findByName('release')) signingConfig signingConfigs.release }
+    }
+}
+dependencies { implementation 'androidx.core:core:1.16.0' }
