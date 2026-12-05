@@ -45,3 +45,8 @@ Use compact Bold directional symbols and Duotone object symbols at handset sizes
 Phone Type opens a native text editor. Keep dictation, revisions and selection local until Insert; live terminal keys are an explicit mode for interactive programs. Recovered input belongs to its original surface and requires an explicit insert.
 
 Pairing, confirmation and reconnection use the workspace canvas and action colors even before a workspace is available. Keep a terminal selection on one inset reading surface and label the copy action with its current scope.
+
+
+### Desktop pairing surfaces
+
+The phone artwork, blue-to-lilac fill, and grouped verification digits identify the same pairing flow on both screens. Give the QR code an uninterrupted white quiet zone in both themes. Place the active permission beside the private code and keep companion downloads in a separate group. A public download code never grants terminal access; its copy action must say what it copies.
