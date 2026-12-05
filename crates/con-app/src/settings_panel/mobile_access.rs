@@ -305,13 +305,18 @@ impl SettingsPanel {
                 "phosphor/cursor-click.svg"
             };
             let button = action_button(
-                Button::new(id)
-                    .label(label)
-                    .icon(Icon::default().path(icon).text_color(ink)),
+                Button::new(id).label(label).icon(
+                    Icon::default().path(icon).text_color(if view_only {
+                        theme.popover
+                    } else {
+                        ink
+                    }),
+                ),
                 cx,
                 view_only,
             )
-            .disabled(!saved_matches);
+            .disabled(!saved_matches)
+            .when(!saved_matches, |button| button.opacity(0.52));
             div()
                 .debug_selector(move || id.into())
                 .child(button.on_click(cx.listener(move |_, _, _, cx| {
@@ -411,8 +416,7 @@ impl SettingsPanel {
                 Companion::Ios => open_ios_download,
                 Companion::Android => open_android_download,
             };
-            let child = Button::new(id)
-                .ghost()
+            let child = action_button(Button::new(id), cx, false)
                 .w_full()
                 .h(px(58.))
                 .px(px(15.))
@@ -468,9 +472,8 @@ impl SettingsPanel {
             );
         }
         let disclosure = |id: &'static str, label: &'static str, open: bool| {
-            Button::new(id)
+            action_button(Button::new(id), cx, false)
                 .small()
-                .ghost()
                 .label(label)
                 .accessibility_label(if open {
                     label.to_string()
@@ -515,8 +518,7 @@ impl SettingsPanel {
                         crate::workspace::ConWorkspace::mobile_host_running(cx),
                         |row| {
                             row.child(
-                                Button::new("manage-mobile-devices")
-                                    .ghost()
+                                action_button(Button::new("manage-mobile-devices"), cx, false)
                                     .small()
                                     .label("Paired devices…")
                                     .on_click(cx.listener(|_, _, _, cx| {

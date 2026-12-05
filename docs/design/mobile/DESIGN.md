@@ -12,7 +12,7 @@ The header identifies the surface first and its location second. Keep the disclo
 
 All four terminal corners have a 22px radius. A 3px inset follows the viewport’s 19px radius. The viewport owns its border so the top edge survives clipping. The input rail sits 6px inside its side and bottom edges, with a 16px radius. The common center of these curves keeps the gap even through the corners. The rail owns the highlight and shadow. The draft text sits directly on that material. The caret identifies the insertion point, and keyboard focus marks the perimeter of the whole rail. Buttons retain their own keyboard focus indicators.
 
-Copy, Insert and pairing actions share a shallow diagonal pearl highlight and a high-contrast ink label. Show keyboard focus around the selection field with a muted ink ring. Preserve the system highlight in forced-color mode.
+Copy and Insert share a shallow diagonal pearl highlight and a high-contrast ink label. Show keyboard focus around the selection field with a muted ink ring. Preserve the system highlight in forced-color mode.
 
 A short draft fits in one row with a 44px field and 1px of vertical padding on either side. Let only the field grow for longer text and scroll once it reaches its height limit. Insert pastes the draft. Return sends the terminal key separately. During IME composition, give marked text the width of the rail. Only committed text goes to the terminal.
 
@@ -49,4 +49,7 @@ Pairing, confirmation and reconnection use the workspace canvas and action color
 
 ### Desktop pairing surfaces
 
-The phone artwork, blue-to-lilac fill, and grouped verification digits identify the same pairing flow on both screens. Give the QR code an uninterrupted white quiet zone in both themes. Place the active permission beside the private code and keep companion downloads in a separate group. A public download code never grants terminal access; its copy action must say what it copies.
+The terminal artwork and grouped verification digits identify the pairing flow on both screens. The artwork carries the saturated colour. Give the invitation panel a broad wash of one cool hue, then let it fall away into the canvas. Use a neutral surface for supporting groups.
+
+Give the principal action an ink face and a contrasting label. Permission changes, platform choices and cancellation sit directly on the surrounding surface. Keep their hit areas generous even where the resting control consists of a single word. Pointer hover and press use increasing neutral fill. Desktop keyboard focus underlines the action label without changing its dimensions. On the phone, primary actions have a 46px minimum hit height. A separate focus outline follows keyboard navigation and adopts the system highlight in forced colours. Reserve colourful gradients for larger compositions where the transition has room to breathe.
+Give the QR code an uninterrupted white quiet zone in both themes. Place the active permission beside the private code and keep companion downloads in a separate group. A public download code never grants terminal access; its copy action must say what it copies.

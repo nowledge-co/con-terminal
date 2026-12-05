@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.200` - 2026-12-05
+
+### Changed
+
+- **Phone pairing.** Desktop and browser invitations emphasize the next action and keep alternative actions in plain text. Keyboard focus follows each action visibly, including in the browser’s high-contrast mode. _(PR [#595](https://github.com/nowledge-co/con-terminal/pull/595) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.199` - 2026-12-05
 
 ### Changed

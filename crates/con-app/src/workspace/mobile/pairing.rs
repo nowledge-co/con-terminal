@@ -328,7 +328,7 @@ impl Render for MobilePairing {
                     .child(div().flex().flex_col().flex_1().min_w_0().gap(px(5.))
                         .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(permission))
                         .child(div().text_xs().text_color(muted).child(access_detail))
-                        .child(div().mt(px(5.)).child(action_button(Button::new("change-invite-permission")
+                        .child(div().flex().mt(px(5.)).child(action_button(Button::new("change-invite-permission")
                             .label(match self.capability { Capability::View => "Switch to control", Capability::Control => "Switch to view only" }), cx, false)
                             .on_click(cx.listener(|view, _, window, cx| view.change_permission(window, cx)))))))
                 .child(div().flex().items_center().gap(px(7.)).mt(px(8.))
