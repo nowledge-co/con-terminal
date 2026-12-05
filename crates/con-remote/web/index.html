@@ -27,9 +27,12 @@
     <aside id="session-list" class="session-list" aria-labelledby="sessions-heading">
       <div id="list-header" class="list-header">
         <h2 id="sessions-heading">Sessions</h2>
-        <div class="view-tools">
-          <button id="refresh" class="icon-button" aria-label="Refresh sessions">
-            <span class="icon refresh-icon" aria-hidden="true"></span>
+        <button id="refresh" class="icon-button" aria-label="Refresh sessions">
+          <span class="icon refresh-icon" aria-hidden="true"></span>
+        </button>
+        <div class="view-tools session-tools" role="group" aria-label="Session actions">
+          <button id="return-terminal" class="quiet-button" type="button" hidden>
+            <span class="icon terminal-icon" aria-hidden="true"></span>Terminal
           </button>
           <button id="open-settings" class="icon-button" aria-label="Mobile settings" aria-haspopup="dialog">
             <span class="icon settings-icon" aria-hidden="true"></span>
@@ -145,7 +148,7 @@
       </form>
     </header>
     <label class="settings-row" for="appearance">
-      <span>Appearance</span>
+      <span class="setting-name">Appearance<small>Control colors</small></span>
       <select id="appearance">
         <option value="terminal">Match terminal</option>
         <option value="system">Device</option>
@@ -154,7 +157,7 @@
       </select>
     </label>
     <label class="settings-row" for="keyboard-visibility">
-      <span>Terminal keys</span>
+      <span class="setting-name">Terminal keys<small>Esc, Ctrl and arrows</small></span>
       <select id="keyboard-visibility">
         <option value="typing">While typing</option>
         <option value="always">Always show</option>

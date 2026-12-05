@@ -17,7 +17,7 @@ const ui = Object.fromEntries([
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
   "pair-confirmation", "pair-number", "pair-cancel",
   "choose-image", "image-file",
-  "open-settings", "mobile-settings", "keyboard-visibility",
+  "return-terminal", "open-settings", "mobile-settings", "keyboard-visibility",
   "current-panes", "pane-switcher", "pane-switcher-title", "pane-previews",
   "notifications", "notifications-toggle", "notifications-detail",
   "image-preview", "image-thumb", "image-name", "image-size", "image-insert", "image-remove",
@@ -142,6 +142,7 @@ function layoutTerminalHeader() {
   document.body.toggleAttribute("data-phone-terminal", phone);
   const listHeader = ui["list-header"];
   const browsing = phone && ui.workspace.hasAttribute("data-navigating");
+  ui["return-terminal"].hidden = !browsing || !session;
   const listParent = browsing ? ui.masthead : ui["session-list"];
   if (listHeader.parentElement !== listParent) {
     if (browsing) listParent.insertBefore(listHeader, ui.connection);
@@ -898,6 +899,7 @@ ui["sessions-toggle"].addEventListener("click", () => navigate(!ui.workspace.has
 for (const query of [wideLayout, tabletopLayout]) {
   query.addEventListener("change", () => navigate(false));
 }
+ui["return-terminal"].addEventListener("click", () => navigate(false, true));
 ui.refresh.addEventListener("click", () => void refreshWorkspace());
 ui.tree.addEventListener("click", event => {
   const id = event.target.closest("[data-surface]")?.dataset.surface;
