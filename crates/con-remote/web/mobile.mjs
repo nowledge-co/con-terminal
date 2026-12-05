@@ -241,6 +241,26 @@ function chooseSurface(id) {
   navigate(false, !sidebarDocked());
 }
 
+// Only desktop presentation metadata chooses an icon. A renamed terminal keeps its identity.
+function surfaceGlyph(surface) {
+  const glyph = document.createElement("span");
+  glyph.className = "session-glyph";
+  glyph.setAttribute("aria-hidden", "true");
+  const symbol = document.createElement("span");
+  const icon = surface?.icon;
+  if (icon?.glyph && /^[\uE000-\uF8FF]$/u.test(icon.glyph)) {
+    symbol.className = "program-glyph";
+    symbol.textContent = icon.glyph;
+  } else {
+    symbol.className = "icon terminal-icon";
+    if (/^[a-z][a-z0-9-]*\.svg$/.test(icon?.asset ?? "")) {
+      symbol.style.setProperty("--symbol", `url("/assets/${icon.asset}")`);
+    }
+  }
+  glyph.append(symbol);
+  return glyph;
+}
+
 function showPanePreviews(tab, opener) {
   const dialog = ui["pane-switcher"];
   previewRequest?.abort();
@@ -267,6 +287,8 @@ function showPanePreviews(tab, opener) {
     frame.append(picture, status);
     const title = document.createElement("span");
     title.textContent = surface.title || "Terminal";
+    title.className = "pane-caption";
+    title.prepend(surfaceGlyph(surface));
     button.append(frame, title);
     button.addEventListener("click", () => {
       previewOpener = undefined;
@@ -280,6 +302,7 @@ function showPanePreviews(tab, opener) {
       stackEntry.type = "button";
       stackEntry.className = "quiet-button pane-preview-sibling";
       stackEntry.textContent = sibling.title || "Terminal";
+      stackEntry.prepend(surfaceGlyph(sibling));
       stackEntry.addEventListener("click", () => {
         previewOpener = undefined;
         dialog.close();
@@ -335,6 +358,7 @@ function drawTree() {
       tabGroup.className = "workspace-tab";
       const single = tab.panes.length === 1 && tab.panes[0].surfaces.length === 1
         ? tab.panes[0].surfaces[0] : null;
+      if (single) tabGroup.classList.add("single-surface");
       if (tab.title && (!single || tab.title !== single.title)) {
         const heading = document.createElement("h4");
         heading.className = "tab-label";
@@ -366,15 +390,9 @@ function drawTree() {
           button.className = "session";
           button.dataset.surface = surface.id;
           if (surface.id === selectedId) button.setAttribute("aria-current", "true");
-          const glyph = document.createElement("span");
-          glyph.className = "session-glyph";
-          glyph.setAttribute("aria-hidden", "true");
-          const icon = document.createElement("span");
-          icon.className = "icon terminal-icon";
-          glyph.append(icon);
           const title = document.createElement("span");
           title.textContent = surface.title || "Terminal";
-          button.append(glyph, title);
+          button.append(surfaceGlyph(surface), title);
           stack.append(button);
         }
         tabGroup.append(stack);
@@ -826,6 +844,12 @@ ui["current-panes"].addEventListener("click", () => {
 });
 
 function showSurface(entry) {
+  const identity = document.getElementById("terminal-identity");
+  const iconKey = entry?.surface.icon?.asset || entry?.surface.icon?.glyph || "";
+  if (identity.dataset.key !== iconKey) {
+    identity.dataset.key = iconKey;
+    identity.replaceChildren(...(iconKey ? [surfaceGlyph(entry.surface)] : []));
+  }
   ui["current-panes"].hidden = !(entry?.tab.panes.length > 1);
   if (!entry) {
     clearSession();

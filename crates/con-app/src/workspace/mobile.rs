@@ -18,7 +18,7 @@ use con_remote::{
     Capability, Scope,
     cloudflare::AccessVerifier,
     http::{
-        RemoteOrigin, WorkspaceLayout, WorkspacePane, WorkspaceSurface, WorkspaceTab,
+        RemoteOrigin, SurfaceIcon, WorkspaceLayout, WorkspacePane, WorkspaceSurface, WorkspaceTab,
         WorkspaceWindow,
     },
     push::PushSender,
@@ -265,10 +265,22 @@ fn native_input_error(
 }
 
 struct LocalSurface {
+    icon: Option<SurfaceIcon>,
     entity: EntityId,
     identity: Rc<Cell<Uuid>>,
     terminal: Option<Weak<GhosttyTerminal>>,
     title: String,
+}
+
+fn mobile_surface_icon(icon: &'static str) -> Option<SurfaceIcon> {
+    if icon == crate::terminal_identity::TERMINAL {
+        return None;
+    }
+    if let Some(glyph) = crate::terminal_identity::glyph(icon) {
+        return Some(SurfaceIcon::Glyph(glyph));
+    }
+    icon.rsplit_once('/')
+        .map(|(_, file)| SurfaceIcon::Asset(file))
 }
 
 struct LocalPane {
@@ -321,6 +333,7 @@ fn snapshot(cx: &App) -> Vec<LocalWindow> {
                             .expect("current pane")
                             .surfaces
                             .push(LocalSurface {
+                                icon: mobile_surface_icon(term.presentation_icon()),
                                 entity: term.entity_id(),
                                 identity: Rc::clone(&term.mobile_id),
                                 terminal: term
@@ -482,6 +495,7 @@ impl DesktopRemote {
                                             .surfaces
                                             .into_iter()
                                             .map(|surface| WorkspaceSurface {
+                                                icon: surface.icon,
                                                 id: self.registry.observe(
                                                     &self.origin,
                                                     surface.entity,
@@ -773,6 +787,7 @@ mod tests {
                 panes: vec![LocalPane {
                     id: pane_id,
                     surfaces: vec![LocalSurface {
+                        icon: None,
                         entity: terminal_entity,
                         identity,
                         terminal: None,

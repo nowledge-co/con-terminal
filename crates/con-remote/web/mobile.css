@@ -1037,3 +1037,41 @@ body[data-phone-terminal] #mobile-settings {
   .settings-sheet[open]::backdrop { opacity: 1; }
   @starting-style { .settings-sheet[open]::backdrop { opacity: 0; } }
 }
+
+.program-glyph { font: 18px/1 "OpenMono Nerd", monospace; }
+.pane-caption .session-glyph, .pane-preview-sibling .session-glyph {
+  display: inline-grid; vertical-align: middle; width: 20px; height: 20px;
+  margin-inline-end: 4px; background: transparent; color: var(--muted);
+}
+.pane-caption .icon, .pane-preview-sibling .icon { width: 16px; height: 16px; }
+body[data-phone-terminal] .pane-preview-sibling::before { display: none; }
+body[data-phone-terminal] {
+  .masthead:has(.list-header) { padding-inline: max(16px, env(safe-area-inset-left)) max(6px, env(safe-area-inset-right)); gap: 0; }
+  .masthead:has(.list-header) #sessions-toggle { order: 2; background: transparent; }
+  .list-header h2 { font-size: 25px; line-height: 1.18; letter-spacing: -.035em; font-weight: 620; }
+  .surface-stack { gap: 0; background: var(--paper); }
+  .surface-stack .session + .session { margin: 0; }
+  .surface-stack .session + .session::before {
+    content: ""; position: absolute; top: 0; inset-inline: 43px 0; height: 1px; background: var(--rule);
+  }
+  .workspace-tab.single-surface { padding: 8px; align-content: start; }
+  .single-surface .session { min-height: 52px; background: transparent; }
+  .single-surface .session[aria-current="true"]::after { display: none; }
+  .single-surface .tab-label { margin: 5px 8px 0; }
+  .workspace-tab.single-surface .workspace-pane > .session { background: transparent; }
+  .single-surface .session span:last-child { white-space: normal; overflow-wrap: anywhere; }
+  .single-surface .session .session-glyph { background: var(--fill); color: var(--ink); }
+  .single-surface .session[aria-current="true"] .session-glyph { background: var(--accent); color: var(--on-accent); }
+  .pane-preview-sibling { gap: 3px; }
+}
+
+#terminal-identity { display: none; }
+@media (min-width: 360px) {
+  body[data-phone-terminal] .heading:has(#terminal-identity:not(:empty))::before { display: none; }
+  body[data-phone-terminal] #terminal-identity:not(:empty) {
+    display: grid; place-items: center; position: absolute; inset-inline-start: 0; top: 50%;
+    translate: 0 -50%; width: 30px; height: 30px; pointer-events: none;
+  }
+  #terminal-identity .session-glyph { color: var(--ink); background: var(--fill); }
+  #terminal-identity .icon { width: 18px; height: 18px; }
+}

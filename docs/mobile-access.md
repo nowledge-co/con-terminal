@@ -68,6 +68,8 @@ either theme to keep it throughout the day, or choose **Desktop terminal**
 to see the host palette. The browser remembers your choice. Programs retain
 their explicit RGB colors in each mode.
 
+Open **Sessions** to browse shared terminals. A split tab shows a pane count; tap it to preview the panes. A pane with stacked surfaces lists each terminal separately. Only terminals shared with this device appear.
+
 For a control pairing, choose **Take control**. On phones, the button in the
 terminal header becomes **Type** once control is granted. Tap it to
 type or attach an image. Tap **Done** to return
@@ -85,7 +87,7 @@ command or prompt is ready.
 
 ## Alerts and reconnecting
 
-Open **Sessions → Mobile settings → Notifications** on the mobile device and choose **Turn on**.
+Open **Sessions → Settings → Notifications** on the mobile device and choose **Turn on**.
 On iPhone or iPad, add con to the Home Screen and open it there before enabling
 notifications. The browser asks for permission.
 [WebKit Home Screen notifications](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).

@@ -615,10 +615,12 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
                         id: pane,
                         surfaces: vec![
                             WorkspaceSurface {
+                                icon: None,
                                 id: second,
                                 title: "Other session".into(),
                             },
                             WorkspaceSurface {
+                                icon: None,
                                 id: unready,
                                 title: "Preparing".into(),
                             },
@@ -631,6 +633,7 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
                     panes: vec![WorkspacePane {
                         id: moved_pane,
                         surfaces: vec![WorkspaceSurface {
+                            icon: Some(con_remote::http::SurfaceIcon::Asset("claude.svg")),
                             id: if duplicate { second } else { shared },
                             title: "\u{1b}运行中".into(),
                         }],
@@ -682,6 +685,9 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
     assert_eq!(html.headers()[header::CACHE_CONTROL], "no-store");
     assert!(html.text().await.unwrap().contains("/assets/mobile.mjs"));
     for icon in [
+        "claude.svg",
+        "codex.svg",
+        "globe.svg",
         "list.svg",
         "terminal.svg",
         "selection-all.svg",
@@ -800,7 +806,7 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
             "title": null,
             "panes": [{
                 "id": moved_pane,
-                "surfaces": [{ "id": shared, "title": "运行中", "can_control": false }]
+                "surfaces": [{ "id": shared, "title": "运行中", "icon": {"asset":"claude.svg"}, "can_control": false }]
             }]
         }]
     }] })

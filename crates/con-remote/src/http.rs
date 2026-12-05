@@ -45,7 +45,7 @@ pub use web::MobileEngineError;
 mod workspace;
 pub use con_terminal::remote_stream::{SurfaceOutput, SurfaceReadError};
 pub use workspace::{
-    InvalidWorkspace, WorkspaceLayout, WorkspacePane, WorkspaceSurface, WorkspaceTab,
+    InvalidWorkspace, SurfaceIcon, WorkspaceLayout, WorkspacePane, WorkspaceSurface, WorkspaceTab,
     WorkspaceWindow,
 };
 

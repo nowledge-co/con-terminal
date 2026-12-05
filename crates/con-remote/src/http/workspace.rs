@@ -38,7 +38,15 @@ pub struct WorkspacePane {
     pub surfaces: Vec<WorkspaceSurface>,
 }
 
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SurfaceIcon {
+    Asset(&'static str),
+    Glyph(char),
+}
+
 pub struct WorkspaceSurface {
+    pub icon: Option<SurfaceIcon>,
     pub id: Uuid,
     pub title: String,
 }
@@ -138,6 +146,8 @@ struct VisiblePane {
 
 #[derive(Serialize)]
 struct VisibleSurface {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    icon: Option<SurfaceIcon>,
     id: Uuid,
     title: String,
     can_control: bool,
@@ -188,6 +198,7 @@ pub(super) async fn list_workspace(
                                 now,
                             );
                         Some(VisibleSurface {
+                            icon: entry.icon,
                             id: entry.id,
                             title: entry.title.clone(),
                             can_control,

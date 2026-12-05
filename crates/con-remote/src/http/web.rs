@@ -74,6 +74,47 @@ pub(super) async fn asset(
             )
         };
     }
+    macro_rules! icon_assets {
+        ($dir:literal, $($file:literal),+ $(,)?) => {
+            match path.as_str() {
+                $($file => return static_asset("image/svg+xml", include_bytes!(concat!(
+                    "../../../../assets/icons/", $dir, "/", $file
+                ))),)+
+                _ => {}
+            }
+        };
+    }
+    icon_assets!(
+        "agents",
+        "amp.svg",
+        "claude.svg",
+        "cline.svg",
+        "codex.svg",
+        "cursor.svg",
+        "dim.svg",
+        "droid.svg",
+        "gemini.svg",
+        "goose.svg",
+        "grok.svg",
+        "herdr.svg",
+        "hermes.svg",
+        "kilo.svg",
+        "kimi.svg",
+        "kiro.svg",
+        "mimo.svg",
+        "opencode.svg",
+        "pi.svg",
+        "qoder.svg",
+        "qwen.svg"
+    );
+    icon_assets!(
+        "phosphor",
+        "code.svg",
+        "file-code.svg",
+        "globe.svg",
+        "pulse.svg",
+        "book-open.svg"
+    );
     match path.as_str() {
         "ghostty-vt.wasm" => {
             let mut response = Body::from(engine.clone()).into_response();
