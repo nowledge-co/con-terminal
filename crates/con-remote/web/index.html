@@ -50,7 +50,7 @@
             <button id="current-panes" type="button" aria-label="Preview panes in current tab" aria-haspopup="dialog" hidden><span class="icon" aria-hidden="true"></span></button>
           </div>
           <div class="view-tools">
-            <button id="toggle-keyboard" class="icon-button" type="button" title="Terminal keyboard" aria-controls="composer" aria-expanded="false" hidden>
+            <button id="toggle-keyboard" class="icon-button" type="button" aria-controls="composer" aria-expanded="false" hidden>
               <span class="type-label">Type</span><span class="done-label">Done</span>
             </button>
             <details id="view-options" hidden>
@@ -87,7 +87,7 @@
       </div>
       <div class="terminal-actions">
         <div id="control-bar" class="control-bar" hidden>
-          <button id="take-control" class="primary-button" type="button" hidden><span class="icon keyboard-icon" aria-hidden="true"></span>Take control</button>
+          <button id="take-control" class="primary-button" type="button" hidden>Take control</button>
           <div id="composer" class="composer" hidden>
             <div class="key-row" role="group" aria-label="Terminal keys">
               <div class="key-scroll">
@@ -148,36 +148,36 @@
   </dialog>
   <dialog id="mobile-settings" class="settings-sheet" aria-labelledby="settings-heading">
     <header class="settings-heading">
-      <h2 id="settings-heading">Mobile settings</h2>
+      <h2 id="settings-heading" tabindex="-1" autofocus>Settings</h2>
       <form method="dialog">
-        <button class="icon-button" aria-label="Close settings">
-          <span class="icon remove-icon" aria-hidden="true"></span>
-        </button>
+        <button class="quiet-button settings-done" aria-label="Done, close settings">Done</button>
       </form>
     </header>
-    <label class="settings-row" for="appearance">
-      <span class="setting-name">Appearance<small>Terminal and controls</small></span>
-      <select id="appearance">
-        <option value="system">Device</option>
-        <option value="terminal">Match desktop terminal</option>
-        <option value="light">Paper Light</option>
-        <option value="dark">Flexoki Dark</option>
-      </select>
-    </label>
-    <label class="settings-row" for="keyboard-visibility">
-      <span class="setting-name">Terminal keys<small>Esc, Ctrl and arrows</small></span>
-      <select id="keyboard-visibility">
-        <option value="typing">While typing</option>
-        <option value="always">Always show</option>
-      </select>
-    </label>
-    <section id="notifications" class="notification-setting settings-row" aria-labelledby="notifications-label" hidden>
-      <div>
-        <h3 id="notifications-label">Notifications</h3>
-        <p id="notifications-detail" role="status"></p>
-      </div>
-      <button id="notifications-toggle" class="quiet-button" type="button" aria-describedby="notifications-detail" hidden>Turn on</button>
-    </section>
+    <div class="preference-group">
+      <label class="settings-row" for="appearance">
+        <span class="setting-name">Appearance</span>
+        <select id="appearance">
+          <option value="system">Device</option>
+          <option value="terminal">Desktop terminal</option>
+          <option value="light">Paper Light</option>
+          <option value="dark">Flexoki Dark</option>
+        </select>
+      </label>
+      <label class="settings-row" for="keyboard-visibility">
+        <span class="setting-name">Terminal keys<small>Esc, Ctrl and arrows</small></span>
+        <select id="keyboard-visibility">
+          <option value="typing">While typing</option>
+          <option value="always">Always show</option>
+        </select>
+      </label>
+      <section id="notifications" class="notification-setting settings-row" aria-labelledby="notifications-label" hidden>
+        <div>
+          <h3 id="notifications-label">Notifications</h3>
+          <p id="notifications-detail" role="status"></p>
+        </div>
+        <button id="notifications-toggle" class="quiet-button" type="button" aria-describedby="notifications-detail" hidden>Turn on</button>
+      </section>
+    </div>
   </dialog>
   <main id="setup" class="setup">
     <section id="pair-panel" class="pair" aria-labelledby="pair-title">

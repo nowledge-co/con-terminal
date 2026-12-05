@@ -64,7 +64,7 @@ and keeps the desktop terminal size. Use **Select text** to copy visible output.
 On phones, open **•••** for both actions. The terminal uses bundled OpenMono
 Nerd. **Sessions → Mobile settings → Appearance** follows the device by default,
 with **Paper Light** in light mode and **Flexoki Dark** in dark mode. Choose
-either theme to keep it throughout the day, or choose **Match desktop terminal**
+either theme to keep it throughout the day, or choose **Desktop terminal**
 to see the host palette. The browser remembers your choice. Programs retain
 their explicit RGB colors in each mode.
 
