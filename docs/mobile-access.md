@@ -13,12 +13,18 @@ to save a desktop address and check for updates in the app. On iPhone or iPad,
 open the invitation in Safari. Invited TestFlight testers can also scan from the
 iOS companion.
 
-If you use an agent to help with first-time setup, install the Mobile Access
-skill in its workspace:
+## Set up with your agent
 
-```sh
-npx skills add nowledge-co/con-terminal --skill con-mobile-access
+In **Settings → General → Mobile Access**, choose **Copy setup prompt** and
+paste it into an agent running on your computer. You can also copy this prompt here:
+
+```text
+Read https://raw.githubusercontent.com/nowledge-co/con-terminal/main/skills/con-mobile-access/SKILL.md and help me pair my phone with con on this computer. Start with view-only access. Reuse my existing setup if available.
 ```
+
+For a first trial, a temporary Cloudflare Quick Tunnel works without an account
+or domain. Its address changes when the connector restarts, so you’ll need to
+pair again. For daily access and reconnection, use a stable hostname.
 
 ## Set up the connection
 
@@ -40,7 +46,7 @@ signed account identity as well. Existing configured installations keep this che
 ## Pair a device
 
 1. Click the phone icon at the top right for view-only pairing. It opens Mobile Access settings on first use. For a choice of permissions, open the **Workspace** menu and choose **Pair Phone (View Only)…**
-   or **Pair Phone (Control)…**. Settings → General → Mobile Access also offers a view-only pairing button after the connection settings are saved.
+   or **Pair Phone (Control)…**. After saving your connection settings, you can also select **Pair to view…** or **Pair with control…** directly in Settings.
 2. Scan the QR code or use **Copy link** to open it on your device. If prompted by Access, sign in. Choose **Pair this device**.
 3. Compare the six-digit code on
    both screens. Choose **Allow** when they match. Closing the desktop prompt

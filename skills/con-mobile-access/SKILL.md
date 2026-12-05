@@ -21,7 +21,23 @@ and [Tunnel guide](https://developers.cloudflare.com/cloudflare-one/networks/con
 - Keep account tokens, tunnel installation commands containing credentials,
   and one-use pairing links out of chat, logs, and files under version control.
 
-## Set up the route
+## Choose a connection
+
+Use the existing configured route first. For a first trial on an unconfigured
+desktop, offer a temporary [Quick Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/).
+It needs no Cloudflare account or domain. For daily use, a saved address,
+or reconnection after restarts, choose the stable route below.
+
+For a trial, check the local port selected in con (default 7846). Start
+`cloudflared tunnel --url http://127.0.0.1:7846` on the same computer,
+substituting the selected port. Use a clean connector environment if the user
+already has cloudflared configuration; preserve their configuration and services.
+Enter the generated HTTPS trycloudflare.com origin in **Public URL**, save,
+then follow **Pair and confirm** below. Keep this connector running until the
+user finishes. Stopping it ends this route. A newly generated hostname requires
+a fresh pairing. Never replace a configured Access-protected route with a trial.
+
+## Set up a stable route
 
 1. Run the connector on the desktop. Point the published HTTPS hostname to
    `http://127.0.0.1:7846`. Preserve existing DNS, routes and Access policies.
