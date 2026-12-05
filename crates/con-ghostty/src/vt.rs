@@ -1,6 +1,6 @@
 //! Shared `libghostty-vt` FFI bindings + render-state snapshot.
 //!
-//! Matches the stable libghostty-vt 1.0 C API (currently `vt-1.0.2`).
+//! Matches the libghostty-vt 1.0 C API at the revision pinned in build.rs.
 //! Keep consumed enum values, fixed layouts and function contracts aligned
 //! with the pinned headers and the linked runtime ABI manifest.
 //! Key lifecycle:
@@ -6639,7 +6639,7 @@ mod tests {
         for (name, key, expected) in [
             ("VERSION_MAJOR", 6, 1),
             ("VERSION_MINOR", 7, 0),
-            ("VERSION_PATCH", 8, 2),
+            ("VERSION_PATCH", 8, 3),
         ] {
             assert_eq!(
                 types["GhosttyBuildInfo"]["values"][name].as_i64(),
