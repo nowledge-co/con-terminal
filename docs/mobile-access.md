@@ -69,8 +69,8 @@ to see the host palette. The browser remembers your choice. Programs retain
 their explicit RGB colors in each mode.
 
 For a control pairing, choose **Take control**. On phones, the button in the
-terminal header becomes a keyboard button once control is granted. Tap it to
-type or attach an image. Tap it again to return
+terminal header becomes **Type** once control is granted. Tap it to
+type or attach an image. Tap **Done** to return
 to the full-height terminal. The desktop can take control back through terminal
 input. Direct typing appears at the terminal cursor. Choose **Draft** to edit
 a longer prompt locally, then **Insert into terminal** to paste it. Return is a

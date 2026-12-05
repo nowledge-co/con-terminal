@@ -10,11 +10,11 @@ The header identifies the surface first and its location second. Keep the disclo
 
 ## Edges and input
 
-The terminal shell has a 22px lower radius. The input rail sits 6px inside its side and bottom edges, with a 16px radius. The common center of these curves keeps the gap even through the corners. The rail owns the highlight and shadow. The draft text sits directly on that material. The caret identifies the insertion point, and keyboard focus marks the perimeter of the whole rail. Buttons retain their own keyboard focus indicators.
+All four terminal corners have a 22px radius. A 3px inset follows the viewport’s 19px radius. The viewport owns its border so the top edge survives clipping. The input rail sits 6px inside its side and bottom edges, with a 16px radius. The common center of these curves keeps the gap even through the corners. The rail owns the highlight and shadow. The draft text sits directly on that material. The caret identifies the insertion point, and keyboard focus marks the perimeter of the whole rail. Buttons retain their own keyboard focus indicators.
 
 A short draft fits in one row with a 44px field and 1px of vertical padding on either side. Let only the field grow for longer text and scroll once it reaches its height limit. Insert pastes the draft. Return sends the terminal key separately. During IME composition, give marked text the width of the rail. Only committed text goes to the terminal.
 
-Use elevation for the input rail and title tools. Use graphite text, neutral surfaces and blue for interaction. Program colors belong to the terminal. Read-only sessions expose viewing tools. A control-capable session offers Take control in the header and then the keyboard in the same place. While reading history, Back to live sits beneath output and returns focus to the viewport.
+Use elevation for the input rail. Keep trailing title actions on the navigation surface. Connecting and reconnecting temporarily occupy the location line beneath the title. Use graphite text, neutral surfaces and blue for interaction. Program colors belong to the terminal. Read-only sessions expose viewing tools. A control-capable session offers Take control in the header and then Type and Done in the same place. While reading history, Back to live sits beneath output and returns focus to the viewport.
 
 ## Choosing a pane
 

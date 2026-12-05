@@ -761,7 +761,7 @@ body[data-phone-terminal] {
     box-shadow: inset 0 0 0 1.5px var(--accent); pointer-events: none;
   }
   .pane-preview-open > span {
-    padding: 6px 4px; align-self: start; min-height: 36px; display: block;
+    padding: 5px 4px; align-self: start; min-height: 30px; display: block;
     font-size: 15px; font-weight: 560; letter-spacing: -.01em; line-height: 1.3;
     white-space: normal; overflow-wrap: anywhere;
   }
@@ -843,11 +843,11 @@ body[data-phone-terminal] {
   #view-options-list .icon-button::after { content: attr(aria-label); }
   .workspace:not([data-navigating]) .terminal {
     margin: 0 max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
-    border-radius: 0 0 22px 22px; padding: 0 3px 3px;
+    border-radius: 22px; padding: 3px;
     background: var(--paper);
     box-shadow: 0 2px 3px var(--contact), 0 5px 14px -6px var(--lift);
   }
-  .screen { border-radius: 14px 14px 18px 18px; padding-inline: 8px; }
+  .screen { border-radius: 19px; padding-inline: 8px; }
   .terminal-actions:has(> :not([hidden])) {
     background: var(--base); border-radius: 15px; margin-top: 3px; padding: 3px 5px;
   }
@@ -856,17 +856,8 @@ body[data-phone-terminal] {
 /* Float the tools on the title rail so every terminal row remains touchable. */
 body[data-phone-terminal] {
 
-  .terminal-header .view-tools {
-    position: relative; isolation: isolate;
-    padding-inline: 2px; border-radius: 24px;
-  }
-  .terminal-header .view-tools::before {
-    content: ""; pointer-events: none; position: absolute; z-index: -1; inset: 4px 1px;
-    border-radius: inherit;
-    background: linear-gradient(155deg, var(--paper), color-mix(in srgb, var(--paper) 82%, var(--tile-blue)));
-    box-shadow: inset 0 1px var(--rim), inset 0 -1px var(--contact), 0 2px 5px var(--lift);
-  }
-  .terminal-header .view-tools > .icon-button::before { background: transparent; box-shadow: none; }
+  .terminal-header .view-tools { gap: 1px; }
+  .terminal-header .view-tools > #toggle-keyboard::before { content: none; }
   #view-options summary .more-icon {
     --symbol: url("/assets/dots-three-vertical.svg"); width: 20px; height: 20px;
     transform: rotate(90deg); color: var(--ink);
@@ -874,12 +865,10 @@ body[data-phone-terminal] {
   .terminal-header .keyboard-icon { color: var(--ink); }
 }
 
-/* The session identity and its canvas share a single framed surface. */
+/* Give the canvas its own complete contour below the navigation row. */
 body[data-phone-terminal]:not(:has(.workspace[data-navigating])) .masthead:has(.terminal-header) {
   margin: max(5px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
-  padding: 0 5px 0 2px; min-height: 49px; border-radius: 22px 22px 0 0;
-  background: linear-gradient(110deg, var(--paper) 6%, color-mix(in srgb, var(--tile-blue) 19%, var(--paper)) 71%, color-mix(in srgb, var(--tile-lilac) 26%, var(--paper)));
-  box-shadow: inset 0 1px var(--rim);
+  padding: 0 2px 2px; min-height: 49px; background: transparent;
 }
 body[data-phone-terminal] {
   .masthead .terminal-header { min-height: 49px; }
@@ -909,8 +898,6 @@ body[data-phone-terminal] {
   --action-surface: linear-gradient(160deg, var(--paper), color-mix(in srgb, var(--paper) 87%, var(--tile-blue)));
   --floating-edge: inset 0 1px 1px var(--rim), inset 0 -1px var(--contact), 0 1px 2px var(--contact), 0 4px 8px -4px var(--contact);
   --action-lift: inset 0 1px var(--rim), inset 0 -1px var(--contact), 0 1px 3px var(--lift);
-  .terminal-header .view-tools::before { background: var(--action-surface); box-shadow: var(--floating-edge); }
-  .terminal-header .view-tools:has(#take-control:not([hidden]))::before { display: none; }
   #take-control, #live-output {
     position: relative; isolation: isolate; display: inline-flex; align-items: center;
     justify-content: center; gap: 6px; min-height: 44px; padding: 0 11px;
@@ -918,10 +905,19 @@ body[data-phone-terminal] {
     font: 550 13px/1.2 system-ui, sans-serif; letter-spacing: -.01em;
   }
   #take-control { color: var(--accent); }
-  #toggle-keyboard[aria-expanded="true"] { background: transparent; }
-  .terminal-header .view-tools > #toggle-keyboard[aria-expanded="true"]::before {
-    background: var(--selected); border-radius: 18px;
+  #toggle-keyboard, #toggle-keyboard[aria-expanded="true"] {
+    width: auto; min-width: 44px; padding-inline: 6px;
+    color: var(--accent); font: 550 15px/1 system-ui; background: transparent;
   }
+  #toggle-keyboard .done-label, #toggle-keyboard[aria-expanded="true"] .type-label { display: none; }
+  #toggle-keyboard[aria-expanded="true"] .done-label { display: inline; }
+  #toggle-keyboard:active { opacity: .68; }
+  .heading .connection, .sessions-heading-group .connection {
+    font-size: 11px; line-height: 1.3; font-weight: 450; margin: 0; color: var(--muted);
+  }
+  .heading:has(.connection:is([data-state="connecting"], [data-state="retry"])) #terminal-location { display: none; }
+  &:has(.heading .connection:is([data-state="connecting"], [data-state="retry"])) .screen-message[data-connection-hint] { visibility: hidden; }
+  .sessions-heading-group { min-width: 0; }
   .screen:focus-visible { outline-offset: -2px; }
   #take-control::before, #live-output::before {
     content: ""; position: absolute; z-index: -1; inset: 5px 0;
@@ -943,7 +939,7 @@ body[data-phone-terminal] {
     background: linear-gradient(135deg, var(--paper), color-mix(in srgb, var(--paper) 87%, var(--tile-blue)));
     box-shadow: inset 0 -1px var(--rim), 0 1px 2px var(--contact), 0 6px 15px -8px var(--contact);
   }
-  .screen { box-shadow: 0 0 0 1px var(--contact); }
+  .screen { border: 1px solid var(--contact); }
   .terminal :is(#selection-done, #selection-copy, #write-draft, #image-insert, #retry-input, #insert-draft) {
     border-radius: 22px; padding-inline: 14px; background: var(--action-surface);
     color: var(--ink); box-shadow: var(--action-lift); font-size: 13px; font-weight: 550;
@@ -995,7 +991,7 @@ body[data-phone-terminal] {
     outline: none; background: transparent; box-shadow: none;
   }
   .terminal-actions:has(:is(#draft-editor, #input[data-composing]):focus-visible) {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 62%, var(--paper)), var(--floating-edge);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, var(--paper)), var(--floating-edge);
   }
   .composer:has(#input[data-composing]) .key-row { display: none; }
   .composer:has(#input[data-composing]) .compose-row { grid-column: 1 / -1; }

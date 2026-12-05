@@ -128,10 +128,11 @@ const retainedDrafts = new Map();
 
 function connection(state, text) {
   ui.connection.dataset.state = state;
-  ui.connection.textContent = text;
+  if (ui.connection.textContent !== text) ui.connection.textContent = text;
 }
 
-function screenMessage(text) {
+function screenMessage(text, { connectionHint = false } = {}) {
+  ui["screen-message"].toggleAttribute("data-connection-hint", connectionHint);
   ui["screen-message"].textContent = text;
   ui["screen-message"].hidden = !text;
 }
@@ -158,16 +159,20 @@ function layoutTerminalHeader() {
   const listHeader = ui["list-header"];
   const browsing = phone && ui.workspace.hasAttribute("data-navigating");
   ui["return-terminal"].hidden = !browsing || !session;
+  const statusParent = !phone ? ui.masthead : browsing ? listHeader.querySelector(".sessions-heading-group")
+    : ui["terminal-location"].parentElement;
+  if (ui.connection.parentElement !== statusParent) statusParent.append(ui.connection);
+  const statusAnchor = statusParent === ui.masthead ? ui.connection : null;
   const listParent = browsing ? ui.masthead : ui["session-list"];
   if (listHeader.parentElement !== listParent) {
-    if (browsing) listParent.insertBefore(listHeader, ui.connection);
+    if (browsing) listParent.insertBefore(listHeader, statusAnchor);
     else listParent.prepend(listHeader);
   }
   const parent = phone ? ui.masthead : ui["terminal-view"];
   const header = ui["terminal-header"];
   if (header.parentElement !== parent) {
     const focused = header.contains(document.activeElement) ? document.activeElement : null;
-    if (phone) parent.insertBefore(header, ui.connection);
+    if (phone) parent.insertBefore(header, statusAnchor);
     else parent.prepend(header);
     focused?.focus({ preventScroll: true });
   }
@@ -768,7 +773,7 @@ async function follow(current) {
       canvas.hidden = true;
       ui.fit.hidden = true;
       ui["select-text"].hidden = true;
-      screenMessage("Connecting to terminal");
+      screenMessage("Connecting to terminal", { connectionHint: true });
     }
     const wasControlling = current.controlled || current.takingControl;
     if (replaced && ui.input.value) {
@@ -810,7 +815,7 @@ async function follow(current) {
     onRetry(firstFailure) {
       if (firstFailure) void refreshWorkspace();
       connection("retry", "Reconnecting");
-      if (canvas.hidden) screenMessage("Waiting for the terminal");
+      if (canvas.hidden) screenMessage("Waiting for the terminal", { connectionHint: true });
     },
   });
 }
@@ -846,10 +851,11 @@ function showSurface(entry) {
     abort: new AbortController(), control: new TerminalControl(surface.id), paint: 0, followTail: true,
   };
   session = current;
+  connection("connecting", "Connecting");
   rememberSelection(current.id);
   setDrafts(current.id);
   screen.scrollTop = screen.scrollLeft = 0;
-  screenMessage("Connecting to terminal");
+  screenMessage("Connecting to terminal", { connectionHint: true });
   setControl(current.canControl, false);
   void follow(current);
 }
@@ -912,8 +918,9 @@ async function refreshWorkspace({ retry = true } = {}) {
       }
       if (wasClosed) void notifications.prepare();
       if (!session) connection("ready", "Connected");
+      else if (session.live) connection("live", "Connected");
     } catch {
-      connection("retry", "Reconnecting");
+      if (!session?.live) connection("retry", "Reconnecting");
       if (retry) setTimeout(() => void refreshWorkspace({ retry: false }), 1500);
     }
   })().finally(() => { workspaceTask = undefined; });

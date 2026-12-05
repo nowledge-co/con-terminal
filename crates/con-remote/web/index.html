@@ -21,12 +21,12 @@
       <span class="icon sessions-icon" aria-hidden="true"></span>
       <span class="sessions-label">Sessions</span>
     </button>
-    <div id="connection" class="connection" role="status">Connecting</div>
+    <div id="connection" class="connection" data-state="connecting" role="status">Connecting</div>
   </header>
   <main id="workspace" class="workspace" hidden>
     <aside id="session-list" class="session-list" aria-labelledby="sessions-heading">
       <div id="list-header" class="list-header">
-        <h2 id="sessions-heading">Sessions</h2>
+        <div class="sessions-heading-group"><h2 id="sessions-heading">Sessions</h2></div>
         <button id="refresh" class="icon-button" aria-label="Refresh sessions">
           <span class="icon refresh-icon" aria-hidden="true"></span>
         </button>
@@ -50,8 +50,8 @@
             <button id="current-panes" type="button" aria-label="Preview panes in current tab" aria-haspopup="dialog" hidden><span class="icon" aria-hidden="true"></span></button>
           </div>
           <div class="view-tools">
-            <button id="toggle-keyboard" class="icon-button" type="button" aria-label="Terminal keyboard" title="Terminal keyboard" aria-controls="composer" aria-expanded="false" hidden>
-              <span class="icon keyboard-icon" aria-hidden="true"></span>
+            <button id="toggle-keyboard" class="icon-button" type="button" title="Terminal keyboard" aria-controls="composer" aria-expanded="false" hidden>
+              <span class="type-label">Type</span><span class="done-label">Done</span>
             </button>
             <details id="view-options" hidden>
               <summary aria-label="Terminal options"><span class="icon more-icon" aria-hidden="true"></span></summary>
