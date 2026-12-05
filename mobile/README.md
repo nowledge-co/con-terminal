@@ -17,10 +17,10 @@ The workflow publishes a signed APK in the independent `android-build-N` GitHub 
 
 The app checks at launch at most once every six hours after a successful check. A manual check is available on the Desktops screen. Later suppresses automatic prompts for that build. Download and installation require user action. Before handing off to the Android installer, the app verifies the length, SHA-256, package ID, version name, increasing version code and installed signing certificate. Devices with managed installation restrictions can continue using the web client.
 
-## Internal TestFlight
+## TestFlight
 
 Register `co.nowledge.terminal.mobile` on the intended Apple Developer team and create its iOS App Store Connect record. Configure the `mobile-testflight` environment with the team ID variable `APPLE_TEAM_ID` and secrets `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_API_KEY_BASE64`. Keep the matching distribution identity and app-specific profile in the same environment as `IOS_DISTRIBUTION_P12` (base64), `IOS_DISTRIBUTION_PASSWORD` and `IOS_DISTRIBUTION_PROFILE` (base64). The profile must include the production push entitlement. The runner signs with this identity and uses the App Store Connect key for upload. Complete Apple's required account agreements using the account holder's login.
 
-Dispatch **Mobile companions → testflight** on main with a numeric marketing version and a fresh build number. The job archives for device, signs and uploads for internal testing. Once Apple finishes processing, assign the build to an internal tester group in App Store Connect. Distribution credentials are used only by the respective manual release jobs.
+Dispatch **Mobile companions → testflight** on main with a numeric marketing version and a fresh build number. The job archives, signs and uploads a build eligible for internal and external testing. After processing, add it to the intended group in App Store Connect. For public testing, supply What to Test, submit the build to TestFlight App Review, and verify availability in the Public Beta group before announcing the invitation. Distribution credentials are used only by the respective manual release jobs.
 
 [Desktop setup and pairing](../docs/mobile-access.md) · [Android system updates](https://developer.android.com/reference/android/content/pm/PackageInstaller) · [Apple TestFlight](https://developer.apple.com/testflight/)

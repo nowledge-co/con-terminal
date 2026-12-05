@@ -40,8 +40,7 @@ with open(sys.argv[1], "wb") as f:
     plistlib.dump(dict(method="app-store-connect", destination="upload", signingStyle="manual",
                        provisioningProfiles={"co.nowledge.terminal.mobile":os.environ["CON_IOS_PROFILE_NAME"]},
                        signingCertificate="Apple Distribution",
-                       teamID=os.environ["APPLE_TEAM_ID"], manageAppVersionAndBuildNumber=False,
-                       testFlightInternalTestingOnly=True), f)
+                       teamID=os.environ["APPLE_TEAM_ID"], manageAppVersionAndBuildNumber=False), f)
 PY
 PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive -archivePath "$stage/con.xcarchive" -exportPath "$stage/export" \
   -exportOptionsPlist "$stage/export.plist" "${auth[@]}"

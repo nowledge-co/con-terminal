@@ -78,7 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: command -v xcodegen || brew install xcodegen
-      - name: Upload internal TestFlight build
+      - name: Upload TestFlight build
         env:
           MOBILE_VERSION: ${{ inputs.version }}
           BUILD_NUMBER: ${{ inputs.build }}
