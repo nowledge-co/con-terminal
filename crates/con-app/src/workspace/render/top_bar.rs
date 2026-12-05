@@ -3088,6 +3088,29 @@ impl ConWorkspace {
             })),
         );
 
+        if con_ghostty::mobile_host_supported() {
+            tab_controls = tab_controls.child(
+                chrome_button(
+                    "pair-phone",
+                    "phosphor/device-mobile.svg",
+                    None,
+                    "Pair a phone",
+                    None,
+                    cx,
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    if super::super::validate_mobile_access_settings(&this.config.mobile).is_err() {
+                        this.open_settings_window(window, cx);
+                        if let Some(panel) = &this.settings_window_panel {
+                            panel.update(cx, |panel, cx| panel.show_mobile_setup(cx));
+                        }
+                    } else {
+                        this.pair_mobile_device(con_remote::Capability::View, window, cx);
+                    }
+                })),
+            );
+        }
+
         // Settings button — only on platforms without a native menu
         // bar. macOS exposes Settings through `App → Settings…` (and
         // ⌘,) so a gear in the chrome would be redundant there. On

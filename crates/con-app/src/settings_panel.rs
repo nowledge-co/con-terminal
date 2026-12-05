@@ -256,6 +256,7 @@ pub struct SettingsPanel {
     registry: ModelRegistry,
     oauth_runtime: Arc<tokio::runtime::Runtime>,
     focus_handle: FocusHandle,
+    mobile_setup_first: bool,
     active_section: SettingsSection,
     content_scroll_handle: ScrollHandle,
     update_preference_error: Option<String>,
@@ -392,7 +393,13 @@ struct EndpointPreset {
 }
 
 impl SettingsPanel {
+    pub(crate) fn show_mobile_setup(&mut self, cx: &mut Context<Self>) {
+        self.show_updates(cx);
+        self.mobile_setup_first = true;
+    }
+
     pub(crate) fn show_updates(&mut self, cx: &mut Context<Self>) {
+        self.mobile_setup_first = false;
         self.active_section = SettingsSection::General;
         self.content_scroll_handle
             .set_offset(point(px(0.0), px(0.0)));
@@ -1878,6 +1885,7 @@ impl SettingsPanel {
             registry,
             oauth_runtime,
             focus_handle: cx.focus_handle(),
+            mobile_setup_first: false,
             active_section: SettingsSection::General,
             content_scroll_handle: ScrollHandle::new(),
             update_preference_error: None,
@@ -3423,6 +3431,12 @@ impl SettingsPanel {
         );
 
         #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        if self.mobile_setup_first
+            && let Some(fields) = &self.mobile_access_fields
+        {
+            container = container.child(self.render_mobile_access(fields, mobile, cx));
+        }
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         if show_updates {
             let updater_status = crate::updater::status();
             let latest_state = crate::updater::latest_check();
@@ -3788,7 +3802,7 @@ impl SettingsPanel {
         )
         .map(|general| {
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
-            if let Some(fields) = &self.mobile_access_fields {
+            if !self.mobile_setup_first && let Some(fields) = &self.mobile_access_fields {
                 return general.child(self.render_mobile_access(fields, mobile, cx));
             }
             general

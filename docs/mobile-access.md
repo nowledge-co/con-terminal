@@ -34,7 +34,7 @@ signed account identity as well. Existing configured installations keep this che
 
 ## Pair a device
 
-1. On the desktop, open the **Workspace** menu and choose **Pair Phone (View Only)…**
+1. Click the phone icon at the top right for view-only pairing. It opens Mobile Access settings on first use. For a choice of permissions, open the **Workspace** menu and choose **Pair Phone (View Only)…**
    or **Pair Phone (Control)…**. Settings → General → Mobile Access also offers a view-only pairing button after the connection settings are saved.
 2. Scan the QR code or use **Copy link** to open it on your device. If prompted by Access, sign in. Choose **Pair this device**.
 3. Compare the six-digit code on
