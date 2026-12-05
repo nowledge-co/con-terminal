@@ -1,17 +1,28 @@
 # Mobile Access
 
-Open your running con terminals from a phone or tablet. Start with a view-only
-pairing to check output while away from your desk. Pair with control when you
-also want to respond to a prompt, attach an image, or create tabs and panes.
+Open the terminals already running on your computer from a phone or tablet.
+Keep the computer awake with con and its tunnel running.
 
-Mobile Access is a web preview for supported desktop builds. Look for
-**Mobile Access** under **Settings → General** on the computer that runs con.
-Keep that computer awake, with con and its Tunnel connector running. The phone browser renders the same running terminal using Ghostty. You can start in Safari or Chrome.
+## Pair a device
 
-On Android 9 or later, [download the signed companion APK](https://con.nowledge.co/download/android)
-to save a desktop address and check for updates in the app. On iPhone or iPad,
-open the invitation in Safari, or [join the public iOS beta on TestFlight](https://testflight.apple.com/join/am1WZ2dx)
-to scan from the companion when a build is available.
+1. **On your computer**, click the phone icon in con’s title bar. If this is your first time, [set up the connection](#set-up-with-your-agent), then return here.
+2. **On your phone**, scan the QR code with Camera and open the invitation. You can also choose **Copy link** on the computer and open that private link in your phone’s browser. If your hostname uses Cloudflare Access, sign in.
+3. **With both devices in front of you**, request pairing on the phone. Compare the six digits on both screens, then approve on the computer if they match. The digits are for comparison only; you do not type them anywhere.
+
+The title-bar shortcut invites a phone to **view** running terminals. To type,
+attach images or create panes, choose **Workspace → Pair Phone (Control)…**
+on the computer before scanning. After pairing, select a terminal on your phone
+and choose **Take control** when you want to type.
+
+If an invitation ends, create a fresh one on the computer. To remove a phone
+that you already approved, choose **Mobile Devices…** in the command palette.
+
+### Browser or companion
+
+Safari on iPhone and iPad and Chrome on Android can open the invitation directly.
+For a saved desktop shortcut on Android 9 or later, [download the signed companion APK](https://con.nowledge.co/download/android).
+On iPhone or iPad, [check the public TestFlight invitation](https://testflight.apple.com/join/am1WZ2dx).
+If TestFlight is closed to new testers, scan with Camera and continue in Safari.
 
 ## Set up with your agent
 
@@ -42,17 +53,6 @@ Use a hostname in a domain you manage through Cloudflare, such as
 settings. If you already protect this hostname with Access, enter both its
 team domain and the self-hosted application's AUD tag to have con verify the
 signed account identity as well. Existing configured installations keep this check.
-
-## Pair a device
-
-1. Click the phone icon at the top right for view-only pairing. It opens Mobile Access settings on first use. For a choice of permissions, open the **Workspace** menu and choose **Pair Phone (View Only)…**
-   or **Pair Phone (Control)…**. After saving your connection settings, you can also select **Pair to view…** or **Pair with control…** directly in Settings.
-2. Scan the QR code or use **Copy link** to open it on your device. If prompted by Access, sign in. Choose **Pair this device**.
-3. Compare the six-digit code on
-   both screens. Choose **Allow** when they match. Closing the desktop prompt
-   cancels a pending invitation.
-
-Treat the one-use pairing link as private. Create a fresh link if it expires.
 
 ## Work from your phone
 
