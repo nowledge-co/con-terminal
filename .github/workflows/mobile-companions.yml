@@ -81,6 +81,9 @@ jobs:
         env:
           MOBILE_VERSION: ${{ inputs.version }}
           BUILD_NUMBER: ${{ inputs.build }}
+          IOS_DISTRIBUTION_P12: ${{ secrets.IOS_DISTRIBUTION_P12 }}
+          IOS_DISTRIBUTION_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_PASSWORD }}
+          IOS_DISTRIBUTION_PROFILE: ${{ secrets.IOS_DISTRIBUTION_PROFILE }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_API_KEY_BASE64: ${{ secrets.ASC_API_KEY_BASE64 }}

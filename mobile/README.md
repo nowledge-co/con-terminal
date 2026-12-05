@@ -19,7 +19,7 @@ The app checks at launch at most once every six hours after a successful check. 
 
 ## Internal TestFlight
 
-Register `co.nowledge.terminal.mobile` on the intended Apple Developer team and create its iOS App Store Connect record. Configure the `mobile-testflight` environment with the team ID variable `APPLE_TEAM_ID` and secrets `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_API_KEY_BASE64`. The key needs access to this app and automatic signing. Complete Apple's required account agreements using the account holder's login.
+Register `co.nowledge.terminal.mobile` on the intended Apple Developer team and create its iOS App Store Connect record. Configure the `mobile-testflight` environment with the team ID variable `APPLE_TEAM_ID` and secrets `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_API_KEY_BASE64`. Keep the matching distribution identity and app-specific profile in the same environment as `IOS_DISTRIBUTION_P12` (base64), `IOS_DISTRIBUTION_PASSWORD` and `IOS_DISTRIBUTION_PROFILE` (base64). The profile must include the production push entitlement. The runner signs with this identity and uses the App Store Connect key for upload. Complete Apple's required account agreements using the account holder's login.
 
 Dispatch **Mobile companions → testflight** on main with a numeric marketing version and a fresh build number. The job archives for device, signs and uploads for internal testing. Once Apple finishes processing, assign the build to an internal tester group in App Store Connect. Distribution credentials are used only by the respective manual release jobs.
 
