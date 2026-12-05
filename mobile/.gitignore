@@ -1,0 +1,8 @@
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+ios/*.xcodeproj/
+*.keystore
+*.jks
+*.p8

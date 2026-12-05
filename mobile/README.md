@@ -1,0 +1,26 @@
+# Mobile companions
+
+The desktop serves con’s mobile UI and its matching Ghostty WASM engine. These companions remember a desktop address and present that HTTPS session through Safari Services on iOS or a browser Custom Tab on Android. Authentication, private pairing cookies, file selection and terminal input stay in the browser surface. Only the origin is saved in the launcher. A fresh browser session can require a fresh desktop invitation.
+
+On iPhone or iPad, scan the desktop QR code or paste the invitation. On Android, paste it or share the link to con, then tap Connect. For iOS web push, keep using the standalone Home Screen web app. The companion does not register for APNs.
+
+## Build
+
+- **iOS / iPadOS** — With Xcode and XcodeGen, run `cd mobile/ios && xcodegen generate && open ConMobile.xcodeproj`. Select an iOS 17 or newer simulator. For an unsigned device archive use the command in the Mobile companions workflow with `archive`.
+- **Android** — With JDK 17, Android SDK 36 and Gradle 8.14.3, run `gradle -p mobile/android :app:assembleDebug`. Install `mobile/android/app/build/outputs/apk/debug/app-debug.apk` on Android 9 or newer. The development package ID ends in `.debug` and uses the development signer. It keeps the production update prompt hidden. To exercise the verifier and install a two-build upgrade, set `ANDROID_SERIAL` to a clean emulator and run `mobile/scripts/test-android-update.sh`.
+
+## Android distribution
+
+The **Mobile companions** workflow on main has an **android** dispatch. Supply the user-facing version, a strictly increasing build number and short update notes. Keep the same production keystore for all releases. Configure the protected `mobile-android` environment with `CON_ANDROID_KEYSTORE_BASE64`, `CON_ANDROID_STORE_PASSWORD`, `CON_ANDROID_KEY_ALIAS` and `CON_ANDROID_KEY_PASSWORD`. Back up the keystore outside GitHub.
+
+The workflow publishes a signed APK in the independent `android-build-N` GitHub release and confirms its published digest before updating `mobile/android.json` on gh-pages. Desktop Latest and the Android feed advance independently. If publication stops after the APK is uploaded, leave that release intact and dispatch a higher build number.
+
+The app checks at launch at most once every six hours after a successful check. A manual check is available on the Desktops screen. Later suppresses automatic prompts for that build. Download and installation require user action. Before handing off to the Android installer, the app verifies the length, SHA-256, package ID, version name, increasing version code and installed signing certificate. Devices with managed installation restrictions can continue using the web client.
+
+## Internal TestFlight
+
+Register `co.nowledge.terminal.mobile` on the intended Apple Developer team and create its iOS App Store Connect record. Configure the `mobile-testflight` environment with the team ID variable `APPLE_TEAM_ID` and secrets `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_API_KEY_BASE64`. The key needs access to this app and automatic signing. Complete Apple's required account agreements using the account holder's login.
+
+Dispatch **Mobile companions → testflight** on main with a numeric marketing version and a fresh build number. The job archives for device, signs and uploads for internal testing. Once Apple finishes processing, assign the build to an internal tester group in App Store Connect. Distribution credentials are used only by the respective manual release jobs.
+
+[Desktop setup and pairing](../docs/mobile-access.md) · [Android system updates](https://developer.android.com/reference/android/content/pm/PackageInstaller) · [Apple TestFlight](https://developer.apple.com/testflight/)
