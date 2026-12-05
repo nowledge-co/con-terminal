@@ -2744,23 +2744,7 @@ impl GhosttyView {
             }
         }
 
-        if crate::terminal_shortcuts::key_down_starts_action_binding(
-            event,
-            window,
-            &crate::TogglePaneZoom,
-        ) || crate::terminal_shortcuts::key_down_starts_action_binding(
-            event,
-            window,
-            &crate::FindInTerminal,
-        ) || crate::terminal_shortcuts::key_down_starts_action_binding(
-            event,
-            window,
-            &crate::FocusFiles,
-        ) || crate::terminal_shortcuts::key_down_starts_action_binding(
-            event,
-            window,
-            &crate::SearchFiles,
-        ) {
+        if crate::terminal_shortcuts::workspace_binding_starts(event, window) {
             return false;
         }
 

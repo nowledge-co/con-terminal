@@ -157,6 +157,14 @@ actions!(
         CloseTab,
         ClosePane,
         TogglePaneZoom,
+        FocusPaneLeft,
+        FocusPaneRight,
+        FocusPaneUp,
+        FocusPaneDown,
+        ResizePaneLeft,
+        ResizePaneRight,
+        ResizePaneUp,
+        ResizePaneDown,
         SplitRight,
         SplitDown,
         SplitLeft,
@@ -1572,12 +1580,14 @@ enum BindingScope {
     Input,
     EditorView,
     GhosttyTerminal,
+    SplitLayout,
 }
 
 impl BindingScope {
     fn name(self) -> Option<&'static str> {
         match self {
             BindingScope::Global => None,
+            BindingScope::SplitLayout => Some("SplitLayout"),
             BindingScope::Input => Some("Input"),
             BindingScope::EditorView => Some("EditorView"),
             BindingScope::GhosttyTerminal => Some("GhosttyTerminal"),
@@ -1702,6 +1712,38 @@ fn configurable_app_binding_specs(kb: &KeybindingConfig) -> Vec<BindingSpec> {
     push_global::<TogglePaneZoom>(&mut specs, &kb.toggle_pane_zoom);
     push_global::<settings_panel::ToggleSettings>(&mut specs, &kb.settings);
     push_global::<command_palette::ToggleCommandPalette>(&mut specs, &kb.command_palette);
+    push_scoped::<FocusPaneLeft>(
+        &mut specs,
+        &kb.focus_pane_left,
+        &[BindingScope::SplitLayout],
+    );
+    push_scoped::<FocusPaneRight>(
+        &mut specs,
+        &kb.focus_pane_right,
+        &[BindingScope::SplitLayout],
+    );
+    push_scoped::<FocusPaneUp>(&mut specs, &kb.focus_pane_up, &[BindingScope::SplitLayout]);
+    push_scoped::<FocusPaneDown>(
+        &mut specs,
+        &kb.focus_pane_down,
+        &[BindingScope::SplitLayout],
+    );
+    push_scoped::<ResizePaneLeft>(
+        &mut specs,
+        &kb.resize_pane_left,
+        &[BindingScope::SplitLayout],
+    );
+    push_scoped::<ResizePaneRight>(
+        &mut specs,
+        &kb.resize_pane_right,
+        &[BindingScope::SplitLayout],
+    );
+    push_scoped::<ResizePaneUp>(&mut specs, &kb.resize_pane_up, &[BindingScope::SplitLayout]);
+    push_scoped::<ResizePaneDown>(
+        &mut specs,
+        &kb.resize_pane_down,
+        &[BindingScope::SplitLayout],
+    );
     push_global::<SplitRight>(&mut specs, &kb.split_right);
     push_global::<SplitDown>(&mut specs, &kb.split_down);
     push_global::<NewSurface>(&mut specs, &kb.new_surface);
@@ -2990,6 +3032,20 @@ fn main() {
                     MenuItem::action("Split Down", SplitDown),
                     MenuItem::action("Split Left", SplitLeft),
                     MenuItem::action("Split Up", SplitUp),
+                    MenuItem::submenu(Menu {
+                        name: "Navigate and Resize Panes".into(),
+                        disabled: false,
+                        items: vec![
+                            MenuItem::action("Focus Pane Left", FocusPaneLeft),
+                            MenuItem::action("Focus Pane Right", FocusPaneRight),
+                            MenuItem::action("Focus Pane Up", FocusPaneUp),
+                            MenuItem::action("Focus Pane Down", FocusPaneDown),
+                            MenuItem::action("Resize Pane Left", ResizePaneLeft),
+                            MenuItem::action("Resize Pane Right", ResizePaneRight),
+                            MenuItem::action("Resize Pane Up", ResizePaneUp),
+                            MenuItem::action("Resize Pane Down", ResizePaneDown),
+                        ],
+                    }),
                     MenuItem::separator(),
                     MenuItem::action("Clear Terminal", ClearTerminal),
                     MenuItem::action(

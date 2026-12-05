@@ -727,6 +727,14 @@ pub struct KeybindingConfig {
     pub previous_tab: String,
     pub settings: String,
     pub quit: String,
+    pub focus_pane_left: String,
+    pub focus_pane_right: String,
+    pub focus_pane_up: String,
+    pub focus_pane_down: String,
+    pub resize_pane_left: String,
+    pub resize_pane_right: String,
+    pub resize_pane_up: String,
+    pub resize_pane_down: String,
     pub split_right: String,
     pub split_down: String,
     pub focus_input: String,
@@ -793,6 +801,14 @@ impl KeybindingConfig {
             ("Toggle Input / Terminal", self.focus_input.as_str()),
             ("Ask AI About Selection", self.ask_ai.as_str()),
             ("Cycle Input Mode", self.cycle_input_mode.as_str()),
+            ("Focus Pane Left", self.focus_pane_left.as_str()),
+            ("Focus Pane Right", self.focus_pane_right.as_str()),
+            ("Focus Pane Up", self.focus_pane_up.as_str()),
+            ("Focus Pane Down", self.focus_pane_down.as_str()),
+            ("Resize Pane Left", self.resize_pane_left.as_str()),
+            ("Resize Pane Right", self.resize_pane_right.as_str()),
+            ("Resize Pane Up", self.resize_pane_up.as_str()),
+            ("Resize Pane Down", self.resize_pane_down.as_str()),
             ("Split Right", self.split_right.as_str()),
             ("Split Down", self.split_down.as_str()),
             ("Toggle Pane Scope", self.toggle_pane_scope.as_str()),
@@ -863,6 +879,11 @@ impl KeybindingConfig {
 
 impl Default for KeybindingConfig {
     fn default() -> Self {
+        let (focus, resize) = if cfg!(target_os = "macos") {
+            ("secondary-alt", "secondary-alt-shift")
+        } else {
+            ("alt", "ctrl-alt")
+        };
         Self {
             toggle_agent: default_toggle_agent(),
             command_palette: default_command_palette(),
@@ -875,6 +896,14 @@ impl Default for KeybindingConfig {
             previous_tab: default_previous_tab(),
             settings: default_settings(),
             quit: default_quit(),
+            focus_pane_left: format!("{focus}-left"),
+            focus_pane_right: format!("{focus}-right"),
+            focus_pane_up: format!("{focus}-up"),
+            focus_pane_down: format!("{focus}-down"),
+            resize_pane_left: format!("{resize}-left"),
+            resize_pane_right: format!("{resize}-right"),
+            resize_pane_up: format!("{resize}-up"),
+            resize_pane_down: format!("{resize}-down"),
             split_right: default_split_right(),
             split_down: default_split_down(),
             focus_input: default_focus_input(),

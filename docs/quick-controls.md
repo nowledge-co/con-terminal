@@ -22,6 +22,17 @@ Watch the short flow once, then use the table below as a reference.
 | Cycle bottom-bar mode | <kbd>⌘</kbd> <kbd>;</kbd> | <kbd>⌃</kbd> <kbd>;</kbd> |
 | Show or hide Quick Terminal | <kbd>⌘</kbd> <kbd>Backslash</kbd> after enabling | Not available |
 
+| Pane action | macOS | Windows / Linux |
+| --- | --- | --- |
+| Focus the pane across a shared edge | ⌘ Option + arrow | Alt + arrow |
+| Move the nearest divider along that axis | ⌘ Option Shift + arrow | Ctrl Alt + arrow |
+
+When two panes share the same edge, focus goes to the one with the longest
+overlap. At the outer edge, focus stays put. Resize moves the divider in the
+arrow’s direction by five percent of its split. Both commands leave a zoomed
+pane alone. Remap individual directions in **Settings → Keys** if your window
+manager or shell uses the same keys.
+
 ## Input modes
 
 ### Smart
