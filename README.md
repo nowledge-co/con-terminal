@@ -38,7 +38,11 @@ If you're an old-school terminal user and only want enough AI harness when neede
 - a terminal that is fast and elegant
 - a built-in AI harness that can read context, ask before acting, and work directly in the terminal you can already see
 - terminal-native workflows for CLI work, with `ssh`, `tmux`, and coding-agent-aware orchestration
-- [Mobile Access](docs/mobile-access.md) preview for running terminals on supported desktop builds
+- check a running terminal from your phone, respond to a prompt, or open another pane in the same desktop session
+
+### Connect a phone or tablet
+
+Choose the phone icon in the desktop title bar to set up Mobile Access. Use a Cloudflare Tunnel hostname, scan the invitation, and confirm the matching code on the desktop. View-only pairing lets you follow output. A control pairing also lets you type, attach an image, and create tabs or splits. [Setup and mobile controls](docs/mobile-access.md)
 
 ## Work with coding agents
 

@@ -2,11 +2,11 @@
 
 Open your running con terminals from a phone or tablet. Start with a view-only
 pairing to check output while away from your desk. Pair with control when you
-also want to type, respond to a prompt, or attach an image.
+also want to respond to a prompt, attach an image, or create tabs and panes.
 
 Mobile Access is a web preview for supported desktop builds. Look for
 **Mobile Access** under **Settings → General** on the computer that runs con.
-Keep that computer awake, with con and its Tunnel connector running.
+Keep that computer awake, with con and its Tunnel connector running. The phone browser renders the same running terminal using Ghostty. You can start in Safari or Chrome.
 
 If you use an agent to help with first-time setup, install the Mobile Access
 skill in its workspace:
