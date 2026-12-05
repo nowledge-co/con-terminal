@@ -41,8 +41,8 @@ Use a hostname in a domain you manage through Cloudflare, such as
 
 ## Pair a device
 
-1. On the desktop, open the command palette and choose **Pair Phone (View Only)…**
-   or **Pair Phone (Control)…**.
+1. On the desktop, open the **Workspace** menu and choose **Pair Phone (View Only)…**
+   or **Pair Phone (Control)…**. Settings → General → Mobile Access also offers a view-only pairing button after the connection settings are saved.
 2. Scan the QR code or use **Copy link** to open it on your device. Sign in
    through Access and choose **Pair this device**.
 3. Check the account shown on the desktop and compare the six-digit code on

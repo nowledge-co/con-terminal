@@ -752,10 +752,10 @@ impl Render for CommandPalette {
                         .h(px(44.0))
                         .px(px(12.0))
                         .rounded(px(12.0))
-                        .bg(theme.foreground.opacity(0.055))
+                        .bg(crate::theme::current_surface(theme, 0.075))
                         .child(
                             svg()
-                                .path("phosphor/magnifying-glass.svg")
+                                .path("phosphor/list-magnifying-glass.svg")
                                 .size(ui_icon_px(theme, 15.0))
                                 .flex_shrink_0()
                                 .text_color(theme.muted_foreground.opacity(0.72)),

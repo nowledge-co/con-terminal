@@ -1613,6 +1613,14 @@ impl Render for ConWorkspace {
             .on_action(cx.listener(Self::toggle_input_bar))
             .on_action(cx.listener(Self::collapse_sidebar))
             .on_action(cx.listener(Self::toggle_settings))
+            .on_action(cx.listener(|this, _: &crate::PairPhoneView, window, cx| {
+                this.pair_mobile_device(con_remote::Capability::View, window, cx);
+            }))
+            .on_action(
+                cx.listener(|this, _: &crate::PairPhoneControl, window, cx| {
+                    this.pair_mobile_device(con_remote::Capability::Control, window, cx);
+                }),
+            )
             .on_action(cx.listener(Self::open_updates))
             .on_action(cx.listener(Self::toggle_command_palette))
             .on_action(cx.listener(Self::new_window))

@@ -25,19 +25,24 @@ fn action(button: Button, cx: &App, destructive: bool, primary: bool) -> Button 
     } else {
         if theme.is_dark() { 0.075 } else { 0.045 }
     };
+    let material = if primary && !destructive {
+        crate::theme::current_tint(theme)
+    } else {
+        ink
+    };
     button
         .small()
         .custom(
             ButtonCustomVariant::new(cx)
-                .color(ink.opacity(fill))
+                .color(material.opacity(fill))
                 .foreground(ink)
-                .hover(ink.opacity(fill + 0.035))
-                .active(ink.opacity(fill + 0.07))
+                .hover(material.opacity(fill + 0.035))
+                .active(material.opacity(fill + 0.07))
                 .shadow(false),
         )
         .h(crate::ui_scale::ui_px(theme, 32.0))
         .px(crate::ui_scale::ui_px(theme, 12.0))
-        .rounded(crate::ui_scale::ui_px(theme, 8.0))
+        .rounded(crate::ui_scale::ui_px(theme, 10.0))
         .font_weight(if primary {
             FontWeight::MEDIUM
         } else {

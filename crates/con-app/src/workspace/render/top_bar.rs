@@ -2352,7 +2352,7 @@ impl ConWorkspace {
                         ),
                         None => tab_selected_surface(
                             top_bar_surface_color,
-                            theme.foreground,
+                            crate::theme::current_tint(theme),
                             theme.is_dark(),
                         ),
                     };

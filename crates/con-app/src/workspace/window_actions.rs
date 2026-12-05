@@ -306,6 +306,19 @@ impl ConWorkspace {
             });
             *opened_panel_for_window.borrow_mut() = Some(panel.clone());
 
+            let workspace_for_pair = workspace.clone();
+            cx.subscribe(
+                &panel,
+                move |_, _: &crate::settings_panel::PairPhoneRequested, cx| {
+                    let _ = main_window.update(cx, |_, window, cx| {
+                        let _ = workspace_for_pair.update(cx, |workspace, cx| {
+                            workspace.pair_mobile_device(con_remote::Capability::View, window, cx);
+                        });
+                    });
+                },
+            )
+            .detach();
+
             let workspace_for_save = workspace.clone();
             let main_window_for_save = main_window;
             cx.subscribe(&panel, move |settings, _: &SaveSettings, cx| {

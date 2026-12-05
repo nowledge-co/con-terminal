@@ -243,6 +243,21 @@ pub fn sync_gpui_theme(
     );
 }
 
+/// A theme-relative tint for chrome that marks the current item. Opacity
+/// belongs to the consuming surface so translucent sidebars remain translucent.
+pub(crate) fn current_tint(theme: &Theme) -> gpui::Hsla {
+    theme.primary.blend(theme.foreground.opacity(0.22))
+}
+
+pub(crate) fn current_surface(theme: &Theme, alpha: f32) -> gpui::Background {
+    let lilac = current_tint(theme).blend(gpui::rgb(0xb69bd1).opacity(0.32).into());
+    gpui::linear_gradient(
+        120.,
+        gpui::linear_color_stop(current_tint(theme).opacity(alpha), 0.),
+        gpui::linear_color_stop(lilac.opacity(alpha * 0.75), 1.),
+    )
+}
+
 /// Publish the complete theme once, including Con's typography and track style.
 fn apply_theme(
     mut config: Rc<ThemeConfig>,
@@ -541,7 +556,10 @@ fn generate_gpui_theme_json(tt: &TerminalTheme) -> String {
             tt.ansi[9].b.min(tt.ansi[3].b)
         ),
         purple_hex = hex(tt.ansi[13]),
-        list_active = hex_alpha(blue, 0x18),
+        list_active = hex_alpha(
+            blend(blue, magenta, 0.20),
+            if is_dark { 0x30 } else { 0x20 }
+        ),
         selection = hex_alpha(blue, 0x28),
         scrollbar = hex_alpha(surface2, 0x80),
         muted_invisible = hex_alpha(muted_fg, 0x66),

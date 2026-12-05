@@ -497,6 +497,14 @@ impl ConWorkspace {
             Self::on_toggle_pane_scope_picker_requested,
         )
         .detach();
+        cx.subscribe_in(
+            &settings_panel,
+            window,
+            |this, _, _: &crate::settings_panel::PairPhoneRequested, window, cx| {
+                this.pair_mobile_device(con_remote::Capability::View, window, cx);
+            },
+        )
+        .detach();
         cx.subscribe_in(&settings_panel, window, Self::on_settings_saved)
             .detach();
         cx.subscribe_in(&settings_panel, window, Self::on_theme_preview)

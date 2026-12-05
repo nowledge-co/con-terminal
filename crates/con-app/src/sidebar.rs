@@ -1450,6 +1450,9 @@ impl SessionSidebar {
                         .size(px(RAIL_SELECTION_SIZE))
                         .rounded(px(10.0))
                         .bg(pill_bg)
+                        .when(is_active && session.color.is_none(), |s| {
+                            s.bg(crate::theme::current_surface(theme, pill_bg.a))
+                        })
                         .group_hover(
                             SharedString::from(format!("rail-tab-group-{i}")),
                             move |s| {
@@ -2201,6 +2204,9 @@ impl SessionSidebar {
                     .inset(px(layout.selection_inset))
                     .rounded(px(layout.selection_radius))
                     .bg(row_bg)
+                    .when(is_active && accent_color.is_none(), |s| {
+                        s.bg(crate::theme::current_surface(theme, row_bg.a))
+                    })
                     .group_hover(row_group.clone(), move |s| {
                         if is_active {
                             s
@@ -2471,7 +2477,7 @@ fn sidebar_selection_fill(theme: &gpui_component::Theme) -> Hsla {
     } else {
         0.065
     };
-    theme.foreground.opacity(opacity)
+    crate::theme::current_tint(theme).opacity(opacity * 1.6)
 }
 
 /// An open component tooltip follows live tab facts without subscribing the

@@ -87,15 +87,24 @@ impl SettingsPanel {
         cx: &Context<Self>,
     ) -> Div {
         let theme = cx.theme();
+        let can_pair = self.preview_snapshot.as_ref().is_some_and(|saved| {
+            crate::workspace::validate_mobile_access_settings(&saved.mobile).is_ok()
+                && fields
+                    .read(&saved.mobile, self.config.mobile.start_on_launch, cx)
+                    .is_ok_and(|current| current == saved.mobile)
+        });
         div().flex().flex_col().gap(px(8.0))
             .child(group_label("Mobile Access", theme))
             .child(card(theme, self.card_opacity())
                 .child(div().flex().flex_col().gap(px(5.))
                     .px(rems(1.0)).pt(rems(0.75))
                     .child(div().text_sm().text_color(theme.muted_foreground)
-                        .child("Set up a protected URL once. After saving, open Pair Phone from the command palette to connect a device."))
+                        .child("Save your protected URL to pair a phone. For keyboard control, choose Pair Phone (Control) in the Workspace menu."))
                     .child(Link::new("mobile-access-guide").href(SETUP_GUIDE)
                         .text_xs().child("Set up Mobile Access")))
+                .child(div().px(rems(1.)).py(px(6.)).child(Button::new("mobile-pair-view")
+                    .dialog_secondary(cx).label("Pair Phone (View Only)…").disabled(!can_pair)
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PairPhoneRequested)))))
                 .child(row_field("Public URL", &fields.origin, compact))
                 .child(row_field("Access Team", &fields.team, compact))
                 .child(row_field("Application Audience", &fields.audience, compact))

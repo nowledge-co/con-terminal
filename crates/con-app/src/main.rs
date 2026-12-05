@@ -163,6 +163,8 @@ actions!(
         SplitUp,
         ClearTerminal,
         ClearRestoredTerminalHistory,
+        PairPhoneView,
+        PairPhoneControl,
         ExportWorkspaceLayout,
         AddWorkspaceLayoutTabs,
         OpenWorkspaceLayoutWindow,
@@ -3008,6 +3010,9 @@ fn main() {
             Menu {
                 name: "Workspace".into(),
                 items: vec![
+                    MenuItem::action("Pair Phone (View Only)…", PairPhoneView),
+                    MenuItem::action("Pair Phone (Control)…", PairPhoneControl),
+                    MenuItem::separator(),
                     MenuItem::action("Save Layout Profile…", ExportWorkspaceLayout),
                     MenuItem::separator(),
                     MenuItem::action("Add Tabs from Layout Profile…", AddWorkspaceLayoutTabs),

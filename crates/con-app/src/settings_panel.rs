@@ -56,6 +56,8 @@ pub struct ThemePreview(pub String);
 /// immediately but should not persist/rebuild the full agent config.
 pub struct AppearancePreview;
 
+pub(crate) struct PairPhoneRequested;
+
 #[derive(Debug, Clone, Default)]
 struct ProviderOAuthState {
     in_progress: bool,
@@ -4256,7 +4258,7 @@ impl SettingsPanel {
                 }));
             let preview_btn = Button::new("preview-custom-theme")
                 .label("Preview")
-                .icon(Icon::default().path("phosphor/eye.svg"))
+                .icon(Icon::default().path("phosphor/eye-fill.svg"))
                 .small()
                 .ghost()
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -5910,7 +5912,7 @@ impl SettingsPanel {
                 let reset_button = if show_reset {
                     Some(
                         Button::new(SharedString::from(format!("key-reset-{field}")))
-                            .icon(Icon::default().path("phosphor/arrow-clockwise.svg"))
+                            .icon(Icon::default().path("phosphor/arrow-clockwise-bold.svg"))
                             .ghost()
                             .small()
                             .tooltip("Reset to default")
@@ -6348,7 +6350,7 @@ impl SettingsPanel {
 
         let reset_all_btn = Button::new("keybindings-reset-all")
             .label("Reset All")
-            .icon(Icon::default().path("phosphor/arrow-clockwise.svg"))
+            .icon(Icon::default().path("phosphor/arrow-clockwise-bold.svg"))
             .small()
             .ghost()
             .on_click(cx.listener(|this, _, _, cx| {
@@ -6426,6 +6428,7 @@ impl SettingsPanel {
 }
 
 impl EventEmitter<SaveSettings> for SettingsPanel {}
+impl EventEmitter<PairPhoneRequested> for SettingsPanel {}
 impl EventEmitter<ThemePreview> for SettingsPanel {}
 impl EventEmitter<AppearancePreview> for SettingsPanel {}
 
@@ -7314,10 +7317,9 @@ fn card(theme: &gpui_component::Theme, opacity: f32) -> Div {
         .flex()
         .flex_col()
         .flex_shrink_0()
-        .rounded(px(10.0))
+        .rounded(px(13.0))
         .overflow_hidden()
-        .bg(theme
-            .foreground
+        .bg(crate::theme::current_tint(theme)
             .opacity((if theme.is_dark() { 0.045 } else { 0.025 }) * opacity.clamp(0.35, 1.0)))
 }
 
