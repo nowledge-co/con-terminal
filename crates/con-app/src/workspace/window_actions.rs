@@ -309,10 +309,10 @@ impl ConWorkspace {
             let workspace_for_pair = workspace.clone();
             cx.subscribe(
                 &panel,
-                move |_, _: &crate::settings_panel::PairPhoneRequested, cx| {
+                move |_, request: &crate::settings_panel::PairPhoneRequested, cx| {
                     let _ = main_window.update(cx, |_, window, cx| {
                         let _ = workspace_for_pair.update(cx, |workspace, cx| {
-                            workspace.pair_mobile_device(con_remote::Capability::View, window, cx);
+                            workspace.pair_mobile_device(request.0, window, cx);
                         });
                     });
                 },
