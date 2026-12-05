@@ -17,7 +17,7 @@ or later. Open the signed APK and follow Android’s installation prompt. The ap
 checks GitHub Releases for updates and lets you choose when to install.
 
 On iPhone or iPad, scan the invitation with Camera and open it in Safari.
-The native companion is available to invited internal TestFlight testers.
+For the native companion, [join the public TestFlight group](https://testflight.apple.com/join/am1WZ2dx) when a build is available.
 [Pair your phone with a desktop](mobile-access.md).
 
 ## macOS with Homebrew
