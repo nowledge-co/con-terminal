@@ -37,3 +37,5 @@ Dock Sessions when the viewport has at least 720 × 540 CSS pixels. Short landsc
 In landscape, separate the return action, session identity and trailing tools into compact floating groups above the uninterrupted terminal. Docked layouts align the Sessions and terminal headings on one baseline and put connection state beside the session title. Keep the Paper Light or Flexoki Dark palette inside the terminal while the surrounding navigation retains the mobile materials.
 
 Use compact Bold directional symbols and Duotone object symbols at handset sizes. Put the pane identity at the leading edge of its caption and the check on its tinted disc at the trailing edge. The preview itself stays unobstructed. Preserve official agent marks and retain the 44px action target.
+
+Phone Type opens a native text editor. Keep dictation, revisions and selection local until Insert; live terminal keys are an explicit mode for interactive programs. Recovered input belongs to its original surface and requires an explicit insert.

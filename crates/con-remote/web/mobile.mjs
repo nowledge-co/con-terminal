@@ -451,7 +451,7 @@ function notice(message) {
 function toggleDraft(open) {
   ui["editable-draft"].hidden = !open;
   ui["write-draft"].setAttribute("aria-expanded", String(open));
-  const label = open ? "Back to keys" : "Draft";
+  const label = open ? "Live terminal keys" : "Compose";
   ui["write-draft"].firstElementChild.textContent = label;
   ui["write-draft"].setAttribute("aria-label", label);
 }
@@ -459,6 +459,19 @@ ui["write-draft"].addEventListener("click", () => {
   const open = ui["editable-draft"].hidden;
   toggleDraft(open);
   (open ? ui["draft-editor"] : ui.input).focus({ preventScroll: true });
+});
+document.getElementById("recover-draft").addEventListener("click", () => {
+  if (!session?.controlled) return;
+  const saved = retainedDrafts.get(session.id);
+  if (!saved) return;
+  ui["draft-editor"].value += saved;
+  ui["insert-draft"].disabled = false;
+  retainedDrafts.delete(session.id);
+  setDrafts(session.id);
+  ui.composer.setAttribute("data-input-open", "");
+  ui["toggle-keyboard"].setAttribute("aria-expanded", "true");
+  toggleDraft(true);
+  ui["draft-editor"].focus({ preventScroll: true });
 });
 ui["draft-editor"].addEventListener("input", () => {
   ui["insert-draft"].disabled = !ui["draft-editor"].value;
@@ -473,8 +486,7 @@ ui["insert-draft"].addEventListener("click", () => {
   enqueue({ kind: "paste", text });
   ui["draft-editor"].value = "";
   ui["insert-draft"].disabled = true;
-  toggleDraft(false);
-  ui.input.focus({ preventScroll: true });
+  ui["draft-editor"].focus({ preventScroll: true });
 });
 function closePhoneInput() {
   if (!ui.composer.hasAttribute("data-input-open")) return;
@@ -497,6 +509,7 @@ function setControl(allowed, active) {
   ui["control-bar"].hidden = !allowed;
   ui["take-control"].hidden = !allowed || active;
   ui["take-control"].disabled = !session?.live || Boolean(session?.takingControl);
+  document.getElementById("recover-draft").hidden = !active;
   ui.composer.hidden = !active;
   ui["choose-image"].hidden = !active || !session?.canAttachImage;
 }
@@ -582,7 +595,7 @@ function enqueue(input) {
   if (!current.live || !current.controlled || !current.control.enqueue(input)) {
     if (input.text) {
       setDrafts(current.id, { unsent: [input] });
-      notice("Text saved under Unsent text.");
+      notice("Input saved for recovery.");
     } else {
       notice(current.live ? "Input is on hold." : "Key ignored while reconnecting.");
     }
@@ -1089,8 +1102,9 @@ ui["toggle-keyboard"].addEventListener("click", () => {
   }
   ui.composer.setAttribute("data-input-open", "");
   ui["toggle-keyboard"].setAttribute("aria-expanded", "true");
-  // Safari requires focus in the original user gesture to open the keyboard.
-  ui.input.focus({ preventScroll: true });
+  // Keep the native editor and its selection alive throughout dictation and IME edits.
+  toggleDraft(true);
+  ui["draft-editor"].focus({ preventScroll: true });
 });
 ui.input.addEventListener("compositionstart", () => ui.input.toggleAttribute("data-composing", true));
 ui.input.addEventListener("compositionend", () => ui.input.removeAttribute("data-composing"));

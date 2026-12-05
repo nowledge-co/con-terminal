@@ -66,9 +66,9 @@ For a control pairing, choose **Take control**. On phones, the button in the
 terminal header becomes **Type** once control is granted. Tap it to
 type or attach an image. Tap **Done** to return
 to the full-height terminal. The desktop can take control back through terminal
-input. Direct typing appears at the terminal cursor. Choose **Draft** to edit
-a longer prompt locally, then **Insert into terminal** to paste it. Return is a
-separate terminal key. The key strip includes **Esc**, **Tab** and the arrow keys. Tap **Ctrl**
+input. Type opens a local editor on the phone. Dictate or compose text, then tap
+**Insert** to paste it once. Switch to **Live terminal keys** for shell completion,
+shortcuts and interactive prompts. Return is a separate terminal key. Tap **Ctrl**
 before the next key to send a Control combination. On narrow screens, scroll
 the key strip to reach more keys. **Sessions → Mobile settings** controls when
 terminal keys are shown within the input area.
