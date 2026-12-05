@@ -8,7 +8,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, WindowBackgroundAppearance, WindowBounds,
     WindowOptions, canvas, div, fill, point, px, rgb, size,
 };
-use gpui_component::{ActiveTheme as _, FocusTrapElement, button::Button};
+use gpui_component::{ActiveTheme as _, button::Button};
 use qrcode::{Color, QrCode};
 use uuid::Uuid;
 
@@ -82,16 +82,16 @@ pub(super) fn open(
             ..Default::default()
         },
         move |window, cx| {
-            cx.new(|cx: &mut Context<MobilePairing>| {
+            let view = cx.new(|cx: &mut Context<MobilePairing>| {
                 let focus = cx.focus_handle();
                 focus.focus(window, cx);
-                cx.spawn(async move |pairing, cx| {
+                cx.spawn_in(window, async move |pairing, cx| {
                     loop {
                         cx.background_executor()
                             .timer(Duration::from_millis(350))
                             .await;
                         if !pairing
-                            .update(cx, |panel, cx| panel.refresh(cx))
+                            .update_in(cx, |panel, window, cx| panel.refresh(window, cx))
                             .unwrap_or(false)
                         {
                             break;
@@ -108,15 +108,16 @@ pub(super) fn open(
                     expired: false,
                     copied: false,
                 }
-            })
+            });
+            cx.new(|cx| gpui_component::Root::new(view, window, cx).bg(cx.theme().background))
         },
     )?;
     Ok(())
 }
 
 impl MobilePairing {
-    fn change_permission(&mut self, cx: &mut Context<Self>) {
-        if !self.refresh(cx) || self.request.is_some() {
+    fn change_permission(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.refresh(window, cx) || self.request.is_some() {
             return;
         }
         let next = match self.capability {
@@ -133,17 +134,22 @@ impl MobilePairing {
             }
             Err(_) => self.expired = true,
         }
-        cx.notify();
+        Self::show_change(window, cx);
     }
 
-    fn refresh(&mut self, cx: &mut Context<Self>) -> bool {
+    fn show_change(window: &mut Window, cx: &mut Context<Self>) {
+        cx.notify();
+        window.on_next_frame(|window, _| window.refresh());
+    }
+
+    fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let invitation = &self.invitation;
         let request = invitation.origin.pending_pairing(invitation.id);
         self.expired = !invitation.origin.pairing_is_current(invitation.id);
         let changed = self.request.is_some() != request.is_some();
         self.request = request;
         if changed || self.expired {
-            cx.notify();
+            Self::show_change(window, cx);
         }
         !self.expired
     }
@@ -241,7 +247,7 @@ impl Render for MobilePairing {
                 if invitation.origin.resolve_pairing(invitation.id, true) {
                     window.remove_window();
                 } else {
-                    view.refresh(cx);
+                    view.refresh(window, cx);
                 }
             });
             let card = div()
@@ -269,7 +275,13 @@ impl Render for MobilePairing {
                         .font_family("IoskeleyMono")
                         .text_size(px(34.))
                         .font_weight(FontWeight::MEDIUM)
-                        .child(request.confirmation.clone()),
+                        .child(
+                            request
+                                .confirmation
+                                .split_at_checked(3)
+                                .map(|(first, last)| format!("{first} {last}"))
+                                .unwrap_or_else(|| request.confirmation.clone()),
+                        ),
                 )
                 .children(
                     request
@@ -308,14 +320,14 @@ impl Render for MobilePairing {
                 ),
             )
         } else {
-            let copy = cx.listener(|view, _, _, cx| {
+            let copy = cx.listener(|view, _, window, cx| {
                 let invitation = &view.invitation;
                 if invitation.origin.pairing_is_current(invitation.id) {
                     cx.write_to_clipboard(ClipboardItem::new_string(invitation.link.to_string()));
                     view.copied = true;
-                    cx.notify();
+                    Self::show_change(window, cx);
                 } else {
-                    view.refresh(cx);
+                    view.refresh(window, cx);
                 }
             });
             (
@@ -344,7 +356,7 @@ impl Render for MobilePairing {
                         .child(Button::new("change-invite-permission")
                             .label(match self.capability { Capability::View => "Invite with control instead", Capability::Control => "Invite to view instead" })
                             .dialog_secondary(cx)
-                            .on_click(cx.listener(|view, _, _, cx| view.change_permission(cx)))),
+                            .on_click(cx.listener(|view, _, window, cx| view.change_permission(window, cx)))),
                 )
                 .child(div().text_xs().text_color(muted).child(access_detail)),
                 Some(
@@ -394,7 +406,6 @@ impl Render for MobilePairing {
                     .child(close)
                     .children(action),
             )
-            .focus_trap("mobile-pairing-focus", &self.focus)
     }
 }
 
@@ -437,18 +448,20 @@ mod tests {
     fn remote_pairing_replaces_the_qr_with_local_approval(cx: &mut gpui::TestAppContext) {
         cx.update(gpui_component::init);
         let (view, cx) = cx.add_window_view(|_, cx| panel(cx));
-        view.update(cx, |panel, cx| {
-            let previous = panel.invitation.id;
-            panel.change_permission(cx);
-            assert_eq!(panel.capability, Capability::View);
-            assert_ne!(panel.invitation.id, previous);
-            assert!(!panel.invitation.origin.pairing_is_current(previous));
-            assert!(
-                panel
-                    .invitation
-                    .origin
-                    .pairing_is_current(panel.invitation.id)
-            );
+        cx.update(|window, cx| {
+            view.update(cx, |panel, cx| {
+                let previous = panel.invitation.id;
+                panel.change_permission(window, cx);
+                assert_eq!(panel.capability, Capability::View);
+                assert_ne!(panel.invitation.id, previous);
+                assert!(!panel.invitation.origin.pairing_is_current(previous));
+                assert!(
+                    panel
+                        .invitation
+                        .origin
+                        .pairing_is_current(panel.invitation.id)
+                );
+            })
         });
         let code = cx.debug_bounds("phone-pairing-code").expect("scan code");
         assert_eq!(code.size.height, px(QR_SIZE));

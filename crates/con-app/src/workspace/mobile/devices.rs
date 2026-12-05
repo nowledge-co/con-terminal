@@ -30,7 +30,7 @@ pub(super) fn open(origin: RemoteOrigin, cx: &mut gpui::App) -> anyhow::Result<(
             ..Default::default()
         },
         |window, cx| {
-            cx.new(|cx: &mut Context<MobileDevices>| {
+            let view = cx.new(|cx: &mut Context<MobileDevices>| {
                 cx.spawn(async move |panel, cx| {
                     loop {
                         cx.background_executor()
@@ -50,7 +50,8 @@ pub(super) fn open(origin: RemoteOrigin, cx: &mut gpui::App) -> anyhow::Result<(
                     revocation_failed: false,
                     origin,
                 }
-            })
+            });
+            cx.new(|cx| gpui_component::Root::new(view, window, cx).bg(cx.theme().background))
         },
     )?;
     Ok(())
