@@ -4,11 +4,11 @@ use std::{sync::Arc, time::Duration};
 use con_remote::{Capability, PairingRequest, http::RemoteOrigin};
 use gpui::{
     App, AppContext as _, Bounds, ClipboardItem, Context, FocusHandle, FontWeight,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowOptions, canvas, div, fill, point, px, rgb,
-    size,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    StatefulInteractiveElement as _, Styled as _, Window, WindowBackgroundAppearance, WindowBounds,
+    WindowOptions, canvas, div, fill, point, px, rgb, size,
 };
-use gpui_component::{ActiveTheme as _, button::Button};
+use gpui_component::{ActiveTheme as _, FocusTrapElement, button::Button};
 use qrcode::{Color, QrCode};
 use uuid::Uuid;
 
@@ -21,6 +21,28 @@ struct Invitation {
     origin: RemoteOrigin,
     id: Uuid,
     link: url::Url,
+}
+
+impl Invitation {
+    fn issue(
+        origin: RemoteOrigin,
+        base: &url::Url,
+        capability: Capability,
+    ) -> anyhow::Result<(Self, Arc<QrCode>)> {
+        let offer = origin
+            .offer_pairing(con_remote::Scope::Host, capability)
+            .map_err(|_| anyhow::anyhow!("Could not create a pairing invitation."))?;
+        let mut link = base.clone();
+        link.set_fragment(Some(&format!("pair={}", offer.code.expose())));
+        let invitation = Self {
+            origin,
+            id: offer.id,
+            link,
+        };
+        let qr = QrCode::new(invitation.link.as_str())
+            .map_err(|_| anyhow::anyhow!("The mobile access address is too long for a QR code."))?;
+        Ok((invitation, Arc::new(qr)))
+    }
 }
 
 impl Drop for Invitation {
@@ -41,16 +63,12 @@ struct MobilePairing {
 
 pub(super) fn open(
     origin: RemoteOrigin,
-    id: Uuid,
-    link: url::Url,
+    base: &url::Url,
     capability: Capability,
     cx: &mut App,
 ) -> anyhow::Result<()> {
-    let invitation = Invitation { origin, id, link };
-    // Keep the invitation URL out of errors and logs.
-    let qr = QrCode::new(invitation.link.as_str())
-        .map_err(|_| anyhow::anyhow!("The mobile access address is too long for a QR code."))?;
-    let bounds = WindowBounds::centered(size(px(380.), px(410.)), cx);
+    let (invitation, qr) = Invitation::issue(origin, base, capability)?;
+    let bounds = WindowBounds::centered(size(px(400.), px(448.)), cx);
     cx.open_window(
         WindowOptions {
             titlebar: Some(gpui::TitlebarOptions {
@@ -59,7 +77,7 @@ pub(super) fn open(
                 traffic_light_position: None,
             }),
             window_bounds: Some(bounds),
-            window_min_size: Some(size(px(380.), px(410.))),
+            window_min_size: Some(size(px(400.), px(448.))),
             window_background: WindowBackgroundAppearance::Opaque,
             ..Default::default()
         },
@@ -85,7 +103,7 @@ pub(super) fn open(
                     invitation,
                     capability,
                     focus,
-                    qr: Arc::new(qr),
+                    qr,
                     request: None,
                     expired: false,
                     copied: false,
@@ -97,6 +115,27 @@ pub(super) fn open(
 }
 
 impl MobilePairing {
+    fn change_permission(&mut self, cx: &mut Context<Self>) {
+        if !self.refresh(cx) || self.request.is_some() {
+            return;
+        }
+        let next = match self.capability {
+            Capability::View => Capability::Control,
+            Capability::Control => Capability::View,
+        };
+        let invitation = &self.invitation;
+        match Invitation::issue(invitation.origin.clone(), &invitation.link, next) {
+            Ok((invitation, qr)) => {
+                self.invitation = invitation;
+                self.qr = qr;
+                self.capability = next;
+                self.copied = false;
+            }
+            Err(_) => self.expired = true,
+        }
+        cx.notify();
+    }
+
     fn refresh(&mut self, cx: &mut Context<Self>) -> bool {
         let invitation = &self.invitation;
         let request = invitation.origin.pending_pairing(invitation.id);
@@ -158,13 +197,23 @@ impl Render for MobilePairing {
         let foreground = theme.foreground;
         let muted = theme.muted_foreground;
         let permission = match self.capability {
-            Capability::View => "View terminals",
-            Capability::Control => "View, type and open tabs or panes",
+            Capability::View => "View only",
+            Capability::Control => "View and control",
         };
         let close = Button::new("cancel-phone-pairing")
-            .label(if self.expired { "Close" } else { "Cancel" })
+            .label(if self.expired {
+                "Done"
+            } else if self.request.is_some() {
+                "Decline"
+            } else {
+                "Cancel invitation"
+            })
             .dialog_secondary(cx)
             .on_click(|_, window, _| window.remove_window());
+        let access_detail = match self.capability {
+            Capability::View => "Read terminal output on this computer.",
+            Capability::Control => "Read output, type in terminals and create tabs or panes.",
+        };
         let fields = |heading: &'static str, subheading: &'static str| {
             div()
                 .flex()
@@ -180,7 +229,10 @@ impl Render for MobilePairing {
         };
         let (body, action) = if self.expired {
             (
-                fields("Link expired", "Start a new pairing to connect your phone."),
+                fields(
+                    "Invitation ended",
+                    "Open Mobile Access in Settings and choose Invite to view or Invite with control to start again.",
+                ),
                 None,
             )
         } else if let Some(request) = &self.request {
@@ -199,38 +251,58 @@ impl Render for MobilePairing {
                 .p(px(15.))
                 .rounded(px(12.))
                 .bg(foreground.opacity(0.05))
-                .child(div().text_xs().text_color(muted).child("Confirmation code"))
+                .child(div().text_xs().text_color(muted).child("Verification code"))
                 .child(
                     div()
+                        .id("mobile-verification-code")
+                        .role(gpui::Role::Label)
+                        .aria_label(format!(
+                            "Verification code {}",
+                            request
+                                .confirmation
+                                .chars()
+                                .map(|n| n.to_string())
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        ))
+                        .debug_selector(|| "mobile-verification-code".into())
                         .font_family("IoskeleyMono")
-                        .text_size(px(29.))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(34.))
+                        .font_weight(FontWeight::MEDIUM)
                         .child(request.confirmation.clone()),
                 )
+                .children(
+                    request
+                        .email
+                        .as_ref()
+                        .map(|email| div().text_sm().truncate().child(email.clone())),
+                )
                 .child(
                     div()
-                        .min_w_0()
-                        .whitespace_normal()
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM)
+                        .flex()
+                        .flex_col()
+                        .gap(px(3.))
                         .child(
-                            request
-                                .email
-                                .clone()
-                                .unwrap_or_else(|| "Device pairing".into()),
-                        ),
-                )
-                .child(div().text_xs().text_color(muted).child(permission));
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(permission),
+                        )
+                        .child(div().text_xs().text_color(muted).child(access_detail)),
+                );
             (
                 fields(
-                    "Check the code",
-                    "Allow access if your phone shows the same code.",
+                    "Approve this phone?",
+                    "Compare the six digits with your phone. If they differ, decline this request.",
                 )
                 .gap(px(10.))
                 .child(card),
                 Some(
                     Button::new("allow-phone")
-                        .label("Allow")
+                        .label(match self.capability {
+                            Capability::View => "Allow viewing",
+                            Capability::Control => "Allow control",
+                        })
                         .dialog_primary(cx)
                         .on_click(allow),
                 ),
@@ -248,36 +320,39 @@ impl Render for MobilePairing {
             });
             (
                 fields(
-                    "Scan with your phone",
-                    "Scan with your phone, then compare the code on both screens.",
+                    "Scan your invitation",
+                    "Use your phone’s camera. You’ll confirm its request here before it can connect.",
                 )
                 .child(
                     div()
                         .flex()
                         .justify_center()
                         .py(px(9.))
-                        .mt(px(10.))
+                        .mt(px(5.))
                         .rounded(px(12.))
                         .bg(foreground.opacity(0.035))
                         .child(
                             div()
+                                .id("invitation-qr").role(gpui::Role::Image).aria_label("Pairing invitation QR code; Copy invitation link is also available")
                                 .debug_selector(|| "phone-pairing-code".into())
                                 .child(qr_view(Arc::clone(&self.qr))),
                         ),
                 )
                 .child(
-                    div()
-                        .mt(px(4.))
-                        .text_xs()
-                        .text_color(muted)
-                        .child(permission),
-                ),
+                    div().flex().items_center().justify_between().gap(px(5.)).mt(px(4.))
+                        .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(permission))
+                        .child(Button::new("change-invite-permission")
+                            .label(match self.capability { Capability::View => "Invite with control instead", Capability::Control => "Invite to view instead" })
+                            .dialog_secondary(cx)
+                            .on_click(cx.listener(|view, _, _, cx| view.change_permission(cx)))),
+                )
+                .child(div().text_xs().text_color(muted).child(access_detail)),
                 Some(
                     Button::new("copy-phone-link")
                         .label(if self.copied {
                             "Link copied"
                         } else {
-                            "Copy link"
+                            "Copy invitation link"
                         })
                         .dialog_secondary(cx)
                         .on_click(copy),
@@ -286,6 +361,14 @@ impl Render for MobilePairing {
         };
         div()
             .id("pair-phone")
+            .role(gpui::Role::Dialog)
+            .aria_label(if self.expired {
+                "Invitation ended"
+            } else if self.request.is_some() {
+                "Approve this phone?"
+            } else {
+                "Scan your invitation"
+            })
             .track_focus(&self.focus)
             .on_key_down(|event, window, cx| {
                 if event.keystroke.key.eq_ignore_ascii_case("escape") {
@@ -311,6 +394,7 @@ impl Render for MobilePairing {
                     .child(close)
                     .children(action),
             )
+            .focus_trap("mobile-pairing-focus", &self.focus)
     }
 }
 
@@ -353,6 +437,19 @@ mod tests {
     fn remote_pairing_replaces_the_qr_with_local_approval(cx: &mut gpui::TestAppContext) {
         cx.update(gpui_component::init);
         let (view, cx) = cx.add_window_view(|_, cx| panel(cx));
+        view.update(cx, |panel, cx| {
+            let previous = panel.invitation.id;
+            panel.change_permission(cx);
+            assert_eq!(panel.capability, Capability::View);
+            assert_ne!(panel.invitation.id, previous);
+            assert!(!panel.invitation.origin.pairing_is_current(previous));
+            assert!(
+                panel
+                    .invitation
+                    .origin
+                    .pairing_is_current(panel.invitation.id)
+            );
+        });
         let code = cx.debug_bounds("phone-pairing-code").expect("scan code");
         assert_eq!(code.size.height, px(QR_SIZE));
         view.update(cx, |panel, cx| {
@@ -367,5 +464,12 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(cx.debug_bounds("phone-pairing-code").is_none());
+        assert!(cx.debug_bounds("mobile-verification-code").is_some());
+        view.update(cx, |panel, cx| {
+            panel.expired = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("mobile-verification-code").is_none());
     }
 }

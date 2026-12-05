@@ -13,6 +13,7 @@ pub(super) struct MobileDevices {
     origin: RemoteOrigin,
     devices: Vec<PairedDevice>,
     revocation_failed: bool,
+    focus: gpui::FocusHandle,
 }
 
 pub(super) fn open(origin: RemoteOrigin, cx: &mut gpui::App) -> anyhow::Result<()> {
@@ -28,7 +29,7 @@ pub(super) fn open(origin: RemoteOrigin, cx: &mut gpui::App) -> anyhow::Result<(
             window_background: WindowBackgroundAppearance::Opaque,
             ..Default::default()
         },
-        |_, cx| {
+        |window, cx| {
             cx.new(|cx: &mut Context<MobileDevices>| {
                 cx.spawn(async move |panel, cx| {
                     loop {
@@ -41,7 +42,10 @@ pub(super) fn open(origin: RemoteOrigin, cx: &mut gpui::App) -> anyhow::Result<(
                     }
                 })
                 .detach();
+                let focus = cx.focus_handle();
+                focus.focus(window, cx);
                 MobileDevices {
+                    focus,
                     devices: origin.paired_devices(),
                     revocation_failed: false,
                     origin,
@@ -143,6 +147,16 @@ impl Render for MobileDevices {
                     )
             }));
         div()
+            .id("paired-devices")
+            .role(gpui::Role::Dialog)
+            .aria_label("Paired devices")
+            .track_focus(&self.focus)
+            .on_key_down(|event, window, cx| {
+                if event.keystroke.key.eq_ignore_ascii_case("escape") {
+                    cx.stop_propagation();
+                    window.remove_window();
+                }
+            })
             .size_full()
             .flex()
             .flex_col()
@@ -157,9 +171,11 @@ impl Render for MobileDevices {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Paired devices"),
             )
-            .when(empty, |view| {
-                view.child(div().text_color(muted).child("No devices have access."))
-            })
+            .child(div().text_sm().text_color(muted).child(if empty {
+                "No paired devices. Create an invitation in Mobile Access to connect a phone."
+            } else {
+                "Revoking access disconnects that device. It needs a new invitation to reconnect."
+            }))
             .child(body)
             .when(self.revocation_failed, |view| {
                 view.child(
@@ -187,7 +203,8 @@ mod tests {
         let first = uuid::Uuid::from_u128(1);
         let second = uuid::Uuid::from_u128(2);
         let now = Instant::now();
-        let (_, cx) = cx.add_window_view(|_, _| MobileDevices {
+        let (_, cx) = cx.add_window_view(|_, cx| MobileDevices {
+            focus: cx.focus_handle(),
             origin: RemoteOrigin::new(
                 "https://con.example",
                 AccessVerifier::new("example", "test").unwrap(),

@@ -56,7 +56,11 @@ pub struct ThemePreview(pub String);
 /// immediately but should not persist/rebuild the full agent config.
 pub struct AppearancePreview;
 
-pub(crate) struct PairPhoneRequested(pub con_remote::Capability);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MobileAccessRequested {
+    Invite(con_remote::Capability),
+    ManageDevices,
+}
 
 #[derive(Debug, Clone, Default)]
 struct ProviderOAuthState {
@@ -6450,7 +6454,7 @@ impl SettingsPanel {
 }
 
 impl EventEmitter<SaveSettings> for SettingsPanel {}
-impl EventEmitter<PairPhoneRequested> for SettingsPanel {}
+impl EventEmitter<MobileAccessRequested> for SettingsPanel {}
 impl EventEmitter<ThemePreview> for SettingsPanel {}
 impl EventEmitter<AppearancePreview> for SettingsPanel {}
 
