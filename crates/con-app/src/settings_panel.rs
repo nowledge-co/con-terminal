@@ -34,6 +34,8 @@ use url::Url;
 mod configuration;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
 mod mobile_access;
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+pub(crate) use mobile_access::{open_android_download, open_ios_download};
 #[cfg(target_os = "macos")]
 mod native_sessions;
 mod subscription;
@@ -207,6 +209,7 @@ impl ResponsiveMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SettingsSection {
     General,
+    Mobile,
     Appearance,
     Ai,
     Providers,
@@ -219,6 +222,7 @@ impl SettingsSection {
     fn label(&self) -> &'static str {
         match self {
             Self::General => "General",
+            Self::Mobile => "Mobile",
             Self::Appearance => "Appearance",
             Self::Ai => "AI",
             Self::Providers => "Providers",
@@ -231,6 +235,7 @@ impl SettingsSection {
     fn icon(&self) -> &'static str {
         match self {
             Self::General => "phosphor/sliders.svg",
+            Self::Mobile => "phosphor/device-mobile.svg",
             Self::Appearance => "phosphor/sun.svg",
             Self::Ai => "phosphor/robot.svg",
             Self::Providers => "phosphor/plugs-connected.svg",
@@ -243,6 +248,7 @@ impl SettingsSection {
 
 const ALL_SECTIONS: &[SettingsSection] = &[
     SettingsSection::General,
+    SettingsSection::Mobile,
     SettingsSection::Appearance,
     SettingsSection::Ai,
     SettingsSection::Providers,
@@ -260,12 +266,11 @@ pub struct SettingsPanel {
     registry: ModelRegistry,
     oauth_runtime: Arc<tokio::runtime::Runtime>,
     focus_handle: FocusHandle,
-    mobile_setup_first: bool,
     active_section: SettingsSection,
     content_scroll_handle: ScrollHandle,
     update_preference_error: Option<String>,
     rendered_section: SettingsSection,
-    navigation_motion: [MotionValue; 7],
+    navigation_motion: [MotionValue; ALL_SECTIONS.len()],
     section_motion: MotionValue,
     overlay_motion: MotionValue,
 
@@ -398,12 +403,12 @@ struct EndpointPreset {
 
 impl SettingsPanel {
     pub(crate) fn show_mobile_setup(&mut self, cx: &mut Context<Self>) {
-        self.show_updates(cx);
-        self.mobile_setup_first = true;
+        self.active_section = SettingsSection::Mobile;
+        self.content_scroll_handle.set_offset(point(px(0.), px(0.)));
+        cx.notify();
     }
 
     pub(crate) fn show_updates(&mut self, cx: &mut Context<Self>) {
-        self.mobile_setup_first = false;
         self.active_section = SettingsSection::General;
         self.content_scroll_handle
             .set_offset(point(px(0.0), px(0.0)));
@@ -1889,7 +1894,6 @@ impl SettingsPanel {
             registry,
             oauth_runtime,
             focus_handle: cx.focus_handle(),
-            mobile_setup_first: false,
             active_section: SettingsSection::General,
             content_scroll_handle: ScrollHandle::new(),
             update_preference_error: None,
@@ -3435,12 +3439,6 @@ impl SettingsPanel {
         );
 
         #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-        if self.mobile_setup_first
-            && let Some(fields) = &self.mobile_access_fields
-        {
-            container = container.child(self.render_mobile_access(fields, mobile, cx));
-        }
-        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         if show_updates {
             let updater_status = crate::updater::status();
             let latest_state = crate::updater::latest_check();
@@ -3804,13 +3802,6 @@ impl SettingsPanel {
                     theme,
                 mobile))),
         )
-        .map(|general| {
-            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
-            if !self.mobile_setup_first && let Some(fields) = &self.mobile_access_fields {
-                return general.child(self.render_mobile_access(fields, mobile, cx));
-            }
-            general
-        })
         // Skills paths
         .child(
             div()
@@ -6500,6 +6491,34 @@ impl Render for SettingsPanel {
         // Render content first (AI needs &mut self)
         let content = match active {
             SettingsSection::General => self.render_general(window, cx),
+            SettingsSection::Mobile => {
+                #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+                if let Some(fields) = &self.mobile_access_fields {
+                    self.render_mobile_access(
+                        fields,
+                        ResponsiveMode::from_width(window.viewport_size().width.as_f32())
+                            .is_mobile(),
+                        cx,
+                    )
+                } else {
+                    section_content(
+                        "Mobile Access",
+                        "This build cannot share its terminals with a phone.",
+                        cx.theme(),
+                    )
+                }
+                #[cfg(not(any(
+                    target_os = "macos",
+                    target_os = "windows",
+                    target_os = "linux",
+                    test
+                )))]
+                section_content(
+                    "Mobile Access",
+                    "This build cannot share its terminals with a phone.",
+                    cx.theme(),
+                )
+            }
             SettingsSection::Appearance => self.render_appearance(window, cx),
             SettingsSection::Ai => self.render_ai(window, cx),
             SettingsSection::Providers => self.render_providers(window, cx),
@@ -6709,6 +6728,8 @@ impl Render for SettingsPanel {
         }
         let surface = div()
             .id("settings-card")
+            .role(gpui::Role::Dialog)
+            .aria_label("Settings")
             .w(if self.standalone {
                 px(viewport_w)
             } else {
