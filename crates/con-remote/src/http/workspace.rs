@@ -159,7 +159,7 @@ pub(super) async fn list_workspace(
     State(origin): State<RemoteOrigin>,
     headers: HeaderMap,
 ) -> Result<Json<WorkspaceListing>, StatusCode> {
-    let (identity, _) = origin.assertion(&headers).await?;
+    let identity = origin.assertion(&headers).await?;
     let cookie = device_cookie(&headers).ok_or(StatusCode::UNAUTHORIZED)?;
     let desktop = origin.0.desktop.lock().expect("remote desktop state");
     let now = Instant::now();

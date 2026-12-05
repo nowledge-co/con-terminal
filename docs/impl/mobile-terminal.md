@@ -9,9 +9,8 @@ as that terminal's shell.
 
 ## Live session
 
-- The desktop issues a short-lived one-time invitation. The phone signs in
-  through Cloudflare Access and requests pairing. The desktop shows the
-  verified account email, requested permission and the same six digits
+- The desktop issues a short-lived one-time invitation. The phone requests pairing. The desktop shows the
+  requested permission, verified email when using Access, and the same six digits
   as the phone. Confirm that the codes match and allow access on the
   desktop. Only the original browser can exchange that approved invitation
   for a scoped, expiring session credential. The service is off by default
@@ -99,7 +98,7 @@ access releases the associated files.
 ## Loopback origin
 
 The HTTP service binds only to IPv4 loopback. Its configured public
-HTTPS origin must match the browser's Origin header. Every operation
+HTTPS origin must match the browser's Origin header. When configured, every operation
 also verifies the Cloudflare Access assertion against a current trusted
 key set. The host fetches the configured team's published JWKS over HTTPS,
 with redirects disabled and a bounded response and deadline. Concurrent
@@ -107,7 +106,7 @@ cache misses share a refresh. Unknown key IDs can trigger a refresh at
 most once per cooldown. An unsuccessful refresh preserves the last
 valid set only until its existing expiry. A stream cannot outlive the
 key set used for its initial verification. An invitation binds its first
-authenticated claimant to the signed subject and to a random browser proof.
+claimant to a random browser proof and, with Access, to the signed subject. Tunnel-only grants are bound to the origin in a separate store namespace.
 The desktop approval applies to that claim and permission alone. The phone
 then receives a Secure, HttpOnly, SameSite=Strict cookie. Responses use
 `Cache-Control: no-store`.
@@ -226,10 +225,8 @@ native parser alongside the embedded one.
 
 See the [Mobile Access guide](../mobile-access.md) for the user-facing setup.
 
-On Windows and Linux, point a Cloudflare Tunnel protected by a self-hosted
-Access application to `http://127.0.0.1:7846`. In **Settings → General →
-Mobile Access**, enter the public HTTPS URL, Access team name, and the app's
-AUD tag. Use the same local port in con and the Tunnel route.
+On Windows and Linux, point a Cloudflare Tunnel to `http://127.0.0.1:7846`. In **Settings → General →
+Mobile Access**, enter the public HTTPS URL. Access users can also supply the team and AUD. Use the same local port in con and the Tunnel route.
 [Cloudflare Access setup](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/).
 
 The same fields are available in [con's configuration file](configuration.md):
@@ -263,7 +260,8 @@ default. Turn it on to resume mobile access only when an approved device is
 still valid. With this preference off, choose **Start Mobile Access** after
 restarting con to reconnect previous devices without scanning another code.
 Workspace grants last up to 12 hours from approval and remain bound to
-the same Access application and signed account. Changing the Access application
+the same origin and authentication mode. With Access, grants also bind to the
+application and signed account. Changing the Access application
 invalidates the saved approvals. Single-terminal grants stay tied to the live
 host instance. Saving changed connection settings stops the previous listener.
 

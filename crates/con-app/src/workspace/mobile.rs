@@ -37,14 +37,14 @@ const DEVICE_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 
 struct MobileConfig {
     origin: url::Url,
-    verifier: AccessVerifier,
+    verifier: Option<AccessVerifier>,
     port: u16,
 }
 
 impl MobileConfig {
     fn from_settings(settings: &MobileAccessConfig) -> Result<Self> {
         let origin = url::Url::parse(&settings.origin)
-            .context("Set con.mobile.origin to the HTTPS Access application address.")?;
+            .context("Set con.mobile.origin to the HTTPS Tunnel address.")?;
         anyhow::ensure!(
             origin.scheme() == "https"
                 && !origin.cannot_be_a_base()
@@ -55,8 +55,12 @@ impl MobileConfig {
                 && origin.fragment().is_none(),
             "Use an HTTPS application origin without a path, credentials, or query."
         );
-        let verifier = AccessVerifier::new(&settings.access_team, &settings.access_audience)
-            .context("Set the Cloudflare Access team and application audience.")?;
+        let verifier = if settings.access_team.is_empty() && settings.access_audience.is_empty() {
+            None
+        } else {
+            Some(AccessVerifier::new(&settings.access_team, &settings.access_audience)
+                .context("Cloudflare Access requires both a valid team domain and an application audience.")?)
+        };
         anyhow::ensure!(
             settings.port != 0,
             "Choose a fixed port for the Cloudflare Tunnel origin."

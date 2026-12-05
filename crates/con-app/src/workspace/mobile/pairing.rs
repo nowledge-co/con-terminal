@@ -213,7 +213,12 @@ impl Render for MobilePairing {
                         .whitespace_normal()
                         .text_sm()
                         .font_weight(FontWeight::MEDIUM)
-                        .child(request.email.clone()),
+                        .child(
+                            request
+                                .email
+                                .clone()
+                                .unwrap_or_else(|| "Device pairing".into()),
+                        ),
                 )
                 .child(div().text_xs().text_color(muted).child(permission));
             (
@@ -244,7 +249,7 @@ impl Render for MobilePairing {
             (
                 fields(
                     "Scan with your phone",
-                    "Confirm the code here after signing in on your phone.",
+                    "Scan with your phone, then compare the code on both screens.",
                 )
                 .child(
                     div()
@@ -353,7 +358,7 @@ mod tests {
         view.update(cx, |panel, cx| {
             panel.request = Some(PairingRequest {
                 id: panel.invitation.id,
-                email: "long-account-name".repeat(12) + "@example.test",
+                email: Some("long-account-name".repeat(12) + "@example.test"),
                 confirmation: "962307".into(),
                 scope: Scope::Host,
                 capability: Capability::Control,

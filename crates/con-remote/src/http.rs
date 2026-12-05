@@ -32,7 +32,7 @@ use crate::{
     Authority, Capability, ClaimResult, Credential, DeviceId, PairingOffer, PairingRequest,
     Principal, Scope,
     attachment::ImageStaging,
-    cloudflare::{AccessKeyCache, AccessVerifier, KeyError, VerifiedAssertion},
+    cloudflare::{AccessKeyCache, AccessVerifier, KeyError},
     control::{InputOwner, InputStatus},
     input::{Input, InputCommand, MAX_INPUT_JSON_BYTES},
 };
@@ -105,10 +105,16 @@ struct DesktopState {
     viewers: HashMap<(DeviceId, Uuid, Uuid), usize>,
 }
 
+struct RequestIdentity {
+    principal: Principal,
+    email: Option<String>,
+    access_expiry: Option<(u64, Instant)>,
+}
+
 struct OriginState {
     public_origin: String,
     content_security_policy: HeaderValue,
-    access: AccessKeyCache,
+    access: Option<AccessKeyCache>,
     web: web::WebAssets,
     desktop: Mutex<DesktopState>,
     control_queue: OnceLock<mpsc::Sender<QueuedControl>>,
@@ -127,7 +133,7 @@ impl RemoteOrigin {
     /// without a trailing slash. Forwarded Host and Origin never configure it.
     pub fn new(
         public_origin: &str,
-        verifier: AccessVerifier,
+        verifier: impl Into<Option<AccessVerifier>>,
         device_lifetime: Duration,
     ) -> Option<Self> {
         let parsed = Url::parse(public_origin).ok()?;
@@ -141,7 +147,7 @@ impl RemoteOrigin {
         Some(Self(Arc::new(OriginState {
             public_origin: public_origin.into(),
             content_security_policy,
-            access: AccessKeyCache::new(verifier).ok()?,
+            access: verifier.into().map(AccessKeyCache::new).transpose().ok()?,
             web: web::WebAssets::default(),
             desktop: Mutex::new(DesktopState {
                 authority: Authority::new(device_lifetime),
@@ -162,11 +168,15 @@ impl RemoteOrigin {
     /// Open the existing device store for this Access application.
     pub fn persistent(
         public_origin: &str,
-        verifier: AccessVerifier,
+        verifier: impl Into<Option<AccessVerifier>>,
         device_lifetime: Duration,
         grants: &FilePath,
     ) -> io::Result<Self> {
-        let binding = verifier.grant_binding(public_origin);
+        let verifier = verifier.into();
+        let binding = match &verifier {
+            Some(access) => access.grant_binding(public_origin),
+            None => crate::digest(&format!("con-device-pairing-v1:{public_origin}")),
+        };
         let origin = Self::new(public_origin, verifier, device_lifetime)
             .ok_or_else(|| io::Error::other("Could not initialize remote access"))?;
         origin
@@ -189,7 +199,9 @@ impl RemoteOrigin {
     /// Use a fixed trusted set for isolated hosts and deterministic tests.
     /// Expired or invalid fixed sets fail closed without a network request.
     pub fn replace_access_keys(&self, bytes: Vec<u8>, expires: Instant) {
-        self.0.access.set_fixed(&bytes, expires);
+        if let Some(access) = &self.0.access {
+            access.set_fixed(&bytes, expires);
+        }
     }
 
     pub fn begin_pairing(
@@ -412,19 +424,31 @@ impl RemoteOrigin {
             .await
     }
 
-    async fn assertion(
-        &self,
-        headers: &HeaderMap,
-    ) -> Result<(VerifiedAssertion, Instant), StatusCode> {
+    async fn assertion(&self, headers: &HeaderMap) -> Result<RequestIdentity, StatusCode> {
         if single_header(headers, header::ORIGIN.as_str()) != Some(&self.0.public_origin) {
             return Err(StatusCode::FORBIDDEN);
         }
+        let Some(access) = &self.0.access else {
+            // The device cookie authenticates this request. No forwarded header identifies a user.
+            return Ok(RequestIdentity {
+                principal: Principal {
+                    issuer: self.0.public_origin.clone(),
+                    subject: "paired-device".into(),
+                },
+                email: None,
+                access_expiry: None,
+            });
+        };
         let assertion =
             single_header(headers, "cf-access-jwt-assertion").ok_or(StatusCode::UNAUTHORIZED)?;
-        self.0
-            .access
+        access
             .authenticate(assertion)
             .await
+            .map(|(verified, keys)| RequestIdentity {
+                principal: verified.principal,
+                email: verified.email,
+                access_expiry: Some((verified.expires_unix_seconds, keys)),
+            })
             .map_err(|error| match error {
                 KeyError::InvalidAssertion => StatusCode::UNAUTHORIZED,
                 KeyError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
@@ -443,7 +467,7 @@ impl RemoteOrigin {
             Instant,
         ) -> Result<R, StatusCode>,
     ) -> Result<R, StatusCode> {
-        let (assertion, _) = self.assertion(headers).await?;
+        let assertion = self.assertion(headers).await?;
         let credential = device_cookie(headers).ok_or(StatusCode::UNAUTHORIZED)?;
         self.authorized_device(credential, &assertion.principal, surface, operation)
     }
@@ -465,7 +489,7 @@ impl RemoteOrigin {
         let Some(queue) = self.0.control_queue.get() else {
             return self.authorized(headers, surface, operation).await;
         };
-        let (assertion, keys_expire) = self.assertion(headers).await?;
+        let assertion = self.assertion(headers).await?;
         let credential = device_cookie(headers)
             .ok_or(StatusCode::UNAUTHORIZED)?
             .to_owned();
@@ -494,11 +518,13 @@ impl RemoteOrigin {
                             .duration_since(UNIX_EPOCH)
                             .unwrap_or_default()
                             .as_secs();
-                        if unix_now >= assertion.expires_unix_seconds {
-                            return Err(StatusCode::UNAUTHORIZED);
-                        }
-                        if now >= keys_expire {
-                            return Err(StatusCode::SERVICE_UNAVAILABLE);
+                        if let Some((expires, keys_expire)) = assertion.access_expiry {
+                            if unix_now >= expires {
+                                return Err(StatusCode::UNAUTHORIZED);
+                            }
+                            if now >= keys_expire {
+                                return Err(StatusCode::SERVICE_UNAVAILABLE);
+                            }
                         }
                         operation(authority, staging, target, device, now)
                     },
@@ -620,11 +646,14 @@ async fn pair(
     headers: HeaderMap,
     Json(request): Json<PairRequest>,
 ) -> Result<Response, StatusCode> {
-    let (assertion, _) = origin.assertion(&headers).await?;
+    let assertion = origin.assertion(&headers).await?;
     let mut desktop = origin.0.desktop.lock().expect("remote desktop state");
     let now = Instant::now();
     let (device, credential) = if let Some(proof) = request.proof {
-        let email = assertion.email.as_deref().ok_or(StatusCode::FORBIDDEN)?;
+        let email = assertion.email.as_deref();
+        if origin.0.access.is_some() && email.is_none() {
+            return Err(StatusCode::FORBIDDEN);
+        }
         match desktop
             .authority
             .claim_pairing(&request.code, &proof, &assertion.principal, email, now)

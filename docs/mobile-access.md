@@ -20,32 +20,24 @@ npx skills add nowledge-co/con-terminal --skill con-mobile-access
 Use a hostname in a domain you manage through Cloudflare, such as
 `mobile.example.com`.
 
-1. Create a self-hosted Cloudflare Access application for the entire hostname.
-   Add an **Allow** policy limited to the accounts that should be able to sign
-   in. Set up this policy before publishing the Tunnel route.
-   [Cloudflare Access setup](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/).
-2. Run the Cloudflare Tunnel connector on the same computer as con. Add a
-   published application route for that hostname with
-   `http://127.0.0.1:7846` as its service URL.
+1. Run the Cloudflare Tunnel connector on the computer running con. Route your
+   public HTTPS hostname to `http://127.0.0.1:7846`.
    [Cloudflare Tunnel setup](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/).
-3. Open **Settings → General → Mobile Access** in con, fill in the fields
-   below, then save. Open a pairing sheet to start the local listener when
-   you are ready to connect.
+2. Open **Settings → General → Mobile Access**, enter the **Public URL**, and save.
+   A visitor to that URL can load the pairing page. Viewing terminals requires
+   a one-use invitation and approval on your desktop.
 
-| Setting | What to enter |
-| --- | --- |
-| Public URL | The HTTPS origin for your hostname, such as `https://mobile.example.com` |
-| Access Team | Your team name or the team domain copied from Access, such as `example-team.cloudflareaccess.com` |
-| Application Audience | The **AUD** tag from the self-hosted Access application |
-| Local Port | The service port from the Tunnel route, `7846` in this example |
+**Advanced settings** contains the local port and optional Cloudflare Access
+settings. If you already protect this hostname with Access, enter both its
+team domain and the self-hosted application's AUD tag to have con verify the
+signed account identity as well. Existing configured installations keep this check.
 
 ## Pair a device
 
 1. On the desktop, open the **Workspace** menu and choose **Pair Phone (View Only)…**
    or **Pair Phone (Control)…**. Settings → General → Mobile Access also offers a view-only pairing button after the connection settings are saved.
-2. Scan the QR code or use **Copy link** to open it on your device. Sign in
-   through Access and choose **Pair this device**.
-3. Check the account shown on the desktop and compare the six-digit code on
+2. Scan the QR code or use **Copy link** to open it on your device. If prompted by Access, sign in. Choose **Pair this device**.
+3. Compare the six-digit code on
    both screens. Choose **Allow** when they match. Closing the desktop prompt
    cancels a pending invitation.
 

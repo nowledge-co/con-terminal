@@ -23,28 +23,24 @@ and [Tunnel guide](https://developers.cloudflare.com/cloudflare-one/networks/con
 
 ## Set up the route
 
-1. Protect the entire hostname with a self-hosted Access application. Use a
-   narrow Allow policy for the account or group the user selected. Record the
-   Access team name and application AUD.
-2. Run the `cloudflared` connector on the same machine as con. Point the
-   published hostname to `http://127.0.0.1:7846`, or the user's chosen local
-   port. Publish the route only after the Access policy is in place. Avoid
-   replacing existing DNS or routes without the user's direction.
-3. In con paste the **Public URL**, **Access Team** (the team name or team domain
-   copied from Access), **Application Audience**, and **Local Port**.
-   Save. Keep the hostname and port consistent with the route.
-4. Check the public URL from a signed-out browser. Expect an Access login
-   or rejection. The con listener starts when you open pairing on the desktop.
+1. Run the connector on the desktop. Point the published HTTPS hostname to
+   `http://127.0.0.1:7846`. Preserve existing DNS, routes and Access policies.
+2. Enter the Public URL in Mobile Access and save. If the user has configured
+   Cloudflare Access, enter its team domain and AUD under Advanced settings.
+   A new Tunnel-only setup requires neither field.
+3. Start pairing to bring up the listener. A signed-out browser can see the
+   pairing page, or the Access login if that policy is configured. Terminal
+   data requires an approved device in both configurations.
 
 ## Pair and confirm
 
 On desktop, choose **Pair Phone (View Only)…** from the command palette to
 start the listener and open the pairing sheet. Use **Pair Phone (Control)…**
 when the user wants remote input. Scan the QR code with the phone, complete
-the Access login, then choose **Pair this device**.
+any configured Access login, then choose **Pair this device**.
 
 Compare the six-digit code on both screens. Approve on the desktop only after
-checking the matching code and verified account. Open a disposable terminal
+checking the matching code and, if present, verified account. Open a disposable terminal
 and check that output updates. For a control pairing, choose **Take control**
 on the phone and send a harmless test command to that terminal. Confirm that
 desktop input takes control back.

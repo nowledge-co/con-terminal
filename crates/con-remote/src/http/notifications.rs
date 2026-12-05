@@ -85,7 +85,7 @@ impl RemoteOrigin {
         headers: &HeaderMap,
         operation: impl FnOnce(&mut DesktopState, DeviceId) -> R,
     ) -> Result<R, StatusCode> {
-        let (assertion, _) = self.assertion(headers).await?;
+        let assertion = self.assertion(headers).await?;
         let cookie = device_cookie(headers).ok_or(StatusCode::UNAUTHORIZED)?;
         let mut desktop = self.0.desktop.lock().expect("remote desktop state");
         let device = desktop

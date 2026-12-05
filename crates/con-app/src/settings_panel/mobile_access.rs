@@ -6,6 +6,7 @@ use gpui_component::link::Link;
 const SETUP_GUIDE: &str = "https://con.nowledge.co/docs/mobile-access/";
 
 pub(super) struct MobileAccessFields {
+    show_advanced: bool,
     origin: Entity<InputState>,
     team: Entity<InputState>,
     audience: Entity<InputState>,
@@ -23,6 +24,7 @@ impl MobileAccessFields {
             })
         };
         Self {
+            show_advanced: !settings.access_team.is_empty() || !settings.access_audience.is_empty(),
             origin: input(&settings.origin, "https://mobile.example.com"),
             team: input(&settings.access_team, "example-team.cloudflareaccess.com"),
             audience: input(&settings.access_audience, "Application AUD tag"),
@@ -99,16 +101,17 @@ impl SettingsPanel {
                 .child(div().flex().flex_col().gap(px(5.))
                     .px(rems(1.0)).pt(rems(0.75))
                     .child(div().text_sm().text_color(theme.muted_foreground)
-                        .child("Save your protected URL to pair a phone. For keyboard control, choose Pair Phone (Control) in the Workspace menu."))
+                        .child("Enter your Tunnel URL, then scan a pairing code and approve the phone here."))
                     .child(Link::new("mobile-access-guide").href(SETUP_GUIDE)
                         .text_xs().child("Set up Mobile Access")))
                 .child(div().px(rems(1.)).py(px(6.)).child(Button::new("mobile-pair-view")
                     .dialog_secondary(cx).label("Pair Phone (View Only)…").disabled(!can_pair)
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(PairPhoneRequested)))))
                 .child(row_field("Public URL", &fields.origin, compact))
-                .child(row_field("Access Team", &fields.team, compact))
+                .child(div().px(rems(1.)).child(Button::new("mobile-advanced").ghost().small().label(if fields.show_advanced { "Hide advanced settings" } else { "Advanced settings…" }).on_click(cx.listener(|this, _, _, cx| { if let Some(fields) = this.mobile_access_fields.as_mut() { fields.show_advanced = !fields.show_advanced; } cx.notify(); }))))
+                .when(fields.show_advanced, |card| card.child(row_field("Access team domain (optional)", &fields.team, compact))
                 .child(row_field("Application Audience", &fields.audience, compact))
-                .child(row_input_with_hint("Local Port", "Use this port in your Tunnel’s loopback service URL.", &fields.port, theme, compact))
+                .child(row_input_with_hint("Local Port", "Use this port in your Tunnel’s loopback service URL.", &fields.port, theme, compact)))
                 .child(toggle_row(
                     "Reconnect on Launch",
                     "Let approved phones reconnect when con opens.",

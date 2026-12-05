@@ -1100,7 +1100,7 @@ async fn a_signed_phone_claim_requires_desktop_approval_and_the_original_browser
     assert!(!reply.headers().contains_key(header::SET_COOKIE));
     let response: Value = reply.json().await.unwrap();
     let request = host.pending_pairing(offer.id).unwrap();
-    assert_eq!(request.email, "person@example.test");
+    assert_eq!(request.email.as_deref(), Some("person@example.test"));
     assert_eq!(
         request.confirmation,
         response["confirmation"].as_str().unwrap()
@@ -1443,6 +1443,58 @@ async fn approved_browser_reconnects_after_restart_until_the_device_is_revoked()
         StatusCode::UNAUTHORIZED
     );
     assert!(host.paired_devices().is_empty());
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn tunnel_alone_requires_approved_browser_for_workspace_access() {
+    let host = RemoteOrigin::new(ORIGIN, None, Duration::from_mins(10)).unwrap();
+    let offer = host.offer_pairing(Scope::Host, Capability::View).unwrap();
+    let listener = RemoteOrigin::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let server = tokio::spawn(host.clone().serve(listener, async move {
+        let _ = stopped.await;
+    }));
+    let client = Client::builder().no_proxy().build().unwrap();
+    let post = |path: &str| {
+        client
+            .post(format!("http://{addr}/api/{path}"))
+            .header(header::ORIGIN, ORIGIN)
+    };
+    let proof = "A".repeat(43);
+    let claim =
+        |proof: &str| post("pair").json(&json!({"code": offer.code.expose(), "proof": proof}));
+    assert_eq!(
+        post("workspace").send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let waiting = claim(&proof).send().await.unwrap();
+    assert_eq!(waiting.status(), StatusCode::ACCEPTED);
+    assert!(!waiting.headers().contains_key(header::SET_COOKIE));
+    assert!(host.pending_pairing(offer.id).unwrap().email.is_none());
+    assert!(host.resolve_pairing(offer.id, true));
+    assert_eq!(
+        claim(&"B".repeat(43)).send().await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+    let reply = claim(&proof).send().await.unwrap();
+    assert_eq!(reply.status(), StatusCode::OK);
+    let cookie = reply.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    let workspace = || post("workspace").header(header::COOKIE, cookie);
+    assert_eq!(workspace().send().await.unwrap().status(), StatusCode::OK);
+    let device = host.paired_devices().pop().unwrap();
+    assert!(host.revoke(device.id).unwrap());
+    assert_eq!(
+        workspace().send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 }

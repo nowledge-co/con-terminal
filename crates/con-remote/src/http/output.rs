@@ -172,17 +172,20 @@ async fn start(
     headers: &HeaderMap,
     subscription: Subscription,
 ) -> Result<SubscriptionState, StatusCode> {
-    let (assertion, keys_expire) = origin.assertion(headers).await?;
-    let max_lifetime = Duration::from_secs(assertion.expires_unix_seconds).saturating_sub(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default(),
-    );
-    if max_lifetime.is_zero() {
-        return Err(StatusCode::UNAUTHORIZED);
+    let assertion = origin.assertion(headers).await?;
+    let mut expires = tokio::time::Instant::now() + STREAM_LIFETIME;
+    if let Some((jwt_expiry, keys_expire)) = assertion.access_expiry {
+        let max_lifetime = Duration::from_secs(jwt_expiry).saturating_sub(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default(),
+        );
+        if max_lifetime.is_zero() {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+        expires = (tokio::time::Instant::now() + max_lifetime.min(STREAM_LIFETIME))
+            .min(keys_expire.into());
     }
-    let expires =
-        (tokio::time::Instant::now() + max_lifetime.min(STREAM_LIFETIME)).min(keys_expire.into());
     let credential = device_cookie(headers).ok_or(StatusCode::UNAUTHORIZED)?;
     let origin_changed = origin.0.output_changed.subscribe();
     let (device, output) = {

@@ -103,7 +103,7 @@ pub struct PairingOffer {
 #[derive(Clone)]
 pub struct PairingRequest {
     pub id: Uuid,
-    pub email: String,
+    pub email: Option<String>,
     pub confirmation: String,
     pub scope: Scope,
     pub capability: Capability,
@@ -242,7 +242,7 @@ impl Authority {
         code: &str,
         proof: &str,
         principal: &Principal,
-        email: &str,
+        email: Option<&str>,
         now: Instant,
     ) -> io::Result<Option<ClaimResult>> {
         let Some(pairing) = self.pairing.as_mut() else {
@@ -263,7 +263,7 @@ impl Authority {
             DeviceClaim {
                 request: PairingRequest {
                     id,
-                    email: email.into(),
+                    email: email.map(str::to_owned),
                     confirmation: format!("{:06}", value % 1_000_000),
                     scope: pairing.scope,
                     capability: pairing.capability,
@@ -355,7 +355,7 @@ impl Authority {
         let pairing = self.pairing.as_ref().expect("validated pending pairing");
         let (email, confirmation) = match &pairing.approval {
             PairingApproval::Desktop(Some(claim)) => (
-                Some(claim.request.email.clone()),
+                claim.request.email.clone(),
                 Some(claim.request.confirmation.clone()),
             ),
             _ => (None, None),
@@ -609,7 +609,7 @@ mod tests {
                     third.code.expose(),
                     proof.expose(),
                     &account,
-                    "phone@example.test",
+                    Some("phone@example.test"),
                     now
                 )
                 .unwrap(),
@@ -623,7 +623,7 @@ mod tests {
                     third.code.expose(),
                     proof.expose(),
                     &account,
-                    "phone@example.test",
+                    Some("phone@example.test"),
                     now
                 )
                 .unwrap(),
