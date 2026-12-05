@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.199` - 2026-12-05
+
+### Changed
+
+- **Mobile Access.** Use Settings on your computer to pair a phone browser with view or control access. For the native companion, choose iOS or Android and scan a separate download code on your phone. _(PR [#594](https://github.com/nowledge-co/con-terminal/pull/594) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.198` - 2026-12-05
 
 ### Changed
