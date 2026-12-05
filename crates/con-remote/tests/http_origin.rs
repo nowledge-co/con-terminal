@@ -1380,6 +1380,54 @@ async fn a_signed_phone_claim_requires_desktop_approval_and_the_original_browser
             .status(),
         StatusCode::FORBIDDEN
     );
+    let withdraw = |code: &str, proof: &str| {
+        client
+            .delete(format!("http://{address}/api/pair"))
+            .header(header::ORIGIN, ORIGIN)
+            .header(
+                "cf-access-jwt-assertion",
+                fixture["browser"].as_str().unwrap(),
+            )
+            .json(&json!({ "code": code, "proof": proof }))
+    };
+    for claimed in [false, true] {
+        let invitation = host.offer_pairing(Scope::Host, Capability::View).unwrap();
+        let code = invitation.code.expose();
+        if claimed {
+            assert_eq!(
+                attempt("browser", code, Some(&proof))
+                    .send()
+                    .await
+                    .unwrap()
+                    .status(),
+                StatusCode::ACCEPTED
+            );
+            assert_eq!(
+                withdraw(code, &"a".repeat(43))
+                    .send()
+                    .await
+                    .unwrap()
+                    .status(),
+                StatusCode::NO_CONTENT
+            );
+            assert!(host.resolve_pairing(invitation.id, true));
+        }
+        for _ in 0..2 {
+            assert_eq!(
+                withdraw(code, &proof).send().await.unwrap().status(),
+                StatusCode::NO_CONTENT
+            );
+        }
+        assert!(!host.pairing_is_current(invitation.id));
+        assert_eq!(
+            attempt("browser", code, Some(&proof))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+    }
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 }

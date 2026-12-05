@@ -15,7 +15,7 @@ const ui = Object.fromEntries([
   "appearance", "editable-draft", "draft-editor", "write-draft", "insert-draft",
   "input", "toggle-keyboard", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
-  "pair-confirmation", "pair-number", "pair-cancel",
+  "pair-confirmation", "pair-number", "pair-cancel", "pair-entry", "pair-host", "pair-spoken", "pair-sessions", "pair-another",
   "choose-image", "image-file",
   "return-terminal", "open-settings", "mobile-settings", "keyboard-visibility",
   "current-panes", "pane-switcher", "pane-switcher-context", "pane-previews",
@@ -83,15 +83,17 @@ if (fragment.has("pair") || fragment.has("ticket") || fragment.has("challenge"))
   history.replaceState(null, "", location.pathname + location.search + mode);
 }
 const notifications = bindNotifications(ui.notifications, ui["notifications-toggle"], ui["notifications-detail"], fragment);
+// Opening a second QR invitation in the same tab can be a fragment-only navigation.
+window.addEventListener("hashchange", () => {
+  if (new URLSearchParams(location.hash.slice(1)).has("pair")) location.reload();
+});
 const pairingCode = fragment.get("pair");
 let selectedId = fragment.get("surface");
 let showingInvitation = Boolean(pairingCode);
 let pairRequest;
 let browserClaim;
-if (pairingCode) {
-  ui.code.value = pairingCode;
-  ui["pair-cancel"].hidden = false;
-}
+let invitation = /^[A-Za-z0-9_-]{43}$/.test(pairingCode ?? "") ? pairingCode : undefined;
+ui["pair-host"].textContent = location.host;
 try { selectedId ??= localStorage.getItem(storeKey); } catch { /* Storage can be disabled. */ }
 
 // WebKit can pan the visual viewport as well as shrink it when showing
@@ -1232,100 +1234,207 @@ ui["image-insert"].addEventListener("click", async () => {
     : "The image could not be queued. Try again.");
 });
 
-function showPairConfirmation(confirmation) {
-  const waiting = Boolean(confirmation);
-  ui["pair-title"].textContent = waiting ? "Confirm on your desktop" : "Connect to con";
-  ui["pair-number"].textContent = confirmation ?? "";
-  ui["pair-intro"].hidden = waiting;
-  ui["pair-form"].hidden = waiting;
-  ui["pair-confirmation"].hidden = !waiting;
+function setPairError(message = "") {
+  const error = ui["pair-error"];
+  error.hidden = !message;
+  if (error.textContent !== message) error.textContent = message;
 }
 
-function clearPairingView() {
-  showingInvitation = false;
-  ui.code.value = "";
-  showPairConfirmation();
-  ui["pair-cancel"].hidden = true;
-  ui["pair-error"].hidden = true;
-  browserClaim = undefined;
+function invitationEnded() {
+  resetPairing();
+  showingInvitation = true;
+  ui["pair-title"].textContent = "Invitation ended";
+  ui["pair-intro"].textContent = "Scan a fresh QR code from con, or paste a new link here.";
+  ui["pair-form"].hidden = true;
+  ui["pair-another"].hidden = false;
+  ui["pair-sessions"].hidden = false;
+  ui["pair-title"].focus({ preventScroll: true });
+  connection("pair", "Invitation ended");
 }
 
-ui["pair-cancel"].addEventListener("click", () => {
-  const request = pairRequest;
-  pairRequest = undefined;
-  request?.abort();
-  clearPairingView();
+function pairEntry() {
+  ui["pair-title"].textContent = "Pair with your desktop";
+  ui["pair-intro"].textContent = invitation
+    ? "Request access, then approve this phone or tablet in con."
+    : "Paste the invitation from the phone button in con.";
+  ui["pair-form"].hidden = false;
+  ui["pair-entry"].hidden = Boolean(invitation);
+  ui.code.disabled = Boolean(invitation);
   ui["pair-button"].disabled = false;
+  ui["pair-button"].textContent = "Pair this device";
+  ui["pair-confirmation"].hidden = true;
+  ui["pair-cancel"].hidden = !invitation;
+}
+
+function showPairConfirmation(number) {
+  if (!ui["pair-confirmation"].hidden && ui["pair-number"].dataset.number === number) return;
+  ui["pair-title"].textContent = "Check your desktop";
+  ui["pair-intro"].textContent = "If these digits match the ones in con, approve the request there.";
+  ui["pair-form"].hidden = true;
+  ui["pair-confirmation"].hidden = false;
+  ui["pair-number"].dataset.number = number;
+  ui["pair-number"].textContent = number.slice(0, 3) + " " + number.slice(3);
+  ui["pair-spoken"].textContent = "Confirmation code: " + [...number].join(", ");
+  ui["pair-confirmation"].focus({ preventScroll: true });
+}
+
+function resetPairing() {
+  showingInvitation = false;
+  invitation = browserClaim = undefined;
+  ui.code.value = "";
+  ui.code.removeAttribute("aria-invalid");
+  ui["pair-sessions"].hidden = ui["pair-another"].hidden = true;
+  ui["pair-number"].textContent = ui["pair-spoken"].textContent = "";
+  delete ui["pair-number"].dataset.number;
+  pairEntry();
+  setPairError();
+}
+
+async function openExistingSession() {
+  resetPairing();
+  await workspaceTask;
+  await refreshWorkspace();
+  if (!ui.workspace.hidden) ui["terminal-title"].focus({ preventScroll: true });
+  else if (!ui["pair-panel"].hidden) ui["pair-title"].focus({ preventScroll: true });
+}
+
+ui["pair-another"].addEventListener("click", () => {
+  resetPairing();
+  showingInvitation = true;
+  connection("pair", "Pairing required");
+  ui.code.focus();
+});
+ui["pair-sessions"].addEventListener("click", openExistingSession);
+ui["pair-cancel"].addEventListener("click", () => {
+  const claim = browserClaim;
+  pairRequest?.abort();
+  pairRequest = undefined;
+  // Cancel only this browser's claim. A dropped cancellation still expires on the desktop.
+  if (claim) void fetch("/api/pair", {
+    method: "DELETE", credentials: "same-origin", redirect: "error", keepalive: true,
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(claim),
+  }).catch(() => {});
+  resetPairing();
+  ui["pair-title"].focus({ preventScroll: true });
+  connection("pair", "Pairing cancelled");
   void refreshWorkspace();
+});
+
+function invitationCode(value) {
+  const text = value.trim();
+  if (/^[A-Za-z0-9_-]{43}$/.test(text)) return text;
+  try {
+    const url = new URL(text);
+    if (url.origin !== location.origin || url.username || url.password || url.pathname !== "/") return;
+    const code = new URLSearchParams(url.hash.slice(1)).get("pair");
+    if (/^[A-Za-z0-9_-]{43}$/.test(code ?? "")) return code;
+  } catch { /* Incomplete link or code. */ }
+}
+
+ui.code.addEventListener("input", () => {
+  ui.code.removeAttribute("aria-invalid");
+  setPairError();
 });
 
 ui["pair-form"].addEventListener("submit", async event => {
   event.preventDefault();
   if (pairRequest) return;
+  const code = invitation ?? invitationCode(ui.code.value);
+  if (!code) {
+    ui.code.setAttribute("aria-invalid", "true");
+    setPairError("Paste the full pairing link or invitation code for this desktop.");
+    ui.code.focus();
+    return;
+  }
+  if (browserClaim?.code !== code) {
+    const entropy = crypto.getRandomValues(new Uint8Array(32));
+    const proof = btoa(String.fromCharCode(...entropy)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    browserClaim = { code, proof };
+  }
+  // Keep the secret out of the rendered UI after accepting a pasted invitation.
+  invitation = code;
+  ui.code.value = "";
+  pairEntry();
   const request = new AbortController();
   pairRequest = request;
   showingInvitation = true;
+  ui["pair-sessions"].hidden = true;
   ui["pair-button"].disabled = true;
-  ui["pair-error"].hidden = true;
-  ui["pair-cancel"].hidden = false;
+  ui["pair-button"].textContent = "Requesting access…";
+  setPairError();
+  const body = JSON.stringify(browserClaim);
   const deadline = setTimeout(() => request.abort(), 125_000);
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  let backoff = 1000;
   try {
-    const code = ui.code.value.trim();
-    if (browserClaim?.code !== code) {
-      const entropy = crypto.getRandomValues(new Uint8Array(32));
-      const proof = btoa(String.fromCharCode(...entropy)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-      browserClaim = { code, proof };
-    }
-    const body = JSON.stringify(browserClaim);
     while (!request.signal.aborted) {
-      const response = await fetch("/api/pair", {
-        method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
-        headers: { "Content-Type": "application/json" },
-        body,
-        signal: request.signal,
-      });
+      let response;
+      try {
+        response = await fetch("/api/pair", {
+          method: "POST", credentials: "same-origin", redirect: "manual", cache: "no-store",
+          headers: { "Content-Type": "application/json" }, body, signal: request.signal,
+        });
+      } catch {
+        request.signal.throwIfAborted();
+      }
       request.signal.throwIfAborted();
+      if (!response || response.status >= 500 || response.status === 429) {
+        connection("retry", "Reconnecting");
+        const delay = Number(response?.headers.get("Retry-After")) * 1000;
+        await wait(Math.max(backoff, Math.min(15000, delay || 0)));
+        backoff = Math.min(6000, backoff * 2);
+        continue;
+      }
+      if (response.type === "opaqueredirect" || response.status === 401) {
+        resetPairing();
+        showAccessGate();
+        return;
+      }
       if (response.status === 202) {
         const { confirmation } = await response.json();
         request.signal.throwIfAborted();
         if (typeof confirmation !== "string" || !/^\d{6}$/.test(confirmation)) throw new Error("Invalid pairing response");
+        backoff = 1000;
         showPairConfirmation(confirmation);
-        connection("pair", "Awaiting desktop");
-        await new Promise(resolve => setTimeout(resolve, 1200));
+        connection("pair", "Waiting for approval");
+        await wait(1200);
         continue;
       }
-      if (!response.ok) {
-        ui["pair-error"].textContent = response.status === 403
-          ? "Pairing ended. Copy a fresh link from the desktop to try again."
-          : "Pairing is temporarily unavailable. Try again.";
-        ui["pair-error"].hidden = false;
-        return;
+      if (response.status === 403) break;
+      if (!response.ok) throw new Error("Unexpected pairing response");
+      if (response.status !== 204) {
+        const { device_id } = await response.json();
+        request.signal.throwIfAborted();
+        if (typeof device_id !== "string" || !device_id) throw new Error("Invalid desktop response");
       }
-      clearPairingView();
+      resetPairing();
       selectedId = fragment.get("surface");
       try { localStorage.removeItem(storeKey); } catch { /* Selection was reset. */ }
+      await workspaceTask;
       await refreshWorkspace();
+      if (pairRequest === request && !ui.workspace.hidden) ui["terminal-title"].focus({ preventScroll: true });
       return;
     }
-    throw new Error("Pairing expired");
+    if (pairRequest === request) invitationEnded();
   } catch {
     if (pairRequest !== request) return;
-    ui["pair-error"].textContent = request.signal.aborted
-      ? "Pairing expired. Copy a fresh link from the desktop."
-      : "The desktop could not be reached. Try again.";
-    ui["pair-error"].hidden = false;
+    if (request.signal.aborted) invitationEnded();
+    else {
+      pairEntry();
+      setPairError("Unable to read the desktop’s response. Try pairing again.");
+      ui["pair-button"].focus({ preventScroll: true });
+      connection("pair", "Pairing interrupted");
+      return;
+    }
   } finally {
     clearTimeout(deadline);
-    if (pairRequest === request) {
-      pairRequest = undefined;
-      showPairConfirmation();
-      ui["pair-button"].disabled = false;
-      if (showingInvitation) connection("pair", "Pairing required");
-    }
+    if (pairRequest === request) pairRequest = undefined;
   }
 });
+pairEntry();
 if (showingInvitation) {
   connection("pair", "Pairing required");
+  if (!invitation) setPairError("This link is incomplete. Open a fresh invitation from con.");
 } else {
   void refreshWorkspace();
 }

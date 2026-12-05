@@ -274,17 +274,28 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .access-reload { display: grid; place-items: center; text-decoration: none; }
 .access-reload:active { filter: brightness(.9); }
 .pair #pair-error { margin: 12px 0 0; color: var(--error); font-size: 13px; }
-.pair-confirmation {
-  display: grid; gap: 14px; margin-top: 12px; color: var(--muted);
+.pair-device { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
+.pair-device .pair-mark { flex: none; margin: 0; }
+.pair-device > div { display: grid; min-width: 0; }
+.pair-device span { font-size: 12px; color: var(--muted); }
+.pair-device bdi { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+#pair-entry { display: grid; gap: 6px; }
+.pair-confirmation { margin-top: 18px; }
+#pair-number {
+  display: block; padding: 14px 6px; border-radius: 16px; text-align: center;
+  color: var(--current-ink); background: var(--current-surface); box-shadow: var(--current-edge);
+  font: 540 clamp(26px, 8vw, 36px)/1.25 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums; letter-spacing: .06em; word-spacing: .12em; white-space: nowrap;
 }
-.pair-confirmation strong {
-  display: block; text-align: center;
-  font: 620 clamp(30px, 9vw, 40px)/1.2 ui-monospace, monospace;
-  font-variant-numeric: tabular-nums; letter-spacing: .13em;
-  color: var(--ink); background: var(--fill); border-radius: var(--console-radius);
-  padding: 14px 10px;
+.pair-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pair #pair-cancel, .pair #pair-sessions { min-height: 44px; margin-top: 4px; color: var(--muted); }
+.pair :is(#pair-cancel,#pair-sessions) { width: 100%; }
+@media (max-height: 480px) and (orientation: landscape) {
+  .setup { padding-block: 12px; }
+  .setup .pair { width: min(100%, 560px); padding: 16px 22px; }
+  .pair-device { margin-bottom: 12px; }
+  .pair p { max-width: none; margin-block: 6px 12px; }
 }
-.pair #pair-cancel { margin: 10px 0 0 -12px; }
 @media (min-width: 720px) and (min-height: 540px) {
   .workspace { grid-template-columns: clamp(206px, 25vw, 278px) minmax(0, 1fr); }
   .session-list { display: block; position: static; background: var(--paper); }
@@ -1278,9 +1289,10 @@ body[data-phone-terminal] .single-surface .session .session-glyph {
   border-radius: 26px; box-shadow: var(--current-edge), 0 6px 20px -14px var(--contact);
 }
 .pair .pair-mark { border-radius: 15px; box-shadow: var(--current-edge); }
+.pair #pair-another { width: 100%; }
 .pair #code { width: 100%; padding-inline: 14px; border-radius: 14px; background: var(--base); color: var(--ink); }
-.pair :is(#pair-button,.access-reload) { min-height: 46px; border-radius: 15px; background: var(--tool-key); color: var(--current-ink); box-shadow: var(--tool-relief); }
-.pair .pair-confirmation strong { background: var(--current-surface); color: var(--current-ink); box-shadow: var(--current-edge); border-radius: 16px; }
+.pair :is(#pair-button,#pair-another,.access-reload) { min-height: 46px; border-radius: 15px; background: var(--tool-key); color: var(--current-ink); box-shadow: var(--tool-relief); }
+
 .connection:is([data-state="connecting"],[data-state="retry"]) { color: var(--muted); }
 @media (prefers-reduced-motion: no-preference) {
   .connection:is([data-state="connecting"],[data-state="retry"])::before {

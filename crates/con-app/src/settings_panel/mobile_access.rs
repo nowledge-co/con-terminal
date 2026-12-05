@@ -99,47 +99,123 @@ impl SettingsPanel {
                     .read(&saved.mobile, self.config.mobile.start_on_launch, cx)
                     .is_ok_and(|current| current == saved.mobile)
         });
-        div().flex().flex_col().gap(px(8.0))
-            .child(group_label("Mobile Access", theme))
-            .child(card(theme, self.card_opacity())
-                .child(div().flex().flex_col().gap(px(5.))
-                    .px(rems(1.0)).pt(rems(0.75))
-                    .child(div().text_sm().text_color(theme.muted_foreground)
-                        .child(if can_pair { "Choose what this phone can do. Scan its invitation, then approve it on this computer." } else { "Paste the setup prompt into your agent on this computer, or follow the guide to connect manually." }))
-                    .child(div().flex().flex_wrap().items_center().gap(px(8.))
-                        .child(div().debug_selector(|| "mobile-setup-copy".into()).child(Button::new("copy-mobile-setup").small().dialog_secondary(cx)
-                            .label(if fields.prompt_copied { "Copied · Copy again" } else { "Copy setup prompt" })
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(SETUP_PROMPT.to_owned()));
-                                if let Some(fields) = this.mobile_access_fields.as_mut() { fields.prompt_copied = true; }
-                                cx.notify();
-                            }))))
-                        .child(Link::new("mobile-access-guide").href(SETUP_GUIDE)
-                        .text_xs().child("Setup guide"))))
-                .child(row_field("Public URL", &fields.origin, compact))
-                .child(div().flex().flex_wrap().gap(px(6.)).px(rems(1.)).py(px(6.))
-                    .children([
-                        ("mobile-pair-view", "Pair to view…", con_remote::Capability::View),
-                        ("mobile-pair-control", "Pair with control…", con_remote::Capability::Control),
-                    ].map(|(id, label, capability)| div().debug_selector(move || id.into()).child(Button::new(id)
-                        .dialog_secondary(cx).label(label).disabled(!can_pair)
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(PairPhoneRequested(capability))))))))
-                .child(div().px(rems(1.)).child(Button::new("mobile-advanced").ghost().small().label(if fields.show_advanced { "Hide advanced settings" } else { "Advanced settings…" }).on_click(cx.listener(|this, _, _, cx| { if let Some(fields) = this.mobile_access_fields.as_mut() { fields.show_advanced = !fields.show_advanced; } cx.notify(); }))))
-                .when(fields.show_advanced, |card| card.child(row_field("Access team domain (optional)", &fields.team, compact))
-                .child(row_field("Application Audience", &fields.audience, compact))
-                .child(row_input_with_hint("Local Port", "Use this port in your Tunnel’s loopback service URL.", &fields.port, theme, compact)))
-                .child(toggle_row(
-                    "Reconnect on Launch",
-                    "Let approved phones reconnect when con opens.",
-                    Switch::new("mobile-start-on-launch").small()
-                        .checked(self.config.mobile.start_on_launch)
-                        .on_click(cx.listener(|this, checked: &bool, _, cx| {
-                            this.config.mobile.start_on_launch = *checked;
+        let setup = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                div().debug_selector(|| "mobile-setup-copy".into()).child(
+                    Button::new("copy-mobile-setup")
+                        .small()
+                        .dialog_secondary(cx)
+                        .label(if fields.prompt_copied {
+                            "Prompt copied"
+                        } else {
+                            "Copy setup prompt"
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                SETUP_PROMPT.to_owned(),
+                            ));
+                            if let Some(fields) = this.mobile_access_fields.as_mut() {
+                                fields.prompt_copied = true;
+                            }
                             cx.notify();
                         })),
-                    theme,
-                    compact,
-                )))
+                ),
+            )
+            .child(
+                Link::new("mobile-access-guide")
+                    .href(SETUP_GUIDE)
+                    .text_xs()
+                    .child("Setup guide"),
+            );
+        let invite = |id: &'static str, label: &'static str, capability| {
+            let button = Button::new(id).small().label(label).disabled(!can_pair);
+            let button = if capability == con_remote::Capability::View {
+                button.dialog_primary(cx)
+            } else {
+                button.dialog_secondary(cx)
+            };
+            div()
+                .debug_selector(move || id.into())
+                .child(button.on_click(cx.listener(move |_, _, _, cx| {
+                    cx.emit(MobileAccessRequested::Invite(capability))
+                })))
+        };
+        let header = div().flex().flex_col().gap(px(6.)).px(rems(1.)).pt(rems(0.85)).pb(px(8.))
+            .child(div().text_sm().font_weight(FontWeight::SEMIBOLD)
+                .child(if can_pair { "Invite a phone" } else { "Connect your computer" }))
+            .child(div().text_sm().text_color(theme.muted_foreground).child(if can_pair {
+                "View only lets the phone read terminals. Control also lets it type and create tabs or panes."
+            } else {
+                "Set up an HTTPS tunnel on this computer, then save its public URL. Your phone will use it to reach con."
+            }))
+            .when(can_pair, |row| row.child(div().flex().flex_wrap().gap(px(6.))
+                .child(invite("mobile-pair-view", "Invite to view…", con_remote::Capability::View))
+                .child(invite("mobile-pair-control", "Invite with control…", con_remote::Capability::Control))))
+            .when(!can_pair, |row| row.child(setup))
+            .when(crate::workspace::ConWorkspace::mobile_host_running(cx), |row| row.child(
+                Button::new("manage-mobile-devices").small().ghost().label("Manage paired devices…")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(MobileAccessRequested::ManageDevices)))
+            ));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(group_label("Mobile Access", theme))
+            .child(
+                card(theme, self.card_opacity())
+                    .child(header)
+                    .child(row_field("Public URL", &fields.origin, compact))
+                    .child(
+                        div().px(rems(1.)).child(
+                            Button::new("mobile-advanced")
+                                .ghost()
+                                .small()
+                                .label(if fields.show_advanced {
+                                    "Hide advanced settings"
+                                } else {
+                                    "Advanced settings…"
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if let Some(fields) = this.mobile_access_fields.as_mut() {
+                                        fields.show_advanced = !fields.show_advanced;
+                                    }
+                                    cx.notify();
+                                })),
+                        ),
+                    )
+                    .when(fields.show_advanced, |card| {
+                        card.child(row_field(
+                            "Access team domain (optional)",
+                            &fields.team,
+                            compact,
+                        ))
+                        .child(row_field("Application Audience", &fields.audience, compact))
+                        .child(row_input_with_hint(
+                            "Local Port",
+                            "Use this port in your Tunnel’s loopback service URL.",
+                            &fields.port,
+                            theme,
+                            compact,
+                        ))
+                    })
+                    .child(toggle_row(
+                        "Reconnect on Launch",
+                        "Let approved phones reconnect when con opens.",
+                        Switch::new("mobile-start-on-launch")
+                            .small()
+                            .checked(self.config.mobile.start_on_launch)
+                            .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                this.config.mobile.start_on_launch = *checked;
+                                cx.notify();
+                            })),
+                        theme,
+                        compact,
+                    )),
+            )
     }
 }
 
@@ -169,8 +245,8 @@ mod tests {
         let requested = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         view.update(|_, cx| {
             let requested = requested.clone();
-            cx.subscribe(&panel, move |_, event: &super::PairPhoneRequested, _| {
-                requested.borrow_mut().push(event.0);
+            cx.subscribe(&panel, move |_, event: &super::MobileAccessRequested, _| {
+                requested.borrow_mut().push(*event);
             })
             .detach();
         });
@@ -186,7 +262,7 @@ mod tests {
                 super::SETUP_PROMPT
             );
         });
-        click(view, "mobile-pair-control");
+        assert!(view.debug_bounds("mobile-pair-control").is_none());
         assert!(requested.borrow().is_empty());
         view.update(|window, cx| {
             panel.update(cx, |panel, cx| {
@@ -205,8 +281,8 @@ mod tests {
         assert_eq!(
             *requested.borrow(),
             [
-                con_remote::Capability::View,
-                con_remote::Capability::Control
+                super::MobileAccessRequested::Invite(con_remote::Capability::View),
+                super::MobileAccessRequested::Invite(con_remote::Capability::Control)
             ]
         );
         for width in [920., 375.] {

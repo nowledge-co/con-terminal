@@ -15,7 +15,7 @@ use con_ghostty::GhosttyTerminal;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 use con_remote::push::NoticeKind;
 use con_remote::{
-    Capability, Scope,
+    Capability,
     cloudflare::AccessVerifier,
     http::{
         RemoteOrigin, SurfaceIcon, WorkspaceLayout, WorkspacePane, WorkspaceSurface, WorkspaceTab,
@@ -455,16 +455,6 @@ impl DesktopRemote {
         }))
     }
 
-    fn pairing_link(&self, capability: Capability) -> Result<(Uuid, url::Url)> {
-        let offer = self
-            .origin
-            .offer_pairing(Scope::Host, capability)
-            .map_err(|_| anyhow::anyhow!("Could not create a pairing invitation."))?;
-        let mut link = self.app_url.clone();
-        link.set_fragment(Some(&format!("pair={}", offer.code.expose())));
-        Ok((offer.id, link))
-    }
-
     fn publish(&mut self, windows: Vec<LocalWindow>) {
         let mut live_windows = HashSet::new();
         reject_duplicate_surface_ids(&windows);
@@ -548,6 +538,22 @@ impl ConWorkspace {
         });
     }
 
+    pub(super) fn handle_mobile_access_request(
+        &mut self,
+        request: crate::settings_panel::MobileAccessRequested,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match request {
+            crate::settings_panel::MobileAccessRequested::Invite(capability) => {
+                self.pair_mobile_device(capability, window, cx)
+            }
+            crate::settings_panel::MobileAccessRequested::ManageDevices => {
+                self.open_mobile_devices(window, cx)
+            }
+        }
+    }
+
     pub(super) fn pair_mobile_device(
         &mut self,
         capability: Capability,
@@ -560,8 +566,8 @@ impl ConWorkspace {
                 .0
                 .as_ref()
                 .expect("remote host started");
-            let (id, link) = host.pairing_link(capability)?;
-            pairing::open(host.origin.clone(), id, link, capability, cx)
+            let base = host.app_url.clone();
+            pairing::open(host.origin.clone(), &base, capability, cx)
         });
         if let Err(error) = result {
             window.push_notification(
@@ -766,7 +772,7 @@ impl ConWorkspace {
         }
     }
 
-    pub(super) fn mobile_host_running(cx: &App) -> bool {
+    pub(crate) fn mobile_host_running(cx: &App) -> bool {
         cx.try_global::<MobileHost>()
             .is_some_and(|host| host.0.is_some())
     }

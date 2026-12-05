@@ -4,6 +4,14 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.198` - 2026-12-05
+
+### Changed
+
+- **Phone pairing.** Follow the invitation from your computer to your phone, compare the six digits, and approve the requested access. The phone guides keyboard and screen-reader focus through confirmation and lets you cancel a pending invitation on both devices. _(PR [#593](https://github.com/nowledge-co/con-terminal/pull/593) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile setup.** Choose view-only or control access in Settings. Copy the one-time setup prompt for your agent, or follow the guide for a temporary tunnel without a domain. _(PR [#592](https://github.com/nowledge-co/con-terminal/pull/592) by [@wey-gu](https://github.com/wey-gu))_
+- **iOS testing.** The native companion now has a public TestFlight group. Safari pairing is available while Apple reviews an external build. _(PR [#591](https://github.com/nowledge-co/con-terminal/pull/591) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.197` - 2026-12-05
 
 ### Added
