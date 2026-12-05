@@ -1115,6 +1115,12 @@ impl Render for ConWorkspace {
                 .overflow_hidden()
                 .occlude()
                 .bg(top_bar_surface_color)
+                .when(vertical_tabs_enabled, |sidebar| {
+                    sidebar.bg(crate::theme::navigation_background(
+                        theme,
+                        top_bar_surface_color,
+                    ))
+                })
                 .map(|sidebar| {
                     #[cfg(target_os = "macos")]
                     let sidebar = sidebar.pt(px(TOP_BAR_COMPACT_HEIGHT * (1.0 - caption.header)));

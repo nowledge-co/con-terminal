@@ -32,6 +32,12 @@ impl AssetSource for ConAssets {
             return Ok(None);
         }
 
+        if path == "mobile/session-panes.webp" {
+            return Ok(Some(Cow::Borrowed(include_bytes!(
+                "../../con-remote/web/session-panes.webp"
+            ))));
+        }
+
         // Try con's own icons first
         if let Some(data) = ConIcons::get(path) {
             return Ok(Some(data.data));

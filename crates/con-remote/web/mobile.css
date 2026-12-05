@@ -1225,7 +1225,8 @@ body[data-phone-terminal] .pane-preview-open > .pane-caption {
 /* One reading surface for a terminal selection; keep actions outside the text. */
 body {
   --tool-glass: linear-gradient(150deg, var(--paper), color-mix(in srgb, var(--paper) 80%, var(--tile-blue)));
-  --tool-key: linear-gradient(145deg, color-mix(in srgb, var(--accent) 85%, var(--tile-blue)), var(--accent));
+  --tool-key: linear-gradient(145deg, color-mix(in srgb, var(--paper) 42%, var(--tile-blue)), var(--tile-lilac));
+  --tool-relief: inset 0 1px var(--rim), inset 0 -1px var(--contact), 0 2px 4px -2px var(--contact);
 }
 .text-selection {
   margin: 2px; padding: 4px; border-radius: 19px;
@@ -1246,8 +1247,8 @@ body {
 .terminal .text-selection #selection-done { color: var(--accent); background: transparent; box-shadow: none; }
 body .workspace .terminal .text-selection #selection-copy:not(:disabled),
 body[data-phone-terminal] .workspace .terminal #composer #editable-draft #insert-draft:not(:disabled) {
-  padding-inline: 14px; border-radius: 15px; color: var(--on-accent);
-  background: var(--tool-key); box-shadow: var(--current-edge);
+  padding-inline: 14px; border-radius: 15px; color: var(--current-ink);
+  background: var(--tool-key); box-shadow: var(--tool-relief);
 }
 #recover-draft { color: var(--accent); }
 body[data-phone-terminal] .terminal-actions:has(.composer[data-input-open]) { padding: 4px; border-radius: 20px; }
@@ -1278,7 +1279,7 @@ body[data-phone-terminal] .single-surface .session .session-glyph {
 }
 .pair .pair-mark { border-radius: 15px; box-shadow: var(--current-edge); }
 .pair #code { width: 100%; padding-inline: 14px; border-radius: 14px; background: var(--base); color: var(--ink); }
-.pair :is(#pair-button,.access-reload) { min-height: 46px; border-radius: 15px; background: var(--tool-key); color: var(--on-accent); }
+.pair :is(#pair-button,.access-reload) { min-height: 46px; border-radius: 15px; background: var(--tool-key); color: var(--current-ink); box-shadow: var(--tool-relief); }
 .pair .pair-confirmation strong { background: var(--current-surface); color: var(--current-ink); box-shadow: var(--current-edge); border-radius: 16px; }
 .connection:is([data-state="connecting"],[data-state="retry"]) { color: var(--muted); }
 @media (prefers-reduced-motion: no-preference) {
@@ -1287,4 +1288,18 @@ body[data-phone-terminal] .single-surface .session .session-glyph {
     border-radius: 50%; background: var(--accent); animation: connection-pulse 1.6s ease-in-out infinite alternate;
   }
   @keyframes connection-pulse { to { opacity: .35; } }
+}
+
+.text-selection #selection-text:focus-visible, .pair #code:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ink) 55%, var(--tile-lilac));
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .text-selection #selection-text:focus:not(:focus-visible) { outline: none; }
+}
+body[data-phone-terminal] .terminal-actions:has(#draft-editor:focus-visible) {
+  box-shadow: var(--tool-relief), inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, var(--rim));
+}
+@media (forced-colors: active) {
+  .text-selection #selection-text:focus-visible, .pair #code:focus-visible { outline-color: Highlight; }
 }

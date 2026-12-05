@@ -258,6 +258,20 @@ pub(crate) fn current_surface(theme: &Theme, alpha: f32) -> gpui::Background {
     )
 }
 
+/// Keep the caption seam and native backing opacity continuous through the navigation column.
+pub(crate) fn navigation_background(theme: &Theme, base: gpui::Hsla) -> gpui::Background {
+    let tint = gpui::rgb(if theme.is_dark() { 0x494052 } else { 0xe4dcee });
+    let lower = base
+        .alpha(1.)
+        .blend(tint.opacity(0.46).into())
+        .alpha(base.a);
+    gpui::linear_gradient(
+        165.,
+        gpui::linear_color_stop(base, 0.),
+        gpui::linear_color_stop(lower, 1.),
+    )
+}
+
 /// Publish the complete theme once, including Con's typography and track style.
 fn apply_theme(
     mut config: Rc<ThemeConfig>,

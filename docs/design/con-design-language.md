@@ -6,6 +6,8 @@ Desktop navigation follows the mobile canvas, ink and accent palette. The termin
 
 The sidebar’s current session uses a shallow blue-to-lilac fill drawn inside the existing selection geometry. Respect a user-assigned tab color in both rail and list. Use the shared theme-relative tint for settings groups, palette input and disclosure feedback. Reserve semantic danger ink for destructive actions. Keep native terminal backing, clipping and resize timing independent of chrome materials.
 
+Start the vertical sidebar at the caption color and carry a quiet lilac tint toward its foot. Keep both gradient stops at the native backing opacity. The compact flyout uses the same tint on an opaque base. Use the larger stacked-pane illustration once in the multi-pane detail header, leaving individual rows free for their own process identities.
+
 The file tree uses the same selection material, keeping indentation and disclosure targets fixed. See [mobile materials and posture](mobile/DESIGN.md) for the phone counterpart.
 
 Place view-only phone pairing beside the saved Mobile Access configuration. Both permission levels are available in the Workspace menu and terminal context menu. Present view-only and control invitations as distinct actions with the same approval flow as the command palette.
