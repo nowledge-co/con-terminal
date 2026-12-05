@@ -387,6 +387,10 @@ impl RemoteOrigin {
                 "/api/surfaces/{id}/create",
                 post(workspace::create).layer(DefaultBodyLimit::max(128)),
             )
+            .route(
+                "/api/notifications/native",
+                post(notifications::subscribe_native).layer(DefaultBodyLimit::max(1024)),
+            )
             .route("/api/notifications/status", post(notifications::status))
             .route(
                 "/api/notifications/subscription",

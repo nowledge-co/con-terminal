@@ -1,0 +1,25 @@
+{
+  "name": "con-mobile-push",
+  "main": "worker.mjs",
+  "workers_dev": false,
+  "routes": [{ "pattern": "con-push.nowledge.co", "custom_domain": true }],
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": false },
+  "ratelimits": [
+    {
+      "name": "SOURCE_LIMIT",
+      "namespace_id": "58201",
+      "simple": { "limit": 120, "period": 60 },
+    },
+    {
+      "name": "ENROLL_LIMIT",
+      "namespace_id": "58202",
+      "simple": { "limit": 2, "period": 60 },
+    },
+    {
+      "name": "DELIVERY_LIMIT",
+      "namespace_id": "58203",
+      "simple": { "limit": 12, "period": 60 },
+    },
+  ],
+}

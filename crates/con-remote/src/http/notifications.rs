@@ -52,7 +52,7 @@ impl RemoteOrigin {
                 .authority
                 .subscriptions()
                 .filter(|(device, subscription)| {
-                    subscription.application_server_key() == sender.public_key()
+                    subscription.matches_host(sender.public_key())
                         && eligible(&desktop, *device, surface, epoch, now)
                 })
                 .map(|(device, subscription)| (device, Arc::clone(subscription)))
@@ -129,6 +129,8 @@ fn current_subscription(
 pub(super) struct NotificationStatus {
     application_server_key: Option<String>,
     subscribed: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    native: bool,
 }
 
 pub(super) async fn status(
@@ -140,10 +142,16 @@ pub(super) async fn status(
             let key = origin.0.push.get().map(PushSender::public_key);
             Json(NotificationStatus {
                 application_server_key: key.map(str::to_owned),
+                native: desktop
+                    .authority
+                    .subscription(device)
+                    .is_some_and(|s| matches!(s.as_ref(), PushSubscription::Native { .. })),
                 subscribed: desktop
                     .authority
                     .subscription(device)
-                    .is_some_and(|subscription| key == Some(subscription.application_server_key())),
+                    .is_some_and(|subscription| {
+                        key.is_some_and(|key| subscription.matches_host(key))
+                    }),
             })
         })
         .await
@@ -159,6 +167,32 @@ pub(super) async fn subscribe(
             let sender = origin.0.push.get().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
             let subscription = PushSubscription::validate(subscription, sender.public_key())
                 .ok_or(StatusCode::BAD_REQUEST)?;
+            desktop
+                .authority
+                .set_subscription(device, Some(Arc::new(subscription)))
+                .map(|()| StatusCode::NO_CONTENT)
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
+        })
+        .await?
+}
+
+#[derive(serde::Deserialize)]
+pub(super) struct NativeEnrollment {
+    ticket: String,
+}
+
+pub(super) async fn subscribe_native(
+    State(origin): State<RemoteOrigin>,
+    headers: HeaderMap,
+    Json(enrollment): Json<NativeEnrollment>,
+) -> Result<StatusCode, StatusCode> {
+    origin
+        .notification_device(&headers, |desktop, device| {
+            if origin.0.push.get().is_none() {
+                return Err(StatusCode::SERVICE_UNAVAILABLE);
+            }
+            let subscription =
+                PushSubscription::native(enrollment.ticket).ok_or(StatusCode::BAD_REQUEST)?;
             desktop
                 .authority
                 .set_subscription(device, Some(Arc::new(subscription)))

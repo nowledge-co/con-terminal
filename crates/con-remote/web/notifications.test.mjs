@@ -70,3 +70,46 @@ test("notification settings require a current browser subscription and respect e
   assert.match(detail.textContent, /Allow notifications/);
   assert.equal(button.hidden, true);
 });
+
+test("a native enrollment stays bound to the initiating browser and expires", async () => {
+  Object.defineProperty(globalThis, "navigator", { configurable:true, value:{} });
+  globalThis.window={};
+  const storage=new Map(), requests=[];
+  globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+  let handoff;
+  globalThis.location={origin:"https://desktop.example",assign:value=>{handoff=new URL(value);}};
+  let saved=false;
+  globalThis.fetch=async(path,options)=>{
+    requests.push(path);
+    if (path.endsWith("status")) return Response.json({application_server_key:"BP8",native:saved});
+    if (path.endsWith("native")) {
+      assert.deepEqual(JSON.parse(options.body),{ticket:"T".repeat(192)});saved=true;
+    }
+    if (options.method==="DELETE") saved=false;
+    return new Response(null,{status:204});
+  };
+  let click;
+  const button={addEventListener:(_,fn)=>click=fn},panel={},detail={};
+  async function enter(extra) {
+    const fragment = new URLSearchParams({ios:"1",...extra});
+    const settings=bindNotifications(panel,button,detail,fragment);
+    await settings.prepare();
+    assert.equal(fragment.has("ticket"),false);
+  }
+  const ticket="T".repeat(192);
+  await enter({challenge:crypto.randomUUID(),ticket});
+  assert.equal(requests.includes("/api/notifications/native"),false);
+  await click();
+  assert.equal(handoff.searchParams.get("origin"),location.origin);
+  const challenge=handoff.searchParams.get("challenge");
+  await enter({challenge,ticket});
+  assert.equal(button.textContent,"Turn off");
+  assert.equal(storage.size,0);
+  await click();
+  assert.equal(saved,false);
+  await enter({challenge,ticket});
+  assert.equal(saved,false);
+  storage.set("con.native-push.pending",JSON.stringify({nonce:challenge,expires:Date.now()-1}));
+  await enter({challenge,ticket});
+  assert.equal(saved,false);
+});

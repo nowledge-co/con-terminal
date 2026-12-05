@@ -1252,6 +1252,45 @@ async fn a_signed_phone_claim_requires_desktop_approval_and_the_original_browser
             StatusCode::NO_CONTENT
         );
     }
+    let native =
+        |principal, pairing| notifications(reqwest::Method::POST, "native", principal, pairing);
+    let ticket = json!({"ticket":"x".repeat(200)});
+    assert_eq!(
+        native("other", &approved)
+            .json(&ticket)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        native("browser", &approved)
+            .json(&json!({"ticket":"invalid"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        native("browser", &approved)
+            .json(&ticket)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    let state = status("browser", &approved)
+        .send()
+        .await
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+    assert_eq!(state["native"], true);
+    assert!(state.get("ticket").is_none());
     assert!(host.revoke(first.id).unwrap());
     assert_eq!(
         host.paired_devices()

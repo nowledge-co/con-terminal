@@ -9,8 +9,14 @@ function request(path, method = "POST", body) {
   });
 }
 
-export function bindNotifications(panel, button, detail) {
+export function bindNotifications(panel, button, detail, fragment = new URLSearchParams()) {
   const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const native = fragment.get("ios") === "1";
+  const pendingKey = "con.native-push.pending";
+  let ticket = native ? fragment.get("ticket") : null;
+  const nonce = fragment.get("challenge");
+  fragment.delete("ticket");
+  fragment.delete("challenge");
   let registration;
   let key;
   let subscribed = false;
@@ -29,6 +35,26 @@ export function bindNotifications(panel, button, detail) {
       const status = await response.json();
       if (generation !== attempt || !status.application_server_key) return;
       panel.hidden = false;
+      if (native) {
+        subscribed = Boolean(status.native);
+        if (ticket) {
+          // Only this browser's recent, explicit opt-in can complete enrollment.
+          // A link received from someone else's phone must never subscribe their device.
+          let pending;
+          try { pending = JSON.parse(localStorage.getItem(pendingKey)); } catch {}
+          if (pending?.nonce === nonce && pending.expires > Date.now()) {
+            const response = await request("/native", "POST", { ticket });
+            if (attempt !== generation) return;
+            if (!response.ok) throw new Error();
+            subscribed = true;
+            localStorage.removeItem(pendingKey);
+          }
+          ticket = null;
+        }
+        button.hidden = false;
+        render(subscribed ? "On for this iPhone or iPad" : "Receive alerts from this desktop");
+        return;
+      }
       if (!supported) {
         detail.textContent = /iPhone|iPad|iPod/.test(navigator.userAgent)
           || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
@@ -64,7 +90,7 @@ export function bindNotifications(panel, button, detail) {
   }
 
   button.addEventListener("click", async () => {
-    if (!registration || !key) return;
+    if (!native && (!registration || !key)) return;
     const attempt = generation;
     button.disabled = true;
     try {
@@ -74,7 +100,16 @@ export function bindNotifications(panel, button, detail) {
         // Removing the host grant is authoritative. A failed local cleanup
         // can reuse the same browser subscription next time the user opts in.
         if (attempt === generation) subscribed = false;
-        try { await (await registration.pushManager.getSubscription())?.unsubscribe(); } catch {}
+        if (registration) try { await (await registration.pushManager.getSubscription())?.unsubscribe(); } catch {}
+      } else if (native) {
+        const nonce = crypto.randomUUID();
+        localStorage.setItem(pendingKey, JSON.stringify({nonce, expires:Date.now()+10*60_000}));
+        const enroll = new URL("con-mobile://notifications");
+        enroll.searchParams.set("origin", location.origin);
+        enroll.searchParams.set("challenge", nonce);
+        location.assign(enroll.href);
+        render("Continue in the con app to enable alerts.");
+        return;
       } else {
         // Invoke subscribe in the click handler before any await, as required
         // by WebKit's user activation policy.
@@ -90,7 +125,7 @@ export function bindNotifications(panel, button, detail) {
       if (attempt === generation) render();
     } catch {
       if (attempt === generation) {
-        render(Notification.permission === "denied"
+        render(!native && Notification.permission === "denied"
           ? "Allow notifications in your browser or device settings."
           : "Could not change notifications. Try again.");
       }
