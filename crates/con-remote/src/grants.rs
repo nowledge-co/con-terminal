@@ -28,13 +28,7 @@ pub(super) struct Record {
     pub issued: u64,
     pub expires: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    subscription: Option<StoredSubscription>,
-}
-
-#[derive(Deserialize, Serialize)]
-struct StoredSubscription {
-    application_server_key: String,
-    endpoint: webpush::Subscription,
+    subscription: Option<PushSubscription>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -136,12 +130,7 @@ impl GrantStore {
                             persisted_times: Some((record.issued, record.expires)),
                             subscription: record
                                 .subscription
-                                .and_then(|saved| {
-                                    PushSubscription::validate(
-                                        saved.endpoint,
-                                        &saved.application_server_key,
-                                    )
-                                })
+                                .and_then(PushSubscription::valid)
                                 .map(Arc::new),
                         },
                     )
@@ -169,13 +158,7 @@ impl GrantStore {
                     confirmation: device.confirmation.clone(),
                     issued,
                     expires,
-                    subscription: device
-                        .subscription
-                        .as_deref()
-                        .map(|value| StoredSubscription {
-                            application_server_key: value.application_server_key().into(),
-                            endpoint: value.raw().clone(),
-                        }),
+                    subscription: device.subscription.as_deref().cloned(),
                 })
             })
             .collect();

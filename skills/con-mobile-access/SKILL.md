@@ -15,7 +15,7 @@ and [Tunnel guide](https://developers.cloudflare.com/cloudflare-one/networks/con
 - Check that the desktop build shows **Settings → General → Mobile Access**.
   Keep the running instance and its workspace intact.
 - Use the user's intended hostname, Access identity, and existing connector
-  when known. Inspect existing DNS, routes, and Access apps before creating
+  when known. For restart recovery, check the connector is installed as an OS service and that con has Reconnect on Launch enabled. Inspect existing DNS, routes, and Access apps before creating
   resources. Ask only for missing decisions or access. Use an authenticated
   dashboard or a scoped account credential from the local secret store.
 - Keep account tokens, tunnel installation commands containing credentials,
@@ -46,7 +46,7 @@ on the phone and send a harmless test command to that terminal. Confirm that
 desktop input takes control back.
 
 For optional alerts, use **Sessions → Mobile settings → Notifications**.
-On iPhone or iPad first open con from its Home Screen shortcut.
+For the iOS companion, enable notifications inside the paired session and complete the Apple permission and enrollment prompts. In Safari, first open con from its Home Screen shortcut.
 
 ## Find the failing layer
 

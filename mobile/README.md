@@ -2,7 +2,7 @@
 
 The desktop serves con’s mobile UI and its matching Ghostty WASM engine. These companions remember a desktop address and present that HTTPS session through Safari Services on iOS or a browser Custom Tab on Android. Authentication, private pairing cookies, file selection and terminal input stay in the browser surface. Only the origin is saved in the launcher. A fresh browser session can require a fresh desktop invitation.
 
-On iPhone or iPad, scan the desktop QR code or paste the invitation. On Android, paste it or share the link to con, then tap Connect. For iOS web push, keep using the standalone Home Screen web app. The companion does not register for APNs.
+On iPhone or iPad, scan the desktop QR code or paste the invitation. On Android, paste it or share the link to con, then tap Connect. For native iOS alerts, open a paired desktop in the companion and choose **Settings → Notifications → Turn on**. Confirm the desktop in the app and allow notifications. con verifies this phone through Apple before saving its delivery permission on that desktop. Tapping an activity alert opens the corresponding terminal after authentication. Turn alerts off in the same desktop settings or revoke the phone from con. Home Screen installations can use Web Push independently.
 
 ## Build
 

@@ -22,7 +22,7 @@ const ui = Object.fromEntries([
   "notifications", "notifications-toggle", "notifications-detail",
   "image-preview", "image-thumb", "image-name", "image-size", "image-insert", "image-remove",
 ].map(id => [id, document.getElementById(id)]));
-const notifications = bindNotifications(ui.notifications, ui["notifications-toggle"], ui["notifications-detail"]);
+
 const screen = ui.screen;
 const buffer = ui["terminal-buffer"];
 const deviceScheme = matchMedia("(prefers-color-scheme: dark)");
@@ -77,13 +77,18 @@ const wideLayout = matchMedia("(min-width: 720px) and (min-height: 540px), (hori
 const tabletopLayout = matchMedia("(vertical-viewport-segments: 2)");
 const sidebarDocked = () => wideLayout.matches && !tabletopLayout.matches;
 const fragment = new URLSearchParams(location.hash.slice(1));
+let returningFromEnrollment = fragment.get("ios") === "1" && fragment.has("ticket");
+if (fragment.has("pair") || fragment.has("ticket") || fragment.has("challenge")) {
+  const mode = fragment.get("ios") === "1" ? "#ios=1" : "";
+  history.replaceState(null, "", location.pathname + location.search + mode);
+}
+const notifications = bindNotifications(ui.notifications, ui["notifications-toggle"], ui["notifications-detail"], fragment);
 const pairingCode = fragment.get("pair");
 let selectedId = fragment.get("surface");
 let showingInvitation = Boolean(pairingCode);
 let pairRequest;
 let browserClaim;
 if (pairingCode) {
-  history.replaceState(null, "", location.pathname + location.search);
   ui.code.value = pairingCode;
   ui["pair-cancel"].hidden = false;
 }
@@ -975,6 +980,10 @@ async function refreshWorkspace({ retry = true } = {}) {
         drawTree();
       }
       if (wasClosed) void notifications.prepare();
+      if (returningFromEnrollment) {
+        returningFromEnrollment = false;
+        ui["mobile-settings"].showModal();
+      }
       if (!session) connection("ready", "Connected");
       else if (session.live) connection("live", "Connected");
     } catch {

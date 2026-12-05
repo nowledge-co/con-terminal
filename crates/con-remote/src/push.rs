@@ -7,7 +7,7 @@ use std::{
 };
 
 use reqwest::{Client, StatusCode, redirect::Policy};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use url::Url;
 use uuid::Uuid;
 use webpush::{Client as PushClient, Subscription, Urgency, VapidKey};
@@ -22,27 +22,54 @@ pub enum NoticeKind {
     Finished,
 }
 
-pub struct PushSubscription {
-    raw: Subscription,
-    application_server_key: String,
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum PushSubscription {
+    Web {
+        application_server_key: String,
+        endpoint: Subscription,
+    },
+    Native {
+        ticket: String,
+    },
 }
 
 impl PushSubscription {
-    pub(crate) fn raw(&self) -> &Subscription {
-        &self.raw
+    pub(crate) fn matches_host(&self, key: &str) -> bool {
+        match self {
+            Self::Web {
+                application_server_key,
+                ..
+            } => application_server_key == key,
+            Self::Native { .. } => true,
+        }
     }
 
-    pub(crate) fn application_server_key(&self) -> &str {
-        &self.application_server_key
+    pub(crate) fn valid(self) -> Option<Self> {
+        match self {
+            Self::Web {
+                endpoint,
+                application_server_key,
+            } => Self::validate(endpoint, &application_server_key),
+            Self::Native { ticket } => Self::native(ticket),
+        }
     }
 
-    pub fn validate(subscription: Subscription, application_server_key: &str) -> Option<Self> {
-        if !approved_endpoint(&subscription.endpoint) {
+    pub(crate) fn native(ticket: String) -> Option<Self> {
+        ((120..=750).contains(&ticket.len())
+            && ticket
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+        .then_some(Self::Native { ticket })
+    }
+
+    pub fn validate(endpoint: Subscription, application_server_key: &str) -> Option<Self> {
+        if !approved_endpoint(&endpoint.endpoint) {
             return None;
         }
-        subscription.validate().ok()?;
-        Some(Self {
-            raw: subscription,
+        endpoint.validate().ok()?;
+        Some(Self::Web {
+            endpoint,
             application_server_key: application_server_key.into(),
         })
     }
@@ -153,6 +180,17 @@ impl PushSender {
         surface: Uuid,
         kind: NoticeKind,
     ) -> Option<reqwest::Request> {
+        let endpoint = match subscription {
+            PushSubscription::Native { ticket } => {
+                return self
+                    .http
+                    .post("https://con-push.nowledge.co/v1/notify")
+                    .json(&serde_json::json!({"ticket":ticket,"kind":kind,"surface":surface}))
+                    .build()
+                    .ok();
+            }
+            PushSubscription::Web { endpoint, .. } => endpoint,
+        };
         let payload = serde_json::json!({ "surface": surface, "kind": kind });
         // A terminal's newer state replaces an undelivered notice for that
         // same terminal, while separate terminals retain independent notices.
@@ -160,7 +198,7 @@ impl PushSender {
             .protocol
             .clone()
             .with_topic(surface.simple().to_string())
-            .request(&subscription.raw, &serde_json::to_vec(&payload).ok()?)
+            .request(endpoint, &serde_json::to_vec(&payload).ok()?)
             .ok()?;
         request.try_into().ok()
     }

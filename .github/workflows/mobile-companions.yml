@@ -41,6 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: command -v xcodegen || brew install xcodegen
+      - run: node --test mobile/push-relay/worker.test.mjs
       - working-directory: mobile/ios
         run: |
           xcodegen generate
