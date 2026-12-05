@@ -591,7 +591,7 @@ body[data-phone-terminal] .composer:has([data-composing]) .key-row,
   --symbol: url("/assets/arrow-up.svg"); transform: rotate(180deg);
 }
 /* Handheld chrome has its own palette and a continuous list surface. */
-body[data-phone-terminal] {
+body:has(.workspace:not([hidden])) {
   --base: #f3f2f5;
   --tile-blue: #afcefb;
   --tile-lilac: #f4d8f5;
@@ -612,6 +612,8 @@ body[data-phone-terminal] {
   color: var(--ink);
   background: var(--base);
 
+}
+body[data-phone-terminal] {
   .masthead { background: var(--base); }
   .terminal-header .view-tools, .list-header .view-tools { background: transparent; }
   .terminal-header h1 { font-size: 16px; font-weight: 620; }
@@ -789,7 +791,7 @@ body[data-phone-terminal] {
   .key-row, .compose-row, .compose-row:focus-within { background: transparent; }
 
 }
-:root[data-scheme="dark"] body[data-phone-terminal] {
+:root[data-scheme="dark"] body:has(.workspace:not([hidden])) {
   --base: #15151a;
   --tile-blue: #293448;
   --tile-lilac: #392f43;
@@ -1131,5 +1133,70 @@ body[data-phone-terminal] {
   .settings-sheet {
     top: env(viewport-segment-top 0 1); bottom: 0;
     max-height: calc(env(viewport-segment-height 0 1) - 16px); overflow-y: auto;
+  }
+}
+
+/* Docked navigation and the terminal share a top baseline. Each owns its tools. */
+body[data-docked-terminal] {
+  .masthead { display: none; }
+  .workspace { padding-top: max(8px, env(safe-area-inset-top)); align-items: stretch; }
+  .session-list { padding: 0 2px 8px; background: transparent; }
+  .list-header, .terminal-header { min-height: 54px; padding-inline: 8px; }
+  .list-header h2 { font-size: 22px; }
+  .terminal { padding: 0; background: transparent; }
+  .terminal-view { min-height: 0; }
+  .terminal-header { gap: 8px; }
+  .terminal-header .view-tools { background: transparent; }
+  .heading .connection:is([data-state="ready"],[data-state="live"]) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .heading:has(.connection:is([data-state="retry"],[data-state="connecting"])) #terminal-location { display: none; }
+  .heading .connection { font: 450 12px/1.4 system-ui; }
+  .heading { padding-inline-start: 36px; }
+  .heading::before, #terminal-identity:not(:empty) {
+    content: ""; position: absolute; inset-inline-start: 0; top: 50%; translate: 0 -50%;
+    display: grid; place-items: center; width: 30px; height: 30px;
+  }
+  .heading::before { background: url("/assets/session-terminal.webp") center / contain no-repeat; }
+  .heading:has(#terminal-identity:not(:empty))::before { display: none; }
+  #take-control { color: var(--accent); background: transparent; font: 550 14px/1.2 system-ui; padding-inline: 8px; }
+  .tree { padding: 0 2px; }
+  .workspace-tab {
+    padding: 5px; border-radius: 16px; background: var(--paper);
+    box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact);
+  }
+  .workspace-tab:has([aria-current="true"]) {
+    background: linear-gradient(145deg, color-mix(in srgb,var(--tile-blue) 48%,var(--paper)),var(--paper) 78%);
+  }
+  .window-label { margin: 12px 6px 6px; }
+  .tab-label { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+  .workspace-tab.single-surface .tab-label { padding-top: 5px; }
+  .session[aria-current="true"] { color: var(--ink); background: var(--paper); }
+  .session-glyph { color: var(--muted); background: var(--fill); }
+  .session[aria-current="true"] .session-glyph { background: var(--accent); color: var(--on-accent); }
+  .surface-stack { background: var(--paper); }
+  .screen { border-radius: 20px; border: 1px solid var(--contact); box-shadow: 0 1px 2px var(--contact); }
+  .control-bar { background: var(--paper); padding: 4px; margin-top: 5px; border-radius: 16px; }
+  .control-bar:not(:has(> :not([hidden]))) { display: none; }
+  .composer:has(#editable-draft:not([hidden])), .compose-row, .key-row { background: transparent; }
+  #insert-draft { color: var(--accent); }
+}
+@media (orientation: landscape) and (max-height: 539px) {
+  body[data-phone-terminal]:not(:has(.workspace[data-navigating])) .masthead:has(.terminal-header) {
+    margin-inline: max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right));
+    gap: 4px; padding-inline: 0; padding-bottom: 5px;
+  }
+  body[data-phone-terminal] {
+    .masthead .session-switch { background: var(--paper); box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact); }
+    .masthead .terminal-header .heading {
+      flex: 0 1 auto; min-width: 0; max-width: 60%; min-height: 44px;
+      display: flex; flex-direction: column; justify-content: center; padding-inline: 40px 12px;
+      border-radius: 22px; background: var(--paper); box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact);
+    }
+    .terminal-header .heading::before, #terminal-identity:not(:empty) { inset-inline-start: 6px; }
+    .masthead .terminal-header .view-tools { padding-inline: 5px; border-radius: 24px; background: var(--paper); box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact); }
+    .masthead .terminal-header h1 { font-size: 15px; }
+    .workspace-window { grid-template-columns: repeat(auto-fit,minmax(min(200px,100%),1fr)); }
+    .workspace-tab:has(.open-pane-previews), .workspace-tab:has(.surface-stack) { grid-column: auto; }
   }
 }

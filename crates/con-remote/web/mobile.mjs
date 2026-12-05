@@ -152,12 +152,14 @@ function layoutTerminalHeader() {
     ui["toggle-keyboard"].setAttribute("aria-expanded", String(editing));
     document.body.style.removeProperty("--visible-input-top");
   }
+  const docked = !ui.workspace.hidden && sidebarDocked();
   document.body.toggleAttribute("data-phone-terminal", phone);
+  document.body.toggleAttribute("data-docked-terminal", docked);
   const options = ui["view-options"];
   const tools = phone ? ui["view-options-list"] : options.parentElement;
   if (ui.fit.parentElement !== tools) tools.append(ui["select-text"], ui.fit);
   const control = ui["take-control"];
-  const controlParent = phone ? options.parentElement : ui["control-bar"];
+  const controlParent = phone || docked ? options.parentElement : ui["control-bar"];
   if (control.parentElement !== controlParent) controlParent.prepend(control);
   const liveParent = phone ? ui["history-rail"] : options.parentElement;
   if (ui["live-output"].parentElement !== liveParent) liveParent.append(ui["live-output"]);
@@ -166,7 +168,7 @@ function layoutTerminalHeader() {
   const listHeader = ui["list-header"];
   const browsing = phone && ui.workspace.hasAttribute("data-navigating");
   ui["return-terminal"].hidden = !browsing || !session;
-  const statusParent = !phone ? ui.masthead : browsing ? listHeader.querySelector(".sessions-heading-group")
+  const statusParent = !phone && !docked ? ui.masthead : browsing ? listHeader.querySelector(".sessions-heading-group")
     : ui["terminal-location"].parentElement;
   if (ui.connection.parentElement !== statusParent) statusParent.append(ui.connection);
   const statusAnchor = statusParent === ui.masthead ? ui.connection : null;
