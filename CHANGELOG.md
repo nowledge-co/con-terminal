@@ -4,6 +4,13 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.201` - 2026-12-06
+
+### Changed
+
+- **Appearance.** The window, sidebar gradient, tab details and Settings now follow your terminal palette, including tinted dark themes. _(PR [#596](https://github.com/nowledge-co/con-terminal/pull/596) by [@wey-gu](https://github.com/wey-gu))_
+- **Settings.** Browse inset navigation with keyboard focus, see Save changes when you edit, and copy an illustrated phone setup prompt. About brings the version, build channel and project links together. _(PR [#596](https://github.com/nowledge-co/con-terminal/pull/596) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.200` - 2026-12-06
 
 ### Changed
