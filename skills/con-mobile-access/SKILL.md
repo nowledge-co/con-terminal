@@ -12,7 +12,7 @@ and [Tunnel guide](https://developers.cloudflare.com/cloudflare-one/networks/con
 
 ## Reuse first
 
-- Check that the desktop build shows **Settings → General → Mobile Access**.
+- Check that the desktop build shows **Settings → Mobile** (under **General** in older releases).
   Keep the running instance and its workspace intact.
 - Use the user's intended hostname, Access identity, and existing connector
   when known. For restart recovery, check the connector is installed as an OS service and that con has Reconnect on Launch enabled. Inspect existing DNS, routes, and Access apps before creating
@@ -41,7 +41,7 @@ a fresh pairing. Never replace a configured Access-protected route with a trial.
 
 1. Run the connector on the desktop. Point the published HTTPS hostname to
    `http://127.0.0.1:7846`. Preserve existing DNS, routes and Access policies.
-2. Enter the Public URL in Mobile Access and save. If the user has configured
+2. Open **Connection settings…** in Mobile Access, enter the Public URL, and save. If the user has configured
    Cloudflare Access, enter its team domain and AUD under Advanced settings.
    A new Tunnel-only setup requires neither field.
 3. Start pairing to bring up the listener. A signed-out browser can see the

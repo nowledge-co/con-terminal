@@ -10,7 +10,7 @@ Keep the computer awake with con and its tunnel running.
 3. **With both devices in front of you**, request pairing on the phone. Compare the six digits on both screens, then approve on the computer if they match. The digits are for comparison only; you do not type them anywhere.
 
 The title-bar shortcut invites a phone to **view** running terminals. To type,
-attach images or create panes, choose **Invite with control instead** in the
+attach images or create panes, choose **Switch to control** in the
 desktop invitation before scanning. This creates a fresh QR code. You can also
 start with **Workspace → Pair Phone (Control)…**. After pairing, select a terminal on your phone
 and choose **Take control** when you want to type.
@@ -20,14 +20,22 @@ that you already approved, choose **Mobile Devices…** in the command palette.
 
 ### Browser or companion
 
-Safari on iPhone and iPad and Chrome on Android can open the invitation directly.
+To use the web app, scan the **pairing QR code** from con with your phone’s
+camera. Safari on iPhone and iPad and Chrome on Android can open the invitation
+directly.
+
+For a native app, choose **iPhone & iPad** or **Android** under **Get the app**
+in the desktop invitation or **Settings → Mobile**. Scan the **download QR code** with the phone where
+you want to install the app. Once installed, return to the desktop invitation
+to pair. The download link is public; keep the pairing invitation private.
+
 For a saved desktop shortcut on Android 9 or later, [download the signed companion APK](https://con.nowledge.co/download/android).
 On iPhone or iPad, [check the public TestFlight invitation](https://testflight.apple.com/join/am1WZ2dx).
 If TestFlight is closed to new testers, scan with Camera and continue in Safari.
 
 ## Set up with your agent
 
-In **Settings → General → Mobile Access**, choose **Copy setup prompt** and
+In **Settings → Mobile** (under **General** in earlier versions), choose **Copy setup prompt** and
 paste it into an agent running on your computer. You can also copy this prompt here:
 
 ```text
@@ -46,7 +54,7 @@ Use a hostname in a domain you manage through Cloudflare, such as
 1. Run the Cloudflare Tunnel connector on the computer running con. Route your
    public HTTPS hostname to `http://127.0.0.1:7846`.
    [Cloudflare Tunnel setup](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/).
-2. Open **Settings → General → Mobile Access**, enter the **Public URL**, and save.
+2. In **Settings → Mobile**, open **Connection settings…**, enter the **Public URL**, and save.
    A visitor to that URL can load the pairing page. Viewing terminals requires
    a one-use invitation and approval on your desktop.
 

@@ -75,6 +75,8 @@ mod file_tree_view;
 mod input_bar;
 mod input_chrome;
 mod keycaps;
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+mod mobile_qr;
 mod model_registry;
 mod motion;
 mod mouse_sequence;

@@ -1,5 +1,6 @@
 //! The desktop setup form for phone pairing.
 use super::*;
+use crate::mobile_qr::{action_button, surface, terminal_mark};
 use con_core::config::MobileAccessConfig;
 use gpui_component::link::Link;
 
@@ -9,6 +10,7 @@ const SETUP_PROMPT: &str = "Read https://raw.githubusercontent.com/nowledge-co/c
 
 pub(super) struct MobileAccessFields {
     prompt_copied: bool,
+    show_connection: bool,
     show_advanced: bool,
     origin: Entity<InputState>,
     team: Entity<InputState>,
@@ -28,6 +30,7 @@ impl MobileAccessFields {
         };
         Self {
             prompt_copied: false,
+            show_connection: false,
             show_advanced: !settings.access_team.is_empty() || !settings.access_audience.is_empty(),
             origin: input(&settings.origin, "https://mobile.example.com"),
             team: input(&settings.access_team, "example-team.cloudflareaccess.com"),
@@ -85,6 +88,181 @@ impl MobileAccessFields {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Companion {
+    Ios,
+    Android,
+}
+
+impl Companion {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Ios => "iPhone & iPad",
+            Self::Android => "Android",
+        }
+    }
+    fn url(self) -> &'static str {
+        match self {
+            Self::Ios => "https://testflight.apple.com/join/am1WZ2dx",
+            Self::Android => "https://con.nowledge.co/download/android",
+        }
+    }
+    fn destination(self) -> &'static str {
+        match self {
+            Self::Ios => "TestFlight",
+            Self::Android => "Signed APK",
+        }
+    }
+    fn instructions(self) -> &'static str {
+        match self {
+            Self::Ios => {
+                "Scan on your iPhone or iPad to check TestFlight availability. If enrollment is closed, use the browser invitation."
+            }
+            Self::Android => {
+                "Scan on an Android 9 or later phone to download the signed app. The app checks GitHub Releases for updates."
+            }
+        }
+    }
+}
+
+pub(crate) fn open_ios_download(cx: &mut App) {
+    CompanionDownload::open(Companion::Ios, cx);
+}
+pub(crate) fn open_android_download(cx: &mut App) {
+    CompanionDownload::open(Companion::Android, cx);
+}
+
+struct CompanionDownload {
+    platform: Companion,
+    code: Arc<qrcode::QrCode>,
+    focus: FocusHandle,
+    copied: bool,
+}
+
+impl CompanionDownload {
+    fn open(platform: Companion, cx: &mut App) {
+        // These are fixed public distribution links; never put a host or an invitation in this QR.
+        let code = Arc::new(
+            qrcode::QrCode::new(platform.url()).expect("fixed public download URL fits a QR"),
+        );
+        let result = cx.open_window(
+            gpui::WindowOptions {
+                titlebar: Some(floating_titlebar_options(platform.title().into())),
+                window_bounds: Some(gpui::WindowBounds::centered(
+                    gpui::size(px(400.), px(455.)),
+                    cx,
+                )),
+                window_min_size: Some(gpui::size(px(350.), px(435.))),
+                ..Default::default()
+            },
+            move |window, cx| {
+                let view = cx.new(|cx| {
+                    let focus = cx.focus_handle();
+                    focus.focus(window, cx);
+                    Self {
+                        platform,
+                        code,
+                        focus,
+                        copied: false,
+                    }
+                });
+                cx.new(|cx| gpui_component::Root::new(view, window, cx))
+            },
+        );
+        if let Err(error) = result {
+            log::warn!("Could not open companion download: {error}");
+        }
+    }
+}
+
+impl Render for CompanionDownload {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let title = format!("Get con for {}", self.platform.title());
+        div()
+            .id("companion-download")
+            .role(gpui::Role::Dialog)
+            .aria_label(title.clone())
+            .track_focus(&self.focus)
+            .size_full()
+            .flex()
+            .flex_col()
+            .justify_between()
+            .bg(surface(theme, false))
+            .text_color(theme.foreground)
+            .px(px(22.))
+            .pt(px(40.))
+            .pb(px(18.))
+            .on_key_down(|event, window, cx| {
+                if event.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    window.remove_window();
+                }
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(7.))
+                    .child(
+                        div().flex().items_center().gap(px(9.))
+                            .child(terminal_mark(34.))
+                            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(title)),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(theme.muted_foreground)
+                            .child(self.platform.instructions()),
+                    ),
+            )
+            .child(
+                div().flex().justify_center().items_center().child(
+                    div()
+                        .id("companion-download-qr")
+                        .role(gpui::Role::Image)
+                        .aria_label(format!(
+                            "Public {} download QR code",
+                            self.platform.destination()
+                        ))
+                        .bg(gpui::white()).rounded(px(14.)).p(px(5.)).child(crate::mobile_qr::qr_view(self.code.clone(), 176.)),
+                ),
+            )
+            .child(
+                div().text_xs().text_color(theme.muted_foreground).child(
+                    match self.platform { Companion::Ios => "Once installed, scan this computer’s pairing invitation from inside con.", Companion::Android => "Once installed, share or paste this computer’s pairing invitation into con." },
+                ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .child(
+                        div().debug_selector(|| "mobile-public-download-copy".into()).child(action_button(Button::new("copy-download-link"), cx, false)
+                            .label(if self.copied {
+                                "Link copied"
+                            } else {
+                                "Copy download link"
+                            })
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                    view.platform.url().to_owned(),
+                                ));
+                                view.copied = true;
+                                cx.notify();
+                            }))),
+                    )
+                    .child(
+                        action_button(Button::new("done-download"), cx, true)
+                            .label("Done")
+                            .on_click(|_, window, _| window.remove_window()),
+                    ),
+            )
+    }
+}
+
 impl SettingsPanel {
     pub(super) fn render_mobile_access(
         &self,
@@ -93,117 +271,265 @@ impl SettingsPanel {
         cx: &Context<Self>,
     ) -> Div {
         let theme = cx.theme();
-        let can_pair = self.preview_snapshot.as_ref().is_some_and(|saved| {
-            crate::workspace::validate_mobile_access_settings(&saved.mobile).is_ok()
-                && fields
-                    .read(&saved.mobile, self.config.mobile.start_on_launch, cx)
-                    .is_ok_and(|current| current == saved.mobile)
-        });
-        let setup = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(8.))
-            .child(
-                div().debug_selector(|| "mobile-setup-copy".into()).child(
-                    Button::new("copy-mobile-setup")
-                        .small()
-                        .dialog_secondary(cx)
-                        .label(if fields.prompt_copied {
-                            "Prompt copied"
-                        } else {
-                            "Copy setup prompt"
-                        })
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-                                SETUP_PROMPT.to_owned(),
-                            ));
-                            if let Some(fields) = this.mobile_access_fields.as_mut() {
-                                fields.prompt_copied = true;
-                            }
-                            cx.notify();
-                        })),
-                ),
-            )
-            .child(
-                Link::new("mobile-access-guide")
-                    .href(SETUP_GUIDE)
-                    .text_xs()
-                    .child("Setup guide"),
-            );
-        let invite = |id: &'static str, label: &'static str, capability| {
-            let button = Button::new(id).small().label(label).disabled(!can_pair);
-            let button = if capability == con_remote::Capability::View {
-                button.dialog_primary(cx)
+        let saved = self
+            .preview_snapshot
+            .as_ref()
+            .map(|s| &s.mobile)
+            .unwrap_or(&self.config.mobile);
+        let configured = crate::workspace::validate_mobile_access_settings(saved).is_ok();
+        let saved_matches = fields
+            .read(saved, self.config.mobile.start_on_launch, cx)
+            .is_ok_and(|read| read == *saved);
+        let ink = theme.foreground;
+        let muted = theme.muted_foreground;
+        let copy_setup = div().debug_selector(|| "mobile-setup-copy".into()).child(
+            action_button(Button::new("copy-mobile-setup"), cx, true)
+                .label(if fields.prompt_copied {
+                    "Prompt copied"
+                } else {
+                    "Copy setup prompt"
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(SETUP_PROMPT.to_owned()));
+                    if let Some(fields) = &mut this.mobile_access_fields {
+                        fields.prompt_copied = true;
+                    }
+                    cx.notify();
+                })),
+        );
+        let invite = |id: &'static str, label, capability| {
+            let view_only = capability == con_remote::Capability::View;
+            let icon = if view_only {
+                "phosphor/eye.svg"
             } else {
-                button.dialog_secondary(cx)
+                "phosphor/cursor-click.svg"
             };
+            let button = action_button(
+                Button::new(id)
+                    .label(label)
+                    .icon(Icon::default().path(icon).text_color(ink)),
+                cx,
+                view_only,
+            )
+            .disabled(!saved_matches);
             div()
                 .debug_selector(move || id.into())
                 .child(button.on_click(cx.listener(move |_, _, _, cx| {
                     cx.emit(MobileAccessRequested::Invite(capability))
                 })))
         };
-        let header = div().flex().flex_col().gap(px(6.)).px(rems(1.)).pt(rems(0.85)).pb(px(8.))
-            .child(div().text_sm().font_weight(FontWeight::SEMIBOLD)
-                .child(if can_pair { "Invite a phone" } else { "Connect your computer" }))
-            .child(div().text_sm().text_color(theme.muted_foreground).child(if can_pair {
-                "View only lets the phone read terminals. Control also lets it type and create tabs or panes."
-            } else {
-                "Set up an HTTPS tunnel on this computer, then save its public URL. Your phone will use it to reach con."
-            }))
-            .when(can_pair, |row| row.child(div().flex().flex_wrap().gap(px(6.))
-                .child(invite("mobile-pair-view", "Invite to view…", con_remote::Capability::View))
-                .child(invite("mobile-pair-control", "Invite with control…", con_remote::Capability::Control))))
-            .when(!can_pair, |row| row.child(setup))
-            .when(crate::workspace::ConWorkspace::mobile_host_running(cx), |row| row.child(
-                Button::new("manage-mobile-devices").small().ghost().label("Manage paired devices…")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(MobileAccessRequested::ManageDevices)))
-            ));
-        div()
+        let description = if !configured {
+            "Ask your local agent to set up an HTTPS tunnel, or enter an existing tunnel in Connection settings."
+        } else if saved_matches {
+            "Scan with your phone’s camera, then approve the matching code here."
+        } else {
+            "Save your connection changes to create an invitation."
+        };
+        let actions = div()
             .flex()
-            .flex_col()
-            .gap(px(8.0))
-            .child(group_label("Mobile Access", theme))
+            .items_center()
+            .flex_wrap()
+            .gap(px(8.))
+            .when(configured, |row| {
+                row.child(invite(
+                    "mobile-pair-view",
+                    "View only…",
+                    con_remote::Capability::View,
+                ))
+                .child(invite(
+                    "mobile-pair-control",
+                    "With control…",
+                    con_remote::Capability::Control,
+                ))
+            })
+            .when(!configured, |row| {
+                row.child(copy_setup).child(
+                    Link::new("mobile-access-guide")
+                        .href(SETUP_GUIDE)
+                        .text_sm()
+                        .child("Setup guide"),
+                )
+            });
+        let host = Url::parse(&saved.origin)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned));
+        let hero = div()
+            .rounded(px(16.))
+            .bg(surface(theme, true))
+            .p(if compact { px(16.) } else { px(20.) })
+            .flex()
+            .items_start()
+            .gap(px(16.))
+            .when(compact, |row| row.flex_col().gap(px(10.)))
+            .child(terminal_mark(if compact { 42. } else { 54. }))
             .child(
-                card(theme, self.card_opacity())
-                    .child(header)
-                    .child(row_field("Public URL", &fields.origin, compact))
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
                     .child(
-                        div().px(rems(1.)).child(
-                            Button::new("mobile-advanced")
-                                .ghost()
-                                .small()
-                                .label(if fields.show_advanced {
-                                    "Hide advanced settings"
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_baseline()
+                            .gap(px(9.))
+                            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(
+                                if configured {
+                                    "Pair in a browser"
                                 } else {
-                                    "Advanced settings…"
-                                })
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    if let Some(fields) = this.mobile_access_fields.as_mut() {
-                                        fields.show_advanced = !fields.show_advanced;
-                                    }
-                                    cx.notify();
-                                })),
-                        ),
+                                    "Connect this computer"
+                                },
+                            ))
+                            .children(host.map(|host| {
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .child(host)
+                            })),
                     )
-                    .when(fields.show_advanced, |card| {
-                        card.child(row_field(
-                            "Access team domain (optional)",
-                            &fields.team,
-                            compact,
-                        ))
-                        .child(row_field("Application Audience", &fields.audience, compact))
-                        .child(row_input_with_hint(
-                            "Local Port",
-                            "Use this port in your Tunnel’s loopback service URL.",
-                            &fields.port,
-                            theme,
-                            compact,
-                        ))
-                    })
+                    .child(div().text_sm().text_color(muted).child(description))
+                    .child(div().mt(px(5.)).child(actions))
+                    .when(configured && saved_matches, |group| {
+                        group.child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child("Control lets you type and open new tabs or panes."),
+                        )
+                    }),
+            );
+        let mut companions = div().flex().gap(px(8.)).when(compact, |row| row.flex_col());
+        for (platform, id) in [
+            (Companion::Ios, "mobile-download-ios"),
+            (Companion::Android, "mobile-download-android"),
+        ] {
+            let open = match platform {
+                Companion::Ios => open_ios_download,
+                Companion::Android => open_android_download,
+            };
+            let child = Button::new(id)
+                .ghost()
+                .w_full()
+                .h(px(58.))
+                .px(px(15.))
+                .rounded(px(12.))
+                .accessibility_label(format!(
+                    "Show {} download QR code for {}",
+                    platform.destination(),
+                    platform.title()
+                ))
+                .child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .items_start()
+                                .gap(px(3.))
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(platform.title()),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child(platform.destination()),
+                                ),
+                        )
+                        .child(
+                            svg()
+                                .path("phosphor/arrow-line-down.svg")
+                                .size(px(16.))
+                                .text_color(muted),
+                        ),
+                )
+                .on_click(move |_, _, cx| open(cx));
+            companions = companions.child(
+                div()
+                    .debug_selector(move || id.into())
+                    .min_w_0()
+                    .flex_1()
+                    .rounded(px(12.))
+                    .bg(surface(theme, false))
+                    .child(child),
+            );
+        }
+        let disclosure = |id: &'static str, label: &'static str, open: bool| {
+            Button::new(id)
+                .small()
+                .ghost()
+                .label(label)
+                .accessibility_label(if open {
+                    label.to_string()
+                } else {
+                    format!("Show {label}")
+                })
+        };
+        let connection = div()
+            .rounded(px(12.))
+            .when(fields.show_connection, |row| row.bg(surface(theme, false)))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .p(px(8.))
+                    .child(
+                        div()
+                            .debug_selector(|| "mobile-connection-details".into())
+                            .child(
+                                disclosure(
+                                    "mobile-connection",
+                                    if fields.show_connection {
+                                        "Hide connection settings"
+                                    } else {
+                                        "Connection settings…"
+                                    },
+                                    fields.show_connection,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        if let Some(fields) = &mut this.mobile_access_fields {
+                                            fields.show_connection = !fields.show_connection;
+                                        }
+                                        cx.notify();
+                                    },
+                                )),
+                            ),
+                    )
+                    .when(
+                        crate::workspace::ConWorkspace::mobile_host_running(cx),
+                        |row| {
+                            row.child(
+                                Button::new("manage-mobile-devices")
+                                    .ghost()
+                                    .small()
+                                    .label("Paired devices…")
+                                    .on_click(cx.listener(|_, _, _, cx| {
+                                        cx.emit(MobileAccessRequested::ManageDevices)
+                                    })),
+                            )
+                        },
+                    ),
+            )
+            .when(fields.show_connection, |card| {
+                card.child(row_field("Public URL", &fields.origin, compact))
                     .child(toggle_row(
-                        "Reconnect on Launch",
+                        "Reconnect on launch",
                         "Let approved phones reconnect when con opens.",
                         Switch::new("mobile-start-on-launch")
                             .small()
@@ -214,8 +540,57 @@ impl SettingsPanel {
                             })),
                         theme,
                         compact,
-                    )),
-            )
+                    ))
+                    .child(
+                        div().px(rems(1.)).pb(px(8.)).child(
+                            disclosure(
+                                "mobile-advanced",
+                                if fields.show_advanced {
+                                    "Hide advanced settings"
+                                } else {
+                                    "Advanced settings…"
+                                },
+                                fields.show_advanced,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if let Some(fields) = &mut this.mobile_access_fields {
+                                    fields.show_advanced = !fields.show_advanced;
+                                }
+                                cx.notify();
+                            })),
+                        ),
+                    )
+                    .when(fields.show_advanced, |card| {
+                        card.child(row_field(
+                            "Access team domain (optional)",
+                            &fields.team,
+                            compact,
+                        ))
+                        .child(row_field("Application audience", &fields.audience, compact))
+                        .child(row_input_with_hint(
+                            "Local port",
+                            "Use this port in your tunnel’s loopback service URL.",
+                            &fields.port,
+                            theme,
+                            compact,
+                        ))
+                    })
+            });
+        section_content(
+            "Mobile Access",
+            "Open your desktop terminals from a phone or tablet. No app required.",
+            theme,
+        )
+        .child(hero)
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(group_label("Get the app", theme))
+                .child(companions),
+        )
+        .child(connection)
     }
 }
 
@@ -224,6 +599,33 @@ mod tests {
     use super::{Config, MobileAccessConfig, ModelRegistry, SettingsPanel};
     use gpui::{px, size};
     use std::sync::Arc;
+
+    #[gpui::test]
+    fn companion_qr_copies_only_the_public_distribution_address(cx: &mut gpui::TestAppContext) {
+        cx.update(gpui_component::init);
+        for platform in [super::Companion::Ios, super::Companion::Android] {
+            let (_, view) = cx.add_window_view(|window, cx| {
+                let focus = cx.focus_handle();
+                focus.focus(window, cx);
+                super::CompanionDownload {
+                    platform,
+                    code: Arc::new(qrcode::QrCode::new(platform.url()).unwrap()),
+                    focus,
+                    copied: false,
+                }
+            });
+            view.simulate_resize(size(px(350.), px(435.)));
+            let copy = view.debug_bounds("mobile-public-download-copy").unwrap();
+            view.simulate_click(copy.center(), gpui::Modifiers::default());
+            view.update(|_, cx| {
+                let url = cx.read_from_clipboard().unwrap().text().unwrap();
+                assert_eq!(url, platform.url());
+                let url = url::Url::parse(&url).unwrap();
+                assert_eq!(url.scheme(), "https");
+                assert!(url.query().is_none() && url.fragment().is_none());
+            });
+        }
+    }
 
     #[gpui::test]
     fn remote_setup_keeps_inputs_visible_and_checks_changed_values(cx: &mut gpui::TestAppContext) {
@@ -238,6 +640,7 @@ mod tests {
                 window,
                 cx,
             );
+            panel.show_mobile_setup(cx);
             panel.standalone = true;
             panel.visible = true;
             panel
@@ -285,6 +688,13 @@ mod tests {
                 super::MobileAccessRequested::Invite(con_remote::Capability::Control)
             ]
         );
+        assert!(view.debug_bounds("mobile-download-ios").is_some());
+        assert!(view.debug_bounds("mobile-download-android").is_some());
+        assert!(
+            view.debug_bounds("settings-field-Public URL-control")
+                .is_none()
+        );
+        click(view, "mobile-connection-details");
         for width in [920., 375.] {
             view.simulate_resize(size(px(width), px(800.)));
             let label = view

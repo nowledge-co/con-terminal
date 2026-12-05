@@ -32,6 +32,12 @@ impl AssetSource for ConAssets {
             return Ok(None);
         }
 
+        if path == "mobile/session-terminal.webp" {
+            return Ok(Some(Cow::Borrowed(include_bytes!(
+                "../../con-remote/web/session-terminal.webp"
+            ))));
+        }
+
         if path == "mobile/session-panes.webp" {
             return Ok(Some(Cow::Borrowed(include_bytes!(
                 "../../con-remote/web/session-panes.webp"
