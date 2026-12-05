@@ -24,7 +24,7 @@ To use the web app, scan the **pairing QR code** from con with your phone’s
 camera. Safari on iPhone and iPad and Chrome on Android can open the invitation
 directly.
 
-For a native app, open **Settings → General → Mobile Access** on the computer
+For a native app, open **Settings → Mobile Access** on the computer
 and choose iOS or Android. Scan the **download QR code** with the phone where
 you want to install the app. Once installed, return to the desktop invitation
 to pair. The download link is public; keep the pairing invitation private.
@@ -35,7 +35,7 @@ If TestFlight is closed to new testers, scan with Camera and continue in Safari.
 
 ## Set up with your agent
 
-In **Settings → General → Mobile Access**, choose **Copy setup prompt** and
+In **Settings → Mobile Access** (under **General** in earlier versions), choose **Copy setup prompt** and
 paste it into an agent running on your computer. You can also copy this prompt here:
 
 ```text
@@ -54,7 +54,7 @@ Use a hostname in a domain you manage through Cloudflare, such as
 1. Run the Cloudflare Tunnel connector on the computer running con. Route your
    public HTTPS hostname to `http://127.0.0.1:7846`.
    [Cloudflare Tunnel setup](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/).
-2. Open **Settings → General → Mobile Access**, enter the **Public URL**, and save.
+2. In **Settings → Mobile Access**, open **Connection settings…**, enter the **Public URL**, and save.
    A visitor to that URL can load the pairing page. Viewing terminals requires
    a one-use invitation and approval on your desktop.
 
