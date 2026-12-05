@@ -10,8 +10,9 @@ use std::process::Command;
 /// libghostty-vt and then drops it in the full embedded runtime. This
 /// revision forwards those reports, prompt starts, and full resets when
 /// the embedder opts in. The fork also carries complete unknown OSC
-/// framing and a bounded full-embedding callback for OSC 7577. Replace this
-/// with ghostty-org/ghostty once both protocols have equivalent support.
+/// framing and a bounded full-embedding callback for OSC 7577, plus ordered
+/// surface capture and terminal-only input for Mobile Access. Return to
+/// ghostty-org/ghostty once those embedding interfaces have equivalents.
 const GHOSTTY_REPO: &str = "https://github.com/wey-gu/ghostty.git";
 /// Pinned Ghostty revision. Bump together when updating either the
 /// macOS full-libghostty build or the Windows/Linux libghostty-vt build —
@@ -59,13 +60,18 @@ const GHOSTTY_REPO: &str = "https://github.com/wey-gu/ghostty.git";
 /// plus the unchanged scoped embedding bridge. Public VT declarations and
 /// the upstream full embedding header are unchanged. Zig remains 0.17.0.
 ///
+/// 2026-12-05 mobile bump: upstream main at `9807565491` with the OSC
+/// bridges and ordered embedded capture/input. VT header changes since
+/// vt-1.0.2 are version macros only. Zig remains 0.17.0.
+///
 /// The VT C API is stable from 1.0; the full macOS embedding API is not.
 /// Future bumps must update the handwritten FFI bindings as needed, compile
 /// the ABI assertions, and run real build/link/runtime checks on all three
 /// platforms rather than treating this as a source-only dependency bump.
 // Scoped public-fork exceptions for OSC 7501 (2026-10-09) and OSC 7577
 // (2026-11-26). #444 tracks replacement with official upstream.
-const GHOSTTY_REV: &str = "6e4acbf8edf9a66fe4e48680593a18ed14ba8e7f";
+// Mobile access uses the ordered capture and terminal-only input ABI.
+const GHOSTTY_REV: &str = "3ffb220637f3a28c5ab334502e389a6328f2f6a1";
 const GHOSTTY_ENV: &str = "CON_GHOSTTY_SOURCE_DIR";
 const GHOSTTY_INITIAL_OUTPUT_REQUIRE_ENV: &str = "CON_REQUIRE_GHOSTTY_INITIAL_OUTPUT";
 const GHOSTTY_PREFETCH_DEPS_ENV: &str = "CON_GHOSTTY_PREFETCH_DEPS";

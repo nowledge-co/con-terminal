@@ -269,7 +269,7 @@ device's output and input without disconnecting other paired devices.
 
 ## Notifications
 
-In **Sessions → Notifications**, turn on alerts for this paired device. On
+In **Sessions → Mobile settings → Notifications**, turn on alerts for this paired device. On
 iPhone and iPad, first add con to the Home Screen and open it from there.
 Supported Android browsers can subscribe directly. The browser asks for
 permission when you turn alerts on.
@@ -298,7 +298,7 @@ parser. A text query or a separate parser fed with recent PTY bytes cannot
 represent the live surface's modes, partial control sequence, alternate
 screen and cursor.
 
-The proposed upstream boundary is an opt-in output observer plus a bounded
+The pinned mobile interface is an opt-in output observer plus a bounded
 checkpoint operation on an embedded surface:
 
 - Install or remove observation with the surface owner. Observe PTY data at
@@ -401,8 +401,11 @@ snapshot prefixes and builds the WASM engine separately. The release build
 does not link a second native Ghostty library. The settings, command
 palette, launch restore and notification paths use the same mobile host
 capability. On macOS that capability requires capture, terminal-only input
-and the packaged WASM engine. The current release dependency does not
-provide these native interfaces.
+and the packaged WASM engine. The mobile branch pins the public
+[embedded capture and input commit](https://github.com/wey-gu/ghostty/commit/3ffb220637f3a28c5ab334502e389a6328f2f6a1).
+The pin is based on [upstream `9807565491`](https://github.com/ghostty-org/ghostty/commit/9807565491241b825ac3c01b2dce4d89bea3d8d9).
+Return to official Ghostty when an equivalent ordered capture and terminal-only
+input API is available alongside the OSC interfaces already tracked by con.
 
 [Ghostty embedding C API](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty.h)
 · [Ghostty VT snapshot API](https://lib.ghostty.org/vt/group__snapshot.html)
@@ -426,14 +429,12 @@ local draft. Native VT output has been exercised through a paired loopback subsc
 desktop-approved pairing and connection settings. Chromium received a real
 Web Push notification, and an Android emulator opened the targeted terminal
 from the system notification. iOS Home Screen push and physical device tests
-remain. The macOS
-embedded toolkit needs an authoritative surface checkpoint and ordered output
-boundary. The embedded C header currently exposes screen text and size.
+remain. The mobile branch uses the pinned embedded checkpoint, ordered output
+and terminal input interfaces on macOS.
 
 [Cloudflare Access JWT and key rotation documentation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)
 
-When those boundaries are available, exercise a live full-screen TUI over a
-real tunnel. Pair and reconnect after sleeping, resizing and network changes,
+Exercise a live full-screen TUI over a real tunnel. Pair and reconnect after sleeping, resizing and network changes,
 paste text and an image while an agent is waiting, and revoke a connected
 device during output and during input. Measure first usable frame, bytes
 sent, and input-to-paint p50/p95 separately. Include iPhone, iPad split view,

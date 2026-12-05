@@ -412,7 +412,6 @@ impl PaneContent {
 enum PaneNode {
     Leaf {
         id: PaneId,
-        #[cfg_attr(target_os = "macos", allow(dead_code))]
         remote_id: std::cell::OnceCell<uuid::Uuid>,
         content: PaneContent,
     },
@@ -1203,7 +1202,7 @@ impl PaneTree {
         ids
     }
 
-    #[cfg(any(target_os = "windows", target_os = "linux", test))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
     pub(crate) fn remote_pane_id(&self, target: PaneId) -> Option<uuid::Uuid> {
         fn find(node: &PaneNode, target: PaneId) -> Option<uuid::Uuid> {
             match node {
