@@ -12,6 +12,7 @@ const ui = Object.fromEntries([
   "live-output", "terminal-buffer",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
+  "appearance", "editable-draft", "draft-editor", "write-draft", "insert-draft",
   "input", "toggle-keyboard", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
   "pair-confirmation", "pair-number", "pair-cancel",
@@ -24,6 +25,29 @@ const ui = Object.fromEntries([
 const notifications = bindNotifications(ui.notifications, ui["notifications-toggle"], ui["notifications-detail"]);
 const screen = ui.screen;
 const buffer = ui["terminal-buffer"];
+const deviceScheme = matchMedia("(prefers-color-scheme: dark)");
+let terminalBackground;
+function updateAppearance() {
+  const choice = ui.appearance.value;
+  let scheme = deviceScheme.matches ? "dark" : "light";
+  if (choice === "light" || choice === "dark") scheme = choice;
+  else if (choice === "terminal" && terminalBackground) {
+    const color = parseInt(terminalBackground.slice(1), 16);
+    const brightness = .213 * (color >> 16) + .715 * ((color >> 8) & 255) + .072 * (color & 255);
+    scheme = brightness < 128 ? "dark" : "light";
+  }
+  document.documentElement.dataset.scheme = scheme;
+}
+try {
+  const saved = localStorage.getItem("con.remote.appearance");
+  if (["terminal", "system", "light", "dark"].includes(saved)) ui.appearance.value = saved;
+} catch { /* Storage is optional. */ }
+ui.appearance.addEventListener("change", () => {
+  updateAppearance();
+  try { localStorage.setItem("con.remote.appearance", ui.appearance.value); } catch { /* Optional. */ }
+});
+deviceScheme.addEventListener("change", updateAppearance);
+updateAppearance();
 const settingsKey = "con.remote.terminal-keys";
 const keyboardVisibility = ui["keyboard-visibility"];
 function applyKeyboardVisibility() {
@@ -350,8 +374,36 @@ function notice(message) {
   ui["input-notice"].hidden = !message;
 }
 
+function toggleDraft(open) {
+  ui["editable-draft"].hidden = !open;
+  ui["write-draft"].setAttribute("aria-expanded", String(open));
+  ui["write-draft"].textContent = open ? "Back to keys" : "Draft";
+}
+ui["write-draft"].addEventListener("click", () => {
+  const open = ui["editable-draft"].hidden;
+  toggleDraft(open);
+  (open ? ui["draft-editor"] : ui.input).focus({ preventScroll: true });
+});
+ui["draft-editor"].addEventListener("input", () => {
+  ui["insert-draft"].disabled = !ui["draft-editor"].value;
+});
+ui["insert-draft"].addEventListener("click", () => {
+  const text = ui["draft-editor"].value;
+  if (!text || !session?.controlled) return;
+  if (new TextEncoder().encode(text).byteLength > 40 * 1024) {
+    notice("Insert up to 40 KB at a time.");
+    return;
+  }
+  enqueue({ kind: "paste", text });
+  ui["draft-editor"].value = "";
+  ui["insert-draft"].disabled = true;
+  toggleDraft(false);
+  ui.input.focus({ preventScroll: true });
+});
 function closePhoneInput() {
   if (!ui.composer.hasAttribute("data-input-open")) return;
+  ui["draft-editor"].blur();
+  toggleDraft(false);
   ui.input.blur();
   ui.composer.removeAttribute("data-input-open");
   ui["toggle-keyboard"].setAttribute("aria-expanded", "false");
@@ -364,6 +416,7 @@ function setControl(allowed, active) {
     closePhoneInput();
     terminalInput.clearControl();
   }
+  if (!active) toggleDraft(false);
   ui["toggle-keyboard"].hidden = !active;
   ui["control-bar"].hidden = !allowed;
   ui["take-control"].hidden = active;
@@ -561,13 +614,16 @@ function clearSession() {
   ui["select-text"].hidden = true;
   clearImage();
   if (session) {
-    const draft = ui.input.value;
+    const draft = ui.input.value + ui["draft-editor"].value;
     if (draft) setDrafts(session.id, { unsent: [{ text: draft }] });
     setDrafts(session.id, session.control.retire());
     session.abort.abort();
     session.renderer?.dispose();
     cancelAnimationFrame(session.paint);
   }
+  toggleDraft(false);
+  ui["draft-editor"].value = "";
+  ui["insert-draft"].disabled = true;
   session = undefined;
   canvas.hidden = true;
   canvas.width = canvas.height = 0;
@@ -575,6 +631,8 @@ function clearSession() {
   buffer.style.removeProperty("--history-height");
   ui["live-output"].hidden = true;
   screen.style.removeProperty("background-color");
+  terminalBackground = undefined;
+  updateAppearance();
   ui.input.value = "";
   ui.fit.hidden = true;
   ui.drafts.hidden = true;
@@ -608,6 +666,10 @@ async function follow(current) {
       if (signal.aborted || current.renderer !== mirror) return;
       mirror.paint();
       screen.style.backgroundColor = mirror.background;
+      if (terminalBackground !== mirror.background) {
+        terminalBackground = mirror.background;
+        updateAppearance();
+      }
       canvas.hidden = false;
       ui.fit.hidden = false;
       ui["select-text"].hidden = false;
@@ -920,8 +982,10 @@ ui["toggle-keyboard"].addEventListener("click", () => {
   // Safari requires focus in the original user gesture to open the keyboard.
   ui.input.focus({ preventScroll: true });
 });
+ui.input.addEventListener("compositionstart", () => ui.input.toggleAttribute("data-composing", true));
+ui.input.addEventListener("compositionend", () => ui.input.removeAttribute("data-composing"));
 ui.composer.addEventListener("pointerdown", event => {
-  if (event.target.closest("[data-key], [data-modifier]")) event.preventDefault();
+  if (event.target.closest("[data-key], [data-modifier], #write-draft, #choose-image")) event.preventDefault();
 });
 ui.composer.addEventListener("click", event => {
   const key = event.target.closest("[data-key]")?.dataset.key;

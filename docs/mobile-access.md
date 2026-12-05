@@ -61,12 +61,17 @@ Scroll to read earlier output and use **Back to live** to return to the running
 terminal. **Fit terminal width** changes how the grid is drawn on the phone
 and keeps the desktop terminal size. Use **Select text** to copy visible output.
 The terminal uses bundled OpenMono Nerd and follows the colors of the desktop
-terminal, including its selected theme.
+terminal, including its selected theme. **Sessions → Mobile settings → Appearance**
+defaults to **Match terminal**, which picks light or dark controls from the
+active terminal background. Choose **Device**, **Light**, or **Dark** for a
+browser-specific preference.
 
 For a control pairing, choose **Take control**. On phones, tap the keyboard
 icon in the terminal header to type or attach an image. Tap it again to return
 to the full-height terminal. The desktop can take control back through terminal
-input. The key strip includes **Esc**, **Tab** and the arrow keys. Tap **Ctrl**
+input. Direct typing appears at the terminal cursor. Choose **Draft** to edit
+a longer prompt locally, then **Insert into terminal** to paste it. Return is a
+separate terminal key. The key strip includes **Esc**, **Tab** and the arrow keys. Tap **Ctrl**
 before the next key to send a Control combination. On narrow screens, scroll
 the key strip to reach more keys. **Sessions → Mobile settings** controls when
 terminal keys are shown within the input area.

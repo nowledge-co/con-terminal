@@ -93,11 +93,16 @@
               <button class="key enter" data-key="Enter">Return</button>
             </div>
             <div class="compose-row">
+              <button id="write-draft" class="quiet-button" type="button" aria-expanded="false" aria-controls="editable-draft">Draft</button>
               <textarea id="input" aria-label="Terminal input" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Type in terminal"></textarea>
               <button id="choose-image" class="icon-button" type="button" aria-label="Attach image" hidden>
                 <span class="icon image-icon" aria-hidden="true"></span>
               </button>
               <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+            </div>
+            <div id="editable-draft" hidden>
+              <textarea id="draft-editor" rows="3" aria-label="Edit before inserting" placeholder="Write or paste text…" spellcheck="false"></textarea>
+              <button id="insert-draft" class="quiet-button" type="button" disabled>Insert into terminal</button>
             </div>
             <div id="image-preview" class="image-preview" hidden>
               <img id="image-thumb" alt="Image to attach">
@@ -138,6 +143,15 @@
         </button>
       </form>
     </header>
+    <label class="settings-row" for="appearance">
+      <span>Appearance</span>
+      <select id="appearance">
+        <option value="terminal">Match terminal</option>
+        <option value="system">Device</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </label>
     <label class="settings-row" for="keyboard-visibility">
       <span>Terminal keys</span>
       <select id="keyboard-visibility">

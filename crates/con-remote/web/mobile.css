@@ -33,8 +33,8 @@
   color: var(--ink);
   background: var(--base);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+:root[data-scheme="dark"] {
+    color-scheme: dark;
     --base: #100f0f;
     --terminal: #100f0f;
     --terminal-ink: #cecdc3;
@@ -45,8 +45,8 @@
     --accent: #83b4ee;
     --on-accent: #100f0f;
     --error: #ef8d84;
-  }
 }
+:root[data-scheme="light"] { color-scheme: light; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; min-height: 100dvh; }
@@ -550,3 +550,27 @@ body[data-phone-terminal] .composer[data-keys-on-focus]:not(:focus-within) .key-
 @media (hover: hover) {
   .pane-preview-open:hover, .pane-preview-sibling:hover { background: var(--hover); }
 }
+
+/* One accessory row leaves the terminal cursor in view above the keyboard. */
+body[data-phone-terminal] .composer[data-input-open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px;
+}
+body[data-phone-terminal] .compose-row { position: relative; background: transparent; }
+body[data-phone-terminal] .compose-row textarea:not([data-composing]) {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  opacity: 0;
+}
+body[data-phone-terminal] .composer:has([data-composing]) .compose-row,
+body[data-phone-terminal] .composer:has([data-composing]) .key-row,
+#editable-draft, .composer > .image-preview { grid-column: 1 / -1; }
+.composer:has(#editable-draft:not([hidden])) :is(.key-row, #input) { display: none; }
+#editable-draft { padding: 4px; text-align: end; background: var(--paper); border-radius: 14px; }
+#editable-draft textarea { display: block; height: 4.5em; text-align: start; }
+#insert-draft { color: var(--accent); }
