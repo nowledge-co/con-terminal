@@ -44,6 +44,11 @@ If you're an old-school terminal user and only want enough AI harness when neede
 
 Choose the phone icon in the desktop title bar to set up Mobile Access. Use a Cloudflare Tunnel hostname, scan the invitation, and confirm the matching code on the desktop. View-only pairing lets you follow output. A control pairing also lets you type, attach an image, and create tabs or splits. [Setup and mobile controls](docs/mobile-access.md)
 
+On Android 9 or later, [download the signed APK](https://con.nowledge.co/download/android).
+The app checks GitHub Releases for updates and asks before installing. On iPhone
+or iPad, scan with Camera and open in Safari. The iOS companion is in internal
+TestFlight testing.
+
 ## Work with coding agents
 
 Use con as a shared terminal workspace for Claude Code, Codex, and other CLI

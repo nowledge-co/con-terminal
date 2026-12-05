@@ -3,12 +3,22 @@
 con is in beta. macOS is the primary supported platform today. Windows and Linux
 builds are available as previews.
 
-Every installer includes the app and `con-cli`. The CLI is used by scripts,
+Each desktop installer includes the app and `con-cli`. The CLI is used by scripts,
 test runners, and external agent orchestrators to talk to a running con session.
 
 Use the official installer when you want the newest beta as soon as it ships.
 Community packages are convenient if they already fit your system workflow, but
 they may trail the GitHub release for a short time.
+
+## Phones and tablets
+
+[Download con for Android](https://con.nowledge.co/download/android) on Android 9
+or later. Open the signed APK and follow Android’s installation prompt. The app
+checks GitHub Releases for updates and lets you choose when to install.
+
+On iPhone or iPad, scan the invitation with Camera and open it in Safari.
+The native companion is available to invited internal TestFlight testers.
+[Pair your phone with a desktop](mobile-access.md).
 
 ## macOS with Homebrew
 
