@@ -8,6 +8,13 @@ Mobile Access is a web preview for supported desktop builds. Look for
 **Mobile Access** under **Settings → General** on the computer that runs con.
 Keep that computer awake, with con and its Tunnel connector running.
 
+If you use an agent to help with first-time setup, install the Mobile Access
+skill in its workspace:
+
+```sh
+npx skills add nowledge-co/con-terminal --skill con-mobile-access
+```
+
 ## Set up the connection
 
 Use a hostname in a domain you manage through Cloudflare, such as
@@ -22,7 +29,8 @@ Use a hostname in a domain you manage through Cloudflare, such as
    `http://127.0.0.1:7846` as its service URL.
    [Cloudflare Tunnel setup](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/).
 3. Open **Settings → General → Mobile Access** in con, fill in the fields
-   below, then save.
+   below, then save. Open a pairing sheet to start the local listener when
+   you are ready to connect.
 
 | Setting | What to enter |
 | --- | --- |
