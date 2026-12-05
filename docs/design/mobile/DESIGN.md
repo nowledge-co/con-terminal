@@ -18,6 +18,8 @@ A short draft fits in one row with a 44px field and 1px of vertical padding on e
 
 Use elevation for the input rail. Keep trailing title actions on the navigation surface. Connecting and reconnecting temporarily occupy the location line beneath the title. Use graphite text, neutral surfaces and blue for interaction. Program colors belong to the terminal. Read-only sessions expose viewing tools. A control-capable session offers Take control in the header and then Type and Done in the same place. While reading history, Back to live sits beneath output and returns focus to the viewport.
 
+The single-terminal row in light mode has a porcelain face. Concentrate the selected color in the terminal emblem so the full width of the row stays quiet. For host-control pairings, the plus in Sessions opens New terminal. Name the source above New tab, Split right and Split down. Explicit creation selects the result in the paired desktop window and on the phone. Browsing Sessions alone leaves desktop focus in place.
+
 ## Choosing a pane
 
 The sheet title names the destination, **Panes**. Its secondary line names the tab. Keep the heading and previews on the same leading alignment. Each pane has one primary target containing a checkpoint preview and its surface name. Other stacked surfaces are separate named targets below it.

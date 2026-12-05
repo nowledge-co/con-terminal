@@ -839,6 +839,39 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
         .unwrap();
     assert_eq!(no_writer.status(), StatusCode::FORBIDDEN);
 
+    let mut requests = origin.layout_requests().unwrap();
+    assert_eq!(list(host.clone()).await["can_create"], true);
+    let create = |cookie: &str| {
+        request(&format!("/api/surfaces/{shared}/create"))
+            .header(header::COOKIE, cookie)
+            .json(&"split_down")
+            .send()
+    };
+    for restricted in [
+        scoped.clone(),
+        pair(Scope::Host, Capability::View).await,
+        pair(Scope::Surface(shared), Capability::Control).await,
+    ] {
+        assert_ne!(list(restricted.clone()).await["can_create"], true);
+        assert_eq!(
+            create(&restricted).await.unwrap().status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    let created = Uuid::new_v4();
+    let (response, ()) = tokio::join!(create(&host), async {
+        let pending = requests.recv().await.unwrap();
+        pending.apply(|anchor, kind| {
+            assert_eq!(anchor, shared);
+            assert!(matches!(kind, con_remote::http::CreateKind::SplitDown));
+            Some(created)
+        });
+    });
+    assert_eq!(
+        response.unwrap().json::<Value>().await.unwrap()["surface_id"],
+        json!(created)
+    );
+
     origin.unregister_surface(shared);
     assert_eq!(list(scoped).await, json!({ "windows": [] }));
     assert_eq!(

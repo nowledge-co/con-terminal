@@ -111,6 +111,9 @@ pub(super) async fn asset(
         "phosphor",
         "code.svg",
         "file-code.svg",
+        "plus.svg",
+        "columns.svg",
+        "app-window.svg",
         "globe.svg",
         "pulse.svg",
         "book-open.svg"

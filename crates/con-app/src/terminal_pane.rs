@@ -275,6 +275,21 @@ impl TerminalPane {
         });
     }
 
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    pub(crate) fn prepare_mobile_output(
+        &self,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        #[cfg(target_os = "macos")]
+        self.entity.update(cx, |view, cx| {
+            view.prepare_unpresented_surface(bounds, window, cx)
+        });
+        #[cfg(not(target_os = "macos"))]
+        self.sync_surface_layout(bounds, window, cx);
+    }
+
     pub fn sync_surface_layout(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         self.entity.update(cx, |view, cx| {
             view.sync_surface_layout_for_host(bounds, window, cx)

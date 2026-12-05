@@ -1303,3 +1303,27 @@ body[data-phone-terminal] .terminal-actions:has(#draft-editor:focus-visible) {
 @media (forced-colors: active) {
   .text-selection #selection-text:focus-visible, .pair #code:focus-visible { outline-color: Highlight; }
 }
+
+/* A single session reads as one porcelain row. Carry selection in its emblem. */
+:root[data-scheme="light"] body[data-phone-terminal] .workspace-tab.single-surface,
+:root[data-scheme="light"] body[data-phone-terminal] .workspace-tab.single-surface:has([aria-current="true"]) {
+  background: linear-gradient(180deg, #fff 0%, #faf9fb 100%);
+  box-shadow: inset 0 1px 0 white, 0 1px 3px rgb(42 36 52 / 8%);
+}
+#new-terminal { font-size: 24px; font-weight: 400; line-height: 1; color: var(--ink); }
+#create-sheet { max-width: min(420px, calc(100% - 24px)); }
+#create-context, #create-status { margin: 3px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+#create-status:not(:empty) { margin-top: 12px; }
+.create-options { display: grid; gap: 4px; }
+.create-options button {
+  display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 8px 14px;
+  border: 0; border-radius: 14px; background: var(--paper); color: var(--ink); font: inherit; text-align: start;
+}
+.create-options button:active { background: var(--fill); }
+.new-terminal-icon { --symbol: url("/assets/plus.svg"); }
+.create-options .icon { width: 22px; height: 22px; color: var(--current-ink); }
+.layout-tab { --symbol: url("/assets/app-window.svg"); }
+.layout-right, .layout-down { --symbol: url("/assets/columns.svg"); }
+.layout-down { transform: rotate(90deg); }
+
+#create-title:focus { outline: none; }

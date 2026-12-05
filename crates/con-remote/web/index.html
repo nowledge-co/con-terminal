@@ -34,6 +34,7 @@
           <button id="return-terminal" class="quiet-button" type="button" hidden>
             <span class="icon terminal-icon" aria-hidden="true"></span>Terminal
           </button>
+          <button id="new-terminal" class="icon-button" type="button" aria-label="New tab or pane" aria-haspopup="dialog" hidden><span class="icon new-terminal-icon" aria-hidden="true"></span></button>
           <button id="open-settings" class="icon-button" aria-label="Mobile settings" aria-haspopup="dialog">
             <span class="icon settings-icon" aria-hidden="true"></span>
           </button>
@@ -134,6 +135,18 @@
       </div>
     </section>
   </main>
+  <dialog id="create-sheet" class="settings-sheet" aria-labelledby="create-title">
+    <header class="settings-heading">
+      <div><h2 id="create-title" tabindex="-1" autofocus>New terminal</h2><p id="create-context"></p></div>
+      <form method="dialog"><button class="icon-button" aria-label="Close"><span class="icon remove-icon" aria-hidden="true"></span></button></form>
+    </header>
+    <div class="create-options">
+      <button type="button" data-create="tab"><span class="icon layout-tab" aria-hidden="true"></span>New tab</button>
+      <button type="button" data-create="split_right"><span class="icon layout-right" aria-hidden="true"></span>Split right</button>
+      <button type="button" data-create="split_down"><span class="icon layout-down" aria-hidden="true"></span>Split down</button>
+    </div>
+    <p id="create-status" role="status"></p>
+  </dialog>
   <dialog id="pane-switcher" class="settings-sheet pane-switcher" aria-labelledby="pane-switcher-title">
     <header class="settings-heading">
       <div class="pane-switcher-heading">

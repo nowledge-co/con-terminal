@@ -121,6 +121,8 @@ impl RemoteOrigin {
 
 #[derive(Serialize)]
 pub(super) struct WorkspaceListing {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    can_create: bool,
     windows: Vec<VisibleWindow>,
 }
 
@@ -235,5 +237,113 @@ pub(super) async fn list_workspace(
             });
         }
     }
-    Ok(Json(WorkspaceListing { windows }))
+    Ok(Json(WorkspaceListing {
+        can_create: origin.0.layout_queue.get().is_some()
+            && host_control(&desktop.authority, device),
+        windows,
+    }))
+}
+
+fn host_control(authority: &crate::Authority, device: crate::DeviceId) -> bool {
+    authority
+        .devices
+        .get(&device)
+        .is_some_and(|grant| grant.scope == Scope::Host && grant.capability == Capability::Control)
+}
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CreateKind {
+    Tab,
+    SplitRight,
+    SplitDown,
+}
+
+/// Recheck the device grant on the desktop thread immediately before resolving the anchor.
+pub struct LayoutRequest {
+    authorize: Box<dyn FnOnce() -> Result<(), StatusCode> + Send>,
+    anchor: Uuid,
+    kind: CreateKind,
+    reply: tokio::sync::oneshot::Sender<Result<Uuid, StatusCode>>,
+}
+
+impl LayoutRequest {
+    pub fn apply(self, create: impl FnOnce(Uuid, CreateKind) -> Option<Uuid>) {
+        if self.reply.is_closed() {
+            return;
+        }
+        let result = (self.authorize)()
+            .and_then(|()| create(self.anchor, self.kind).ok_or(StatusCode::CONFLICT));
+        let _ = self.reply.send(result);
+    }
+}
+
+impl RemoteOrigin {
+    pub fn layout_requests(&self) -> Option<tokio::sync::mpsc::Receiver<LayoutRequest>> {
+        let (tx, rx) = tokio::sync::mpsc::channel(super::CONTROL_QUEUE_CAPACITY);
+        self.0.layout_queue.set(tx).ok()?;
+        Some(rx)
+    }
+}
+
+pub(super) async fn create(
+    State(origin): State<RemoteOrigin>,
+    axum::extract::Path(anchor): axum::extract::Path<Uuid>,
+    headers: HeaderMap,
+    Json(kind): Json<CreateKind>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let identity = origin.assertion(&headers).await?;
+    let cookie = device_cookie(&headers)
+        .ok_or(StatusCode::UNAUTHORIZED)?
+        .to_owned();
+    let check = {
+        let origin = origin.clone();
+        move || {
+            if let Some((expires, keys_expire)) = identity.access_expiry {
+                if super::SystemTime::now()
+                    .duration_since(super::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs()
+                    >= expires
+                    || Instant::now() >= keys_expire
+                {
+                    return Err(StatusCode::UNAUTHORIZED);
+                }
+            }
+            origin.authorized_device(
+                &cookie,
+                &identity.principal,
+                anchor,
+                |authority, _, surface, device, _| {
+                    if host_control(authority, device) && surface.output.is_some() {
+                        Ok(())
+                    } else {
+                        Err(StatusCode::FORBIDDEN)
+                    }
+                },
+            )
+        }
+    };
+    check()?;
+    let queue = origin
+        .0
+        .layout_queue
+        .get()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let (reply, result) = tokio::sync::oneshot::channel();
+    queue
+        .try_send(LayoutRequest {
+            authorize: Box::new(check),
+            anchor,
+            kind,
+            reply,
+        })
+        .map_err(|err| match err {
+            tokio::sync::mpsc::error::TrySendError::Full(_) => StatusCode::TOO_MANY_REQUESTS,
+            tokio::sync::mpsc::error::TrySendError::Closed(_) => StatusCode::SERVICE_UNAVAILABLE,
+        })?;
+    let id = result
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)??;
+    Ok(Json(serde_json::json!({ "surface_id": id })))
 }

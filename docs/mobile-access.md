@@ -60,7 +60,7 @@ either theme to keep it throughout the day, or choose **Desktop terminal**
 to see the host palette. The browser remembers your choice. Programs retain
 their explicit RGB colors in each mode.
 
-Open **Sessions** to browse shared terminals. A split tab shows a pane count; tap it to preview the panes. A pane with stacked surfaces lists each terminal separately. Only terminals shared with this device appear.
+With host control access, open **Sessions → +**. Choose **New tab** for another terminal in the same desktop window, or **Split right** or **Split down** to divide the selected pane. Both screens show the new terminal. Browsing the session list leaves desktop focus in place.
 
 For a control pairing, choose **Take control**. On phones, the button in the
 terminal header becomes **Type** once control is granted. Tap it to

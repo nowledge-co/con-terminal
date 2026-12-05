@@ -7,7 +7,7 @@ import { CHECKPOINT, VIEWPORT_CHECKPOINT, decodeRecord, readRecords } from "./re
 import { findSurface, readWorkspace } from "./workspace.mjs";
 
 const ui = Object.fromEntries([
-  "workspace", "setup", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
+  "new-terminal", "create-sheet", "create-context", "create-status", "workspace", "setup", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
   "masthead", "list-header", "terminal-header", "terminal-view", "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
   "live-output", "history-rail", "terminal-buffer", "view-options", "view-options-list",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
@@ -875,6 +875,7 @@ ui["current-panes"].addEventListener("click", () => {
 });
 
 function showSurface(entry) {
+  ui["new-terminal"].hidden = !snapshot.can_create || !entry;
   const identity = document.getElementById("terminal-identity");
   const iconKey = entry?.surface.icon?.asset || entry?.surface.icon?.glyph || "";
   if (identity.dataset.key !== iconKey) {
@@ -916,6 +917,7 @@ function showSurface(entry) {
 }
 
 function showAccessGate() {
+  ui["create-sheet"].close();
   ui["mobile-settings"].close();
   ui["pane-switcher"].close();
   const id = session?.id ?? selectedId;
@@ -950,6 +952,7 @@ async function refreshWorkspace({ retry = true } = {}) {
         ui["mobile-settings"].close();
         ui["pane-switcher"].close();
         clearSession();
+        ui["create-sheet"].close();
         notifications.reset();
         ui.setup.hidden = false;
         ui.workspace.hidden = true;
@@ -987,6 +990,54 @@ for (const query of [wideLayout, tabletopLayout]) {
   query.addEventListener("change", () => navigate(false));
 }
 ui["return-terminal"].addEventListener("click", () => navigate(false, true));
+let createAnchor;
+let creating = false;
+ui["new-terminal"].addEventListener("click", () => {
+  const entry = findSurface(snapshot, selectedId);
+  if (!entry || !snapshot.can_create || creating) return;
+  createAnchor = entry.surface.id;
+  ui["create-context"].textContent = [entry.window.title, entry.tab.title, entry.surface.title]
+    .filter((name, i, names) => name && names.indexOf(name) === i).join(" / ");
+  ui["create-status"].textContent = "";
+  ui["create-sheet"].showModal();
+});
+
+ui["create-sheet"].addEventListener("click", async event => {
+  const kind = event.target.closest("[data-create]")?.dataset.create;
+  if (!kind || creating || !createAnchor) return;
+  creating = true;
+  const sheet = ui["create-sheet"];
+  const buttons = sheet.querySelectorAll("[data-create]");
+  for (const button of buttons) button.disabled = true;
+  ui["create-status"].textContent = "Opening terminal…";
+  try {
+    const response = await fetch("/api/surfaces/" + encodeURIComponent(createAnchor) + "/create", {
+      method: "POST", credentials: "same-origin", redirect: "error",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(kind),
+    });
+    if (!response.ok) throw new Error(response.status === 409
+      ? "Check the selected terminal and any open dialog on the desktop."
+      : response.status === 403 ? "This device needs host control access." : "Check the desktop connection.");
+    const {surface_id: id} = await response.json();
+    // The PTY and its output endpoint appear after desktop layout creation.
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await refreshWorkspace({ retry: false });
+      if (findSurface(snapshot, id)) {
+        if (sheet.open) { sheet.close(); chooseSurface(id); }
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    ui["create-status"].textContent = "Created on the desktop. Refresh Sessions to open it.";
+  } catch (error) {
+    ui["create-status"].textContent = error instanceof TypeError
+      ? "Connection interrupted. Check Sessions before trying again." : error.message;
+  } finally {
+    creating = false;
+    for (const button of buttons) button.disabled = false;
+  }
+});
+
 ui.refresh.addEventListener("click", () => void refreshWorkspace());
 ui.tree.addEventListener("click", event => {
   const id = event.target.closest("[data-surface]")?.dataset.surface;
@@ -994,7 +1045,7 @@ ui.tree.addEventListener("click", event => {
   chooseSurface(id);
 });
 document.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || ui["mobile-settings"].open || ui["pane-switcher"].open) return;
+  if (event.key !== "Escape" || ui["create-sheet"].open || ui["mobile-settings"].open || ui["pane-switcher"].open) return;
   if (ui.workspace.hasAttribute("data-navigating")) navigate(false, true);
   else closeSelection(true);
 });

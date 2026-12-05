@@ -45,8 +45,8 @@ pub use web::MobileEngineError;
 mod workspace;
 pub use con_terminal::remote_stream::{SurfaceOutput, SurfaceReadError};
 pub use workspace::{
-    InvalidWorkspace, SurfaceIcon, WorkspaceLayout, WorkspacePane, WorkspaceSurface, WorkspaceTab,
-    WorkspaceWindow,
+    CreateKind, InvalidWorkspace, LayoutRequest, SurfaceIcon, WorkspaceLayout, WorkspacePane,
+    WorkspaceSurface, WorkspaceTab, WorkspaceWindow,
 };
 
 const DEVICE_COOKIE: &str = "__Host-con-remote";
@@ -117,6 +117,7 @@ struct OriginState {
     access: Option<AccessKeyCache>,
     web: web::WebAssets,
     desktop: Mutex<DesktopState>,
+    layout_queue: OnceLock<mpsc::Sender<LayoutRequest>>,
     control_queue: OnceLock<mpsc::Sender<QueuedControl>>,
     output_changed: watch::Sender<()>,
     stream_slots: Arc<Semaphore>,
@@ -156,6 +157,7 @@ impl RemoteOrigin {
                 images: ImageStaging::default(),
                 viewers: HashMap::new(),
             }),
+            layout_queue: OnceLock::new(),
             control_queue: OnceLock::new(),
             output_changed: watch::Sender::new(()),
             stream_slots: Arc::new(Semaphore::new(16)),
@@ -381,6 +383,10 @@ impl RemoteOrigin {
             .route("/assets/{path}", get(web::asset))
             .route("/api/pair", post(pair).layer(DefaultBodyLimit::max(256)))
             .route("/api/workspace", post(workspace::list_workspace))
+            .route(
+                "/api/surfaces/{id}/create",
+                post(workspace::create).layer(DefaultBodyLimit::max(128)),
+            )
             .route("/api/notifications/status", post(notifications::status))
             .route(
                 "/api/notifications/subscription",

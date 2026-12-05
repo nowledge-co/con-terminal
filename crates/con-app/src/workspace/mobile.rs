@@ -573,6 +573,60 @@ impl ConWorkspace {
         }
     }
 
+    fn mobile_anchor(&self, anchor: Uuid) -> Option<(usize, usize)> {
+        self.tabs.iter().enumerate().find_map(|(i, tab)| {
+            tab.pane_tree
+                .surface_infos(None)
+                .into_iter()
+                .find(|s| s.terminal.mobile_id.get() == anchor)
+                .map(|s| (i, s.surface_id))
+        })
+    }
+
+    fn create_from_phone(
+        &mut self,
+        anchor: Uuid,
+        kind: con_remote::http::CreateKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Uuid> {
+        use con_remote::http::CreateKind;
+        if self.close_confirmation.is_some() {
+            return None;
+        }
+        let (tab_idx, source) = self.mobile_anchor(anchor)?;
+        if self.active_tab != tab_idx {
+            self.activate_tab(tab_idx, window, cx);
+        }
+        self.focus_surface_in_active_tab(source, window, cx);
+        match kind {
+            CreateKind::Tab => self.create_tab(false, window, cx),
+            CreateKind::SplitRight | CreateKind::SplitDown => {
+                let direction = match kind {
+                    CreateKind::SplitDown => super::SplitDirection::Vertical,
+                    _ => super::SplitDirection::Horizontal,
+                };
+                self.split_pane(direction, super::SplitPlacement::After, window, cx);
+            }
+        }
+        let terminal = self.try_active_terminal()?;
+        let tree = &self.tabs[self.active_tab].pane_tree;
+        let content = self
+            .pane_content_bounds
+            .lock()
+            .ok()
+            .and_then(|b| *b)
+            .unwrap_or_else(|| gpui::Bounds::new(Default::default(), window.viewport_size()));
+        if let Some((_, bounds)) = tree
+            .pane_bounds(content)
+            .into_iter()
+            .find(|(pane, _)| *pane == tree.focused_pane_id())
+        {
+            terminal.prepare_mobile_output(bounds, window, cx);
+        }
+        Some(terminal.mobile_id.get())
+    }
+
     fn ensure_mobile_host(&self, only_paired: bool, cx: &mut Context<Self>) -> Result<()> {
         anyhow::ensure!(
             con_ghostty::mobile_host_supported(),
@@ -607,7 +661,40 @@ impl ConWorkspace {
         else {
             return Ok(());
         };
+        let mut requests = desktop
+            .origin
+            .layout_requests()
+            .context("Could not install mobile layout actions.")?;
         let incarnation = desktop.incarnation;
+        cx.spawn(async move |_, cx| {
+            while let Some(request) = requests.recv().await {
+                cx.update(|cx| {
+                    request.apply(|anchor, kind| {
+                        let host = cx.try_global::<MobileHost>()?.0.as_ref()?;
+                        if host.incarnation != incarnation {
+                            return None;
+                        }
+                        let windows = &cx.try_global::<WorkspaceContinuity>()?.workspaces;
+                        let entity = windows.iter().filter_map(|w| w.upgrade()).find(|e| {
+                            let ws = e.read(cx);
+                            !ws.is_quick_terminal
+                                && !ws.window_close_prepared
+                                && ws.mobile_anchor(anchor).is_some()
+                        })?;
+                        let window = entity.read(cx).window_handle;
+                        window
+                            .update(cx, |_, window, cx| {
+                                entity.update(cx, |ws, cx| {
+                                    ws.create_from_phone(anchor, kind, window, cx)
+                                })
+                            })
+                            .ok()
+                            .flatten()
+                    })
+                });
+            }
+        })
+        .detach();
         cx.set_global(MobileHost(Some(desktop)));
         cx.spawn(async move |_, cx| {
             loop {

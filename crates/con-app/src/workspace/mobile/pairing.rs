@@ -159,7 +159,7 @@ impl Render for MobilePairing {
         let muted = theme.muted_foreground;
         let permission = match self.capability {
             Capability::View => "View terminals",
-            Capability::Control => "View and type in terminals",
+            Capability::Control => "View, type and open tabs or panes",
         };
         let close = Button::new("cancel-phone-pairing")
             .label(if self.expired { "Close" } else { "Cancel" })
