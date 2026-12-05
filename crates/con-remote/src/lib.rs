@@ -285,6 +285,24 @@ impl Authority {
             .map(|issued| issued.map(|(id, credential)| ClaimResult::Paired(id, credential)))
     }
 
+    /// Withdraw a phone's invitation before a device credential is issued.
+    /// A cancellation arriving ahead of the first POST also consumes the
+    /// single-use invitation. Once claimed, only that browser can withdraw it.
+    fn withdraw_claim(&mut self, code: &str, proof: &str, principal: &Principal, now: Instant) {
+        let withdraw = self.pairing.as_ref().is_some_and(|offer| {
+            offer.expires > now
+                && proof.len() == CREDENTIAL_LENGTH
+                && matches_secret(code, &offer.secret)
+                && matches!(&offer.approval, PairingApproval::Desktop(claim)
+                if claim.as_ref().is_none_or(|claim| {
+                    &claim.principal == principal && matches_secret(proof, &claim.proof)
+                }))
+        });
+        if withdraw {
+            self.pairing = None;
+        }
+    }
+
     pub fn pairing_is_current(&self, id: Uuid, now: Instant) -> bool {
         self.pairing
             .as_ref()

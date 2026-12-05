@@ -381,7 +381,12 @@ impl RemoteOrigin {
             .route("/", get(web::index))
             .route("/mobile-worker.mjs", get(web::notification_worker))
             .route("/assets/{path}", get(web::asset))
-            .route("/api/pair", post(pair).layer(DefaultBodyLimit::max(256)))
+            .route(
+                "/api/pair",
+                post(pair)
+                    .delete(withdraw_pairing)
+                    .layer(DefaultBodyLimit::max(256)),
+            )
             .route("/api/workspace", post(workspace::list_workspace))
             .route(
                 "/api/surfaces/{id}/create",
@@ -649,6 +654,26 @@ async fn no_store(State(origin): State<RemoteOrigin>, mut response: Response) ->
 struct PairRequest {
     code: String,
     proof: Option<String>,
+}
+
+async fn withdraw_pairing(
+    State(origin): State<RemoteOrigin>,
+    headers: HeaderMap,
+    Json(request): Json<PairRequest>,
+) -> Result<StatusCode, StatusCode> {
+    let identity = origin.assertion(&headers).await?;
+    if origin.0.access.is_some() && identity.email.is_none() {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let proof = request.proof.ok_or(StatusCode::BAD_REQUEST)?;
+    origin
+        .0
+        .desktop
+        .lock()
+        .expect("remote desktop state")
+        .authority
+        .withdraw_claim(&request.code, &proof, &identity.principal, Instant::now());
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn pair(
