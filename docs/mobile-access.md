@@ -10,8 +10,8 @@ Keep that computer awake, with con and its Tunnel connector running. The phone b
 
 On Android 9 or later, [download the signed companion APK](https://con.nowledge.co/download/android)
 to save a desktop address and check for updates in the app. On iPhone or iPad,
-open the invitation in Safari. Invited TestFlight testers can also scan from the
-iOS companion.
+open the invitation in Safari, or [join the public iOS beta on TestFlight](https://testflight.apple.com/join/am1WZ2dx)
+to scan from the companion when a build is available.
 
 ## Set up with your agent
 
