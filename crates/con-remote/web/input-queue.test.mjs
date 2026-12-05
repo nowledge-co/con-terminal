@@ -44,3 +44,20 @@ test("an unacknowledged stream cannot accumulate unbounded input", () => {
   for (let i = 0; i < 32; i++) assert.equal(q.add({ kind: "text", text: "x" }), true);
   assert.equal(q.add({ kind: "text", text: "x" }), false);
 });
+
+test("a slow acknowledgment batches only consecutive waiting text", () => {
+  const q = new InputQueue();
+  q.useLease(first);
+  q.add({ kind: "text", text: "x" });
+  const original = q.next();
+  for (const text of "input你好") q.add({ kind: "text", text });
+  q.add({ kind: "key", key: "Enter" });
+  q.add({ kind: "text", text: "y" });
+  assert.equal(q.retry(), original);
+  q.acknowledge(first, "1", "duplicate");
+  assert.deepEqual(JSON.parse(q.next()).input, { kind: "text", text: "input你好" });
+  q.acknowledge(first, "2", "applied");
+  assert.deepEqual(JSON.parse(q.next()).input, { kind: "key", key: "Enter" });
+  q.acknowledge(first, "3", "applied");
+  assert.deepEqual(JSON.parse(q.next()).input, { kind: "text", text: "y" });
+});

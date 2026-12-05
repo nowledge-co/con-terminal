@@ -1,5 +1,6 @@
 const MAX_PENDING = 32;
 const MAX_QUEUE_BYTES = 256 * 1024;
+const MAX_JOINED_WIRE_BYTES = 4096;
 const MAX_SEQUENCE = 0xffffffffffffffffn;
 const encoder = new TextEncoder();
 
@@ -36,6 +37,20 @@ export class InputQueue {
     if (!this.#lease || this.#sequence + BigInt(this.#waiting.length) >= MAX_SEQUENCE) return false;
     const wire = JSON.stringify(input);
     const bytes = encoder.encode(wire).byteLength;
+    // Drain the first key immediately. While its reply is in flight, adjacent
+    // committed text can share the next write without changing terminal order.
+    const tail = this.#waiting.at(-1);
+    if (this.#inFlight && input.kind === "text" && tail?.input.kind === "text" &&
+        tail.bytes + bytes <= MAX_JOINED_WIRE_BYTES) {
+      const joined = { kind: "text", text: tail.input.text + input.text };
+      const joinedWire = JSON.stringify(joined);
+      const joinedBytes = encoder.encode(joinedWire).byteLength;
+      const extra = joinedBytes - tail.bytes;
+      if (this.#bytes + extra > MAX_QUEUE_BYTES - 128) return false;
+      this.#waiting[this.#waiting.length - 1] = { input: joined, wire: joinedWire, bytes: joinedBytes };
+      this.#bytes += extra;
+      return true;
+    }
     if (this.#waiting.length + (this.#inFlight ? 1 : 0) >= MAX_PENDING ||
         this.#bytes + bytes > MAX_QUEUE_BYTES - 128) return false;
     // Capture the intention now so a later DOM change cannot change a retry.

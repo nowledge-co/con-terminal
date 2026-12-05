@@ -101,6 +101,10 @@ export function bindTerminalInput(textarea, {
   listen("input", event => {
     if (!event.isComposing && !composing) {
       if (event.inputType !== "insertText") setControl(false);
+      if (event.inputType === "insertText" && pending === null) {
+        flush();
+        return;
+      }
       queue(["insertFromPaste", "insertFromDrop"].includes(event.inputType) ? "paste" : "text");
     }
   });
