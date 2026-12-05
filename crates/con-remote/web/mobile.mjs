@@ -8,7 +8,7 @@ import { findSurface, readWorkspace } from "./workspace.mjs";
 
 const ui = Object.fromEntries([
   "workspace", "setup", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
-  "masthead", "terminal-header", "terminal-view", "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
+  "masthead", "list-header", "terminal-header", "terminal-view", "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
   "live-output", "terminal-buffer",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
@@ -140,6 +140,13 @@ function layoutTerminalHeader() {
   const phone = !ui.workspace.hidden && !wideLayout.matches && !tabletopLayout.matches;
   if (!phone && ui.composer.hasAttribute("data-input-open")) closePhoneInput();
   document.body.toggleAttribute("data-phone-terminal", phone);
+  const listHeader = ui["list-header"];
+  const browsing = phone && ui.workspace.hasAttribute("data-navigating");
+  const listParent = browsing ? ui.masthead : ui["session-list"];
+  if (listHeader.parentElement !== listParent) {
+    if (browsing) listParent.insertBefore(listHeader, ui.connection);
+    else listParent.prepend(listHeader);
+  }
   const parent = phone ? ui.masthead : ui["terminal-view"];
   const header = ui["terminal-header"];
   if (header.parentElement !== parent) {
