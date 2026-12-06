@@ -3,7 +3,7 @@
 Open the terminals already running on your computer from a phone or tablet.
 Keep the computer awake with con and its tunnel running.
 
-![A desktop monitor and phone showing the same con-terminal session and git status output.](images/mobile-access.webp)
+![Desktop and mobile con windows showing the same build output in the Build logs session.](images/mobile-access-windows.webp)
 
 ## Pair a device
 
