@@ -4,6 +4,13 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.205` - 2026-12-06
+
+### Changed
+
+- **Desktop.** Sidebar selection, tab details and Settings use quieter theme-relative colours. On macOS, a subtle change in the surrounding window material defines the terminal edge. _(PR [#601](https://github.com/nowledge-co/con-terminal/pull/601) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile.** The Sessions toolbar floats above the list. The Mobile Access guide now illustrates the same terminal on desktop and phone. _(PR [#600](https://github.com/nowledge-co/con-terminal/pull/600) by [@wey-gu](https://github.com/wey-gu))_ _(PR [#601](https://github.com/nowledge-co/con-terminal/pull/601) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.204` - 2026-12-06
 
 ### Fixed
