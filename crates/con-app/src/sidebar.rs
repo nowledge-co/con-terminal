@@ -1390,7 +1390,9 @@ impl SessionSidebar {
             // Selection must read without the accent stripe. Overlay the shared
             // base rather than making the same background more opaque.
             let active_bg = sidebar_selection_fill(theme);
-            let hover_bg = theme.foreground.opacity(0.04);
+            let hover_bg = theme
+                .foreground
+                .opacity(if theme.is_dark() { 0.065 } else { 0.035 });
             // Drop indicator — a 2px primary-color line above this
             // pill if drop_slot == i, or below the last pill if
             // drop_slot == N. Both states share the same indicator
@@ -1450,9 +1452,6 @@ impl SessionSidebar {
                         .size(px(RAIL_SELECTION_SIZE))
                         .rounded(px(10.0))
                         .bg(pill_bg)
-                        .when(is_active && session.color.is_none(), |s| {
-                            s.bg(crate::theme::current_surface(theme, pill_bg.a))
-                        })
                         .group_hover(
                             SharedString::from(format!("rail-tab-group-{i}")),
                             move |s| {
@@ -1657,7 +1656,7 @@ impl SessionSidebar {
         let card = div()
             .id("tab-sidebar-hover-card")
             .debug_selector(|| "tab-hover-card".into())
-            .w(px(HOVER_CARD_WIDTH.min(
+            .w(px(hover_detail_width(session, window, theme).min(
                 (window.viewport_size().width.as_f32() - RAIL_WIDTH - 14.0).max(1.0),
             )))
             .relative()
@@ -2025,7 +2024,6 @@ impl SessionSidebar {
         } else {
             let name = session.name.clone();
             let sys = theme.font_family.clone();
-            let fg = theme.foreground;
             div()
                 .flex()
                 .items_center()
@@ -2040,7 +2038,6 @@ impl SessionSidebar {
                         .text_size(ui_px(theme, 12.5))
                         .line_height(ui_px(theme, 18.0))
                         .font_family(sys)
-                        .text_color(fg)
                         .font_weight(if is_active {
                             FontWeight::MEDIUM
                         } else {
@@ -2111,7 +2108,9 @@ impl SessionSidebar {
                 })
                 .unwrap_or(gpui::transparent_black())
         };
-        let hover_bg = theme.foreground.opacity(0.04);
+        let hover_bg = theme
+            .foreground
+            .opacity(if theme.is_dark() { 0.065 } else { 0.035 });
         let inactive_hover_bg = accent_color
             .map(|color| {
                 crate::tab_colors::tab_accent_surface_hsla(
@@ -2204,9 +2203,6 @@ impl SessionSidebar {
                     .inset(px(layout.selection_inset))
                     .rounded(px(layout.selection_radius))
                     .bg(row_bg)
-                    .when(is_active && accent_color.is_none(), |s| {
-                        s.bg(crate::theme::current_surface(theme, row_bg.a))
-                    })
                     .group_hover(row_group.clone(), move |s| {
                         if is_active {
                             s
@@ -2215,11 +2211,7 @@ impl SessionSidebar {
                         }
                     }),
             )
-            .text_color(if is_active {
-                theme.foreground
-            } else {
-                theme.muted_foreground
-            })
+            .text_color(crate::theme::navigation_ink(theme, is_active))
             .tooltip({
                 let sidebar = cx.entity().downgrade();
                 move |window, cx| tab_details_tooltip(sidebar.clone(), session_id, window, cx)
@@ -2469,6 +2461,62 @@ impl Render for SessionSidebar {
     }
 }
 
+// A shell name and directory should take only the space their shaped text
+// needs. Keep the full reading measure for rich details and pane inventories.
+fn hover_detail_width(
+    session: &SessionEntry,
+    window: &Window,
+    theme: &gpui_component::Theme,
+) -> f32 {
+    if session.pane_count > 1
+        || session.status_detail.is_some()
+        || session.native_session_hint.is_some()
+    {
+        return HOVER_CARD_WIDTH;
+    }
+    let measure = |label: String, size: f32, weight| {
+        let label = SharedString::from(label);
+        let mut font = gpui::font(theme.font_family.clone());
+        font.weight = weight;
+        let run = gpui::TextRun {
+            len: label.len(),
+            font,
+            ..Default::default()
+        };
+        window
+            .text_system()
+            .shape_line(label, ui_px(theme, size), &[run], None)
+            .width
+            .as_f32()
+    };
+    let heading = measure(hover_tab_heading(session), 13., FontWeight::SEMIBOLD);
+    let directory = session
+        .subtitle
+        .as_ref()
+        .or_else(|| session.pane_details.first()?.directory.as_ref())
+        .map_or(0., |path| {
+            measure(hover_directory_label(path), 11., FontWeight::NORMAL)
+        });
+    let activity = if session.status.is_some() { 60. } else { 0. };
+    ((heading + activity).max(directory) + 64.).clamp(168., HOVER_CARD_WIDTH)
+}
+
+fn hover_material(theme: &gpui_component::Theme) -> gpui::Background {
+    // The chrome inherits the terminal hue. Keep only a trace in the paper
+    // stock; the process icon already supplies the accent.
+    let base = theme.popover.alpha(1.);
+    let (lit, shaded) = if theme.is_dark() {
+        (gpui::rgb(0x353537), gpui::rgb(0x2c2c2e))
+    } else {
+        (gpui::rgb(0xffffff), gpui::rgb(0xf7f7f8))
+    };
+    gpui::linear_gradient(
+        180.,
+        gpui::linear_color_stop(base.blend(lit.opacity(0.85).into()), 0.),
+        gpui::linear_color_stop(base.blend(shaded.opacity(0.80).into()), 1.),
+    )
+}
+
 fn sidebar_selection_fill(theme: &gpui_component::Theme) -> Hsla {
     let opacity = if cfg!(target_os = "macos") {
         if theme.is_dark() { 0.10 } else { 0.045 }
@@ -2477,7 +2525,7 @@ fn sidebar_selection_fill(theme: &gpui_component::Theme) -> Hsla {
     } else {
         0.065
     };
-    crate::theme::current_tint(theme).opacity(opacity * 1.6)
+    crate::theme::interface_ink(theme).opacity(opacity * 1.5)
 }
 
 /// An open component tooltip follows live tab facts without subscribing the
@@ -2536,12 +2584,29 @@ impl Render for SidebarHoverDetails {
         });
         session
             .map(|session| {
-                sidebar_hover_content(&session, window, cx)
-                    .w(px(self.width))
+                let width = self
+                    .width
+                    .min(hover_detail_width(&session, window, cx.theme()));
+                let content = sidebar_hover_content(&session, window, cx)
+                    .w(px(width))
                     .id("live-tab-details")
                     .max_h(px((window.viewport_size().height.as_f32() - 48.0).max(1.0)))
-                    .overflow_y_scroll()
-                    .into_any_element()
+                    .overflow_y_scroll();
+                let card = div().relative().child(content);
+                #[cfg(target_os = "macos")]
+                let card = card.child(
+                    crate::workspace::frame::surface_edge(
+                        10.,
+                        cx.theme().foreground.opacity(if cx.theme().is_dark() {
+                            0.14
+                        } else {
+                            0.10
+                        }),
+                        true,
+                    )
+                    .inset_0(),
+                );
+                card.into_any_element()
             })
             .unwrap_or_else(|| div().into_any_element())
     }
@@ -2745,7 +2810,7 @@ fn multi_pane_hover_content(session: &SessionEntry, window: &mut Window, cx: &mu
         .flex()
         .flex_col()
         .rounded(px(10.0))
-        .bg(theme.popover.blend(theme.foreground.opacity(0.045)))
+        .bg(hover_material(&theme))
         .font_family(theme.font_family.clone())
         .child(
             div()
@@ -2847,6 +2912,66 @@ fn sidebar_hover_content(session: &SessionEntry, window: &mut Window, cx: &mut A
         .as_ref()
         .map(std::slice::from_ref)
         .unwrap_or_else(|| session.identity_icons());
+    let directory = session
+        .status_detail
+        .as_ref()
+        .and_then(|d| d.source_path.as_ref())
+        .or(session.subtitle.as_ref())
+        .or_else(|| session.pane_details.first()?.directory.as_ref());
+    if let Some(path) = directory
+        && session.status.is_none()
+        && session.status_detail.is_none()
+        && session.native_session_hint.is_none()
+        && !session.is_ssh
+        && !session.needs_attention
+    {
+        return div()
+            .debug_selector(|| "tab-hover-summary".into())
+            .flex()
+            .items_center()
+            .gap(ui_px(theme, 10.))
+            .px(px(14.))
+            .py(px(12.))
+            .rounded(px(10.))
+            .bg(hover_material(theme))
+            .font_family(theme.font_family.clone())
+            .child(div().flex_none().child(crate::assets::tab_identity_group(
+                icons,
+                ui_icon_px(theme, 22.),
+                theme.foreground,
+                false,
+                theme,
+            )))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .debug_selector(|| "tab-hover-heading".into())
+                            .text_size(ui_px(theme, 13.))
+                            .line_height(ui_px(theme, 18.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme.foreground)
+                            .child(hover_tab_heading(session)),
+                    )
+                    .child(
+                        div()
+                            .id("tab-hover-directory")
+                            .debug_selector(|| "tab-hover-path".into())
+                            .role(gpui::Role::Label)
+                            .aria_label(path.clone())
+                            .truncate()
+                            .text_size(ui_px(theme, 11.))
+                            .line_height(ui_px(theme, 16.))
+                            .text_color(theme.muted_foreground)
+                            .child(hover_directory_label(path)),
+                    ),
+            );
+    }
     let status_marker = session.status.map(|status| {
         let layer = window.use_keyed_state(
             gpui::ElementId::NamedInteger("tab-hover-activity".into(), session.id),
@@ -2895,11 +3020,9 @@ fn sidebar_hover_content(session: &SessionEntry, window: &mut Window, cx: &mut A
                 .gap(px(8.0))
                 .child(
                     div()
-                        .h(ui_px(theme, 27.))
-                        .px(ui_px(theme, 5.5))
+                        .h(ui_px(theme, 22.))
+                        .min_w(ui_px(theme, 22.))
                         .flex_none()
-                        .rounded(px(7.))
-                        .bg(theme.primary.opacity(0.09))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -2975,18 +3098,7 @@ fn sidebar_hover_content(session: &SessionEntry, window: &mut Window, cx: &mut A
         );
         has_body = true;
     }
-    if let Some(path) = session
-        .status_detail
-        .as_ref()
-        .and_then(|detail| detail.source_path.as_ref())
-        .or(session.subtitle.as_ref())
-        .or_else(|| {
-            session
-                .pane_details
-                .first()
-                .and_then(|pane| pane.directory.as_ref())
-        })
-    {
+    if let Some(path) = directory {
         content = content.child(
             div()
                 .debug_selector(|| "tab-hover-path".into())
@@ -3006,7 +3118,8 @@ fn sidebar_hover_content(session: &SessionEntry, window: &mut Window, cx: &mut A
                 .child(
                     svg()
                         .path("phosphor/folder.svg")
-                        .size(px(12.0))
+                        .size(ui_icon_px(theme, 13.0))
+                        .mx(ui_px(theme, 4.5))
                         .flex_shrink_0()
                         .text_color(secondary),
                 )
@@ -3043,7 +3156,7 @@ fn sidebar_hover_content(session: &SessionEntry, window: &mut Window, cx: &mut A
         .flex()
         .flex_col()
         .rounded(px(10.0))
-        .bg(theme.popover.blend(theme.foreground.opacity(0.045)))
+        .bg(hover_material(&theme))
         .font_family(theme.font_family.clone())
         .child(header)
         .when(has_body, |view| view.child(content))

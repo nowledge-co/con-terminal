@@ -3,6 +3,8 @@
 Open the terminals already running on your computer from a phone or tablet.
 Keep the computer awake with con and its tunnel running.
 
+![A desktop monitor and phone showing the same con-terminal session and git status output.](images/mobile-access.webp)
+
 ## Pair a device
 
 1. **On your computer**, click the phone icon in con’s title bar. If this is your first time, [set up the connection](#set-up-with-your-agent), then return here.

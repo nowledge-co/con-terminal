@@ -207,7 +207,7 @@ impl Render for CompanionDownload {
                     .child(
                         div().flex().items_center().gap(px(9.))
                             .child(terminal_mark(34.))
-                            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(title)),
+                            .child(div().text_base().text_color(crate::theme::interface_ink(theme)).font_weight(FontWeight::SEMIBOLD).child(title)),
                     )
                     .child(
                         div()
@@ -280,7 +280,7 @@ impl SettingsPanel {
         let saved_matches = fields
             .read(saved, self.config.mobile.start_on_launch, cx)
             .is_ok_and(|read| read == *saved);
-        let ink = theme.foreground;
+        let ink = crate::theme::interface_ink(theme);
         let muted = theme.muted_foreground;
         let copy_setup = div().debug_selector(|| "mobile-setup-copy".into()).child(
             crate::dialog_style::inset_action(
@@ -335,7 +335,7 @@ impl SettingsPanel {
                 })))
         };
         let description = if !configured {
-            "Copy the setup prompt into your local agent to connect this computer. Already have a tunnel? Open Connection settings."
+            "Give the setup prompt to your local agent. If you already have a tunnel, enter it in Connection settings."
         } else if saved_matches {
             "Scan with your phone’s camera, then approve the matching code here."
         } else {
@@ -372,7 +372,7 @@ impl SettingsPanel {
             .and_then(|url| url.host_str().map(str::to_owned));
         let hero = div()
             .rounded(px(16.))
-            .bg(surface(theme, true))
+            .bg(theme.popover.alpha(1.).blend(ink.opacity(0.035)))
             .p(if compact { px(16.) } else { px(20.) })
             .flex()
             .items_start()
@@ -391,13 +391,17 @@ impl SettingsPanel {
                             .flex_wrap()
                             .items_baseline()
                             .gap(px(9.))
-                            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(
-                                if configured {
-                                    "Pair in a browser"
-                                } else {
-                                    "Connect this computer"
-                                },
-                            ))
+                            .child(
+                                div()
+                                    .text_base()
+                                    .text_color(ink)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(if configured {
+                                        "Pair in a browser"
+                                    } else {
+                                        "Connect this computer"
+                                    }),
+                            )
                             .children(host.map(|host| {
                                 div()
                                     .min_w_0()
@@ -407,7 +411,14 @@ impl SettingsPanel {
                                     .child(host)
                             })),
                     )
-                    .child(div().text_sm().text_color(muted).child(description))
+                    .child(
+                        div()
+                            .max_w(px(460.))
+                            .text_sm()
+                            .line_height(px(20.))
+                            .text_color(muted)
+                            .child(description),
+                    )
                     .child(div().mt(px(5.)).child(actions))
                     .when(configured && saved_matches, |group| {
                         group.child(

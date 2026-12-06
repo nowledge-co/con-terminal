@@ -594,10 +594,16 @@ impl Render for ConWorkspace {
         #[cfg(not(target_os = "macos"))]
         let top_bar_surface_color = theme.title_bar.opacity(ui_surface_opacity);
         #[cfg(target_os = "macos")]
-        let top_bar_surface_color = theme
-            .title_bar
-            .blend(theme.foreground.opacity(0.045 * canvas_depth))
-            .opacity(ui_surface_opacity);
+        let top_bar_surface_color = {
+            // Model the reveal in the existing surround. A terminal's ink can
+            // be strongly coloured; it should not tint the pane's perimeter.
+            let relief = if theme.is_dark() {
+                gpui::white().opacity(0.075 * canvas_depth)
+            } else {
+                gpui::black().opacity(0.055 * canvas_depth)
+            };
+            theme.title_bar.blend(relief).opacity(ui_surface_opacity)
+        };
         #[cfg(not(target_os = "macos"))]
         let input_bar_surface_color = top_bar_surface_color;
         let pane_divider_color = if cfg!(target_os = "macos") {

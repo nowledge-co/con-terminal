@@ -120,21 +120,21 @@ pub(crate) fn destination(
         .on_click(move |_, _, cx| cx.open_url(url))
 }
 
-/// An inset action on a larger coloured panel. Both stops come from the
-/// same palette, keeping the light on its upper edge close to the body tone.
+/// A quiet, single-material action with distinct hover and press states.
 pub(crate) fn inset_action(button: Button, cx: &App) -> Button {
     let theme = cx.theme();
-    let base = theme.popover.alpha(1.);
-    let tint = crate::theme::current_tint(theme);
-    let top = base.blend(tint.opacity(if theme.is_dark() { 0.21 } else { 0.045 }));
-    let foot = base.blend(tint.opacity(if theme.is_dark() { 0.13 } else { 0.13 }));
+    let ink = crate::theme::interface_ink(theme);
+    let fill = if theme.is_dark() { 0.12 } else { 0.075 };
     action_button(button, cx, false)
-        .bg(gpui::linear_gradient(
-            180.,
-            gpui::linear_color_stop(top, 0.),
-            gpui::linear_color_stop(foot, 1.),
-        ))
+        .custom(
+            ButtonCustomVariant::new(cx)
+                .foreground(ink)
+                .color(ink.opacity(fill))
+                .hover(ink.opacity(fill + 0.04))
+                .active(ink.opacity(fill + 0.08))
+                .shadow(false),
+        )
         .h(crate::ui_scale::ui_px(theme, 32.))
         .px(crate::ui_scale::ui_px(theme, 12.))
-        .rounded(px(9.))
+        .rounded(px(8.))
 }
