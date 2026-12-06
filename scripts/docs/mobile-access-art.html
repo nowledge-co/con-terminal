@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>One rollout session on desktop and mobile</title>
+<title>One Codex session on desktop and mobile</title>
 <style>
 @font-face {font-family:Ioskeley;src:url("../../assets/fonts/IoskeleyMono-Regular.ttf")}
 * {box-sizing:border-box}
@@ -17,56 +17,58 @@ main {position:relative;width:852px;height:502px;overflow:hidden;background:radi
 i {display:inline-block;width:15px;height:15px;background:currentColor;mask:var(--icon) center/contain no-repeat;flex:none}
 .rail {position:absolute;left:0;top:39px;width:39px;flex-direction:column;gap:17px;color:#96948b}
 .identity {width:20px;height:20px;object-fit:contain}
-.rail .current {padding:5px;border-radius:7px;background:#383836;display:flex}
-.grid {position:absolute;inset:34px 6px 33px 39px;display:grid;gap:4px;grid-template:1.04fr 1fr / 50% 1fr}
+.tabs {display:flex;align-items:center;gap:13px;margin-left:14px;font-size:12px;color:#aaa9a0}
+.tabs span,.pane-title {display:flex;align-items:center;gap:6px}
+.tabs span:first-child {background:#363532;padding:3px 9px;border-radius:6px;color:#e4e1d6}
+.tabs img {height:15px;width:15px}
+.brand {width:16px;height:16px;background:#dedbd2;mask:url("../../assets/icons/agents/codex.svg") center/contain no-repeat}
+.claude {background:#d68c70;mask-image:url("../../assets/icons/agents/claude.svg")}
+.transcript {font:14px/1.5 Ioskeley,monospace}
+.transcript p {margin:13px 0}
+.prompt {background:#282825;padding:7px 9px;border-radius:3px;color:#ede9da}
+.mobile .transcript {font-size:12px}
+.mobile .transcript p {margin:9px 0}
+.mobile .prompt {padding:4px 6px}
+.grid {position:absolute;inset:34px 6px 33px 39px;display:grid;gap:4px;grid-template:1fr / 51% 1fr}
 .pane {min-width:0;overflow:hidden;background:#100f0f;border-radius:6px;padding:8px 11px}
-.log {grid-area:1/2/3/3}
+
 .pane-title {gap:6px;font-size:11px;margin-bottom:11px;color:#cbc9c0}
 .pane-title img {width:15px;height:15px}
 pre,.output {font:13px/1.53 Ioskeley,monospace;margin:0;white-space:pre}
 .teal {color:#67b7ac}.green {color:#a0af69}.amber {color:#d5a162}.dim {color:#95948a}
 footer {position:absolute;inset:auto 6px 5px 39px;height:24px;border-radius:5px;background:#100f0f;gap:8px;padding:0 9px;color:#95948a;font-size:10px}
 footer img {width:16px;height:16px}
-.mobile {right:21px;bottom:17px;width:202px;height:307px;border-radius:27px;background:#eeede9;border:3px solid #474a47;box-shadow:0 0 0 1px #aaa99e,0 12px 22px #05070755,inset 0 0 0 1px #ffffffaa;color:#343634;display:flex;flex-direction:column;padding:5px 4px 15px}
+.mobile {right:21px;bottom:17px;width:202px;height:307px;border-radius:27px;background:#242525;border:3px solid #424541;box-shadow:0 0 0 1px #767971,0 12px 22px #05070755,inset 0 0 0 1px #ffffff18;color:#e3e0d6;display:flex;flex-direction:column;padding:5px 4px 15px}
 header {height:43px;padding:0 8px;gap:8px}
 header .identity {width:23px;height:23px}
 .mobile::after {content:"";position:absolute;bottom:6px;left:50%;transform:translateX(-50%);width:46px;height:3px;border-radius:3px;background:#555751}
 header strong,header small {display:block}header strong {font-size:14px;font-weight:600}
-header small {font-size:10px;color:#606664;margin-top:2px}
+header small {font-size:10px;color:#aaa99e;margin-top:2px}
 header i:last-child {margin-left:auto}
-.mobile article {flex:1;border-radius:12px;background:#faf9f5;padding:16px 11px;position:relative}
-.mobile .output {font-size:10.6px;line-height:1.85}
-.mobile .teal {color:#277a72}.mobile .green {color:#536c33}.mobile .amber {color:#946125}.mobile .dim {color:#6c7169}
+.mobile article {flex:1;border-radius:12px;background:#121211;padding:5px 9px;position:relative}
 .cursor {display:inline-block;width:.58em;height:1em;vertical-align:-.1em;background:currentColor}
 </style>
 <main>
-<section class="desktop"><div class="titlebar"><b class="dot"></b><b class="dot"></b><b class="dot"></b><div class="tools"><i data-icon="plus"></i><i data-icon="sidebar-simple"></i><i data-icon="rows-fill"></i></div></div>
-<div class="rail"><i data-icon="list"></i><i data-icon="folder"></i><i data-icon="magnifying-glass"></i><i data-icon="plus"></i><span class="current"><img class="identity" src="../../assets/tab-terminal-refined.png"></span></div>
+<section class="desktop"><div class="titlebar"><b class="dot"></b><b class="dot"></b><b class="dot"></b><nav class="tabs"><span><i class="brand"></i> Release notes</span><span><img src="../../assets/tab-terminal-refined.png">Shell</span><span><img src="../../assets/tab-file.png">rollout.rs</span></nav><div class="tools"><i data-icon="plus"></i><i data-icon="sidebar-simple"></i><i data-icon="rows-fill"></i></div></div>
+<div class="rail"><i data-icon="list"></i><i data-icon="folder"></i><i data-icon="magnifying-glass"></i><i data-icon="plus"></i></div>
 <div class="grid">
-<div class="pane"><div class="pane-title"><img src="../../assets/tab-terminal-refined.png">watch</div><pre><span class="teal">~/dev/harbor</span> <span class="dim">main</span>
-❯ cargo test rollout
-
-<span class="green">Finished</span> test profile in 1.84s
-<span class="green">test result: ok.</span> 4 passed; 0 failed</pre></div>
-<div class="pane"><div class="pane-title"><i data-icon="code"></i> rollout.rs</div><pre><span class="dim">1</span>  <span class="amber">fn</span> advance(canary: &amp;Canary) {
-<span class="dim">2</span>      <span class="amber">if</span> canary.p95_ms &gt; ceiling {
-<span class="dim">3</span>          <span class="amber">return</span> Step::Hold;
-<span class="dim">4</span>      }
-<span class="dim">5</span>  }</pre></div>
-<div class="pane log"><div class="pane-title"><img src="../../assets/tab-terminal-refined.png">rollout</div><div class="output"></div></div></div>
+<div class="pane"><div class="pane-title"><i class="brand"></i> Codex</div><div class="transcript shared"></div></div>
+<div class="pane"><div class="pane-title"><i class="brand claude"></i> Claude Code</div>
+<div class="transcript"><p class="amber">Claude Code</p><p class="dim">~/dev/harbor</p>
+<p class="prompt">› Compare the draft with the 1.3 release.</p>
+<p>● Read <span class="teal">docs/release-1.3.md</span><br><span class="dim">  ↳ 42 lines</span></p>
+<p class="amber">✳ Comparing…</p></div></div></div>
 <footer><img src="../../assets/input-mode-smart.png">Type a command or ask AI…</footer></section>
-<section class="mobile"><header><i data-icon="caret-left"></i><img class="identity" src="../../assets/tab-terminal-refined.png"><div><strong>rollout</strong><small>harbor</small></div><i data-icon="dots-three-bold"></i></header><article><div class="output"></div></article></section>
+<section class="mobile"><header><i data-icon="caret-left"></i><i class="brand"></i><div><strong>Codex</strong><small>harbor / Release notes</small></div><i data-icon="dots-three-bold"></i></header><article><div class="transcript shared"></div></article></section>
 </main>
 <script>
 // Both viewports render the same remote pane.
-for (const el of document.querySelectorAll('.output')) el.innerHTML = [
-  '<span class="teal">~/dev/harbor</span> <span class="dim">main</span>',
-  '❯ harbor-rollout', '',
-  '<span class="dim">10:41:02</span> <span class="amber">hold</span>    p95 64ms',
-  '<span class="dim">10:41:18</span> <span class="teal">quiet</span>   p95 41ms',
-  '<span class="dim">10:41:36</span> <span class="green">promote</span> 10% → 25%', '',
-  '<span class="cursor"></span>'
-].join('\n');
+const transcript = `<p><span class="teal">›_</span> OpenAI Codex<br><span class="dim">   ~/dev/harbor</span></p>
+<p class="prompt">› Draft the 1.4 release notes.</p>
+<p>• Reading <span class="teal">CHANGELOG.md</span></p>
+<p>• Added rollout checks and a quieter retry path.</p>
+<p class="dim">› Ask a follow-up <span class="cursor"></span></p>`;
+for (const el of document.querySelectorAll('.shared')) el.innerHTML = transcript;
 for (const el of document.querySelectorAll('[data-icon]')) el.style.setProperty('--icon','url("../../assets/icons/phosphor/'+el.dataset.icon+'.svg")');
 </script>
 </html>
