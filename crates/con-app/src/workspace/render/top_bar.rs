@@ -3105,7 +3105,7 @@ impl ConWorkspace {
                             panel.update(cx, |panel, cx| panel.show_mobile_setup(cx));
                         }
                     } else {
-                        this.pair_mobile_device(con_remote::Capability::View, window, cx);
+                        this.pair_mobile_device(con_remote::Capability::Control, window, cx);
                     }
                 })),
             );

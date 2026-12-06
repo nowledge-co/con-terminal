@@ -14,10 +14,14 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.widget.*;
 import java.net.URI;
+import android.content.pm.PackageManager;
+import com.journeyapps.barcodescanner.ScanOptions;
+import com.google.zxing.client.android.Intents;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class DesktopActivity extends Activity {
+    private static final int SCAN_PAIRING_CODE = 43;
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
     private EditText address;
@@ -76,6 +80,16 @@ public class DesktopActivity extends Activity {
         material.setColor(paper); material.setCornerRadius(dp(20));
         card.setBackground(material); card.setPadding(dp(12),dp(8),dp(12),dp(4));
         home.addView(card);
+        if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            button(card, "Scan pairing code", v -> {
+                ScanOptions options = new ScanOptions();
+                options.setDesiredBarcodeFormats(ScanOptions.QR_CODE);
+                options.setPrompt("Scan the pairing code on your desktop");
+                options.setOrientationLocked(false);
+                options.setBeepEnabled(false);
+                startActivityForResult(options.createScanIntent(this), SCAN_PAIRING_CODE);
+            });
+        }
         address = new EditText(this);
         address.setTextSize(16); address.setMinHeight(dp(52));
         address.setSingleLine(); address.setHint("HTTPS address or pairing link");
@@ -173,6 +187,13 @@ public class DesktopActivity extends Activity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SCAN_PAIRING_CODE) {
+            String code = data == null ? null : data.getStringExtra(Intents.Scan.RESULT);
+            if (result == RESULT_OK && code != null) connect(code);
+            else if (data != null && data.getBooleanExtra(Intents.Scan.MISSING_CAMERA_PERMISSION, false))
+                status.setText("Allow camera access to scan, or paste the pairing link.");
+            return;
+        }
         if (request != 42 || permissionPending == null) return;
         Updates.Release release = permissionPending;
         permissionPending = null;

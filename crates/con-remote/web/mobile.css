@@ -20,6 +20,7 @@
   --fill: color-mix(in srgb, var(--ink) 6%, transparent);
   --hover: color-mix(in srgb, var(--ink) 9%, transparent);
   --selected: color-mix(in srgb, var(--accent) 13%, transparent);
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--con-android-bottom, 0px));
   --gap: clamp(8px, 1.65vw, 16px);
   --panel-inset: 6px;
   --content-inset: 14px;
@@ -91,13 +92,13 @@ button, input, textarea, summary { -webkit-tap-highlight-color: transparent; }
   grid-template-columns: minmax(0, 1fr);
   position: relative;
   gap: var(--gap);
-  padding: 0 var(--right) max(var(--gap), env(safe-area-inset-bottom)) var(--side);
+  padding: 0 var(--right) max(var(--gap), var(--safe-bottom)) var(--side);
 }
 .session-list, .terminal { min-width: 0; background: var(--paper); border-radius: var(--panel-radius); }
 .session-list {
   position: absolute;
   z-index: 2;
-  inset: 0 var(--right) max(var(--gap), env(safe-area-inset-bottom)) var(--side);
+  inset: 0 var(--right) max(var(--gap), var(--safe-bottom)) var(--side);
   display: none;
   overflow: auto;
   padding: var(--panel-inset);
@@ -255,7 +256,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .retry { align-self: flex-start; }
 .setup {
   display: grid; justify-items: center;
-  padding: clamp(24px, 10dvh, 110px) var(--right) max(28px, env(safe-area-inset-bottom)) var(--side);
+  padding: clamp(24px, 10dvh, 110px) var(--right) max(28px, var(--safe-bottom)) var(--side);
 }
 .pair {
   width: min(100%, 390px);
@@ -424,14 +425,14 @@ body[data-phone-terminal] .screen {
   padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
 }
 body[data-phone-terminal] .terminal-actions {
-  padding: 0 var(--right) env(safe-area-inset-bottom) var(--side);
+  padding: 0 var(--right) var(--safe-bottom) var(--side);
   background: var(--base);
 }
 body[data-phone-terminal] .terminal-actions:has(> :not([hidden])) {
-  padding-bottom: max(5px, env(safe-area-inset-bottom));
+  padding-bottom: max(5px, var(--safe-bottom));
 }
 body[data-phone-terminal] .session-list {
-  inset: 0 0 env(safe-area-inset-bottom);
+  inset: 0 0 var(--safe-bottom);
   padding-inline: var(--side) var(--right);
   border-radius: var(--panel-radius) var(--panel-radius) 0 0;
 }
@@ -513,7 +514,7 @@ body[data-phone-terminal] .compose-row .icon-button {
   font-size: 16px;
 }
 body[data-phone-terminal] .settings-sheet {
-  margin-block: auto max(8px, env(safe-area-inset-bottom));
+  margin-block: auto max(8px, var(--safe-bottom));
 }
 body[data-phone-terminal] .composer[data-keys-on-focus]:not(:focus-within) .key-row {
   display: none;
@@ -649,7 +650,7 @@ body[data-phone-terminal] {
   .masthead .list-header { flex: 1; min-width: 0; padding: 0; }
   .session-switch[aria-expanded="true"] .sessions-icon { --symbol: url("/assets/x-bold.svg"); }
   .list-header h2 { font-size: 21px; font-weight: 560; letter-spacing: -.025em; }
-  .tree { padding: 8px 0 calc(74px + env(safe-area-inset-bottom)); }
+  .tree { padding: 8px 0 calc(74px + var(--safe-bottom)); }
   .workspace-window {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
   }
@@ -718,7 +719,7 @@ body[data-phone-terminal] {
   }
   .masthead .list-header .view-tools {
     position: fixed; z-index: 4; inset-inline-start: 50%; translate: -50% 0;
-    bottom: max(12px, env(safe-area-inset-bottom)); padding: 4px 5px; gap: 2px;
+    bottom: max(12px, var(--safe-bottom)); padding: 4px 5px; gap: 2px;
     background: var(--dock);
     box-shadow: inset 0 1px 1px var(--rim), inset 0 -1px 1px rgb(50 50 70 / .12), 0 5px 18px rgb(22 24 32 / .16);
     @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
@@ -735,7 +736,7 @@ body[data-phone-terminal] {
   .session-glyph { background: var(--fill); color: var(--muted); border-radius: 8px; }
   .session[aria-current="true"] .session-glyph { background: var(--current-surface); color: var(--current-ink); box-shadow: var(--current-edge); }
   .settings-sheet {
-    color: var(--ink); width: min(100%, 440px); padding: 12px 20px max(18px, env(safe-area-inset-bottom));
+    color: var(--ink); width: min(100%, 440px); padding: 12px 20px max(18px, var(--safe-bottom));
     margin-block-end: 0; border-radius: 24px 24px 0 0; background: var(--base);
   }
   .settings-sheet::before {
@@ -754,7 +755,7 @@ body[data-phone-terminal] {
   .pane-switcher {
     width: min(560px, 100%); max-width: 100%;
     max-height: calc(100dvh - max(12px, env(safe-area-inset-top)));
-    padding: 17px max(16px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    padding: 17px max(16px, env(safe-area-inset-right)) max(18px, var(--safe-bottom)) max(16px, env(safe-area-inset-left));
     background: var(--base); border-radius: 24px 24px 0 0;
   }
   .pane-switcher::before { display: none; }
@@ -849,7 +850,7 @@ body[data-phone-terminal] {
   #view-options-list .icon-button::before { display: none; }
   #view-options-list .icon-button::after { content: attr(aria-label); }
   .workspace:not([data-navigating]) .terminal {
-    margin: 0 max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    margin: 0 max(6px, env(safe-area-inset-right)) max(6px, var(--safe-bottom)) max(6px, env(safe-area-inset-left));
     border-radius: 22px; padding: 3px;
     background: var(--paper);
     box-shadow: 0 2px 3px var(--contact), 0 5px 14px -6px var(--lift);
@@ -910,7 +911,6 @@ body[data-phone-terminal] {
     white-space: nowrap; border-radius: 22px; background: transparent;
     font: 550 13px/1.2 system-ui, sans-serif; letter-spacing: -.01em;
   }
-  #take-control { padding-inline: 8px; font: 550 15px/1 system-ui; color: var(--accent); }
   #toggle-keyboard, #toggle-keyboard[aria-expanded="true"] {
     width: auto; min-width: 44px; padding-inline: 6px;
     color: var(--accent); font: 550 15px/1 system-ui; background: transparent;
@@ -978,7 +978,7 @@ body[data-phone-terminal] {
   #write-draft[aria-expanded="true"] > span { display: none; }
   #write-draft[aria-expanded="true"]::before {
     content: ""; width: 19px; height: 19px; background: currentColor;
-    mask: url("/assets/keyboard-fill.svg") center / contain no-repeat;
+    mask: url("/assets/keyboard.svg") center / contain no-repeat;
   }
   #editable-draft #draft-editor {
     grid-area: 1 / 2; min-width: 0; width: 100%; margin: 0;
@@ -1016,7 +1016,7 @@ body[data-phone-terminal] {
 .settings-done { color: var(--accent); font: 550 15px/1 system-ui; }
 body[data-phone-terminal] #mobile-settings {
   width: min(440px, calc(100% - 16px)); max-width: none;
-  margin: auto auto max(8px, env(safe-area-inset-bottom));
+  margin: auto auto max(8px, var(--safe-bottom));
   padding: 12px 14px 14px; border-radius: 23px;
   &::before { display: none; }
   .settings-heading { margin: 0; padding: 0 0 8px 12px; }
@@ -1165,7 +1165,6 @@ body[data-docked-terminal] {
   }
   .heading::before { background: url("/assets/session-terminal.webp") center / contain no-repeat; }
   .heading:has(#terminal-identity:not(:empty))::before { display: none; }
-  #take-control { color: var(--accent); background: transparent; font: 550 14px/1.2 system-ui; padding-inline: 8px; }
   .tree { padding: 0 2px; }
   .workspace-tab {
     padding: 5px; border-radius: 16px; background: var(--paper);
@@ -1326,6 +1325,49 @@ body[data-phone-terminal] .terminal-actions:has(#draft-editor:focus-visible) {
 @media (forced-colors: active) {
   .text-selection #selection-text:focus-visible, .pair :is(button,a,input,textarea):focus-visible { outline-color: Highlight; }
   .pair :is(#pair-button,#pair-another,.access-reload) { border: 1px solid ButtonText; }
+}
+
+/* The label names the permission change. The face is smaller than its touch target. */
+body:is([data-phone-terminal], [data-docked-terminal]) .terminal-header {
+  :is(#take-control, #toggle-keyboard) {
+    min-height: 44px; padding: 0 2px; background: transparent; color: var(--ink);
+    font: 530 13px/1.2 system-ui, sans-serif; letter-spacing: -.01em;
+  }
+  .terminal-action-face {
+    display: inline-flex; align-items: center; gap: 5px; padding: 0 10px;
+    height: 30px; border-radius: 15px; white-space: nowrap;
+    background: var(--paper); box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact);
+  }
+  .terminal-action-face::before {
+    content: ""; width: 15px; height: 15px; flex: none; background: var(--current-ink);
+    mask: url("/assets/keyboard.svg") center / contain no-repeat;
+  }
+  #toggle-keyboard[aria-expanded="true"] .terminal-action-face::before {
+    mask-image: url("/assets/check-circle-fill.svg");
+  }
+  button:active .terminal-action-face { background: var(--fill); }
+  button:focus-visible { outline: 2px solid var(--current-ink); outline-offset: -2px; }
+  .heading .connection:is([data-state="connecting"], [data-state="retry"]) {
+    display: flex; align-items: center; gap: 4px; font: 500 11px/1.35 system-ui, sans-serif;
+  }
+  .heading .connection:is([data-state="connecting"], [data-state="retry"])::before {
+    content: ""; width: 13px; height: 13px; flex: none; margin: 0;
+    background: currentColor; border-radius: 0; mask: url("/assets/pulse.svg") center / contain no-repeat;
+  }
+  #terminal-identity .session-glyph {
+    width: 26px; height: 26px; border-radius: 8px;
+    background: var(--fill); color: var(--current-ink);
+  }
+}
+@media (max-width: 420px) {
+  body[data-phone-terminal] .terminal-header .terminal-action-face { padding-inline: 9px; }
+  body[data-phone-terminal] #take-control .terminal-action-face::before { display: none; }
+}
+
+@media (orientation: landscape) and (max-height: 539px) {
+  body[data-phone-terminal] .masthead .terminal-header .view-tools:has(#take-control:not([hidden]), #toggle-keyboard:not([hidden])) {
+    background: transparent; box-shadow: none; padding-inline: 0;
+  }
 }
 
 /* A single session reads as one porcelain row. Carry selection in its emblem. */

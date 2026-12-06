@@ -887,10 +887,10 @@ ui["current-panes"].addEventListener("click", () => {
 function showSurface(entry) {
   ui["new-terminal"].hidden = !snapshot.can_create || !entry;
   const identity = document.getElementById("terminal-identity");
-  const iconKey = entry?.surface.icon?.asset || entry?.surface.icon?.glyph || "";
+  const iconKey = entry?.surface.icon?.asset || entry?.surface.icon?.glyph || (entry ? "terminal" : "");
   if (identity.dataset.key !== iconKey) {
     identity.dataset.key = iconKey;
-    identity.replaceChildren(...(iconKey ? [surfaceGlyph(entry.surface)] : []));
+    identity.replaceChildren(...(entry ? [surfaceGlyph(entry.surface)] : []));
   }
   ui["current-panes"].hidden = !(entry?.tab.panes.length > 1);
   if (!entry) {

@@ -4,7 +4,7 @@ The desktop serves con’s mobile UI and matching Ghostty WASM engine. The iOS a
 
 On iOS, swipe in from the left edge to return to Desktops, or choose **Switch desktop** in mobile Settings on a supported desktop build. On Android, use system Back. For Android browser push notifications, choose **Open in browser for web notifications** on the Desktops screen and pair that browser if needed. Existing browser grants remain available there.
 
-On iPhone or iPad, scan the desktop QR code or paste the invitation. On Android, paste it or share the link to con, then tap Connect. For native iOS alerts, open a paired desktop in the companion and choose **Settings → Notifications → Turn on**. Confirm the desktop in the app and allow notifications. con verifies this phone through Apple before saving its delivery permission on that desktop. Tapping an activity alert opens the corresponding terminal after authentication. Turn alerts off in the same desktop settings or revoke the phone from con. Home Screen installations can use Web Push independently.
+On iPhone or iPad, scan the desktop QR code or paste the invitation. On Android, choose **Scan pairing code**, or paste or share the invitation and tap **Connect**. For native iOS alerts, open a paired desktop in the companion and choose **Settings → Notifications → Turn on**. Confirm the desktop in the app and allow notifications. con verifies this phone through Apple before saving its delivery permission on that desktop. Tapping an activity alert opens the corresponding terminal after authentication. Turn alerts off in the same desktop settings or revoke the phone from con. Home Screen installations can use Web Push independently.
 
 ## Build
 

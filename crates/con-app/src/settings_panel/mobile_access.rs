@@ -6,7 +6,7 @@ use con_core::config::MobileAccessConfig;
 
 const SETUP_GUIDE: &str = "https://con.nowledge.co/docs/mobile-access/";
 
-const SETUP_PROMPT: &str = "Read https://raw.githubusercontent.com/nowledge-co/con-terminal/main/skills/con-mobile-access/SKILL.md and help me pair my phone with con on this computer. Start with view-only access. Reuse my existing setup if available.";
+const SETUP_PROMPT: &str = "Read https://raw.githubusercontent.com/nowledge-co/con-terminal/main/skills/con-mobile-access/SKILL.md and help me pair my phone with con on this computer. Use view and control for this phone. Reuse my existing setup if available.";
 
 pub(super) struct MobileAccessFields {
     prompt_copied: bool,
@@ -318,13 +318,13 @@ impl SettingsPanel {
             let button = action_button(
                 Button::new(id).label(label).icon(
                     Icon::default().path(icon).text_color(if view_only {
-                        theme.popover
-                    } else {
                         ink
+                    } else {
+                        theme.popover
                     }),
                 ),
                 cx,
-                view_only,
+                !view_only,
             )
             .disabled(!saved_matches)
             .when(!saved_matches, |button| button.opacity(0.52));
@@ -348,14 +348,14 @@ impl SettingsPanel {
             .gap(px(8.))
             .when(configured, |row| {
                 row.child(invite(
-                    "mobile-pair-view",
-                    "View only",
-                    con_remote::Capability::View,
-                ))
-                .child(invite(
                     "mobile-pair-control",
                     "View and control",
                     con_remote::Capability::Control,
+                ))
+                .child(invite(
+                    "mobile-pair-view",
+                    "View only",
+                    con_remote::Capability::View,
                 ))
             })
             .when(!configured, |row| {
