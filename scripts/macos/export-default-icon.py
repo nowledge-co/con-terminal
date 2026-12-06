@@ -8,7 +8,7 @@ import tempfile
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "mobile/ios/App/Con.icon"
+SOURCE = ROOT / "mobile/ios/App/TerminalIcon.icon"
 DEVELOPER = Path(subprocess.check_output(["xcode-select", "-p"], text=True).strip())
 TOOL = DEVELOPER.parent / "Applications/Icon Composer.app/Contents/Executables/ictool"
 DESKTOP = ROOT / "assets/app-icons/con-raccoon-tail-A6.png"

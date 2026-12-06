@@ -87,11 +87,11 @@ generate_info_plist "$contents_dir/Info.plist"
 # Keep the ICNS above for older toolchains and explicit custom artwork.
 if [[ "$CON_ICON_SOURCE" == "$REPO_ROOT/assets/app-icons/con-raccoon-tail-A6.png" ]] &&
    [[ "$(xcodebuild -version | awk '/^Xcode / {print int($2)}')" -ge 26 ]]; then
-  xcrun actool "$REPO_ROOT/mobile/ios/App/Con.icon" --compile "$iconset_parent" \
+  xcrun actool "$REPO_ROOT/mobile/ios/App/TerminalIcon.icon" --compile "$iconset_parent" \
     --platform macosx --target-device mac --minimum-deployment-target "$CON_MINIMUM_SYSTEM_VERSION" \
-    --app-icon Con --output-partial-info-plist "$iconset_parent/icon.plist"
+    --app-icon TerminalIcon --output-partial-info-plist "$iconset_parent/icon.plist"
   cp "$iconset_parent/Assets.car" "$resources_dir/Assets.car"
-  /usr/libexec/PlistBuddy -c 'Add :CFBundleIconName string Con' "$contents_dir/Info.plist"
+  /usr/libexec/PlistBuddy -c 'Add :CFBundleIconName string TerminalIcon' "$contents_dir/Info.plist"
 fi
 
 printf 'APPL????' >"$contents_dir/PkgInfo"
