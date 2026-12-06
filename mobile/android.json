@@ -1,1 +1,1 @@
-{"versionCode": 2, "versionName": "0.1.0", "size": 5045366, "sha256": "4c7035d9aa9e8cb58c3d2e791a54dbb5c41bd7f8fd40e9f5bb4d19fef67ee154", "notes": "Open the terminal inside con, with more room for output. Use Android Back to return to Desktops. You may need to pair once after upgrading."}
+{"versionCode": 3, "versionName": "0.1.0", "size": 5616674, "sha256": "e861fee0bfe160048b86fcad6ad83f0500cbb77ba22724d0bf2247c69ed402ec", "notes": "Scan pairing codes inside con. The terminal extends into the gesture area and the new raccoon icon adapts to your launcher."}
