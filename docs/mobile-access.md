@@ -3,7 +3,7 @@
 Open the terminals already running on your computer from a phone or tablet.
 Keep the computer awake with con and its tunnel running.
 
-![The desktop shows tests, source code and rollout logs in three panes. The mobile window shows the same rollout pane reaching 25%.](images/mobile-access-session.webp)
+![The desktop shows tests, source code and rollout logs in three panes. The mobile window shows the same rollout pane reaching 25%.](images/mobile-access-rollout.webp)
 
 ## Pair a device
 
@@ -119,7 +119,9 @@ change the Access application.
 Use **Mobile Devices… → Revoke access** on the desktop to disconnect a single
 device. **Stop Mobile Access** closes the listener and revokes all devices.
 
-For automatic recovery after a laptop restart, install Cloudflare’s connector as an operating system service and enable **Reconnect on Launch** in con. Both the connector and con must be running. After the laptop wakes and regains network access, the connector retries. A sleeping laptop is unreachable. [Cloudflare Tunnel as a service](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/as-a-service/)
+Mobile Access is off at startup by default. Opening Settings leaves it off. con does not install or start `cloudflared`. For an occasional connection, run the connector for the session and stop it when finished.
+
+For an always-available connection after a laptop restart, you can explicitly install the connector as an operating system service and enable **Reconnect on Launch** in con. An installed service follows its own startup settings, even when con is closed. Both the connector and con must be running. After the laptop wakes and regains network access, the connector retries. A sleeping laptop is unreachable. [Cloudflare Tunnel as a service](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/as-a-service/)
 
 If Access keeps returning to sign-in, check that the public hostname, team and
 AUD belong to the same Access application. If the hostname loads an origin
