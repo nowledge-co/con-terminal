@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.206` - 2026-12-06
+
+### Fixed
+
+- **Windows and Linux.** Restore desktop and Flatpak builds after the sidebar hover card change. _(PR [#608](https://github.com/nowledge-co/con-terminal/pull/608) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.205` - 2026-12-06
 
 ### Changed
