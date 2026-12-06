@@ -28,6 +28,11 @@ fn pane_tab_height(theme: &gpui_component::Theme) -> Pixels {
     pane_bar_height(theme) - ui_space_px(theme, 4.0)
 }
 
+fn pane_tab_icon_inset(theme: &gpui_component::Theme) -> Pixels {
+    // Center the identity in the semicircular leading cap at each UI scale.
+    (pane_tab_height(theme) - ui_icon_px(theme, 12.0)) * 0.5
+}
+
 /// File and terminal-surface tabs are peers inside the same pane header.
 /// Hover stays quieter than selection, including in an unfocused pane.
 fn pane_tab_fill(
@@ -37,15 +42,19 @@ fn pane_tab_fill(
     hovered: bool,
 ) -> Hsla {
     let alpha = match (theme.is_dark(), selected, pane_focused, hovered) {
-        (false, true, true, _) => 0.035,
-        (false, true, false, _) => 0.025,
-        (true, true, true, _) => 0.075,
-        (true, true, false, _) => 0.05,
+        (false, true, true, _) => 0.10,
+        (false, true, false, _) => 0.065,
+        (true, true, true, _) => 0.16,
+        (true, true, false, _) => 0.10,
         (false, false, _, true) => 0.02,
         (true, false, _, true) => 0.035,
         (_, false, _, false) => 0.0,
     };
-    theme.foreground.opacity(alpha)
+    if selected {
+        crate::theme::current_tint(theme).opacity(alpha)
+    } else {
+        theme.foreground.opacity(alpha)
+    }
 }
 
 fn pane_tab_close_button(id: ElementId, label: &'static str, cx: &App) -> Button {
@@ -3111,8 +3120,18 @@ impl PaneTree {
             } else {
                 theme.muted_foreground
             };
-            let tab_bg = pane_tab_fill(theme, is_active, !chrome.dim_active_fill, false);
-            let hover_bg = pane_tab_fill(theme, is_active, !chrome.dim_active_fill, true);
+            let tab_bg = pane_tab_fill(
+                theme,
+                is_active && tab_count > 1,
+                !chrome.dim_active_fill,
+                false,
+            );
+            let hover_bg = pane_tab_fill(
+                theme,
+                is_active && tab_count > 1,
+                !chrome.dim_active_fill,
+                true,
+            );
             let activate_view = view.clone();
             let focus_cb_tab = focus_pane_cb.clone();
             let middle_close_view = view.clone();
@@ -3133,9 +3152,9 @@ impl PaneTree {
                 .h(pane_tab_height(theme))
                 .items_center()
                 .gap(px(6.0))
-                .pl(px(8.0))
+                .pl(pane_tab_icon_inset(theme))
                 .pr(px(6.0))
-                .rounded(px(7.0))
+                .rounded_full()
                 .cursor_pointer()
                 .bg(tab_bg)
                 .hover(move |s| s.bg(hover_bg))
@@ -3598,13 +3617,23 @@ impl PaneTree {
                 } else {
                     theme.muted_foreground
                 };
-                let bg = pane_tab_fill(theme, is_active, pane_id == focused_id, false);
+                let bg = pane_tab_fill(
+                    theme,
+                    is_active && surface_count > 1,
+                    pane_id == focused_id,
+                    false,
+                );
                 let icon_color = if is_active {
                     theme.foreground
                 } else {
                     theme.muted_foreground
                 };
-                let hover_bg = pane_tab_fill(theme, is_active, pane_id == focused_id, true);
+                let hover_bg = pane_tab_fill(
+                    theme,
+                    is_active && surface_count > 1,
+                    pane_id == focused_id,
+                    true,
+                );
                 let sid = surface.id;
                 let focus_cb = focus_surface_cb.clone();
                 let rename_cb = rename_surface_cb.clone();
@@ -3632,9 +3661,9 @@ impl PaneTree {
                     .when_some(pinned_width, |tab, width| tab.w(width))
                     .min_w_0()
                     .flex_shrink_0()
-                    .pl(px(8.0))
+                    .pl(pane_tab_icon_inset(theme))
                     .pr(if can_close { px(6.0) } else { px(8.0) })
-                    .rounded(px(7.0))
+                    .rounded_full()
                     .bg(bg)
                     .when(!is_editing, |tab| tab.cursor_pointer())
                     .hover(move |s| s.bg(hover_bg))

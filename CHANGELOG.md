@@ -4,6 +4,14 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.202` - 2026-12-06
+
+### Changed
+
+- **macOS.** Spread or pinch two fingers over a terminal to adjust its text size independently of keyboard focus. _(PR [#597](https://github.com/nowledge-co/con-terminal/pull/597) by [@wey-gu](https://github.com/wey-gu))_
+- **Panes.** A single surface or file reads as a pane title. When several share a pane, a theme-tinted capsule marks the selected tab. _(PR [#597](https://github.com/nowledge-co/con-terminal/pull/597) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile.** The updated iOS and Android companions open terminals in their own window. After upgrading, pair again if prompted. Android browser notifications remain available from Desktops. _(PR [#597](https://github.com/nowledge-co/con-terminal/pull/597) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.201` - 2026-12-06
 
 ### Changed
