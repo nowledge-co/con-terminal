@@ -15,7 +15,7 @@ and [Tunnel guide](https://developers.cloudflare.com/cloudflare-one/networks/con
 - Check that the desktop build shows **Settings → Mobile** (under **General** in older releases).
   Keep the running instance and its workspace intact.
 - Use the user's intended hostname, Access identity, and existing connector
-  when known. For restart recovery, check the connector is installed as an OS service and that con has Reconnect on Launch enabled. Inspect existing DNS, routes, and Access apps before creating
+  when known. Default to a session-only connector. Install or enable a login item or OS service only when the user explicitly asks for unattended access after restarts. In that case, check the connector service and con’s Reconnect on Launch setting. Inspect existing DNS, routes, and Access apps before creating
   resources. Ask only for missing decisions or access. Use an authenticated
   dashboard or a scoped account credential from the local secret store.
 - Keep account tokens, tunnel installation commands containing credentials,
@@ -34,7 +34,7 @@ substituting the selected port. Use a clean connector environment if the user
 already has cloudflared configuration; preserve their configuration and services.
 Enter the generated HTTPS trycloudflare.com origin in **Public URL**, save,
 then follow **Pair and confirm** below. Keep this connector running until the
-user finishes. Stopping it ends this route. A newly generated hostname requires
+user finishes. When the trial ends, stop only the connector process started for this trial. Stopping it ends this route. A newly generated hostname requires
 a fresh pairing. Never replace a configured Access-protected route with a trial.
 
 ## Set up a stable route

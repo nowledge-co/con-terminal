@@ -6,9 +6,9 @@
 @font-face {font-family:Ioskeley;src:url("../../assets/fonts/IoskeleyMono-Regular.ttf")}
 * {box-sizing:border-box}
 body {margin:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;color:#cecdc3}
-main {position:relative;width:960px;height:476px;overflow:hidden;background:radial-gradient(ellipse at 65% 5%,#343938,transparent 72%),#242626}
+main {position:relative;width:852px;height:502px;overflow:hidden;background:radial-gradient(ellipse at 65% 5%,#343938,transparent 72%),#242626}
 .desktop,.mobile {position:absolute;overflow:hidden;box-shadow:0 12px 30px #05070742,0 1px 3px #0005}
-.desktop {inset:36px 106px 62px 29px;background:#1c1b1a;border:1px solid #ffffff12;border-radius:12px}
+.desktop {inset:43px 76px 91px 23px;background:#1c1b1a;border:1px solid #ffffff12;border-radius:12px}
 .titlebar,.tools,.rail,.pane-title,header,footer {display:flex;align-items:center}
 .titlebar {height:34px;padding:0 13px;gap:6px}
 .dot {width:9px;height:9px;border-radius:50%;background:#ed6a5e}
@@ -18,7 +18,7 @@ i {display:inline-block;width:15px;height:15px;background:currentColor;mask:var(
 .rail {position:absolute;left:0;top:39px;width:39px;flex-direction:column;gap:17px;color:#96948b}
 .identity {width:20px;height:20px;object-fit:contain}
 .rail .current {padding:5px;border-radius:7px;background:#383836;display:flex}
-.grid {position:absolute;inset:34px 6px 33px 39px;display:grid;gap:4px;grid-template:1.04fr 1fr / 52% 1fr}
+.grid {position:absolute;inset:34px 6px 33px 39px;display:grid;gap:4px;grid-template:1.04fr 1fr / 50% 1fr}
 .pane {min-width:0;overflow:hidden;background:#100f0f;border-radius:6px;padding:8px 11px}
 .log {grid-area:1/2/3/3}
 .pane-title {gap:6px;font-size:11px;margin-bottom:11px;color:#cbc9c0}
@@ -27,14 +27,15 @@ pre,.output {font:13px/1.53 Ioskeley,monospace;margin:0;white-space:pre}
 .teal {color:#67b7ac}.green {color:#a0af69}.amber {color:#d5a162}.dim {color:#95948a}
 footer {position:absolute;inset:auto 6px 5px 39px;height:24px;border-radius:5px;background:#100f0f;gap:8px;padding:0 9px;color:#95948a;font-size:10px}
 footer img {width:16px;height:16px}
-.mobile {right:26px;bottom:22px;width:246px;height:240px;border-radius:18px;background:#eeede9;border:1px solid #ffffffa6;color:#343634;display:flex;flex-direction:column;padding:0 5px 5px}
-header {height:49px;padding:0 8px;gap:8px}
+.mobile {right:21px;bottom:17px;width:202px;height:307px;border-radius:27px;background:#eeede9;border:3px solid #474a47;box-shadow:0 0 0 1px #aaa99e,0 12px 22px #05070755,inset 0 0 0 1px #ffffffaa;color:#343634;display:flex;flex-direction:column;padding:5px 4px 15px}
+header {height:43px;padding:0 8px;gap:8px}
 header .identity {width:23px;height:23px}
+.mobile::after {content:"";position:absolute;bottom:6px;left:50%;transform:translateX(-50%);width:46px;height:3px;border-radius:3px;background:#555751}
 header strong,header small {display:block}header strong {font-size:14px;font-weight:600}
 header small {font-size:10px;color:#606664;margin-top:2px}
 header i:last-child {margin-left:auto}
 .mobile article {flex:1;border-radius:12px;background:#faf9f5;padding:16px 11px;position:relative}
-.mobile .output {font-size:12px;line-height:1.8}
+.mobile .output {font-size:10.6px;line-height:1.85}
 .mobile .teal {color:#277a72}.mobile .green {color:#536c33}.mobile .amber {color:#946125}.mobile .dim {color:#6c7169}
 .cursor {display:inline-block;width:.58em;height:1em;vertical-align:-.1em;background:currentColor}
 </style>
