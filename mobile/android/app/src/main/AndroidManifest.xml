@@ -1,7 +1,7 @@
 <manifest xmlns:tools="http://schemas.android.com/tools" xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
-    <application android:label="con" android:icon="@drawable/con_mark" android:theme="@style/ConMobile" android:allowBackup="false" android:usesCleartextTraffic="false">
+    <application android:label="con" android:icon="@mipmap/con_launcher" android:theme="@style/ConMobile" android:allowBackup="false" android:usesCleartextTraffic="false">
         <activity android:name=".DesktopActivity" android:exported="true" android:resizeableActivity="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/>

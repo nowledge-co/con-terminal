@@ -42,6 +42,19 @@ work. Windows handles and X11 packed pixels are cached per catalog entry. Saved
 launcher writes run on the background executor, serialize with the saved-state
 lock, and publish only complete PNGs.
 
+## Default artwork
+
+The Tail A6 foreground and warm ground live in `mobile/ios/App/Con.icon`.
+Icon Composer supplies the lighting and appearance variants on iOS and on
+Mac bundles built with Xcode 26 or newer. The default Dock icon follows the
+system appearance. Explicit picker choices keep their original artwork.
+
+After editing the source, run `python3 scripts/macos/export-default-icon.py`
+with Xcode selected and Pillow installed. It produces the portable desktop
+tile at the Mac optical inset, Flatpak and web sizes, and the Android foreground
+with bleed for adaptive launcher masks. Android supplies its own mask and
+parallax. Keep the same face scale across phone sizes.
+
 ## Packaging and verification
 
 macOS, Linux, Flatpak, Cargo bundle metadata, and the Windows resource generator

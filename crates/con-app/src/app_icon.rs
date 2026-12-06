@@ -181,6 +181,19 @@ pub fn apply_app_icon(id: &str) {
         current.clone_from(&id);
     }
 
+    #[cfg(target_os = "macos")]
+    if id == DEFAULT_APP_ICON
+        && std::env::current_exe()
+            .ok()
+            .and_then(|exe| Some(exe.parent()?.parent()?.join("Resources/Assets.car")))
+            .is_some_and(|assets| assets.is_file())
+    {
+        use cocoa::appkit::{NSApp, NSApplication};
+        // Let the Dock resolve the bundled appearance, including tint changes.
+        unsafe { NSApp().setApplicationIconImage_(cocoa::base::nil) };
+        return;
+    }
+
     let asset = app_icon_asset(&id);
     let Some(bytes) = crate::assets::png_bytes(asset) else {
         log::warn!("app icon asset missing: {asset}");
