@@ -4,6 +4,15 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.203` - 2026-12-06
+
+### Changed
+
+- **Pairing.** Scan the desktop invitation within ten minutes. If it expires, choose **New invitation** in the same window to keep your selected permissions. View and control is the default, with a matching code to approve on the desktop. _(PR [#598](https://github.com/nowledge-co/con-terminal/pull/598) by [@wey-gu](https://github.com/wey-gu))_
+- **Android.** Scan the pairing QR inside con. The terminal now extends into the gesture area, while input controls stay clear of the keyboard and navigation bar. _(PR [#598](https://github.com/nowledge-co/con-terminal/pull/598) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile terminals.** Connection status, Take control and typing actions are easier to distinguish on narrow screens. _(PR [#598](https://github.com/nowledge-co/con-terminal/pull/598) by [@wey-gu](https://github.com/wey-gu))_
+- **App icons.** The default raccoon has layered artwork on Apple devices, an adaptive Android launcher icon and matching desktop and web editions. _(PR [#598](https://github.com/nowledge-co/con-terminal/pull/598) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.202` - 2026-12-06
 
 ### Changed
