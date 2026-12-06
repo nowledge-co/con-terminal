@@ -5,6 +5,10 @@ the app is a clean terminal surface. The extra controls are there for the
 moments when they save movement: running a command across panes, asking the
 agent, opening a split, or focusing a worker.
 
+## Trackpad zoom on macOS
+
+Spread two fingers over a terminal to enlarge its text. Pinch to reduce it. Each terminal keeps its own text size. Two-finger scrolling still scrolls the terminal, including inside full-screen terminal applications.
+
 ## The workspace model
 
 con uses a few names consistently:

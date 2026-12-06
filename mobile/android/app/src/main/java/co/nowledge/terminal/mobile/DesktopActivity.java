@@ -22,6 +22,7 @@ public class DesktopActivity extends Activity {
     private SharedPreferences prefs;
     private EditText address;
     private Button saved;
+    private Button browser;
     private Button updates;
     private TextView status;
     private Updates.Release permissionPending;
@@ -61,6 +62,10 @@ public class DesktopActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("Desktops"); title.setTextColor(ink); title.setTypeface(Typeface.DEFAULT, Typeface.BOLD); title.setTextSize(32); title.setPadding(0,dp(20),0,dp(12)); home.addView(title);
         saved = button(home, "", v -> connect(prefs.getString("origin", "")));
+        browser = button(home, "Open in browser for web notifications", v -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(prefs.getString("origin", "")))); }
+            catch (android.content.ActivityNotFoundException e) { status.setText("No browser available."); }
+        });
         updateSaved();
         TextView hint = new TextView(this);
         hint.setText("Open the phone button in con to get a pairing link.");
@@ -99,19 +104,18 @@ public class DesktopActivity extends Activity {
         String origin = prefs.getString("origin", "");
         saved.setVisibility(origin.isEmpty() ? View.GONE : View.VISIBLE);
         saved.setText(Uri.parse(origin).getHost());
+        browser.setVisibility(saved.getVisibility());
     }
     private void connect(String text) {
         try {
             URI url = URI.create(text.trim());
             if (!"https".equalsIgnoreCase(url.getScheme()) || url.getHost() == null || url.getUserInfo() != null
                 || url.getQuery() != null || !(url.getPath().isEmpty() || url.getPath().equals("/"))) throw new IllegalArgumentException();
-            Intent tab = new Intent(Intent.ACTION_VIEW, Uri.parse(url.toASCIIString()));
-            Bundle extras = new Bundle(); extras.putBinder("android.support.customtabs.extra.SESSION", null);
-            tab.putExtras(extras); startActivity(tab);
+            startActivity(new Intent(this, TerminalActivity.class).setData(Uri.parse(url.toASCIIString())));
             prefs.edit().putString("origin", "https://" + url.getRawAuthority()).apply();
             address.setText(""); updateSaved();
         } catch (IllegalArgumentException e) { address.setError("Use the HTTPS link from your desktop."); }
-          catch (android.content.ActivityNotFoundException e) { status.setText("Install a web browser to open this desktop."); }
+
     }
 
     private void check(boolean manual) {

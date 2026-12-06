@@ -1,6 +1,8 @@
 # Mobile companions
 
-The desktop serves con’s mobile UI and its matching Ghostty WASM engine. These companions remember a desktop address and present that HTTPS session through Safari Services on iOS or a browser Custom Tab on Android. Authentication, private pairing cookies, file selection and terminal input stay in the browser surface. Only the origin is saved in the launcher. A fresh browser session can require a fresh desktop invitation.
+The desktop serves con’s mobile UI and matching Ghostty WASM engine. The iOS and Android apps present the terminal in their own window using WebKit and Android WebView. Pairing cookies stay in each app’s persistent website storage. After upgrading from the browser-based companion, open a new invitation from the desktop if prompted.
+
+On iOS, swipe in from the left edge to return to Desktops, or choose **Switch desktop** in mobile Settings on a supported desktop build. On Android, use system Back. For Android browser push notifications, choose **Open in browser for web notifications** on the Desktops screen and pair that browser if needed. Existing browser grants remain available there.
 
 On iPhone or iPad, scan the desktop QR code or paste the invitation. On Android, paste it or share the link to con, then tap Connect. For native iOS alerts, open a paired desktop in the companion and choose **Settings → Notifications → Turn on**. Confirm the desktop in the app and allow notifications. con verifies this phone through Apple before saving its delivery permission on that desktop. Tapping an activity alert opens the corresponding terminal after authentication. Turn alerts off in the same desktop settings or revoke the phone from con. Home Screen installations can use Web Push independently.
 

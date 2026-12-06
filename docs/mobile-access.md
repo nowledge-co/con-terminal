@@ -103,6 +103,8 @@ Open **Sessions → Settings → Notifications** on the mobile device and choose
 In the iOS companion (TestFlight build 2 or later), connect to a desktop running beta.197 or later, turn on notifications, and allow alerts when iOS asks. If an enrollment alert appears, tap it to finish. In Safari, first add con to the Home Screen, open it there, then enable notifications.
 [WebKit Home Screen notifications](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
 
+On Android, the integrated terminal uses app-specific storage. To receive browser push notifications, open the saved desktop in your browser from the Desktops screen and enable notifications there.
+
 Alerts can report terminal attention and supported agent status changes.
 Tapping a notice opens its terminal after authentication. A phone already
 viewing the live terminal receives the update there.

@@ -395,7 +395,9 @@ It should feel like the best place to do terminal-native work in the AI era.
 - Pane-local file and terminal-surface tabs share one height, selection/hover
   fill, corner treatment, and circular close target. Their header height stays
   unchanged. Hover remains quieter than selection even in an unfocused pane;
-  use foreground-derived fills rather than a heavy light-theme capsule.
+  use a shallow theme-accent tint for a selection among siblings. A lone
+  surface or file reads as a pane title at rest. Center the identity icon
+  in the leading semicircle across UI scales.
 - File-copy context menus retain the component's navigation and focus behavior.
   Refine its render-root surface to remove the default exterior ring/shadow, keep cursor
   anchoring and viewport clamping, and restore focus after selection or Escape.

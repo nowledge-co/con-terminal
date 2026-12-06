@@ -1,5 +1,4 @@
 import AVFoundation
-import SafariServices
 import SwiftUI
 import VisionKit
 
@@ -97,16 +96,11 @@ private struct DesktopView: View {
                 notifications.destination = nil
             }
         }
-        .onOpenURL { url in
-            guard url.scheme == "con-mobile", url.host == "notifications",
-                  let parameters = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-                  parameters.first(where: { $0.name == "origin" })?.value == desktop,
-                  let raw = parameters.first(where: { $0.name == "challenge" })?.value,
-                  let challenge = UUID(uuidString: raw) else { return }
-            connection = nil
-            requestedChallenge = challenge
+        .onOpenURL(perform: requestAlerts)
+        .fullScreenCover(item: $connection) { session in
+            TerminalScreen(url: session.url, close: { connection = nil }, requestAlerts: requestAlerts)
+                .id(session.id)
         }
-        .fullScreenCover(item: $connection) { SafariView(url: $0.url).ignoresSafeArea() }
         .sheet(isPresented: $scanning, onDismiss: {
             if let scanned { self.scanned = nil; connect(scanned) }
         }) {
@@ -118,23 +112,16 @@ private struct DesktopView: View {
             }
         }
     }
-}
 
-private struct SafariView: UIViewControllerRepresentable {
-    let url: URL
-    @Environment(\.dismiss) private var dismiss
-    func makeCoordinator() -> Delegate { Delegate { dismiss() } }
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        let controller = SFSafariViewController(url: url)
-        controller.delegate = context.coordinator
-        return controller
+    private func requestAlerts(_ url: URL) {
+        guard url.scheme == "con-mobile", url.host == "notifications",
+              let parameters = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              parameters.first(where: { $0.name == "origin" })?.value == desktop,
+              let raw = parameters.first(where: { $0.name == "challenge" })?.value,
+              let challenge = UUID(uuidString: raw) else { return }
+        connection = nil
+        requestedChallenge = challenge
     }
-    final class Delegate: NSObject, SFSafariViewControllerDelegate {
-        let close: () -> Void
-        init(_ close: @escaping () -> Void) { self.close = close }
-        func safariViewControllerDidFinish(_ controller: SFSafariViewController) { close() }
-    }
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
 
 private struct Scanner: UIViewControllerRepresentable {
