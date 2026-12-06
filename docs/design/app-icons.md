@@ -44,7 +44,7 @@ lock, and publish only complete PNGs.
 
 ## Default artwork
 
-The Tail A6 foreground and warm ground live in `mobile/ios/App/Con.icon`.
+The Tail A6 foreground and warm ground live in `mobile/ios/App/TerminalIcon.icon`.
 Icon Composer supplies the lighting and appearance variants on iOS and on
 Mac bundles built with Xcode 26 or newer. The default Dock icon follows the
 system appearance. Explicit picker choices keep their original artwork.
