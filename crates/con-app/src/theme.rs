@@ -249,6 +249,23 @@ pub(crate) fn current_tint(theme: &Theme) -> gpui::Hsla {
     theme.primary.blend(theme.foreground.opacity(0.22))
 }
 
+/// Body ink for navigation and Settings. Preserve the palette's light/dark
+/// polarity while keeping terminal ANSI colours out of interface controls.
+pub(crate) fn interface_ink(theme: &Theme) -> gpui::Hsla {
+    let mut ink = theme.foreground;
+    ink.s *= 0.18;
+    ink.l = if theme.is_dark() {
+        ink.l.max(0.82)
+    } else {
+        ink.l.min(0.22)
+    };
+    ink
+}
+
+pub(crate) fn navigation_ink(theme: &Theme, selected: bool) -> gpui::Hsla {
+    interface_ink(theme).opacity(if selected { 1.0 } else { 0.78 })
+}
+
 pub(crate) fn current_surface(theme: &Theme, alpha: f32) -> gpui::Background {
     let tint = current_tint(theme);
     gpui::linear_gradient(
@@ -260,9 +277,12 @@ pub(crate) fn current_surface(theme: &Theme, alpha: f32) -> gpui::Background {
 
 /// Keep the caption seam and native backing opacity continuous through the navigation column.
 pub(crate) fn navigation_background(theme: &Theme, base: gpui::Hsla) -> gpui::Background {
+    // Illuminate the outer rail gently; a saturated ANSI accent should not
+    // colour the whole column. Preserve the backing alpha at both ends.
     let outside = base
         .alpha(1.)
-        .blend(current_tint(theme).opacity(0.055))
+        .blend(gpui::white().opacity(if theme.is_dark() { 0.028 } else { 0.22 }))
+        .blend(current_tint(theme).opacity(0.012))
         .alpha(base.a);
     // The inside edge meets the uniform canvas surround. End on its exact colour.
     gpui::linear_gradient(

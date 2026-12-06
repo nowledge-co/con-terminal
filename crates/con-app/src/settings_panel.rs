@@ -5053,7 +5053,7 @@ impl SettingsPanel {
             .rounded(px(10.0))
             .overflow_hidden()
             .bg(if is_sel {
-                theme.primary.opacity(0.10)
+                crate::theme::interface_ink(theme).opacity(0.08)
             } else {
                 theme.secondary
             })
@@ -5082,7 +5082,7 @@ impl SettingsPanel {
                         FontWeight::MEDIUM
                     })
                     .text_color(if is_sel {
-                        theme.primary
+                        crate::theme::interface_ink(theme)
                     } else {
                         theme.muted_foreground
                     })
@@ -5091,7 +5091,7 @@ impl SettingsPanel {
                             svg()
                                 .path("phosphor/check.svg")
                                 .size(ui_icon_px(theme, 10.0))
-                                .text_color(theme.primary),
+                                .text_color(crate::theme::interface_ink(theme)),
                         )
                     } else {
                         None
@@ -6583,11 +6583,7 @@ impl Render for SettingsPanel {
             let is_active = *section == active;
             let section_val = *section;
             let selection = self.navigation_motion[section_index].value(window, cx);
-            let ink = if is_active {
-                theme.foreground
-            } else {
-                theme.muted_foreground
-            };
+            let ink = crate::theme::navigation_ink(theme, is_active);
             let fill = selection * if theme.is_dark() { 0.09 } else { 0.065 };
             let mut nav_item = Button::new(SharedString::from(format!("nav-{}", section.label())))
                 .accessibility_label(section.label())
@@ -6631,11 +6627,7 @@ impl Render for SettingsPanel {
                         svg()
                             .path(section.icon())
                             .size(ui_icon_px(theme, 16.0))
-                            .text_color(if is_active {
-                                theme.foreground
-                            } else {
-                                theme.muted_foreground
-                            }),
+                            .text_color(ink),
                     );
             } else {
                 nav_item = nav_item.px(px(10.0)).child(
@@ -6646,6 +6638,7 @@ impl Render for SettingsPanel {
                         .min_w_0()
                         .gap(px(8.0))
                         .text_size(ui_px(theme, 13.0))
+                        .text_color(ink)
                         .child(
                             svg()
                                 .path(section.icon())
@@ -7210,6 +7203,7 @@ fn section_content_with_trailing(
                 .min_w_0()
                 .text_size(rems(1.1875))
                 .line_height(rems(1.5))
+                .text_color(crate::theme::interface_ink(theme))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title.to_string()),
         );
