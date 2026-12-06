@@ -3,7 +3,7 @@
 Open the terminals already running on your computer from a phone or tablet.
 Keep the computer awake with con and its tunnel running.
 
-![The desktop shows tests, source code and rollout logs in three panes. The mobile window shows the same rollout pane reaching 25%.](images/mobile-access-rollout.webp)
+![Codex drafts release notes beside Claude Code on desktop. The phone shows the same Codex terminal, with both devices in dark mode.](images/mobile-access-agents.webp)
 
 ## Pair a device
 
