@@ -15,12 +15,12 @@ main {position:relative;width:852px;height:502px;overflow:hidden;background:radi
 .dot:nth-child(2){background:#f4be4f}.dot:nth-child(3){background:#61c555}
 .tools {margin-left:auto;gap:12px;color:#96948b}
 i {display:inline-block;width:15px;height:15px;background:currentColor;mask:var(--icon) center/contain no-repeat;flex:none}
-.rail {position:absolute;left:0;top:39px;width:39px;flex-direction:column;gap:17px;color:#96948b}
+.rail {position:absolute;left:0;top:39px;width:39px;flex-direction:column;gap:12px;color:#96948b}
 .identity {width:20px;height:20px;object-fit:contain}
-.tabs {display:flex;align-items:center;gap:13px;margin-left:14px;font-size:12px;color:#aaa9a0}
-.tabs span,.pane-title {display:flex;align-items:center;gap:6px}
-.tabs span:first-child {background:#363532;padding:3px 9px;border-radius:6px;color:#e4e1d6}
-.tabs img {height:15px;width:15px}
+.rail .session {width:27px;height:27px;display:grid;place-items:center;position:relative}
+.rail .session.selected {background:#343432;border-radius:7px}
+.rail .session img {width:18px;height:18px}
+.rail .session.selected::after {content:"";position:absolute;bottom:3px;right:2px;width:10px;height:10px;background:#d68c70;mask:url("../../assets/icons/agents/claude.svg") center/contain no-repeat}
 .brand {width:16px;height:16px;background:#dedbd2;mask:url("../../assets/icons/agents/codex.svg") center/contain no-repeat}
 .claude {background:#d68c70;mask-image:url("../../assets/icons/agents/claude.svg")}
 .transcript {font:14px/1.5 Ioskeley,monospace}
@@ -39,7 +39,8 @@ pre,.output {font:13px/1.53 Ioskeley,monospace;margin:0;white-space:pre}
 footer {position:absolute;inset:auto 6px 5px 39px;height:24px;border-radius:5px;background:#100f0f;gap:8px;padding:0 9px;color:#95948a;font-size:10px}
 footer img {width:16px;height:16px}
 .mobile {right:21px;bottom:17px;width:202px;height:307px;border-radius:27px;background:#242525;border:3px solid #424541;box-shadow:0 0 0 1px #767971,0 12px 22px #05070755,inset 0 0 0 1px #ffffff18;color:#e3e0d6;display:flex;flex-direction:column;padding:5px 4px 15px}
-header {height:43px;padding:0 8px;gap:8px}
+header {height:30px;flex:none;padding:0 6px;gap:5px;white-space:nowrap}
+header .workspace {font-size:10px;color:#999b94;margin-left:1px}
 header .identity {width:23px;height:23px}
 .mobile::after {content:"";position:absolute;bottom:6px;left:50%;transform:translateX(-50%);width:46px;height:3px;border-radius:3px;background:#555751}
 header strong,header small {display:block}header strong {font-size:14px;font-weight:600}
@@ -49,8 +50,8 @@ header i:last-child {margin-left:auto}
 .cursor {display:inline-block;width:.58em;height:1em;vertical-align:-.1em;background:currentColor}
 </style>
 <main>
-<section class="desktop"><div class="titlebar"><b class="dot"></b><b class="dot"></b><b class="dot"></b><nav class="tabs"><span><i class="brand"></i> Release notes</span><span><img src="../../assets/tab-terminal-refined.png">Shell</span><span><img src="../../assets/tab-file.png">rollout.rs</span></nav><div class="tools"><i data-icon="plus"></i><i data-icon="sidebar-simple"></i><i data-icon="rows-fill"></i></div></div>
-<div class="rail"><i data-icon="list"></i><i data-icon="folder"></i><i data-icon="magnifying-glass"></i><i data-icon="plus"></i></div>
+<section class="desktop"><div class="titlebar"><b class="dot"></b><b class="dot"></b><b class="dot"></b><div class="tools"><i data-icon="plus"></i><i data-icon="sidebar-simple"></i><i data-icon="rows-fill"></i></div></div>
+<div class="rail"><i data-icon="list"></i><i data-icon="folder"></i><i data-icon="magnifying-glass"></i><i data-icon="plus"></i><span class="session"><img src="../../assets/tab-terminal-refined.png" alt="Shell"></span><span class="session selected"><i class="brand"></i></span><span class="session"><img src="../../assets/tab-monitor.png" alt="Monitor"></span></div>
 <div class="grid">
 <div class="pane"><div class="pane-title"><i class="brand"></i> Codex</div><div class="transcript shared"></div></div>
 <div class="pane"><div class="pane-title"><i class="brand claude"></i> Claude Code</div>
@@ -59,7 +60,7 @@ header i:last-child {margin-left:auto}
 <p>● Read <span class="teal">docs/release-1.3.md</span><br><span class="dim">  ↳ 42 lines</span></p>
 <p class="amber">✳ Comparing…</p></div></div></div>
 <footer><img src="../../assets/input-mode-smart.png">Type a command or ask AI…</footer></section>
-<section class="mobile"><header><i data-icon="caret-left"></i><i class="brand"></i><div><strong>Codex</strong><small>harbor / Release notes</small></div><i data-icon="dots-three-bold"></i></header><article><div class="transcript shared"></div></article></section>
+<section class="mobile"><header><i data-icon="caret-left"></i><i class="brand"></i><strong>Codex</strong><span class="workspace">harbor</span><i data-icon="dots-three-bold"></i></header><article><div class="transcript shared"></div></article></section>
 </main>
 <script>
 // Both viewports render the same remote pane.
