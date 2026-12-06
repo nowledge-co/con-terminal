@@ -424,6 +424,37 @@ fn copyable_terminal_text(
     }
 }
 
+/// Keep sub-point motion until it can change the native font visibly. Each
+/// terminal owns its gesture, independently of keyboard focus and other panes.
+#[derive(Default)]
+struct PinchZoom {
+    remainder: Option<f32>,
+}
+
+impl PinchZoom {
+    fn update(&mut self, phase: TouchPhase, delta: f32, font_size: f32) -> f32 {
+        if phase == TouchPhase::Started {
+            self.remainder = Some(0.);
+        }
+        if phase == TouchPhase::Cancelled {
+            self.remainder = None;
+            return 0.;
+        }
+        let Some(remainder) = self.remainder.as_mut() else {
+            return 0.;
+        };
+        if delta.is_finite() {
+            *remainder += delta.clamp(-1., 1.) * font_size;
+        }
+        let points = (*remainder * 2.).trunc() * 0.5;
+        *remainder -= points;
+        if phase == TouchPhase::Ended {
+            self.remainder = None;
+        }
+        points
+    }
+}
+
 /// GPUI view wrapping a ghostty terminal surface.
 pub struct GhosttyView {
     app: Arc<GhosttyApp>,
@@ -431,6 +462,7 @@ pub struct GhosttyView {
     focus_handle: FocusHandle,
     initial_cwd: Option<String>,
     initial_font_size: f32,
+    pinch_zoom: PinchZoom,
     #[cfg(target_os = "macos")]
     host_view: Option<id>,
     #[cfg(target_os = "macos")]
@@ -542,6 +574,7 @@ impl GhosttyView {
             focus_handle: cx.focus_handle(),
             initial_cwd: cwd.clone(),
             initial_font_size: font_size,
+            pinch_zoom: PinchZoom::default(),
             #[cfg(target_os = "macos")]
             host_view: None,
             #[cfg(target_os = "macos")]
@@ -3501,6 +3534,35 @@ impl Render for GhosttyView {
                     }
                 },
             ))
+            // Capture clears stale ownership even if a previous gesture ended
+            // over another pane. Only the hit-tested terminal starts a gesture.
+            .capture_pinch(cx.listener(|this, event: &PinchEvent, _, _| {
+                if matches!(event.phase, TouchPhase::Started | TouchPhase::Cancelled) {
+                    this.pinch_zoom.remainder = None;
+                }
+            }))
+            .on_pinch(cx.listener(|this, event: &PinchEvent, _, cx| {
+                let Some(terminal) = this.terminal.as_ref() else {
+                    return;
+                };
+                let points =
+                    this.pinch_zoom
+                        .update(event.phase, event.delta, this.initial_font_size);
+                if points != 0. {
+                    let action = if points > 0. {
+                        "increase_font_size"
+                    } else {
+                        "decrease_font_size"
+                    };
+                    if matches!(
+                        terminal.perform_binding_action(&format!("{action}:{}", points.abs())),
+                        Ok(true)
+                    ) {
+                        terminal.refresh();
+                    }
+                }
+                cx.stop_propagation();
+            }))
             .on_scroll_wheel(cx.listener(|this, event: &ScrollWheelEvent, _window, _cx| {
                 this.tui_copy_gesture.cancel();
                 this.last_mouse_position = Some(event.position);
@@ -4685,5 +4747,23 @@ mod tests {
         assert_eq!(gpui_consumed_mods_to_ghostty(&modifiers, Some("\t")), 0);
         assert_eq!(gpui_consumed_mods_to_ghostty(&modifiers, Some("")), 0);
         assert_eq!(gpui_consumed_mods_to_ghostty(&modifiers, None), 0);
+    }
+}
+
+#[cfg(test)]
+mod pinch_tests {
+    use super::{PinchZoom, TouchPhase};
+
+    #[test]
+    fn pinch_accumulates_fine_motion_and_ignores_sequences_started_elsewhere() {
+        let mut zoom = PinchZoom::default();
+        assert_eq!(zoom.update(TouchPhase::Moved, 0.5, 16.), 0.);
+        assert_eq!(zoom.update(TouchPhase::Started, 0.015625, 16.), 0.);
+        assert_eq!(zoom.update(TouchPhase::Moved, 0.015625, 16.), 0.5);
+        assert_eq!(zoom.update(TouchPhase::Ended, -0.0625, 16.), -1.);
+        assert_eq!(zoom.update(TouchPhase::Moved, -1., 16.), 0.);
+        zoom.update(TouchPhase::Started, f32::NAN, 16.);
+        assert_eq!(zoom.update(TouchPhase::Cancelled, 1., 16.), 0.);
+        assert_eq!(zoom.update(TouchPhase::Moved, 1., 16.), 0.);
     }
 }
