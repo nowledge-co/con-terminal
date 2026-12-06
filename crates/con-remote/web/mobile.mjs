@@ -1247,7 +1247,7 @@ function invitationEnded() {
   resetPairing();
   showingInvitation = true;
   ui["pair-title"].textContent = "Invitation ended";
-  ui["pair-intro"].textContent = "Scan a fresh QR code from con, or paste a new link here.";
+  ui["pair-intro"].textContent = "Choose New invitation on your computer, then scan the new code or paste its link here.";
   ui["pair-form"].hidden = true;
   ui["pair-another"].hidden = false;
   ui["pair-sessions"].hidden = false;
@@ -1366,7 +1366,7 @@ ui["pair-form"].addEventListener("submit", async event => {
   ui["pair-button"].textContent = "Requesting access…";
   setPairError();
   const body = JSON.stringify(browserClaim);
-  const deadline = setTimeout(() => request.abort(), 125_000);
+  const deadline = setTimeout(() => request.abort(), 605_000);
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   let backoff = 1000;
   try {

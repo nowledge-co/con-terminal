@@ -14,7 +14,7 @@ access, choose **Switch to view only** before scanning the new QR code. Once
 approved for control, select a terminal on the phone and choose **Take control**
 when you want to type.
 
-If an invitation ends, create a fresh one on the computer. To remove a phone
+The QR code is valid for ten minutes. If it expires, choose **New invitation** in the same window and scan again. The new code keeps your selected access. To remove a phone
 that you already approved, choose **Mobile Devices…** in the command palette.
 
 ### Browser or companion

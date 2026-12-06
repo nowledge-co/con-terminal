@@ -567,7 +567,7 @@ impl ConWorkspace {
                 .as_ref()
                 .expect("remote host started");
             let base = host.app_url.clone();
-            pairing::open(host.origin.clone(), &base, capability, cx)
+            pairing::open(host.incarnation, host.origin.clone(), &base, capability, cx)
         });
         if let Err(error) = result {
             window.push_notification(
