@@ -81,5 +81,5 @@ apps:
       metainfo: packaging/flatpak/co.nowledge.con.metainfo.xml
       # Derived from assets/app-icons/con-raccoon-tail-A6.png at a standard
       # hicolor size; AppStream does not discover the 2060px source directory.
-      # source-sha256: 342a287ff7ff44c26b436d164be892345df1497d426a74a2dfe29f5e08a7a574
+      # source-sha256: e4894967e456a305e77c8bf1dad4bce382363808f50f67426cce2fc8618e0fcd
       icons: packaging/flatpak/con-raccoon-tail-A6.png

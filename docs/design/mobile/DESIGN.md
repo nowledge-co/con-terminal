@@ -6,7 +6,7 @@ This working design describes the mobile remote-terminal preview. Treat desktop 
 
 The terminal occupies the largest continuous surface. Keep its cell grid, cursor, selection and scroll gestures clear of floating controls. Use OpenMono Nerd for cells and the system UI face for navigation. Device appearance selects Paper Light or Flexoki Dark. The explicit desktop appearance option also applies to pane previews.
 
-The header identifies the surface first and its location second. Keep the disclosure mark next to the surface name, even when the path is longer. Use the front-facing terminal emblem for identity and Phosphor silhouettes for actions. Use the paired emblem only where a tap opens multiple panes. A 44 CSS pixel hit target can contain a much smaller visible glyph.
+The header identifies the surface first and its location second. Keep the disclosure mark next to the surface name, even when the path is longer. Keep the illustrated terminal emblem in the session list. In the compact header, use the surface’s own mark in a quiet inset tile, with the terminal glyph as fallback. Use the paired emblem only where a tap opens multiple panes. A 44 CSS pixel hit target can contain a much smaller visible glyph.
 
 ## Edges and input
 
@@ -16,7 +16,7 @@ Copy and Insert share a shallow diagonal pearl highlight and a high-contrast ink
 
 A short draft fits in one row with a 44px field and 1px of vertical padding on either side. Let only the field grow for longer text and scroll once it reaches its height limit. Insert pastes the draft. Return sends the terminal key separately. During IME composition, give marked text the width of the rail. Only committed text goes to the terminal.
 
-Use elevation for the input rail. Keep trailing title actions on the navigation surface. Connecting and reconnecting temporarily occupy the location line beneath the title. Use graphite text, neutral surfaces and blue for interaction. Program colors belong to the terminal. Read-only sessions expose viewing tools. A control-capable session offers Take control in the header and then Type and Done in the same place. While reading history, Back to live sits beneath output and returns focus to the viewport.
+Use elevation for the input rail. Keep trailing title actions on the navigation surface. Connecting and reconnecting temporarily occupy the location line beneath the title. Use graphite text, neutral surfaces and blue for interaction. Program colors belong to the terminal. Read-only sessions expose viewing tools. A control-capable session offers Take control in the header and then Type and Done in the same place. These actions use a 30px neutral face inside a 44px touch target. Keep the takeover label explicit on narrow screens and drop its decorative glyph first. A small pulse glyph accompanies connection changes in the location line. While reading history, Back to live sits beneath output and returns focus to the viewport.
 
 The single-terminal row in light mode has a porcelain face. Concentrate the selected color in the terminal emblem so the full width of the row stays quiet. For host-control pairings, the plus in Sessions opens New terminal. Name the source above New tab, Split right and Split down. Explicit creation selects the result in the paired desktop window and on the phone. Browsing Sessions alone leaves desktop focus in place.
 

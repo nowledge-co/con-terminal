@@ -5,6 +5,12 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.content.pm.PackageInfo;
+import android.graphics.Color;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import android.webkit.*;
 import android.widget.FrameLayout;
 
@@ -13,6 +19,15 @@ public final class TerminalActivity extends Activity {
     private WebView page;
     private ValueCallback<Uri[]> picker;
     private Uri desktop;
+    private boolean legacySafeArea;
+    private boolean pageHandlesBottom;
+    private int navigationInset = -1;
+
+    private void sendNavigationInset() {
+        float cssPixels = Math.max(0, navigationInset) / getResources().getDisplayMetrics().density;
+        page.evaluateJavascript("document.documentElement.style.setProperty('--con-android-bottom','"
+                + cssPixels + "px')", null);
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -21,13 +36,34 @@ public final class TerminalActivity extends Activity {
             finish();
             return;
         }
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
         FrameLayout frame = new FrameLayout(this);
-        frame.setOnApplyWindowInsetsListener((v, insets) -> {
-            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+        page = new WebView(this);
+        PackageInfo provider = WebView.getCurrentWebViewPackage();
+        int milestone = 0;
+        if (provider != null && provider.versionName != null) {
+            try { milestone = Integer.parseInt(provider.versionName.split("\\.", 2)[0]); }
+            catch (NumberFormatException ignored) { /* Keep controls inset on unknown providers. */ }
+        }
+        legacySafeArea = milestone < 144;
+        boolean webKeyboard = milestone >= 139;
+        ViewCompat.setOnApplyWindowInsetsListener(frame, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            // Current WebView exposes the overlapping bottom edge through CSS
+            // safe-area-inset-bottom. Keep one owner for that edge and the IME.
+            int bottom = legacySafeArea && !pageHandlesBottom ? bars.bottom : 0;
+            int nav = ime.bottom > bars.bottom ? 0 : bars.bottom;
+            if (navigationInset != nav) {
+                navigationInset = nav;
+                if (pageHandlesBottom) sendNavigationInset();
+            }
+            if (!webKeyboard) bottom = Math.max(bottom, ime.bottom);
+            v.setPadding(bars.left, bars.top, bars.right, bottom);
             return insets;
         });
-        page = new WebView(this);
         frame.addView(page);
         setContentView(frame);
         WebSettings settings = page.getSettings();
@@ -37,6 +73,22 @@ public final class TerminalActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         page.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                pageHandlesBottom = false;
+                ViewCompat.requestApplyInsets(frame);
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                if (!legacySafeArea) return;
+                // Older WebView cannot expose CSS safe areas itself. Older desktop
+                // pages that do not consume the hint keep the native safe inset.
+                view.evaluateJavascript("Boolean(getComputedStyle(document.documentElement)"
+                        + ".getPropertyValue('--safe-bottom').trim())", supported -> {
+                    if (!url.equals(view.getUrl()) || isDestroyed()) return;
+                    pageHandlesBottom = "true".equals(supported);
+                    if (pageHandlesBottom) sendNavigationInset();
+                    ViewCompat.requestApplyInsets(frame);
+                });
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return !"https".equalsIgnoreCase(request.getUrl().getScheme());
             }

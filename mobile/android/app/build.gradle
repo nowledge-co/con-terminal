@@ -26,4 +26,7 @@ android {
         release { if (signingConfigs.findByName('release')) signingConfig signingConfigs.release }
     }
 }
-dependencies { implementation 'androidx.core:core:1.16.0' }
+dependencies {
+    implementation 'androidx.core:core:1.16.0'
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+}

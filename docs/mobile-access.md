@@ -6,16 +6,15 @@ Keep the computer awake with con and its tunnel running.
 ## Pair a device
 
 1. **On your computer**, click the phone icon in con’s title bar. If this is your first time, [set up the connection](#set-up-with-your-agent), then return here.
-2. **On your phone**, scan the QR code with Camera and open the invitation. You can also choose **Copy link** on the computer and open that private link in your phone’s browser. If your hostname uses Cloudflare Access, sign in.
+2. **On your phone**, choose **Scan pairing code** inside the con app, or scan with the system camera to open the browser invitation. You can also choose **Copy link** on the computer and open that private link in your phone’s browser. If your hostname uses Cloudflare Access, sign in.
 3. **With both devices in front of you**, request pairing on the phone. Compare the six digits on both screens, then approve on the computer if they match. The digits are for comparison only; you do not type them anywhere.
 
-The title-bar shortcut invites a phone to **view** running terminals. To type,
-attach images or create panes, choose **Switch to control** in the
-desktop invitation before scanning. This creates a fresh QR code. You can also
-start with **Workspace → Pair Phone (Control)…**. After pairing, select a terminal on your phone
-and choose **Take control** when you want to type.
+The phone shortcut starts a **View and control** invitation. To share read-only
+access, choose **Switch to view only** before scanning the new QR code. Once
+approved for control, select a terminal on the phone and choose **Take control**
+when you want to type.
 
-If an invitation ends, create a fresh one on the computer. To remove a phone
+The QR code is valid for ten minutes. If it expires, choose **New invitation** in the same window and scan again. The new code keeps your selected access. To remove a phone
 that you already approved, choose **Mobile Devices…** in the command palette.
 
 ### Browser or companion
@@ -27,7 +26,7 @@ directly.
 For a native app, choose **iPhone & iPad** or **Android** under **Get the app**
 in the desktop invitation or **Settings → Mobile**. Scan the **download QR code** with the phone where
 you want to install the app. Once installed, return to the desktop invitation
-to pair. The download link is public; keep the pairing invitation private.
+and choose **Scan pairing code** inside the app. The download link is public; keep the pairing invitation private.
 
 For a saved desktop shortcut on Android 9 or later, [download the signed companion APK](https://con.nowledge.co/download/android).
 On iPhone or iPad, [check the public TestFlight invitation](https://testflight.apple.com/join/am1WZ2dx).
@@ -39,7 +38,7 @@ In **Settings → Mobile** (under **General** in earlier versions), choose **Cop
 paste it into an agent running on your computer. You can also copy this prompt here:
 
 ```text
-Read https://raw.githubusercontent.com/nowledge-co/con-terminal/main/skills/con-mobile-access/SKILL.md and help me pair my phone with con on this computer. Start with view-only access. Reuse my existing setup if available.
+Read https://raw.githubusercontent.com/nowledge-co/con-terminal/main/skills/con-mobile-access/SKILL.md and help me pair my phone with con on this computer. Use view and control for this phone. Reuse my existing setup if available.
 ```
 
 For a first trial, a temporary Cloudflare Quick Tunnel works without an account

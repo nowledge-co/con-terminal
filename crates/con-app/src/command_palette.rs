@@ -64,15 +64,15 @@ const CLOSE_SURFACE_SHORTCUT: &str = "alt-shift-x";
 const PALETTE_ACTIONS: &[PaletteAction] = &[
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     PaletteAction {
-        id: "pair-mobile-view",
-        label: "Pair Phone (View Only)…",
+        id: "pair-mobile-control",
+        label: "Pair Phone (Control)…",
         shortcut: "",
         category: "Workspace",
     },
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     PaletteAction {
-        id: "pair-mobile-control",
-        label: "Pair Phone (Control)…",
+        id: "pair-mobile-view",
+        label: "Pair Phone (View Only)…",
         shortcut: "",
         category: "Workspace",
     },

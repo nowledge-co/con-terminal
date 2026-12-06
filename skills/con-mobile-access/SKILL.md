@@ -50,9 +50,8 @@ a fresh pairing. Never replace a configured Access-protected route with a trial.
 
 ## Pair and confirm
 
-On desktop, choose **Pair Phone (View Only)…** from the command palette to
-start the listener and open the pairing sheet. Use **Pair Phone (Control)…**
-when the user wants remote input. Scan the QR code with the phone, complete
+On desktop, choose **Pair Phone (Control)…** from the command palette to
+start the listener and open the pairing sheet. Choose **Pair Phone (View Only)…** for read-only access. Scan the QR code with the phone, complete
 any configured Access login, then choose **Pair this device**.
 
 Compare the six-digit code on both screens. Approve on the desktop only after

@@ -83,6 +83,17 @@ sips -z 1024 1024 "$CON_ICON_SOURCE" --out "$iconset_dir/icon_512x512@2x.png" >/
 iconutil -c icns "$iconset_dir" -o "$resources_dir/con.icns"
 generate_info_plist "$contents_dir/Info.plist"
 
+# Icon Composer supplies layered system appearances on Xcode 26 and newer.
+# Keep the ICNS above for older toolchains and explicit custom artwork.
+if [[ "$CON_ICON_SOURCE" == "$REPO_ROOT/assets/app-icons/con-raccoon-tail-A6.png" ]] &&
+   [[ "$(xcodebuild -version | awk '/^Xcode / {print int($2)}')" -ge 26 ]]; then
+  xcrun actool "$REPO_ROOT/mobile/ios/App/Con.icon" --compile "$iconset_parent" \
+    --platform macosx --target-device mac --minimum-deployment-target "$CON_MINIMUM_SYSTEM_VERSION" \
+    --app-icon Con --output-partial-info-plist "$iconset_parent/icon.plist"
+  cp "$iconset_parent/Assets.car" "$resources_dir/Assets.car"
+  /usr/libexec/PlistBuddy -c 'Add :CFBundleIconName string Con' "$contents_dir/Info.plist"
+fi
+
 printf 'APPL????' >"$contents_dir/PkgInfo"
 
 # Embed Sparkle.framework if available (downloaded by scripts/sparkle/download.sh)

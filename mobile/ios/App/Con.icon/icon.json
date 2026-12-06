@@ -1,0 +1,28 @@
+{
+  "fill": {
+    "automatic-gradient": "srgb:0.82000,0.33725,0.16078,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Raccoon.png",
+          "name": "Tail A6"
+        }
+      ],
+      "name": "Raccoon",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.24
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.12
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

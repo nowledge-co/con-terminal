@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
-const PAIRING_LIFETIME: Duration = Duration::from_secs(120);
+const BOUND_PAIRING_LIFETIME: Duration = Duration::from_secs(120);
 const MAX_DEVICES: usize = 16;
 const CREDENTIAL_LENGTH: usize = 43;
 
@@ -208,13 +208,17 @@ impl Authority {
     ) -> Result<PairingOffer, getrandom::Error> {
         let code = Credential::generate()?;
         let id = Uuid::new_v4();
+        let lifetime = match &approval {
+            PairingApproval::Desktop(_) => Duration::from_mins(10),
+            PairingApproval::Bound(_) => BOUND_PAIRING_LIFETIME,
+        };
         self.pairing = Some(Pairing {
             id,
             secret: digest(code.expose()),
             approval,
             scope,
             capability,
-            expires: now + PAIRING_LIFETIME,
+            expires: now + lifetime,
         });
         Ok(PairingOffer { id, code })
     }
@@ -650,6 +654,17 @@ mod tests {
     }
 
     #[test]
+    fn desktop_offer_remains_scannable_for_ten_minutes() {
+        let now = Instant::now();
+        let mut authority = Authority::new(Duration::from_hours(12));
+        let offer = authority
+            .offer_pairing(Scope::Host, Capability::View, now)
+            .unwrap();
+        assert!(authority.pairing_is_current(offer.id, now + Duration::from_secs(599)));
+        assert!(!authority.pairing_is_current(offer.id, now + Duration::from_secs(600)));
+    }
+
+    #[test]
     fn expired_pairings_and_device_grants_fail_closed() {
         let now = Instant::now();
         let identity = principal("local-user");
@@ -657,7 +672,7 @@ mod tests {
         let code = authority
             .begin_pairing(identity.clone(), Scope::Host, Capability::Control, now)
             .unwrap();
-        let later = now + PAIRING_LIFETIME;
+        let later = now + BOUND_PAIRING_LIFETIME;
         assert!(
             authority
                 .redeem(code.expose(), &identity, later)

@@ -51,6 +51,8 @@ impl Drop for Invitation {
 }
 
 struct MobilePairing {
+    host_id: Uuid,
+    host_ended: bool,
     invitation: Invitation,
     capability: Capability,
     focus: FocusHandle,
@@ -61,6 +63,7 @@ struct MobilePairing {
 }
 
 pub(super) fn open(
+    host_id: Uuid,
     origin: RemoteOrigin,
     base: &url::Url,
     capability: Capability,
@@ -84,21 +87,9 @@ pub(super) fn open(
             let view = cx.new(|cx: &mut Context<MobilePairing>| {
                 let focus = cx.focus_handle();
                 focus.focus(window, cx);
-                cx.spawn_in(window, async move |pairing, cx| {
-                    loop {
-                        cx.background_executor()
-                            .timer(Duration::from_millis(350))
-                            .await;
-                        if !pairing
-                            .update_in(cx, |panel, window, cx| panel.refresh(window, cx))
-                            .unwrap_or(false)
-                        {
-                            break;
-                        }
-                    }
-                })
-                .detach();
-                MobilePairing {
+                let panel = MobilePairing {
+                    host_id,
+                    host_ended: false,
                     invitation,
                     capability,
                     focus,
@@ -106,7 +97,9 @@ pub(super) fn open(
                     request: None,
                     expired: false,
                     copied: false,
-                }
+                };
+                panel.watch(window, cx);
+                panel
             });
             cx.new(|cx| gpui_component::Root::new(view, window, cx).bg(cx.theme().background))
         },
@@ -115,6 +108,26 @@ pub(super) fn open(
 }
 
 impl MobilePairing {
+    fn watch(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.invitation.id;
+        cx.spawn_in(window, async move |pairing, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(350))
+                    .await;
+                if !pairing
+                    .update_in(cx, |panel, window, cx| {
+                        panel.invitation.id == id && panel.refresh(window, cx)
+                    })
+                    .unwrap_or(false)
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
     fn change_permission(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.refresh(window, cx) || self.request.is_some() {
             return;
@@ -123,6 +136,24 @@ impl MobilePairing {
             Capability::View => Capability::Control,
             Capability::Control => Capability::View,
         };
+        self.replace_invitation(next, window, cx);
+    }
+
+    fn replace_invitation(
+        &mut self,
+        next: Capability,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if cx
+            .try_global::<super::MobileHost>()
+            .is_some_and(|host| host.0.as_ref().map(|host| host.incarnation) != Some(self.host_id))
+        {
+            self.host_ended = true;
+            self.expired = true;
+            Self::show_change(window, cx);
+            return;
+        }
         let invitation = &self.invitation;
         match Invitation::issue(invitation.origin.clone(), &invitation.link, next) {
             Ok((invitation, qr)) => {
@@ -130,6 +161,9 @@ impl MobilePairing {
                 self.qr = qr;
                 self.capability = next;
                 self.copied = false;
+                self.expired = false;
+                self.request = None;
+                self.watch(window, cx);
             }
             Err(_) => self.expired = true,
         }
@@ -215,13 +249,30 @@ impl Render for MobilePairing {
                 )
                 .child(div().text_sm().text_color(muted).child(subheading))
         };
-        let (body, action) = if self.expired {
+        let (body, action) = if self.host_ended {
+            (
+                fields(
+                    "Mobile access ended",
+                    "Open the phone button in con to start a new connection.",
+                ),
+                None,
+            )
+        } else if self.expired {
             (
                 fields(
                     "Invitation ended",
-                    "Open a new invitation from the phone button in con.",
+                    "Create a new code with the same access, then scan it on your phone.",
                 ),
-                None,
+                Some(
+                    action_button(
+                        Button::new("renew-invitation").label("New invitation"),
+                        cx,
+                        true,
+                    )
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.replace_invitation(view.capability, window, cx)
+                    })),
+                ),
             )
         } else if let Some(request) = &self.request {
             let allow = cx.listener(|view, _, window, cx| {
@@ -316,8 +367,8 @@ impl Render for MobilePairing {
             });
             (
                 fields(
-                    "Pair in a browser",
-                    "Scan with your phone’s camera to open con in Safari or Chrome. No app needed.",
+                    "Pair your phone",
+                    "Scan in con or with your phone’s camera. The code is valid for 10 minutes.",
                 )
                 .child(div().flex().items_center().gap(px(14.)).mt(px(6.))
                     .p(px(10.)).rounded(px(16.)).bg(surface(theme, true))
@@ -403,6 +454,8 @@ mod tests {
         ))
         .unwrap();
         MobilePairing {
+            host_id: Uuid::new_v4(),
+            host_ended: false,
             qr: Arc::new(QrCode::new(link.as_str()).unwrap()),
             invitation: Invitation {
                 origin,
@@ -457,5 +510,23 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(cx.debug_bounds("mobile-verification-code").is_none());
+        cx.update(|window, cx| {
+            view.update(cx, |panel, cx| {
+                let old = panel.invitation.id;
+                panel.invitation.origin.cancel_pairing(old);
+                panel.replace_invitation(panel.capability, window, cx);
+                assert_ne!(old, panel.invitation.id);
+                assert_eq!(panel.capability, Capability::View);
+                assert!(!panel.expired && !panel.copied && panel.request.is_none());
+                assert!(
+                    panel
+                        .invitation
+                        .origin
+                        .pairing_is_current(panel.invitation.id)
+                );
+            })
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("phone-pairing-code").is_some());
     }
 }

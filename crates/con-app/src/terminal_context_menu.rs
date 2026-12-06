@@ -107,8 +107,8 @@ pub(crate) fn terminal_context_menu(
         })
         .separator()
         .submenu("Pair Phone", window, cx, |menu, _, _| {
-            menu.item(action_item("View Only…", Box::new(crate::PairPhoneView)))
-                .item(action_item("Control…", Box::new(crate::PairPhoneControl)))
+            menu.item(action_item("Control…", Box::new(crate::PairPhoneControl)))
+                .item(action_item("View Only…", Box::new(crate::PairPhoneView)))
         })
         .item(action_item("Focus Input", Box::new(crate::FocusInput)))
         .item(action_item(
