@@ -77,6 +77,9 @@ const wideLayout = matchMedia("(min-width: 720px) and (min-height: 540px), (hori
 const tabletopLayout = matchMedia("(vertical-viewport-segments: 2)");
 const sidebarDocked = () => wideLayout.matches && !tabletopLayout.matches;
 const fragment = new URLSearchParams(location.hash.slice(1));
+if (navigator.userAgent.includes("conMobileEmbedded/1")) {
+  document.getElementById("ios-desktops").hidden = false;
+}
 let returningFromEnrollment = fragment.get("ios") === "1" && fragment.has("ticket");
 if (fragment.has("pair") || fragment.has("ticket") || fragment.has("challenge")) {
   const mode = fragment.get("ios") === "1" ? "#ios=1" : "";
