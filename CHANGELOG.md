@@ -4,7 +4,7 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
-## `v0.1.0-beta.211` - 2026-12-07
+## `v0.1.0-beta.212` - 2026-12-07
 
 ### Changed
 
@@ -14,6 +14,7 @@ con is still pre-release, so entries may group related beta work while the produ
 ### Fixed
 
 - **iPad and remote typing.** The selected pane fills the available terminal area, with previews one tap away. Key presses can reach the desktop while earlier ones are still awaiting confirmation. _(PR [#615](https://github.com/nowledge-co/con-terminal/pull/615) by [@wey-gu](https://github.com/wey-gu))_
+- **macOS release packaging.** Detach the verification disk image before removing its mount directory. _(PR [#616](https://github.com/nowledge-co/con-terminal/pull/616) by [@wey-gu](https://github.com/wey-gu))_
 
 ## `v0.1.0-beta.210` - 2026-12-07
 
