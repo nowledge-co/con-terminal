@@ -56,8 +56,7 @@ any configured Access login, then choose **Pair this device**.
 
 Compare the six-digit code on both screens. Approve on the desktop only after
 checking the matching code and, if present, verified account. Open a disposable terminal
-and check that output updates. For a control pairing, choose **Take control**
-on the phone and send a harmless test command to that terminal. Confirm that
+and check that output updates. For a control pairing, tap **Type** or the live input line on the phone and send a harmless test command to that terminal. Confirm that
 desktop input takes control back.
 
 For optional alerts, use **Sessions → Mobile settings → Notifications**.
@@ -71,7 +70,7 @@ For the iOS companion, enable notifications inside the paired session and comple
 | Access denies the expected user | Check the signed-in account and exact Allow policy |
 | Access works, then an origin error appears | Check connector health, the loopback port, and whether Mobile Access has started |
 | con returns to pairing | Check the HTTPS origin, Access team, and AUD. Create a fresh invitation if approval expired |
-| Phone opens output but cannot type | Check the pairing has Control permission and choose **Take control** |
+| Phone opens output but cannot type | Check the pairing has Control permission and tap **Type** on a phone or **Take control** on a wider screen |
 | After restart the connection stays unavailable | Choose **Start Mobile Access**. Enable **Reconnect on Launch** only if desired |
 
 Use **Mobile Devices…** to revoke one device or **Stop Mobile Access** to

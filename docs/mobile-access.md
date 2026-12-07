@@ -13,8 +13,7 @@ Keep the computer awake with con and its tunnel running.
 
 The phone shortcut starts a **View and control** invitation. To share read-only
 access, choose **Switch to view only** before scanning the new QR code. Once
-approved for control, select a terminal on the phone and choose **Take control**
-when you want to type.
+approved for control, select a terminal on the phone and tap **Type** or the live input line when you want to type.
 
 The QR code is valid for ten minutes. If it expires, choose **New invitation** in the same window and scan again. The new code keeps your selected access. To remove a phone
 that you already approved, choose **Mobile Devices…** in the command palette.
@@ -70,8 +69,7 @@ Open **Sessions** to find terminals grouped by their desktop window and tab.
 For a tab with multiple panes, choose **Preview panes** to see a snapshot of
 each pane and open a terminal. Other terminals stacked in the same pane are
 listed below its preview.
-Scroll to read earlier output and use **Back to live** to return to the running
-terminal. On phones, **Back to live** appears below the output while reading
+Swipe in the terminal to read its scrollback, then use **Back to live** to return to the running terminal. A two-finger drag also scrolls the available history. Full-screen programs that keep their own history use their own navigation keys. On phones, **Back to live** appears below the output while reading
 history. **Fit terminal width** changes how the grid is drawn on the phone
 and keeps the desktop terminal size. Use **Select text** to copy visible output.
 On phones, open **•••** for both actions. The terminal uses bundled OpenMono
@@ -83,9 +81,7 @@ their explicit RGB colors in each mode.
 
 With host control access, open **Sessions → +**. Choose **New tab** for another terminal in the same desktop window, or **Split right** or **Split down** to divide the selected pane. Both screens show the new terminal. Browsing the session list leaves desktop focus in place.
 
-For a control pairing, choose **Take control**. On phones, the button in the
-terminal header becomes **Type** once control is granted. Tap it to
-type or attach an image. Tap **Done** to return
+On phones with control permission, tap **Type** or tap the live terminal’s input line to start typing. con requests control automatically. On wider layouts, choose **Take control**. Tap **Done** to return
 to the full-height terminal. The desktop can take control back through terminal
 input. Type opens a local editor on the phone. Dictate or compose text, then tap
 **Insert** to paste it once. Switch to **Live terminal keys** for shell completion,

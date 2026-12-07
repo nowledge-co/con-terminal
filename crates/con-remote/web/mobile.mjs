@@ -12,7 +12,7 @@ const ui = Object.fromEntries([
   "live-output", "history-rail", "terminal-buffer", "view-options", "view-options-list",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
-  "appearance", "editable-draft", "draft-editor", "write-draft", "insert-draft",
+  "appearance", "editable-draft", "draft-editor", "write-draft", "insert-draft", "draft-return",
   "input", "toggle-keyboard", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
   "pair-confirmation", "pair-number", "pair-cancel", "pair-entry", "pair-host", "pair-spoken", "pair-sessions", "pair-another",
@@ -169,7 +169,8 @@ function layoutTerminalHeader() {
   const tools = phone ? ui["view-options-list"] : options.parentElement;
   if (ui.fit.parentElement !== tools) tools.append(ui["select-text"], ui.fit);
   const control = ui["take-control"];
-  const controlParent = phone || docked ? options.parentElement : ui["control-bar"];
+  control.hidden = phone || !session?.canControl || session.controlled;
+  const controlParent = docked ? options.parentElement : ui["control-bar"];
   if (control.parentElement !== controlParent) controlParent.prepend(control);
   const liveParent = phone ? ui["history-rail"] : options.parentElement;
   if (ui["live-output"].parentElement !== liveParent) liveParent.append(ui["live-output"]);
@@ -526,18 +527,23 @@ function closePhoneInput() {
 }
 
 function setControl(allowed, active) {
-  if (!active) {
+  const opening = allowed && session?.takingControl && ui.composer.hasAttribute("data-input-open");
+  if (!active && !opening) {
     closePhoneInput();
     terminalInput.clearControl();
+    toggleDraft(false);
   }
-  if (!active) toggleDraft(false);
-  ui["toggle-keyboard"].hidden = !active;
+  ui["toggle-keyboard"].hidden = !allowed;
+  ui["toggle-keyboard"].disabled = !active && !opening && !session?.live;
   ui["control-bar"].hidden = !allowed;
-  ui["take-control"].hidden = !allowed || active;
+  ui["take-control"].hidden = document.body.hasAttribute("data-phone-terminal") || !allowed || active;
   ui["take-control"].disabled = !session?.live || Boolean(session?.takingControl);
   document.getElementById("recover-draft").hidden = !active;
-  ui.composer.hidden = !active;
-  ui["choose-image"].hidden = !active || !session?.canAttachImage;
+  ui.composer.hidden = !active && !opening;
+  ui.composer.setAttribute("aria-busy", String(Boolean(opening)));
+  ui["insert-draft"].disabled = ui["draft-return"].disabled = !active;
+  ui["choose-image"].hidden = !allowed || !session?.canAttachImage;
+  ui["choose-image"].disabled = !active;
 }
 
 function clearImage() {
@@ -698,10 +704,51 @@ function jumpToLive(current) {
 }
 
 canvas.addEventListener("click", event => {
-  if (!session?.live || !session.controlled || event.button !== 0 || !event.detail) return;
-  const position = session.renderer?.hitTest(event.clientX, event.clientY);
-  if (position) enqueue({ kind: "tap", ...position });
+  const current = session;
+  if (!current?.live || event.button !== 0 || !event.detail) return;
+  if (document.body.hasAttribute("data-phone-terminal") && current.canControl && current.followTail &&
+      current.renderer?.isInputPoint(event.clientX, event.clientY)) {
+    openPhoneInput();
+    return;
+  }
+  const position = current.renderer?.hitTest(event.clientX, event.clientY);
+  if (current.controlled && position) enqueue({ kind: "tap", ...position });
 });
+let twoFingerPan;
+screen.addEventListener("touchstart", event => {
+  twoFingerPan = undefined;
+  const touches = event.touches;
+  if (touches.length !== 2 || screen.scrollHeight <= screen.clientHeight ||
+      !session?.renderer || canvas.hidden) return;
+  const first = touches[0], second = touches[1];
+  twoFingerPan = {
+    y: (first.clientY + second.clientY) / 2,
+    spread: Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY),
+    scrollTop: screen.scrollTop,
+    claimed: false,
+  };
+}, { passive: true });
+screen.addEventListener("touchmove", event => {
+  const pan = twoFingerPan;
+  if (!pan || event.touches.length !== 2) return;
+  const first = event.touches[0], second = event.touches[1];
+  const dy = (first.clientY + second.clientY) / 2 - pan.y;
+  if (!pan.claimed) {
+    const spread = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+    if (!event.cancelable || Math.abs(spread - pan.spread) > 12) {
+      twoFingerPan = undefined;
+      return;
+    }
+    if (Math.abs(dy) < 6) return;
+    pan.claimed = true;
+  }
+  if (!event.cancelable) return;
+  event.preventDefault();
+  screen.scrollTop = pan.scrollTop - dy;
+}, { passive: false });
+for (const name of ["touchend", "touchcancel"]) {
+  screen.addEventListener(name, () => { twoFingerPan = undefined; }, { passive: true });
+}
 screen.addEventListener("scroll", () => {
   const current = session;
   const range = current?.renderer?.viewport();
@@ -1165,37 +1212,60 @@ ui.fit.addEventListener("click", () => {
   if (session) synchronizeViewport(session, true);
 });
 ui["retry-input"].addEventListener("click", () => { if (session) void send(session); });
-ui["take-control"].addEventListener("click", async () => {
-  const current = session;
-  if (!current?.live || current.takingControl) return;
-  current.takingControl = true;
-  ui["take-control"].disabled = true;
+async function claimControl(current) {
   const control = current.control;
   const result = await control.takeControl({ signal: current.abort.signal });
   if (current !== session || current.control !== control) return;
   current.takingControl = false;
   current.controlled = result.state === "controlled";
+  if (current.controlled) {
+    notice("");
+  } else {
+    const draft = draftEditor.value;
+    if (draft) {
+      setDrafts(current.id, { unsent: [{ text: draft }] });
+      draftEditor.value = "";
+      updateDraftComposer();
+    }
+    notice("Could not start typing. Try again.");
+  }
   setControl(current.canControl, current.controlled);
-  notice(current.controlled ? "" : "Control is unavailable. Try again.");
   setDrafts(current.id, result.drafts);
   if (current.controlled && !document.body.hasAttribute("data-phone-terminal")) {
     ui.input.focus({ preventScroll: true });
-  } else if (current.controlled) {
+  } else if (!current.controlled && document.body.hasAttribute("data-phone-terminal")) {
     ui["toggle-keyboard"].focus({ preventScroll: true });
   }
+}
+
+function openPhoneInput() {
+  const current = session;
+  if (!current?.live || !current.canControl) return;
+  if (!current.controlled && !current.takingControl) {
+    current.takingControl = true;
+    void claimControl(current);
+  }
+  ui.composer.setAttribute("data-input-open", "");
+  ui["toggle-keyboard"].setAttribute("aria-expanded", "true");
+  setControl(current.canControl, current.controlled);
+  // Focus in the tap handler so iOS can open its keyboard before the network reply.
+  if (ui["editable-draft"].hidden && document.activeElement !== ui.input) toggleDraft(true);
+  (ui["editable-draft"].hidden ? ui.input : draftEditor).focus({ preventScroll: true });
+}
+ui["take-control"].addEventListener("click", () => {
+  const current = session;
+  if (!current?.live || !current.canControl || current.takingControl) return;
+  current.takingControl = true;
+  setControl(current.canControl, false);
+  void claimControl(current);
 });
 ui["toggle-keyboard"].addEventListener("click", () => {
-  if (!session?.controlled) return;
   if (ui.composer.hasAttribute("data-input-open")) {
     closePhoneInput();
     ui["toggle-keyboard"].focus({ preventScroll: true });
     return;
   }
-  ui.composer.setAttribute("data-input-open", "");
-  ui["toggle-keyboard"].setAttribute("aria-expanded", "true");
-  // Keep the native editor and its selection alive throughout dictation and IME edits.
-  toggleDraft(true);
-  ui["draft-editor"].focus({ preventScroll: true });
+  openPhoneInput();
 });
 ui.input.addEventListener("compositionstart", () => ui.input.toggleAttribute("data-composing", true));
 ui.input.addEventListener("compositionend", () => ui.input.removeAttribute("data-composing"));
