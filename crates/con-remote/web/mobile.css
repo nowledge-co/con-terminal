@@ -594,7 +594,29 @@ body[data-phone-terminal] .composer:has([data-composing]) .key-row,
 .composer:has(#editable-draft:not([hidden])) :is(.key-row, #input) { display: none; }
 #editable-draft { padding: 4px; text-align: end; background: var(--paper); border-radius: 14px; }
 #editable-draft textarea { display: block; height: 4.5em; text-align: start; }
-#insert-draft { color: var(--accent); }
+.draft-actions {
+  display: flex;
+  justify-content: end;
+  align-items: center;
+}
+.draft-actions .quiet-button {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding-inline: 8px;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+.draft-actions #insert-draft { color: var(--current-ink); }
+.draft-actions #insert-draft:not([hidden]) + #draft-return {
+  border-inline-start: 1px solid var(--contact);
+  border-radius: 0 10px 10px 0;
+}
+.draft-actions .quiet-button:not([hidden]):is(:hover, :active) { background: var(--fill); }
 
 .heading { position: relative; }
 .heading:has(#current-panes:not([hidden])) { padding-inline-end: 20px; }
@@ -803,10 +825,6 @@ body[data-phone-terminal] {
     white-space: normal; overflow-wrap: anywhere;
   }
   .pane-preview-sibling + .pane-preview-sibling { margin-top: 2px; }
-  #insert-draft:not(:disabled) {
-    margin-top: 4px; padding-inline: 16px; border-radius: 999px;
-    background: var(--ink); color: var(--base);
-  }
   .settings-row select { background: transparent; color: var(--muted); }
   .pane-previews { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pane-preview-frame { aspect-ratio: 1.55; }
@@ -960,11 +978,11 @@ body[data-phone-terminal] {
     box-shadow: inset 0 -1px var(--rim), 0 1px 2px var(--contact), 0 6px 15px -8px var(--contact);
   }
   .screen { border: 1px solid var(--contact); }
-  .terminal :is(#selection-done, #selection-copy, #write-draft, #image-insert, #retry-input, #insert-draft) {
+  .terminal :is(#selection-done, #selection-copy, #write-draft, #image-insert, #retry-input) {
     border-radius: 22px; padding-inline: 14px; background: var(--action-surface);
     color: var(--ink); box-shadow: var(--action-lift); font-size: 13px; font-weight: 550;
   }
-  .terminal :is(#selection-copy, #image-insert, #insert-draft):not(:disabled) {
+  .terminal :is(#selection-copy, #image-insert):not(:disabled) {
     background: var(--ink); color: var(--paper);
   }
 }
@@ -983,7 +1001,7 @@ body[data-phone-terminal] {
   }
   .composer:has(#editable-draft:not([hidden])) {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
-    align-items: end; gap: 0;
+    align-items: center; gap: 0;
   }
   .composer:has(#editable-draft:not([hidden])) :is(.compose-row, #editable-draft) { display: contents; }
   .composer:has(#editable-draft:not([hidden])) #choose-image { grid-area: 1 / 3; margin: 0; }
@@ -1001,17 +1019,19 @@ body[data-phone-terminal] {
     field-sizing: content; padding: 11px 6px; border-radius: 10px;
     background: transparent; line-height: 22px; overflow-y: auto;
   }
-  .composer #editable-draft #insert-draft {
-    grid-area: 1 / 4; min-width: 44px; min-height: 44px; margin: 0; padding: 0 8px;
-    box-shadow: none; color: var(--accent); background: transparent;
+  .composer:has(#editable-draft:not([hidden])) .draft-actions { grid-area: 1 / 4; }
+  .composer[data-expanded-draft]:has(#editable-draft:not([hidden])) #draft-editor {
+    grid-area: 1 / 1 / 2 / -1;
+    padding-inline: 11px;
   }
-  #insert-draft:disabled { opacity: .48; }
-  #insert-draft .insert-destination { display: none; }
+  .composer[data-expanded-draft]:has(#editable-draft:not([hidden])) :is(#write-draft, #choose-image, .draft-actions) {
+    grid-row: 2;
+  }
   .composer :is(#draft-editor, #input[data-composing]):focus-visible {
     outline: none; background: transparent; box-shadow: none;
   }
   .terminal-actions:has(:is(#draft-editor, #input[data-composing]):focus-visible) {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, var(--paper)), var(--floating-edge);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, var(--paper)), var(--floating-edge);
   }
   .composer:has(#input[data-composing]) .key-row { display: none; }
   .composer:has(#input[data-composing]) .compose-row { grid-column: 1 / -1; }
@@ -1128,7 +1148,7 @@ body[data-phone-terminal] {
     grid-column: 1 / -1; grid-row: 1; background: transparent;
     min-height: 46px; height: auto; field-sizing: content; max-height: 15dvh;
   }
-  #insert-draft { justify-self: end; }
+  .draft-actions { grid-column: 3; }
   .surface-stack { padding: 0; overflow: hidden; }
   .surface-stack .session { position: relative; border-radius: 0; }
   .surface-stack .session + .session::before {
@@ -1199,7 +1219,6 @@ body[data-docked-terminal] {
   .control-bar { background: var(--paper); padding: 4px; margin-top: 5px; border-radius: 16px; }
   .control-bar:not(:has(> :not([hidden]))) { display: none; }
   .composer:has(#editable-draft:not([hidden])), .compose-row, .key-row { background: transparent; }
-  #insert-draft { color: var(--accent); }
 }
 @media (orientation: landscape) and (max-height: 539px) {
   body[data-phone-terminal]:not(:has(.workspace[data-navigating])) .masthead:has(.terminal-header) {
@@ -1275,8 +1294,7 @@ body {
 }
 #selection-text::selection { color: var(--ink); background: color-mix(in srgb, var(--tile-blue) 70%, var(--accent)); }
 .terminal .text-selection #selection-done { color: var(--accent); background: transparent; box-shadow: none; }
-body .workspace .terminal .text-selection #selection-copy:not(:disabled),
-body[data-phone-terminal] .workspace .terminal #composer #editable-draft #insert-draft:not(:disabled) {
+body .workspace .terminal .text-selection #selection-copy:not(:disabled) {
   padding-inline: 14px; border-radius: 15px; color: var(--current-ink);
   background: var(--tool-key); box-shadow: var(--tool-relief);
 }
@@ -1285,6 +1303,14 @@ body[data-phone-terminal] .terminal-actions:has(.composer[data-input-open]) { pa
 body[data-phone-terminal] .terminal .composer[data-input-open] #write-draft,
 body[data-phone-terminal] .terminal .composer[data-input-open] #choose-image {
   border-radius: 15px; background: var(--tool-glass); color: var(--current-ink); box-shadow: var(--current-edge);
+}
+body[data-phone-terminal] .terminal .composer:has(#editable-draft:not([hidden])) :is(#write-draft, #choose-image) {
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+body[data-phone-terminal] .terminal .composer:has(#editable-draft:not([hidden])) :is(#write-draft, #choose-image):is(:hover, :active) {
+  background: var(--fill);
 }
 body[data-phone-terminal] .composer[data-input-open] .key { border-radius: 10px; background: var(--tool-glass); box-shadow: var(--current-edge); }
 body[data-phone-terminal] .composer[data-input-open] .key[aria-pressed="true"],

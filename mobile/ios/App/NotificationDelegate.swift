@@ -28,6 +28,15 @@ final class NotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotific
     }
 
     @MainActor
+    func forget(origin: String) {
+        for key in [pendingKey, activeKey] where read(key)?.origin == origin {
+            store.removeObject(forKey: key)
+        }
+        if destination?.origin == origin { destination = nil }
+        message = nil
+    }
+
+    @MainActor
     func begin(origin: String, challenge: UUID) async {
         do {
             guard try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) else {

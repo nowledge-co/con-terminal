@@ -29,5 +29,8 @@ final class NotificationRouteTests: XCTestCase {
         XCTAssertTrue(delegate.receive(notice, tapped: true))
         XCTAssertEqual(delegate.destination?.origin, enrollment.origin)
         XCTAssertEqual(delegate.destination?.fragment, [URLQueryItem(name: "surface", value: surface.uuidString.lowercased())])
+        delegate.forget(origin: enrollment.origin)
+        XCTAssertNil(delegate.destination)
+        XCTAssertFalse(delegate.receive(notice, tapped: true))
     }
 }

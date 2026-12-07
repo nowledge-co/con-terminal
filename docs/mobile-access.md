@@ -89,7 +89,7 @@ type or attach an image. Tap **Done** to return
 to the full-height terminal. The desktop can take control back through terminal
 input. Type opens a local editor on the phone. Dictate or compose text, then tap
 **Insert** to paste it once. Switch to **Live terminal keys** for shell completion,
-shortcuts and interactive prompts. Return is a separate terminal key. Tap **Ctrl**
+shortcuts and interactive prompts. Tap **Return** on the input bar to send a Return key to the terminal. **Insert** appears when the draft contains text. The keyboard’s Return key adds a newline inside the draft. Tap **Ctrl**
 before the next key to send a Control combination. On narrow screens, scroll
 the key strip to reach more keys. **Sessions → Mobile settings** controls when
 terminal keys are shown within the input area.
@@ -116,6 +116,7 @@ Enable **Reconnect on Launch** if you want con to do that automatically while
 an approval is still valid. Pair again when the approval expires or when you
 change the Access application.
 
+On iOS, **Desktops → Forget desktop** removes the saved address and local alerts.
 Use **Mobile Devices… → Revoke access** on the desktop to disconnect a single
 device. **Stop Mobile Access** closes the listener and revokes all devices.
 

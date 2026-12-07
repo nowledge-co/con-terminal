@@ -112,8 +112,11 @@
               <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
             </div>
             <div id="editable-draft" hidden>
-              <textarea id="draft-editor" rows="3" aria-label="Edit before inserting" placeholder="Type or dictate…" spellcheck="false"></textarea>
-              <button id="insert-draft" class="quiet-button" type="button" disabled aria-label="Insert into terminal">Insert<span class="insert-destination"> into terminal</span></button>
+              <textarea id="draft-editor" rows="1" aria-label="Edit before inserting" placeholder="Type or dictate…" spellcheck="false"></textarea>
+              <div class="draft-actions">
+                <button id="insert-draft" class="quiet-button" type="button" hidden aria-label="Insert into terminal">Insert</button>
+                <button id="draft-return" class="quiet-button" type="button" data-key="Enter" aria-label="Send Return to terminal">Return</button>
+              </div>
             </div>
             <div id="image-preview" class="image-preview" hidden>
               <img id="image-thumb" alt="Image to attach">

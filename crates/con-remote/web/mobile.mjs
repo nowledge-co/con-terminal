@@ -459,12 +459,30 @@ function notice(message) {
 }
 
 function toggleDraft(open) {
+  if (open) terminalInput.clearControl();
   ui["editable-draft"].hidden = !open;
   ui["write-draft"].setAttribute("aria-expanded", String(open));
   const label = open ? "Live terminal keys" : "Compose";
   ui["write-draft"].firstElementChild.textContent = label;
   ui["write-draft"].setAttribute("aria-label", label);
 }
+const draftEditor = ui["draft-editor"];
+function updateDraftComposer() {
+  ui["insert-draft"].hidden = !draftEditor.value;
+  if (!draftEditor.value) ui.composer.removeAttribute("data-expanded-draft");
+}
+const draftSize = new ResizeObserver(() => {
+  // Keep the wider editor while composing. Rechecking at the expanded width
+  // could collapse it immediately and wrap the same text again.
+  if (draftEditor.scrollHeight <= 46 || ui.composer.hasAttribute("data-expanded-draft")) return;
+  requestAnimationFrame(() => {
+    if (draftEditor.value && draftEditor.scrollHeight > 46) {
+      ui.composer.setAttribute("data-expanded-draft", "");
+    }
+  });
+});
+draftSize.observe(draftEditor);
+
 ui["write-draft"].addEventListener("click", () => {
   const open = ui["editable-draft"].hidden;
   toggleDraft(open);
@@ -475,7 +493,7 @@ document.getElementById("recover-draft").addEventListener("click", () => {
   const saved = retainedDrafts.get(session.id);
   if (!saved) return;
   ui["draft-editor"].value += saved;
-  ui["insert-draft"].disabled = false;
+  updateDraftComposer();
   retainedDrafts.delete(session.id);
   setDrafts(session.id);
   ui.composer.setAttribute("data-input-open", "");
@@ -483,9 +501,7 @@ document.getElementById("recover-draft").addEventListener("click", () => {
   toggleDraft(true);
   ui["draft-editor"].focus({ preventScroll: true });
 });
-ui["draft-editor"].addEventListener("input", () => {
-  ui["insert-draft"].disabled = !ui["draft-editor"].value;
-});
+draftEditor.addEventListener("input", updateDraftComposer);
 ui["insert-draft"].addEventListener("click", () => {
   const text = ui["draft-editor"].value;
   if (!text || !session?.controlled) return;
@@ -495,7 +511,7 @@ ui["insert-draft"].addEventListener("click", () => {
   }
   enqueue({ kind: "paste", text });
   ui["draft-editor"].value = "";
-  ui["insert-draft"].disabled = true;
+  updateDraftComposer();
   ui["draft-editor"].focus({ preventScroll: true });
 });
 function closePhoneInput() {
@@ -722,7 +738,7 @@ function clearSession() {
   }
   toggleDraft(false);
   ui["draft-editor"].value = "";
-  ui["insert-draft"].disabled = true;
+  updateDraftComposer();
   session = undefined;
   canvas.hidden = true;
   canvas.width = canvas.height = 0;
