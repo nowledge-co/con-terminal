@@ -22,6 +22,7 @@ private struct DesktopView: View {
     @State private var scanning = false
     @State private var scanned: String?
     @State private var requestedChallenge: UUID?
+    @State private var confirmForget = false
 
     private func show(_ origin: String, fragment: [URLQueryItem]) {
         guard var url = URLComponents(string: origin) else { return }
@@ -66,6 +67,7 @@ private struct DesktopView: View {
                 if let saved = URL(string: desktop), let host = saved.host {
                     Section("Your desktop") {
                         Button { connect(desktop) } label: { Label(host, systemImage: "desktopcomputer") }
+                        Button("Forget desktop…", role: .destructive) { confirmForget = true }
                     }
                 }
                 Section {
@@ -87,6 +89,16 @@ private struct DesktopView: View {
                   footer: { Text("Open the phone button in con to get a pairing link.") }
             }
             .navigationTitle("Desktops")
+            .confirmationDialog("Forget this desktop?", isPresented: $confirmForget, titleVisibility: .visible) {
+                Button("Forget desktop", role: .destructive) {
+                    notifications.forget(origin: desktop)
+                    desktop = ""
+                    requestedChallenge = nil
+                    error = nil
+                }
+            } message: {
+                Text("This removes the saved address and alerts from this app. You can revoke device access in con on the desktop.")
+            }
             .onReceive(notifications.$destination) { target in
                 guard let target else { return }
                 if target.fragment.contains(where: { $0.name == "surface" }) {

@@ -4,6 +4,17 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.207` - 2026-12-07
+
+### Added
+
+- **iOS.** Forget a saved desktop from Desktops and stop opening its alerts on this phone. _(PR [#610](https://github.com/nowledge-co/con-terminal/pull/610) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile terminals.** Use the separate Return button to submit input to a TUI. Short drafts stay on one line, and longer drafts expand above the input controls. _(PR [#610](https://github.com/nowledge-co/con-terminal/pull/610) by [@wey-gu](https://github.com/wey-gu))_
+
+### Changed
+
+- **Mobile distribution.** Desktop beta releases now start Android updater publication and public TestFlight submission automatically. _(PR [#609](https://github.com/nowledge-co/con-terminal/pull/609) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.206` - 2026-12-06
 
 ### Fixed
