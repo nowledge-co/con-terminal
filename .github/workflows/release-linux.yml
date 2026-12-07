@@ -229,7 +229,7 @@ jobs:
     # signature server-side via GitHub Pages publishing today;
     # in-app verification is a follow-up that mirrors the Windows
     # hardening work tracked alongside it.
-    runs-on: macos-15
+    runs-on: macos-26
     # `needs: [build, publish]` so the appcast is never updated until
     # the GitHub release asset it points at is actually attached. If
     # `publish` fails, the appcast doesn't move and old beta clients
