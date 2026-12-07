@@ -32,6 +32,9 @@ jobs:
     timeout-minutes: 20
     outputs:
       tag: ${{ steps.ctx.outputs.tag }}
+      sha: ${{ steps.ctx.outputs.sha }}
+      mobile_version: ${{ steps.mobile.outputs.version }}
+      mobile_build: ${{ steps.mobile.outputs.build }}
       ready: ${{ steps.gate.outputs.ready }}
     if: >-
       github.event_name == 'workflow_dispatch' ||
@@ -88,6 +91,36 @@ jobs:
           TAG: ${{ steps.ctx.outputs.tag }}
           SHA: ${{ steps.ctx.outputs.sha }}
         run: python3 scripts/release/publication.py finish "$TAG" "$SHA"
+
+      - name: Derive mobile version from published beta
+        id: mobile
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          TAG: ${{ steps.ctx.outputs.tag }}
+          SHA: ${{ steps.ctx.outputs.sha }}
+        run: |
+          git cat-file -e "$SHA:mobile/scripts/distribute-testflight.rb" 2>/dev/null || exit 0
+          if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-beta\.([1-9][0-9]*)$ ]]; then
+            echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+            echo "build=${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish-companions:
+    needs: finalize
+    if: needs.finalize.outputs.mobile_build != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [android, testflight]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/mobile-companions.yml
+    with:
+      channel: ${{ matrix.channel }}
+      version: ${{ needs.finalize.outputs.mobile_version }}
+      build: ${{ needs.finalize.outputs.mobile_build }}
+      source: ${{ needs.finalize.outputs.sha }}
+      notes: 'Companion update for the matching con desktop beta.'
 
   update-homebrew:
     name: Update Homebrew cask
