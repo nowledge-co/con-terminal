@@ -432,7 +432,7 @@ jobs:
     # Ed25519 keypair used for macOS artifacts — the Windows client
     # verifies it server-side via GitHub Pages publishing; in-app
     # signature verification comes in a follow-up PR.
-    runs-on: macos-15
+    runs-on: macos-26
     needs: build
 
     steps:

@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-26
             arch: arm64
             rust_target: aarch64-apple-darwin
           - runner: macos-15-intel
@@ -109,7 +109,7 @@ jobs:
   package:
     name: Package ${{ matrix.arch }}
     needs: build
-    runs-on: macos-15
+    runs-on: macos-26
     strategy:
       fail-fast: false
       matrix:
@@ -279,7 +279,7 @@ jobs:
       # publishes first.
       group: con-gh-pages-publish-macos
       cancel-in-progress: false
-    runs-on: macos-15
+    runs-on: macos-26
     needs: publish
 
     steps:

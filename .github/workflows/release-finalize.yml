@@ -124,7 +124,7 @@ jobs:
 
   update-homebrew:
     name: Update Homebrew cask
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 10
     needs: finalize
     if: needs.finalize.outputs.ready == 'true' && !contains(needs.finalize.outputs.tag, '-dev.')
