@@ -86,6 +86,8 @@ export async function openCanvasTerminal(module, canvas, metrics) {
   let background;
   let hitGrid;
   let cursorRow = null;
+  let cursorColumn = null;
+  let paintedGrid;
   const iterator = receive(out => api.ghostty_render_state_row_iterator_new(0, out));
   const cells = receive(out => api.ghostty_render_state_row_cells_new(0, out));
   const scratchSize = Math.max(
@@ -172,7 +174,8 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       state = fresh;
       fullPaint = true;
       hitGrid = undefined;
-      cursorRow = null;
+      cursorRow = cursorColumn = null;
+      paintedGrid = undefined;
     },
     payload => withBytes(payload, (ptr, len) => api.ghostty_terminal_vt_write(terminal, ptr, len)),
     (...dimensions) => check(api.ghostty_terminal_resize(terminal, ...dimensions)),
@@ -235,6 +238,8 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       }
       : null;
     cursorRow = cursor?.y ?? null;
+    cursorColumn = cursor?.x ?? null;
+    paintedGrid = { columns: cols, rows };
     const cursorStyles = types.GhosttyCursorStyle.values;
     const all = resized || fullPaint;
     view().setUint32(scratch, iterator, true);
@@ -400,6 +405,14 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     viewport,
     scrollToRow,
     hitTest,
+    isInputPoint(clientX, clientY) {
+      if (!paintedGrid || cursorRow === null) return false;
+      const { left, top, width, height } = canvas.getBoundingClientRect();
+      if (!width || !height || clientX < left || clientX >= left + width) return false;
+      const row = Math.floor((clientY - top) / height * paintedGrid.rows);
+      const column = Math.floor((clientX - left) / width * paintedGrid.columns);
+      return row === cursorRow && (!hitGrid || Math.abs(column - cursorColumn) <= 1);
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

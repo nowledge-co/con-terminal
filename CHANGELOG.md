@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.208` - 2026-12-07
+
+### Changed
+
+- **Mobile terminals.** Tap Type or the live input line to open the keyboard and request control in one step. Drag with two fingers to read terminal scrollback. _(PR [#611](https://github.com/nowledge-co/con-terminal/pull/611) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.207` - 2026-12-07
 
 ### Added
