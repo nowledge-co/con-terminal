@@ -115,7 +115,8 @@ verify_linux() {
   log "Linux artifact OK: $tarball_name"
 }
 
-verify_macos() {
+# Scope the EXIT trap to this verification, including failed bundle checks.
+verify_macos() (
   local app="$1"
   local zip="$2"
   local dmg="$3"
@@ -135,8 +136,19 @@ verify_macos() {
   )
 
   log "checking macOS ZIP layout"
-  local zip_root
+  local zip_root mount_point="" mounted=false
   zip_root="$(mktemp -d)"
+  trap '
+    rm -rf "$zip_root"
+    if [[ -n "$mount_point" ]]; then
+      if [[ "$mounted" == true ]]; then
+        hdiutil detach -quiet "$mount_point" ||
+          hdiutil detach -force -quiet "$mount_point" ||
+          fail "could not detach verification image at $mount_point"
+      fi
+      rmdir "$mount_point"
+    fi
+  ' EXIT
   unzip -q "$zip" -d "$zip_root"
   local zip_app=""
   for candidate in "$zip_root"/*.app; do
@@ -147,13 +159,11 @@ verify_macos() {
   done
   [[ -n "$zip_app" ]] || fail "$(basename "$zip") does not contain an app bundle"
   verify_macos_app_contract "$zip_app"
-  rm -rf "$zip_root"
 
   log "checking macOS DMG layout"
-  local mount_point
   mount_point="$(mktemp -d)"
-  hdiutil attach -quiet -nobrowse -mountpoint "$mount_point" "$dmg"
-  trap 'hdiutil detach -quiet "$mount_point" >/dev/null 2>&1 || true; rm -rf "$mount_point"' RETURN
+  hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount_point" "$dmg"
+  mounted=true
 
   local mounted_app=""
   for candidate in "$mount_point"/*.app; do
@@ -166,7 +176,7 @@ verify_macos() {
   verify_macos_app_contract "$mounted_app"
 
   log "macOS artifact OK: $(basename "$dmg")"
-}
+)
 
 case "${1:-}" in
   desktop)
