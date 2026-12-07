@@ -116,6 +116,7 @@ pub(crate) fn tab_identity_asset(icon: &'static str) -> &'static str {
         "phosphor/file-code.svg" => "tab-file.png",
         "phosphor/globe.svg" => "tab-remote.png",
         "phosphor/pulse.svg" => "tab-monitor.png",
+        "agents/antigravity.svg" => "tab-antigravity.png",
         "phosphor/book-open.svg" => "tab-reader.png",
         _ => icon,
     }
@@ -297,8 +298,8 @@ pub(crate) fn tab_identity_icon(
         .size(size)
         .flex_shrink_0()
         .into_any_element()
-    } else if path.ends_with(".png") {
-        gpui::img(png_preview(path, size.as_f32()))
+    } else if path.ends_with(".png") || path == "agents/antigravity.svg" {
+        gpui::img(png_preview(tab_identity_asset(path), size.as_f32()))
             .size(size)
             .object_fit(gpui::ObjectFit::Contain)
             .flex_shrink_0()
@@ -625,6 +626,7 @@ pub(crate) fn agent_cli_icon(agent_cli: Option<&str>) -> Option<&'static str> {
         "claude" => Some("agents/claude.svg"),
         "opencode" => Some("agents/opencode.svg"),
         "gemini" => Some("agents/gemini.svg"),
+        "antigravity" | "agy" => Some("agents/antigravity.svg"),
         "herdr" => Some("agents/herdr.svg"),
         "kimi" => Some("agents/kimi.svg"),
         "cursor" => Some("agents/cursor.svg"),

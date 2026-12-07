@@ -116,6 +116,12 @@ mod tests_agent_cli_icon {
             agent_cli_icon(Some("opencode")),
             Some("agents/opencode.svg")
         );
+        assert_eq!(agent_from_process_name("AGY.EXE"), Some("antigravity"));
+        assert_eq!(agent_from_process_name("agy-helper"), None);
+        assert_eq!(
+            agent_cli_icon(Some("antigravity")),
+            Some("agents/antigravity.svg")
+        );
         assert_eq!(agent_cli_icon(Some("gemini")), Some("agents/gemini.svg"));
         assert_eq!(agent_cli_icon(Some("herdr")), Some("agents/herdr.svg"));
         assert_eq!(agent_cli_icon(Some("kimi")), Some("agents/kimi.svg"));

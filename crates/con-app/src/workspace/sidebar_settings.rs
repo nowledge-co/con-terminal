@@ -642,12 +642,17 @@ impl ConWorkspace {
             index,
             terminal_pane_count == 0,
         );
-        if !presentation.is_ssh
-            && tab.agent_cli.is_none()
+        if tab.agent_cli.is_none()
             && let Some(terminal) = tab.pane_tree.try_focused_terminal()
-            && terminal.presentation_icon() != crate::terminal_identity::TERMINAL
         {
-            presentation.icon = terminal.presentation_icon();
+            let icon = if presentation.is_ssh {
+                self.terminal_presentation.remote_icon(terminal.entity_id())
+            } else {
+                Some(terminal.presentation_icon())
+            };
+            if let Some(icon) = icon.filter(|icon| *icon != crate::terminal_identity::TERMINAL) {
+                presentation.icon = icon;
+            }
         }
         SessionEntry {
             id: tab.summary_id,

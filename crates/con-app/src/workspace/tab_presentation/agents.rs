@@ -24,6 +24,7 @@ pub(in crate::workspace) fn agent_from_process_name(name: &str) -> Option<&'stat
         "kimi-code" => Some("kimi"),
         "pi" => Some("pi"),
         "gemini" => Some("gemini"),
+        "agy" => Some("antigravity"),
         "copilot" => Some("copilot"),
         "herdr" => Some("herdr"),
         "kimi" => Some("kimi"),
