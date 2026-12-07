@@ -9,6 +9,17 @@ on:
       build: {type: string, required: true}
       notes: {type: string, default: ""}
       source: {type: string, required: true}
+    secrets:
+      CON_ANDROID_KEYSTORE_BASE64: {required: true}
+      CON_ANDROID_STORE_PASSWORD: {required: true}
+      CON_ANDROID_KEY_ALIAS: {required: true}
+      CON_ANDROID_KEY_PASSWORD: {required: true}
+      IOS_DISTRIBUTION_P12: {required: true}
+      IOS_DISTRIBUTION_PASSWORD: {required: true}
+      IOS_DISTRIBUTION_PROFILE: {required: true}
+      ASC_KEY_ID: {required: true}
+      ASC_ISSUER_ID: {required: true}
+      ASC_API_KEY_BASE64: {required: true}
   workflow_dispatch:
     inputs:
       channel:
