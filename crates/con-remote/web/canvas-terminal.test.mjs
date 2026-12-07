@@ -16,9 +16,11 @@ const { TerminalOutput } = await import("./terminal-output.mjs");
 const wasm = await WebAssembly.compile(await readFile(wasmPath));
 const snapshot = await readFile(checkpointPath);
 let mirror;
+let displayWidth;
 const output = new TerminalOutput("810ac448-f356-40ec-a1ac-912dc0c89ce1", async () => {
   mirror = await openCanvasTerminal(wasm, canvas, {
     cellWidth: 8, cellHeight: 16, baseline: 12, pixelRatio: 2, font: "14px monospace",
+    displayWidth: () => displayWidth,
   });
   return mirror;
 });
@@ -57,6 +59,14 @@ try {
   draws.length = 0;
   assert.equal(mirror.paint(), 0);
   assert.deepEqual(draws, []);
+  displayWidth = 1200;
+  assert.equal(mirror.paint(), 36, "enlarging the display redraws the grid at a sharper scale");
+  assert.deepEqual([canvas.width, canvas.height], [2400, 1728]);
+  assert.deepEqual(canvas.style, { width: "800px", height: "576px" });
+  assert.match(mirror.visibleText(), /你好/);
+  displayWidth = undefined;
+  assert.equal(mirror.paint(), 36);
+  assert.deepEqual([canvas.width, canvas.height], [1600, 1152]);
   const hostBackground = mirror.background;
   for (const [theme, bg, red] of [
     ["light", "#faf9f5", "#e05a52"], ["dark", "#100f0f", "#d14d41"], [undefined, hostBackground, "#cc6666"],

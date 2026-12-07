@@ -3,6 +3,7 @@ import { readRecords } from "./records.mjs";
 const socketProtocol = "con-terminal-v1";
 const maxQueuedBytes = 5 * 1024 * 1024;
 const connectDeadline = 10_000;
+const inputDeadline = 8_000;
 const recordType = "application/vnd.con.terminal-records.v1";
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
@@ -51,12 +52,19 @@ export class TerminalOutput {
         let done = false;
         let receivedHello = false;
         let receivedReady = false;
+        let acceptsInput = false;
+        const inputReplies = new Map();
         let bytesQueued = 0;
         let apply = Promise.resolve();
         const finish = (result, error) => {
           if (done) return;
           done = true;
           clearTimeout(deadline);
+          for (const { reject, timer } of inputReplies.values()) {
+            clearTimeout(timer);
+            reject(new Error("Terminal input confirmation interrupted"));
+          }
+          inputReplies.clear();
           signal?.removeEventListener("abort", abort);
           socket.onmessage = socket.onclose = socket.onerror = null;
           socket.close();
@@ -64,6 +72,23 @@ export class TerminalOutput {
           else resolve(result);
         };
         const fail = message => finish(undefined, new Error(message));
+        const sendInput = packet => {
+          if (done || socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 256 * 1024) {
+            finish("disconnected");
+            return Promise.reject(new Error("Terminal connection is unavailable for input"));
+          }
+          const { lease_id: lease, sequence } = JSON.parse(packet);
+          const key = `${lease}/${sequence}`;
+          const previous = inputReplies.get(key);
+          if (previous) return previous.promise;
+          const reply = {};
+          reply.promise = new Promise((resolve, reject) => Object.assign(reply, { resolve, reject }));
+          reply.timer = setTimeout(() => finish("disconnected"), inputDeadline);
+          inputReplies.set(key, reply);
+          try { socket.send(packet); }
+          catch { finish("disconnected"); }
+          return reply.promise;
+        };
         const abort = () => finish("disconnected");
         const deadline = setTimeout(() => fail("Terminal stream timed out"), connectDeadline);
         signal?.addEventListener("abort", abort, { once: true });
@@ -74,7 +99,8 @@ export class TerminalOutput {
               if (socket.protocol !== socketProtocol || typeof data !== "string" || data.length > 128) {
                 throw new Error("Invalid terminal stream handshake");
               }
-              const { epoch } = JSON.parse(data);
+              const { epoch, input } = JSON.parse(data);
+              acceptsInput = input === true;
               if (!uuid.test(epoch ?? "")) throw new Error("Invalid terminal epoch");
               receivedHello = true;
               apply = this.#prepareRenderer(epoch, () => !done);
@@ -92,9 +118,26 @@ export class TerminalOutput {
               const applied = this.#renderer.sequence;
               if (!applied || ready !== applied.toString()) throw new Error("Terminal replay is incomplete");
               clearTimeout(deadline);
-              onCaughtUp?.();
+              onCaughtUp?.(acceptsInput ? sendInput : undefined);
             });
             void apply.catch(error => finish(undefined, error));
+            return;
+          }
+          if (acceptsInput && receivedReady && typeof data === "string" && data.length <= 160) {
+            try {
+              const { input_ack: ack } = JSON.parse(data);
+              const key = `${ack?.lease_id}/${ack?.sequence}`;
+              const pending = inputReplies.get(key);
+              if (!pending || !Number.isInteger(ack.status)) throw new Error("Invalid input acknowledgment");
+              inputReplies.delete(key);
+              clearTimeout(pending.timer);
+              pending.resolve(ack);
+              // Reattach before retrying. Later packets on this stream may
+              // have been rejected because the failed sequence did not apply.
+              if (ack.status !== 200) finish("disconnected");
+            } catch (error) {
+              finish(undefined, error);
+            }
             return;
           }
           if (!(data instanceof ArrayBuffer) || !data.byteLength) {

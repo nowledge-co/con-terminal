@@ -203,8 +203,11 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     if (!cols || !rows || width > 8192 || height > 8192 || width * height > 16_777_216) {
       throw new RangeError("Terminal canvas exceeds its drawing budget");
     }
+    // Re-rasterize an enlarged tablet pane at its displayed scale within the
+    // same memory budget. Coordinates and the host's character grid stay fixed.
+    const displayScale = Math.max(1, (metrics.displayWidth?.() ?? width) / width);
     const pixelRatio = Math.max(1, Math.min(
-      metrics.pixelRatio ?? 1, 2, 8192 / width, 8192 / height,
+      Math.min(metrics.pixelRatio ?? 1, 2) * displayScale, 8192 / width, 8192 / height,
       Math.sqrt(16_777_216 / (width * height)),
     ));
     const pixelWidth = Math.floor(width * pixelRatio);
@@ -405,6 +408,14 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     viewport,
     scrollToRow,
     hitTest,
+    inputAnchor() {
+      if (!paintedGrid || cursorRow === null) return null;
+      const { left, top, width, height } = canvas.getBoundingClientRect();
+      return {
+        x: left + cursorColumn / paintedGrid.columns * width,
+        y: top + cursorRow / paintedGrid.rows * height,
+      };
+    },
     isInputPoint(clientX, clientY) {
       if (!paintedGrid || cursorRow === null) return false;
       const { left, top, width, height } = canvas.getBoundingClientRect();

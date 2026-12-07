@@ -192,8 +192,68 @@ async fn signed_access_pairing_input_retries_and_revocation_over_loopback() {
     assert_eq!(statuses, ["applied", "duplicate"]);
     assert_eq!(received.lock().unwrap().len(), 1);
 
+    use futures::{SinkExt, StreamExt};
+    use tokio_tungstenite::{
+        connect_async,
+        tungstenite::{Message, client::IntoClientRequest},
+    };
+    let mut request = format!("ws://{address}/api/surfaces/{surface}/stream")
+        .into_client_request()
+        .unwrap();
+    let headers = request.headers_mut();
+    headers.insert(header::ORIGIN, ORIGIN.parse().unwrap());
+    headers.insert(header::COOKIE, cookie.parse().unwrap());
+    headers.insert(
+        "cf-access-jwt-assertion",
+        fixture["valid"].as_str().unwrap().parse().unwrap(),
+    );
+    headers.insert("sec-websocket-protocol", "con-terminal-v1".parse().unwrap());
+    let (mut socket, _) = connect_async(request).await.unwrap();
+    assert_eq!(
+        socket.next().await.unwrap().unwrap().to_text().unwrap(),
+        json!({"epoch": epoch, "input": true}).to_string()
+    );
+    assert!(matches!(
+        socket.next().await.unwrap().unwrap(),
+        Message::Binary(_)
+    ));
+    assert_eq!(
+        socket.next().await.unwrap().unwrap().to_text().unwrap(),
+        json!({"ready": "1"}).to_string()
+    );
+    for (sequence, text) in [("1", "duplicate"), ("2", "a"), ("3", "b")] {
+        socket
+            .send(Message::Text(
+                json!({
+                    "lease_id": lease["lease_id"],
+                    "sequence": sequence,
+                    "input": {"kind": "text", "text": text}
+                })
+                .to_string()
+                .into(),
+            ))
+            .await
+            .unwrap();
+    }
+    for (sequence, result) in [("1", "duplicate"), ("2", "applied"), ("3", "applied")] {
+        let message = tokio::time::timeout(Duration::from_secs(3), socket.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(message.to_text().unwrap()).unwrap(),
+            json!({"input_ack": {"lease_id": lease["lease_id"], "sequence": sequence, "status": 200, "result": result}})
+        );
+    }
+    assert_eq!(
+        &received.lock().unwrap()[1..],
+        [Input::Text("a".into()), Input::Text("b".into())]
+    );
+    socket.close(None).await.unwrap();
+
     let mut controls = origin.control_requests().unwrap();
-    let pending = tokio::spawn(input("2").send());
+    let pending = tokio::spawn(input("4").send());
     let operation = tokio::time::timeout(Duration::from_secs(3), controls.recv())
         .await
         .unwrap()
@@ -239,7 +299,7 @@ async fn signed_access_pairing_input_retries_and_revocation_over_loopback() {
         control(surface).send().await.unwrap().status(),
         StatusCode::SERVICE_UNAVAILABLE
     );
-    assert_eq!(received.lock().unwrap().len(), 1);
+    assert_eq!(received.lock().unwrap().len(), 3);
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
     control_owner.abort();
@@ -502,7 +562,7 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
     let hello = message(socket.next().await);
     assert_eq!(
         hello.to_text().unwrap(),
-        json!({"epoch": new_epoch}).to_string()
+        json!({"epoch": new_epoch, "input": true}).to_string()
     );
     let ready = tokio::time::timeout(Duration::from_secs(3), socket.next())
         .await
@@ -539,7 +599,7 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
     let hello = message(socket.next().await);
     assert_eq!(
         hello.to_text().unwrap(),
-        json!({"epoch": new_epoch}).to_string()
+        json!({"epoch": new_epoch, "input": true}).to_string()
     );
     let Message::Binary(bytes) = message(socket.next().await) else {
         panic!("expected checkpoint after reset")
@@ -684,6 +744,36 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
     );
     assert_eq!(html.headers()[header::CACHE_CONTROL], "no-store");
     assert!(html.text().await.unwrap().contains("/assets/mobile.mjs"));
+    let ios = "Mobile conMobileEmbedded/1 conLocalAssets/1";
+    let html = client
+        .get(&page)
+        .header(header::USER_AGENT, ios)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(html.contains("con-assets://bundle/assets/icon-192.png"));
+    assert!(!html.contains("openmono-nerd.woff2"));
+    assert!(html.contains("data-local-assets"));
+    assert!(html.contains("/assets/mobile.mjs"));
+    let css = client
+        .get(format!("{page}assets/mobile.css"))
+        .header(header::USER_AGENT, ios)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(css.contains("var(--con-asset-columns)"));
+    assert!(!css.contains("@font-face"));
+    assert!(!css.contains("url(\"/assets/"));
     for icon in [
         "antigravity.svg",
         "claude.svg",

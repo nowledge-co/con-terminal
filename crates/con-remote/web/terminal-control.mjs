@@ -1,5 +1,6 @@
 import { InputQueue } from "./input-queue.mjs";
 
+const socketWindow = 8;
 const surfaceId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
 export class TerminalControl {
@@ -7,6 +8,7 @@ export class TerminalControl {
   #base;
   #fetch;
   #flush;
+  #refill;
   #taking = false;
   #retired = false;
   #epoch;
@@ -97,15 +99,29 @@ export class TerminalControl {
 
   /** Retry only the unacknowledged packet from the existing lease, then
    * send newly queued input in order. No timer or network event takes control. */
-  flush({ signal } = {}) {
+  flush({ signal, sendInput } = {}) {
     if (this.#taking) throw new Error("Terminal takeover is pending");
     if (!this.#flush) {
-      this.#flush = Promise.resolve().then(() => this.#drain(signal));
+      this.#flush = Promise.resolve().then(() => this.#drain(signal, sendInput));
+    } else {
+      this.#refill?.();
     }
     return this.#flush;
   }
 
-  async #drain(signal) {
+  async #drain(signal, sendInput) {
+    const replies = new Map();
+    if (sendInput) {
+      const schedule = packet => {
+        if (!replies.has(packet)) replies.set(packet, sendInput(packet).catch(() => null));
+      };
+      this.#refill = () => {
+        this.#queue.pendingPackets().forEach(schedule);
+        let packet;
+        while ((packet = this.#queue.next(socketWindow))) schedule(packet);
+      };
+      this.#refill();
+    }
     const uploads = [];
     const result = (state, drafts) => ({
       state, ...(drafts !== undefined && { drafts }), ...(uploads.length && { uploads }),
@@ -114,29 +130,38 @@ export class TerminalControl {
       let packet;
       while ((packet = this.#queue.retry() ?? this.#queue.next())) {
         try {
-          const response = await this.#post("input", packet, signal);
-          if (response.status === 422 || response.status === 410) {
+          let reply;
+          if (sendInput) {
+            reply = await replies.get(packet);
+          } else {
+            const response = await this.#post("input", packet, signal);
+            reply = { status: response.status, result: response.ok ? await response.json() : null };
+          }
+          if (!reply) return result("unconfirmed");
+          if (reply.status === 422 || reply.status === 410) {
             const drafts = this.#queue.useLease(null);
             if (drafts?.ambiguous) {
               drafts.unsent.unshift(drafts.ambiguous);
               drafts.ambiguous = null;
             }
-            return result(response.status === 410 ? "image_expired" : "rejected", drafts);
+            return result(reply.status === 410 ? "image_expired" : "rejected", drafts);
           }
-          if ([401, 403, 404, 409].includes(response.status)) {
+          if ([401, 403, 404, 409].includes(reply.status)) {
             return result("lease_lost", this.#queue.useLease(null));
           }
-          if (!response.ok) return result("unconfirmed");
-          const status = await response.json();
+          if (reply.status !== 200) return result("unconfirmed");
           const { lease_id: lease, sequence, input } = JSON.parse(packet);
-          if (!this.#queue.acknowledge(lease, sequence, status)) return result("unconfirmed");
+          if (!this.#queue.acknowledge(lease, sequence, reply.result)) return result("unconfirmed");
           if (input.kind === "attachment") uploads.push(input.upload_id);
+          replies.delete(packet);
+          this.#refill?.();
         } catch {
           return result("unconfirmed");
         }
       }
       return result("drained");
     } finally {
+      this.#refill = undefined;
       this.#flush = undefined;
     }
   }

@@ -13,6 +13,7 @@
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <link rel="stylesheet" href="/assets/mobile.css">
   <script type="module" src="/assets/mobile.mjs"></script>
+  <link rel="preload" href="/assets/openmono-nerd.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
   <header id="masthead" class="masthead">
@@ -49,15 +50,18 @@
             <span id="terminal-identity" aria-hidden="true"></span>
             <div class="terminal-title-line"><h1 id="terminal-title" tabindex="-1">Sessions</h1></div>
             <p id="terminal-location"></p>
-            <button id="current-panes" type="button" aria-label="Preview panes in current tab" aria-haspopup="dialog" hidden><span class="icon" aria-hidden="true"></span></button>
           </div>
           <div class="view-tools">
+            <button id="current-panes" class="icon-button" type="button" aria-label="Switch panes" aria-haspopup="dialog" hidden><span class="icon panes-icon" aria-hidden="true"></span></button>
             <button id="toggle-keyboard" class="icon-button" type="button" aria-controls="composer" aria-expanded="false" hidden>
               <span class="terminal-action-face"><span class="type-label">Type</span><span class="done-label">Done</span></span>
             </button>
             <details id="view-options" hidden>
               <summary aria-label="Terminal options"><span class="icon more-icon" aria-hidden="true"></span></summary>
-              <div id="view-options-list"></div>
+              <div id="view-options-list">
+                <button id="compose-text" class="quiet-button" type="button" hidden>Compose text</button>
+                <button id="show-terminal-keys" class="quiet-button" type="button" aria-pressed="false" hidden>Terminal keys</button>
+              </div>
             </details>
             <button id="select-text" class="icon-button" aria-label="Select text" title="Select text" aria-controls="text-selection" aria-expanded="false" hidden>
               <span class="icon selection-icon" aria-hidden="true"></span>
@@ -89,7 +93,6 @@
       </div>
       <div class="terminal-actions">
         <div id="control-bar" class="control-bar" hidden>
-          <button id="take-control" class="primary-button" type="button" hidden><span class="terminal-action-face">Take control</span></button>
           <div id="composer" class="composer" hidden>
             <div class="key-row" role="group" aria-label="Terminal keys">
               <div class="key-scroll">
@@ -104,7 +107,7 @@
               <button class="key enter" data-key="Enter">Return</button>
             </div>
             <div class="compose-row">
-              <button id="write-draft" class="quiet-button" type="button" aria-expanded="false" aria-controls="editable-draft"><span>Draft</span></button>
+              <button id="write-draft" class="quiet-button" type="button" aria-expanded="false" aria-controls="editable-draft"><span class="draft-mode-label">Draft</span><span class="icon terminal-icon" aria-hidden="true"></span></button>
               <textarea id="input" aria-label="Terminal input" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Type in terminal"></textarea>
               <button id="choose-image" class="icon-button" type="button" aria-label="Attach image" hidden>
                 <span class="icon image-icon" aria-hidden="true"></span>
@@ -184,8 +187,8 @@
       <label class="settings-row" for="keyboard-visibility">
         <span class="setting-name">Terminal keys<small>Esc, Ctrl and arrows</small></span>
         <select id="keyboard-visibility">
-          <option value="typing">While typing</option>
-          <option value="always">Always show</option>
+          <option value="typing">On demand</option>
+          <option value="always">While typing</option>
         </select>
       </label>
       <a id="ios-desktops" class="quiet-button" href="con-mobile://desktops" hidden>Switch desktop</a>

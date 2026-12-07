@@ -7,7 +7,7 @@ const encoder = new TextEncoder();
 export class InputQueue {
   #lease = null;
   #sequence = 0n;
-  #inFlight = null;
+  #inFlight = [];
   #waiting = [];
   #bytes = 0;
 
@@ -22,12 +22,13 @@ export class InputQueue {
     id = id?.toLowerCase() ?? null;
     if (id === this.#lease) return null;
     const previous = {
-      ambiguous: this.#inFlight?.input ?? null,
+      ambiguous: this.#inFlight[0]?.input ?? null,
+      ...(this.#inFlight.length > 1 && { uncertain: this.#inFlight.slice(1).map(entry => entry.input) }),
       unsent: this.#waiting.map(entry => entry.input),
     };
     this.#lease = id;
     this.#sequence = 0n;
-    this.#inFlight = null;
+    this.#inFlight = [];
     this.#waiting = [];
     this.#bytes = 0;
     return previous;
@@ -40,7 +41,7 @@ export class InputQueue {
     // Drain the first key immediately. While its reply is in flight, adjacent
     // committed text can share the next write without changing terminal order.
     const tail = this.#waiting.at(-1);
-    if (this.#inFlight && input.kind === "text" && tail?.input.kind === "text" &&
+    if (this.#inFlight.length && input.kind === "text" && tail?.input.kind === "text" &&
         tail.bytes + bytes <= MAX_JOINED_WIRE_BYTES) {
       const joined = { kind: "text", text: tail.input.text + input.text };
       const joinedWire = JSON.stringify(joined);
@@ -51,7 +52,7 @@ export class InputQueue {
       this.#bytes += extra;
       return true;
     }
-    if (this.#waiting.length + (this.#inFlight ? 1 : 0) >= MAX_PENDING ||
+    if (this.#waiting.length + this.#inFlight.length >= MAX_PENDING ||
         this.#bytes + bytes > MAX_QUEUE_BYTES - 128) return false;
     // Capture the intention now so a later DOM change cannot change a retry.
     this.#waiting.push({ input: JSON.parse(wire), wire, bytes });
@@ -59,26 +60,31 @@ export class InputQueue {
     return true;
   }
 
-  next() {
-    if (this.#inFlight) return null;
+  next(window = 1) {
+    if (this.#inFlight.length >= window) return null;
     const item = this.#waiting.shift();
     if (!item) return null;
     this.#sequence++;
     const lease = JSON.stringify(this.#lease);
     const packet = `{"lease_id":${lease},"sequence":"${this.#sequence}","input":${item.wire}}`;
-    this.#inFlight = { ...item, packet };
+    this.#inFlight.push({ ...item, packet, sequence: this.#sequence.toString() });
     return packet;
   }
 
   retry() {
-    return this.#inFlight?.packet ?? null;
+    return this.#inFlight[0]?.packet ?? null;
+  }
+
+  pendingPackets() {
+    return this.#inFlight.map(entry => entry.packet);
   }
 
   acknowledge(lease, sequence, status) {
-    if (!this.#inFlight || lease !== this.#lease || sequence !== this.#sequence.toString()) return false;
+    const head = this.#inFlight[0];
+    if (!head || lease !== this.#lease || sequence !== head.sequence) return false;
     if (status !== "applied" && status !== "duplicate") return false;
-    this.#bytes -= this.#inFlight.bytes;
-    this.#inFlight = null;
+    this.#bytes -= head.bytes;
+    this.#inFlight.shift();
     return true;
   }
 }

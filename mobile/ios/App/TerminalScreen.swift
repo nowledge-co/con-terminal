@@ -38,7 +38,8 @@ private struct TerminalWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
-        configuration.applicationNameForUserAgent = "conMobileEmbedded/1"
+        configuration.applicationNameForUserAgent = "conMobileEmbedded/1 conLocalAssets/1"
+        TerminalAssets.install(in: configuration)
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
         let back = UIScreenEdgePanGestureRecognizer(target: context.coordinator,
