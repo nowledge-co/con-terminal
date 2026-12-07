@@ -4,6 +4,16 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.210` - 2026-12-07
+
+### Added
+
+- **Terminal icons.** Antigravity CLI has its official icon. SSH tabs and panes can show the remote program when its title or screen identifies it. _(PR [#614](https://github.com/nowledge-co/con-terminal/pull/614) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Mobile distribution.** Desktop beta publication can again sign and distribute the Android companion and submit the iOS companion to TestFlight Public Beta. _(PR [#614](https://github.com/nowledge-co/con-terminal/pull/614) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.209` - 2026-12-07
 
 ### Added
