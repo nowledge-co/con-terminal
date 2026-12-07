@@ -3,6 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../ios"
 : "${MOBILE_VERSION:?}" "${BUILD_NUMBER:?}" "${APPLE_TEAM_ID:?}" "${ASC_KEY_ID:?}" "${ASC_ISSUER_ID:?}" "${ASC_API_KEY_BASE64:?}"
 [[ "$MOBILE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
+if ruby ../scripts/distribute-testflight.rb --probe; then
+  echo "Build already uploaded. Continuing with public distribution."
+  exit 0
+else
+  status=$?
+  [[ "$status" == 10 ]] || exit "$status"
+fi
 [[ "${RUNNER_ENVIRONMENT:-}" == "github-hosted" ]] || { echo "Use a GitHub-hosted macOS runner for CI signing." >&2; exit 1; }
 umask 077
 stage=$(mktemp -d)

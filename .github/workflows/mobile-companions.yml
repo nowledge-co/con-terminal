@@ -2,6 +2,13 @@ name: Mobile companions
 on:
   pull_request:
     paths: ["mobile/**", ".github/workflows/mobile-companions.yml"]
+  workflow_call:
+    inputs:
+      channel: {type: string, required: true}
+      version: {type: string, required: true}
+      build: {type: string, required: true}
+      notes: {type: string, default: ""}
+      source: {type: string, required: true}
   workflow_dispatch:
     inputs:
       channel:
@@ -48,13 +55,15 @@ jobs:
           xcodebuild -scheme ConMobile -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 
   publish-android:
-    if: github.event_name == 'workflow_dispatch' && inputs.channel == 'android' && github.ref == 'refs/heads/main'
+    if: inputs.channel == 'android' && (inputs.source != '' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     environment: mobile-android
     permissions: {contents: write}
     concurrency: con-mobile-android-publication
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source || github.sha }}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: "17"}
       - uses: gradle/actions/setup-gradle@v4
@@ -63,6 +72,7 @@ jobs:
         env:
           MOBILE_VERSION: ${{ inputs.version }}
           BUILD_NUMBER: ${{ inputs.build }}
+          SOURCE_SHA: ${{ inputs.source || github.sha }}
           UPDATE_NOTES: ${{ inputs.notes }}
           KEYSTORE_BASE64: ${{ secrets.CON_ANDROID_KEYSTORE_BASE64 }}
           CON_ANDROID_STORE_PASSWORD: ${{ secrets.CON_ANDROID_STORE_PASSWORD }}
@@ -72,11 +82,14 @@ jobs:
         run: mobile/scripts/publish-android.sh
 
   testflight:
-    if: github.event_name == 'workflow_dispatch' && inputs.channel == 'testflight' && github.ref == 'refs/heads/main'
+    if: inputs.channel == 'testflight' && (inputs.source != '' || github.ref == 'refs/heads/main')
     runs-on: macos-26
     environment: mobile-testflight
+    concurrency: con-testflight-${{ inputs.version }}-${{ inputs.build }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source || github.sha }}
       - run: command -v xcodegen || brew install xcodegen
       - name: Upload TestFlight build
         env:
@@ -90,3 +103,22 @@ jobs:
           ASC_API_KEY_BASE64: ${{ secrets.ASC_API_KEY_BASE64 }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: mobile/scripts/testflight.sh
+
+  distribute-testflight:
+    needs: testflight
+    runs-on: macos-26
+    timeout-minutes: 25
+    concurrency: con-public-beta-${{ inputs.version }}-${{ inputs.build }}
+    environment: mobile-testflight
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source || github.sha }}
+      - name: Add build to Public Beta and submit for review
+        env:
+          MOBILE_VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.build }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_API_KEY_BASE64: ${{ secrets.ASC_API_KEY_BASE64 }}
+        run: ruby mobile/scripts/distribute-testflight.rb
