@@ -1,5 +1,7 @@
-//! Display-only identities derived from retained process observations.
-//! Never infer an application from terminal output or use this for agent control.
+//! Display-only icons from local process observations and remote terminal hints.
+//! These hints carry no authority for agent control.
+
+use std::time::{Duration, Instant};
 
 pub(crate) const TERMINAL: &str = "phosphor/terminal.svg";
 
@@ -28,7 +30,7 @@ fn program(name: &str) -> Option<(&'static str, u8)> {
         "psql" | "mysql" | "mariadb" | "mongosh" => ("program:database", 1),
         "redis-cli" => ("program:redis", 1),
         "git" | "lazygit" | "tig" | "gh" => ("phosphor/file-code.svg", 1),
-        "ssh" | "mosh" | "sftp" => ("phosphor/globe.svg", 1),
+        "ssh" | "mosh" | "mosh-client" | "sftp" => ("phosphor/globe.svg", 1),
         "htop" | "top" | "btop" | "btm" | "k9s" | "glances" | "nvtop" => ("phosphor/pulse.svg", 1),
         "less" | "more" | "man" | "bat" => ("phosphor/book-open.svg", 1),
         _ if name.strip_prefix("python").is_some_and(|version| {
@@ -64,6 +66,83 @@ pub(crate) fn from_processes<'a>(names: impl IntoIterator<Item = &'a str>) -> &'
     selected
         .filter(|_| !ambiguous)
         .map_or(TERMINAL, |(icon, _)| icon)
+}
+
+pub(crate) fn is_remote_transport(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().trim_end_matches(".exe"),
+        "ssh" | "mosh" | "mosh-client"
+    )
+}
+
+/// SSH only exposes the local transport process. Keep remote title and screen
+/// hints separate from process identity, and reconsider screen evidence because
+/// transitions on the remote host don't change the local foreground group.
+#[derive(Default)]
+pub(crate) struct RemoteIcon {
+    icon: Option<&'static str>,
+    last_screen_scan: Option<Instant>,
+}
+
+impl RemoteIcon {
+    pub(crate) fn icon(&self) -> Option<&'static str> {
+        self.icon
+    }
+
+    pub(crate) fn observe(
+        &mut self,
+        connected: bool,
+        title: Option<&str>,
+        title_agent_icon: Option<&'static str>,
+        now: Instant,
+        read_screen: impl FnOnce() -> Vec<String>,
+    ) {
+        if !connected {
+            *self = Self::default();
+            return;
+        }
+        if let Some(icon) = title_agent_icon.or_else(|| remote_title_icon(title)) {
+            self.icon = Some(icon);
+            self.last_screen_scan = None;
+        } else if self
+            .last_screen_scan
+            .is_none_or(|last| now.duration_since(last) >= Duration::from_secs(2))
+        {
+            self.last_screen_scan = Some(now);
+            self.icon = remote_screen_icon(&read_screen());
+        }
+    }
+}
+
+fn remote_title_icon(title: Option<&str>) -> Option<&'static str> {
+    let title = title?
+        .trim_start_matches(|ch: char| ch.is_whitespace() || "·✢✳✶✻✽".contains(ch))
+        .trim_end()
+        .to_ascii_lowercase();
+    if title.contains(['/', '\\']) {
+        return None;
+    }
+    match title.as_str() {
+        "claude" | "claude code" => Some("agents/claude.svg"),
+        "agy" | "antigravity cli" => Some("agents/antigravity.svg"),
+        // Match a complete known command, avoiding hostnames like top.example.
+        name if !is_remote_transport(name) => program(name).map(|(icon, _)| icon),
+        _ => None,
+    }
+}
+
+fn remote_screen_icon(lines: &[String]) -> Option<&'static str> {
+    // Match htop's default meter labels together. Its function-key bar can
+    // be hidden, and a lone task count can come from unrelated shell output.
+    let mut tasks = false;
+    let mut load = false;
+    let mut uptime = false;
+    for line in lines {
+        tasks |= line.contains("Tasks:") && line.contains("thr") && line.contains(" running");
+        load |= line.contains("Load average:");
+        uptime |= line.contains("Uptime:");
+    }
+    (tasks && load && uptime).then_some("phosphor/pulse.svg")
 }
 
 /// Existing bundled Nerd Font identities, also used by the file tree. No
@@ -147,6 +226,45 @@ pub(crate) fn glyph_geometry(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remote_icon_follows_title_monitor_screen_and_disconnect() {
+        let mut remote = RemoteIcon::default();
+        let now = Instant::now();
+        remote.observe(true, Some("✳ Claude Code"), None, now, || {
+            panic!("a known title should not read the screen")
+        });
+        assert_eq!(remote.icon(), Some("agents/claude.svg"));
+
+        let htop = [
+            "  1[|     0.7%]   Tasks: 86, 261 thr, 0 kthr; 1 running",
+            "  2[|     1.9%]   Load average: 0.76 0.82 0.90",
+            "  Mem[         ]   Uptime: 3 days, 01:12:03",
+        ];
+        remote.observe(true, Some("user@host:~"), None, now, || {
+            htop.map(str::to_owned).to_vec()
+        });
+        assert_eq!(remote.icon(), Some("phosphor/pulse.svg"));
+        remote.observe(true, None, None, now, || panic!("throttled"));
+        remote.observe(true, None, None, now + Duration::from_secs(2), || {
+            vec![htop[0].into(), "user@host:~$".into()]
+        });
+        assert_eq!(remote.icon(), None);
+
+        remote.observe(true, Some("Antigravity CLI"), None, now, Vec::new);
+        assert_eq!(remote.icon(), Some("agents/antigravity.svg"));
+        remote.observe(false, Some("Antigravity CLI"), None, now, || {
+            panic!("a disconnected terminal should not read the screen")
+        });
+        assert_eq!(remote.icon(), None);
+    }
+
+    #[test]
+    fn remote_title_does_not_confuse_dirs_or_hostnames_with_commands() {
+        for title in ["ssh", "work@htop:~", "htop.example.org", "/home/user/htop"] {
+            assert_eq!(remote_title_icon(Some(title)), None, "{title}");
+        }
+    }
 
     #[test]
     fn process_aliases_are_exact_and_platform_independent() {

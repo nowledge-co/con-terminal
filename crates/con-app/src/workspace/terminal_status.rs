@@ -83,6 +83,7 @@ struct Surface {
     instance: Weak<GhosttyTerminal>,
     query: Query,
     processes: Vec<ProcessInfo>,
+    remote_icon: crate::terminal_identity::RemoteIcon,
     identity_process: Option<con_ghostty::process::ProcessIdentity>,
     /// Interpreter process whose screen may name a script-based agent. A
     /// screen identity lives exactly as long as this process does.
@@ -306,6 +307,12 @@ pub(super) struct TerminalPresentation {
     presented_focus: Option<(u64, usize, Option<u64>)>,
 }
 
+impl TerminalPresentation {
+    pub(super) fn remote_icon(&self, terminal_id: gpui::EntityId) -> Option<&'static str> {
+        self.surfaces.get(&terminal_id.as_u64())?.remote_icon.icon()
+    }
+}
+
 impl ConWorkspace {
     /// A close warning is presentation, not authority to control a process.
     /// Never treat a saved native conversation reference as a running agent.
@@ -401,6 +408,7 @@ impl ConWorkspace {
                     instance,
                     query: query.clone(),
                     processes: Vec::new(),
+                    remote_icon: Default::default(),
                     identity_process: None,
                     screen_host: None,
                     shell_screen: HashMap::new(),
@@ -417,6 +425,7 @@ impl ConWorkspace {
                 if surface.query != query {
                     surface.query = query;
                     surface.processes.clear();
+                    surface.remote_icon = Default::default();
                     surface.revision += 1;
                     surface.detection = AgentCliDetectionState::default();
                     // Invalidate the old job immediately, before its replacement
@@ -459,7 +468,17 @@ impl ConWorkspace {
                     }
                 }
                 let title = terminal.cached_title(cx);
+                let remote = surface.processes.iter().any(|process| {
+                    crate::terminal_identity::is_remote_transport(&process.identity.name)
+                });
                 let title_agent = agent_from_osc_title(title.as_deref());
+                surface.remote_icon.observe(
+                    remote,
+                    title.as_deref(),
+                    agent_cli_icon(title_agent),
+                    now,
+                    || terminal.content_lines(200, cx),
+                );
                 let observation = AgentCliObservation {
                     terminal_id: id,
                     foreground_process_group_id: match surface.query {
@@ -467,7 +486,7 @@ impl ConWorkspace {
                         Query::Foreground(pgid) => Some(u64::from(pgid)),
                         _ => None,
                     },
-                    title_agent,
+                    title_agent: title_agent.filter(|_| !remote),
                     input_generation: terminal.input_generation(cx),
                 };
                 let detected =
@@ -552,6 +571,7 @@ impl ConWorkspace {
                             .status
                             .identity()
                             .and_then(|identity| agent_cli_icon(Some(identity.agent)))
+                            .or(surface.remote_icon.icon())
                             .unwrap_or_else(|| {
                                 crate::terminal_identity::from_processes(
                                     surface
@@ -1167,6 +1187,7 @@ mod tests {
             instance: instance.clone(),
             query: Query::Unavailable,
             processes: vec![process(9, "codex")],
+            remote_icon: Default::default(),
             identity_process: None,
             screen_host: None,
             shell_screen: HashMap::new(),
@@ -1216,6 +1237,7 @@ mod tests {
             instance: Weak::new(),
             query: Query::Unavailable,
             processes,
+            remote_icon: Default::default(),
             identity_process: None,
             screen_host: None,
             shell_screen: HashMap::new(),

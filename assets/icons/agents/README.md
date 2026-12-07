@@ -10,3 +10,8 @@ This is a catalog asset, not an asset downloaded directly from Anthropic.
 MIT, copyright 2023 LobeHub; see
 [`../providers/LICENSE.lobehub.txt`](../providers/LICENSE.lobehub.txt).
 The shared tab-identity renderer applies the theme's semantic foreground color.
+
+- Antigravity uses the full-color icon from
+  [Google Antigravity press assets](https://antigravity.google/press/).
+  The bundled `assets/tab-antigravity.png` is a 96 px rasterization of that SVG
+  for tab and pane icons.

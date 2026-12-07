@@ -87,6 +87,7 @@ pub(super) async fn asset(
     icon_assets!(
         "agents",
         "amp.svg",
+        "antigravity.svg",
         "claude.svg",
         "cline.svg",
         "codex.svg",
