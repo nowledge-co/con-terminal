@@ -4,6 +4,17 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.211` - 2026-12-07
+
+### Changed
+
+- **Mobile terminals.** Tap the terminal to type and send Return directly. The editor and shortcut strip are available on demand, leaving more room for the terminal. _(PR [#615](https://github.com/nowledge-co/con-terminal/pull/615) by [@wey-gu](https://github.com/wey-gu))_
+- **iOS and Android.** The native apps ship OpenMono Nerd, program icons and illustrations in the installation package. On iOS, local asset loading requires a compatible desktop version. _(PR [#615](https://github.com/nowledge-co/con-terminal/pull/615) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **iPad and remote typing.** The selected pane fills the available terminal area, with previews one tap away. Key presses can reach the desktop while earlier ones are still awaiting confirmation. _(PR [#615](https://github.com/nowledge-co/con-terminal/pull/615) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.210` - 2026-12-07
 
 ### Added
