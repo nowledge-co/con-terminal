@@ -19,7 +19,9 @@ use serde::Deserialize;
 use tokio::sync::{OwnedSemaphorePermit, watch};
 use uuid::Uuid;
 
-use super::{Capability, DeviceId, RemoteOrigin, SurfaceInput, device_cookie};
+use crate::input::{InputCommand, MAX_INPUT_JSON_BYTES};
+
+use super::{Capability, DeviceId, RemoteOrigin, SurfaceInput, device_cookie, dispatch_input};
 
 const STREAM_LIFETIME: Duration = Duration::from_secs(30);
 const REPLAY_BATCH: usize = 8;
@@ -159,11 +161,11 @@ pub(super) async fn socket(
     };
     let state = start(origin, surface, &headers, Subscription { resume }).await?;
     Ok(upgrade
-        .max_frame_size(128)
-        .max_message_size(128)
+        .max_frame_size(MAX_INPUT_JSON_BYTES)
+        .max_message_size(MAX_INPUT_JSON_BYTES)
         .write_buffer_size(0)
         .max_write_buffer_size(5 * 1024 * 1024)
-        .on_upgrade(|socket| state.send_socket(socket)))
+        .on_upgrade(move |socket| state.send_socket(socket, headers)))
 }
 
 async fn start(
@@ -308,8 +310,8 @@ impl SubscriptionState {
                 .is_some_and(|published| published.epoch == self.output.epoch)
     }
 
-    async fn send_socket(mut self, mut socket: WebSocket) {
-        let epoch = serde_json::json!({ "epoch": self.output.epoch }).to_string();
+    async fn send_socket(mut self, mut socket: WebSocket, headers: HeaderMap) {
+        let epoch = serde_json::json!({ "epoch": self.output.epoch, "input": true }).to_string();
         if !self.authorized() || !send(&mut socket, Message::Text(epoch.into())).await {
             return;
         }
@@ -332,6 +334,22 @@ impl SubscriptionState {
                 },
                 incoming = socket.recv() => match incoming {
                     Some(Ok(Message::Pong(_) | Message::Ping(_))) => continue,
+                    Some(Ok(Message::Text(text))) if !needs_ready && self.authorized() => {
+                        let Some(command) = InputCommand::parse(text.as_bytes()) else { break };
+                        let lease = command.lease_id.as_uuid();
+                        let sequence = command.sequence.to_string();
+                        let apply = dispatch_input(
+                            &self.origin, &headers, self.surface, Some(self.output.epoch), command,
+                        );
+                        let (status, result) = match tokio::time::timeout(WRITE_DEADLINE, apply).await {
+                            Ok(Ok((status, result))) => (status, Some(result)),
+                            Ok(Err(status)) => (status, None),
+                            Err(_) => (StatusCode::SERVICE_UNAVAILABLE, None),
+                        };
+                        Message::Text(serde_json::json!({
+                            "input_ack": { "lease_id": lease, "sequence": sequence, "status": status.as_u16(), "result": result }
+                        }).to_string().into())
+                    }
                     _ => break,
                 },
                 _ = ping.tick() => Message::Ping(Bytes::new()),

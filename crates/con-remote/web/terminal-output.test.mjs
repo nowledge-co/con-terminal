@@ -149,3 +149,35 @@ test("hidden tabs and cached pages release their sockets and resume once visible
   await loop;
   assert.equal(attempts[1].aborted, true);
 });
+
+test("socket input acknowledgments match the lease and sequence, even across takeover", async () => {
+  const surface = "810ac448-f356-40ec-a1ac-912dc0c89ce1";
+  const epoch = "0282066d-f111-4b31-8f22-6c148e1b7179";
+  const leases = [epoch, "b0c99602-014d-4691-b9e5-d5f319c0fac5"];
+  const sent = [];
+  const socket = { protocol: "con-terminal-v1", readyState: 1, bufferedAmount: 0, close() {},
+    send(packet) { sent.push(packet); },
+  };
+  let ready;
+  const caughtUp = new Promise(resolve => { ready = resolve; });
+  const output = new TerminalOutput(surface, () => new SurfaceStream(() => {}, () => {}, () => {}));
+  const connection = output.connectSocket({
+    base: "https://con.example", makeSocket: () => socket, onCaughtUp: ready,
+  });
+  const emit = data => socket.onmessage({ data });
+  emit(JSON.stringify({ epoch, input: true }));
+  emit(encode(CHECKPOINT, 1n, 7).buffer);
+  emit(JSON.stringify({ ready: "1" }));
+  const sendInput = await caughtUp;
+  const packet = lease => JSON.stringify({ lease_id: lease, sequence: "1", input: { kind: "text", text: "a" } });
+  const old = sendInput(packet(leases[0]));
+  const current = sendInput(packet(leases[1]));
+  assert.equal(sendInput(packet(leases[1])), current, "same pending packet shares its confirmation");
+  assert.equal(sent.length, 2);
+  const ack = lease => ({ lease_id: lease, sequence: "1", status: 200, result: "applied" });
+  for (const lease of leases) emit(JSON.stringify({ input_ack: ack(lease) }));
+  assert.deepEqual(await old, ack(leases[0]));
+  assert.deepEqual(await current, ack(leases[1]));
+  socket.onclose();
+  assert.equal(await connection, "disconnected");
+});

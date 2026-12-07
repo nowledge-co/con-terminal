@@ -87,3 +87,48 @@ test("image bytes upload under the active lease and path insertion uses one tick
   assert.equal(sent[0], sent[1]);
   assert.deepEqual(JSON.parse(sent[0]).input, { kind: "attachment", upload_id: uploadId });
 });
+
+test("live keys reach the wire in order even when the first confirmation is held", async () => {
+  const control = new TerminalControl(surface, async url => {
+    assert.ok(url.endsWith("/control"), "live input must avoid separate HTTP requests");
+    return Response.json({ lease_id: lease });
+  });
+  await control.takeControl();
+  const packets = [];
+  const confirm = [];
+  const sendInput = wire => new Promise(resolve => {
+    packets.push(JSON.parse(wire));
+    confirm.push(resolve);
+  });
+  control.enqueue({ kind: "text", text: "你好" });
+  const drain = control.flush({ sendInput });
+  await Promise.resolve();
+  control.enqueue({ kind: "key", key: "Enter" });
+  control.enqueue({ kind: "text", text: "next" });
+  assert.equal(control.flush({ sendInput }), drain);
+  assert.deepEqual(packets.map(packet => [packet.sequence, packet.input.kind]), [
+    ["1", "text"], ["2", "key"], ["3", "text"],
+  ]);
+  confirm.forEach(resolve => resolve({ status: 200, result: "applied" }));
+  assert.deepEqual(await drain, { state: "drained" });
+});
+
+test("a lost socket retries the same pipelined packets under the same lease", async () => {
+  const control = new TerminalControl(surface, async () => Response.json({ lease_id: lease }));
+  await control.takeControl();
+  control.enqueue({ kind: "text", text: "a" });
+  control.enqueue({ kind: "key", key: "Enter" });
+  const first = [];
+  const dropped = await control.flush({ sendInput: async packet => {
+    first.push(packet);
+    throw new Error("socket closed");
+  } });
+  assert.equal(dropped.state, "unconfirmed");
+  const retried = [];
+  const result = await control.flush({ sendInput: async packet => {
+    retried.push(packet);
+    return { status: 200, result: "duplicate" };
+  } });
+  assert.deepEqual(retried, first);
+  assert.deepEqual(result, { state: "drained" });
+});

@@ -156,7 +156,7 @@ the point of terminal input, including local paste and key handling.
 The origin serves the paired interface and local Ghostty engine from the same
 origin. The portable desktop build embeds the size-optimized Ghostty WASM
 engine built from the same pinned source as its native VT parser. Narrow screens show the selected terminal with an on-demand
-session list. Wide screens show the list beside the terminal. Browsers
+session list. iPad keeps the same focus layout and fits the selected pane to the available width. Wide desktop browsers show the list beside the terminal. Browsers
 exposing viewport segments keep the terminal and its controls clear of the hinge.
 The inventory groups terminals by window and tab. Phones group tabs into tinted tiles inside each window. The current tab uses
 a green fill, with separate contrast for its selected surface. A floating
@@ -169,16 +169,31 @@ covers the terminal while focus is in the list. Only the list content animates
 on open, with motion disabled when the browser requests reduced motion.
 The terminal header gives the surface title the most space, with its tab context
 beneath it and labeled Phosphor controls for selection and width. Connection status stays in the header, with live status readable by assistive
-technology on phones and reconnecting status shown visually. Taking control
-on a phone adds a keyboard button to the header. Its tap opens and focuses the
-input in the same gesture so WebKit can raise the software keyboard. While the
+technology on phones and reconnecting status shown visually. The Type action
+requests a lease and focuses an inline input target in the same gesture, so
+WebKit can raise the keyboard without reserving a separate input area. Input
+committed while the claim is pending is staged in order. The local editor
+and terminal shortcuts are available from Terminal options. While the
 input is open, the phone shell uses the visual viewport's height and vertical
 position at normal zoom. Return stays outside the scrollable key strip so it
 remains reachable on the foldable cover screen. The live grid keeps its painted
 cursor visible, and browsing scrollback retains its position as output continues.
 The terminal draws at device scale within a bounded pixel budget and offers
-fit-to-width without resizing the desktop PTY. Viewing and taking control
-are separate actions. Drafts are retained in the page when a session
+fit-to-width without resizing the desktop PTY. It waits for OpenMono before
+painting the first frame, including pane previews. Opening or browsing a
+terminal does not claim a lease.
+
+Live keys can pipeline up to eight packets over the terminal WebSocket without
+waiting for a network round trip between packets. The host applies them in
+order and acknowledges only after dispatch. A timeout, reconnect or missing
+acknowledgment can retry the same sequences under the existing lease. A new
+epoch, revoked grant or desktop takeover invalidates those writes. Hosts that
+do not advertise socket input use the acknowledged HTTP path.
+
+The local composer renders text immediately. Live TUI output still reflects the
+actual program and network delay. A native terminal view can improve keyboard
+integration, shaping and paint cost. To evaluate it, measure dispatch to
+acknowledgment and dispatch to painted echo separately. Drafts are retained in the page when a session
 switch or loss of control interrupts input. The standalone web app
 manifest uses the con app icon and a fixed start URL, so a Home Screen
 shortcut never retains a pairing secret. The browser restores the
@@ -187,9 +202,15 @@ Access redirects an expired login, the browser hides the terminal and provides a
 sign-in action on the original site. Unsent text is available to copy before
 leaving the page.
 
-The mobile canvas starts with a system monospace fallback and repaints once
-the bundled OpenMono Nerd regular face loads. The WOFF2 file is a compressed
-copy of the desktop TTF under the same OFL, with its full character map and
+The terminal preloads the bundled OpenMono Nerd regular face in parallel with
+terminal startup. It uses a system monospace fallback if the font cannot load.
+The native iOS and Android packages include the OpenMono WOFF2 and terminal
+artwork. Android serves package assets for the paired origin's visual resource
+requests. iOS advertises its bundled visuals to compatible desktop hosts. WebKit uses
+a local scheme for illustrations and receives the font and icon-mask bytes
+from the app before the first terminal paint.
+Remote terminal data and the version-matched engine remain on the paired
+origin. The WOFF2 file is a compressed copy of the desktop TTF under the same OFL, with its full character map and
 single-cell Nerd glyph metrics. The browser synthesizes bold and italic.
 Regenerate it from the bundled original with FontTools and Brotli:
 

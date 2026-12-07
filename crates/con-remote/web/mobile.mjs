@@ -10,8 +10,9 @@ const ui = Object.fromEntries([
   "new-terminal", "create-sheet", "create-context", "create-status", "workspace", "setup", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
   "masthead", "list-header", "terminal-header", "terminal-view", "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
   "live-output", "history-rail", "terminal-buffer", "view-options", "view-options-list",
+  "compose-text", "show-terminal-keys",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
-  "screen-message", "terminal-canvas", "control-bar", "take-control", "composer",
+  "screen-message", "terminal-canvas", "control-bar", "composer",
   "appearance", "editable-draft", "draft-editor", "write-draft", "insert-draft", "draft-return",
   "input", "toggle-keyboard", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
@@ -24,6 +25,7 @@ const ui = Object.fromEntries([
 ].map(id => [id, document.getElementById(id)]));
 
 const screen = ui.screen;
+const localAssets = document.documentElement.hasAttribute("data-local-assets");
 const buffer = ui["terminal-buffer"];
 const deviceScheme = matchMedia("(prefers-color-scheme: dark)");
 let session;
@@ -55,15 +57,11 @@ deviceScheme.addEventListener("change", updateAppearance);
 updateAppearance();
 const settingsKey = "con.remote.terminal-keys";
 const keyboardVisibility = ui["keyboard-visibility"];
-function applyKeyboardVisibility() {
-  ui.composer.toggleAttribute("data-keys-on-focus", keyboardVisibility.value === "typing");
-}
 try {
   if (localStorage.getItem(settingsKey) === "always") keyboardVisibility.value = "always";
 } catch { /* The setting still applies for this visit. */ }
-applyKeyboardVisibility();
 keyboardVisibility.addEventListener("change", () => {
-  applyKeyboardVisibility();
+  if (ui.composer.hasAttribute("data-input-open")) setTerminalKeys(keyboardVisibility.value === "always");
   try { localStorage.setItem(settingsKey, keyboardVisibility.value); } catch { /* Storage is optional. */ }
 });
 ui["open-settings"].addEventListener("click", () => ui["mobile-settings"].showModal());
@@ -75,7 +73,11 @@ const canvas = ui["terminal-canvas"];
 const storeKey = "con.remote.surface";
 const wideLayout = matchMedia("(min-width: 720px) and (min-height: 540px), (horizontal-viewport-segments: 2)");
 const tabletopLayout = matchMedia("(vertical-viewport-segments: 2)");
-const sidebarDocked = () => wideLayout.matches && !tabletopLayout.matches;
+const sideBySideFold = matchMedia("(horizontal-viewport-segments: 2)");
+const tablet = /iPad/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const tabletFocus = () => tablet && !sideBySideFold.matches && !tabletopLayout.matches;
+const sidebarDocked = () => wideLayout.matches && !tabletFocus() && !tabletopLayout.matches;
 const fragment = new URLSearchParams(location.hash.slice(1));
 if (navigator.userAgent.includes("conMobileEmbedded/1")) {
   document.getElementById("ios-desktops").hidden = false;
@@ -154,28 +156,25 @@ function rememberSelection(id) {
 }
 
 function layoutTerminalHeader() {
-  const phone = !ui.workspace.hidden && !wideLayout.matches && !tabletopLayout.matches;
+  const phone = !ui.workspace.hidden && (!wideLayout.matches || tabletFocus()) && !tabletopLayout.matches;
   if (phone !== document.body.hasAttribute("data-phone-terminal")) {
-    // Rotating or unfolding must not dismiss a focused editor or its unsubmitted draft.
-    const editing = phone && ui.composer.contains(document.activeElement);
-    ui.composer.toggleAttribute("data-input-open", editing);
-    ui["toggle-keyboard"].setAttribute("aria-expanded", String(editing));
     document.body.style.removeProperty("--visible-input-top");
   }
   const docked = !ui.workspace.hidden && sidebarDocked();
   document.body.toggleAttribute("data-phone-terminal", phone);
+  document.body.toggleAttribute("data-tablet-focus", !ui.workspace.hidden && tabletFocus());
+  if (!screen.hasAttribute("data-fit-choice")) {
+    screen.toggleAttribute("data-fit", tabletFocus());
+    ui.fit.setAttribute("aria-pressed", String(tabletFocus()));
+  }
   document.body.toggleAttribute("data-docked-terminal", docked);
   const options = ui["view-options"];
   const tools = phone ? ui["view-options-list"] : options.parentElement;
   if (ui.fit.parentElement !== tools) tools.append(ui["select-text"], ui.fit);
-  const control = ui["take-control"];
-  control.hidden = phone || !session?.canControl || session.controlled;
-  const controlParent = docked ? options.parentElement : ui["control-bar"];
-  if (control.parentElement !== controlParent) controlParent.prepend(control);
   const liveParent = phone ? ui["history-rail"] : options.parentElement;
   if (ui["live-output"].parentElement !== liveParent) liveParent.append(ui["live-output"]);
-  options.hidden = !phone;
-  if (!phone || ui.workspace.hasAttribute("data-navigating")) options.open = false;
+  options.hidden = false;
+  if (ui.workspace.hasAttribute("data-navigating")) options.open = false;
   const listHeader = ui["list-header"];
   const browsing = phone && ui.workspace.hasAttribute("data-navigating");
   ui["return-terminal"].hidden = !browsing || !session;
@@ -202,7 +201,7 @@ function navigate(open, restoreFocus = false) {
   const show = open && !sidebarDocked();
   ui.workspace.toggleAttribute("data-navigating", show);
   ui["sessions-toggle"].setAttribute("aria-expanded", String(show));
-  if (show) closePhoneInput();
+  if (show) closeTerminalInput();
   ui.terminal.inert = show;
   layoutTerminalHeader();
   if (show) (ui.tree.querySelector('[aria-current="true"]') ?? ui.refresh).focus();
@@ -229,12 +228,12 @@ async function paintPanePreview(surface, target, request) {
     break;
   }
   if (!checkpoint) throw new Error("Preview checkpoint unavailable");
-  const module = await wasmModule();
+  const [module, fontLoaded] = await Promise.all([wasmModule(), terminalFontLoad]);
   request.signal.throwIfAborted();
   const source = document.createElement("canvas");
   const mirror = await openCanvasTerminal(module, source, {
     cellWidth: 6, cellHeight: 12, baseline: 9, pixelRatio: 1,
-    font: '10px "OpenMono Nerd", "Menlo", "Consolas", monospace',
+    font: resolvedTerminalFont(fontLoaded, 10),
   });
   try {
     request.signal.throwIfAborted();
@@ -274,7 +273,8 @@ function surfaceGlyph(surface) {
   } else {
     symbol.className = "icon terminal-icon";
     if (/^[a-z][a-z0-9-]*\.svg$/.test(icon?.asset ?? "")) {
-      symbol.style.setProperty("--symbol", `url("/assets/${icon.asset}")`);
+      symbol.style.setProperty("--symbol", localAssets
+        ? `var(--con-asset-${icon.asset.slice(0, -4)})` : `url("/assets/${icon.asset}")`);
     }
   }
   glyph.append(symbol);
@@ -450,7 +450,8 @@ function setDrafts(id, pending) {
   if (session?.id === id) {
     ui["draft-text"].value = retainedDrafts.get(id) ?? "";
     ui.drafts.hidden = !ui["draft-text"].value;
-    if (pending?.ambiguous) notice("The last input may have reached the terminal.");
+    if (pending?.uncertain?.length) notice("Some input may have reached the terminal.");
+    else if (pending?.ambiguous) notice("The last input may have reached the terminal.");
   }
 }
 
@@ -497,6 +498,9 @@ document.getElementById("recover-draft").addEventListener("click", () => {
   updateDraftComposer();
   retainedDrafts.delete(session.id);
   setDrafts(session.id);
+  if (keys !== undefined || !ui.composer.hasAttribute("data-input-open")) {
+    setTerminalKeys(keys ?? keyboardVisibility.value === "always");
+  }
   ui.composer.setAttribute("data-input-open", "");
   ui["toggle-keyboard"].setAttribute("aria-expanded", "true");
   toggleDraft(true);
@@ -515,12 +519,14 @@ ui["insert-draft"].addEventListener("click", () => {
   updateDraftComposer();
   ui["draft-editor"].focus({ preventScroll: true });
 });
-function closePhoneInput() {
+function closeTerminalInput() {
   if (!ui.composer.hasAttribute("data-input-open")) return;
   ui["draft-editor"].blur();
   toggleDraft(false);
   ui.input.blur();
   ui.composer.removeAttribute("data-input-open");
+  setTerminalKeys(false);
+  ui.composer.hidden = true;
   ui["toggle-keyboard"].setAttribute("aria-expanded", "false");
   document.body.style.removeProperty("--visible-input-height");
   document.body.style.removeProperty("--visible-input-top");
@@ -529,17 +535,16 @@ function closePhoneInput() {
 function setControl(allowed, active) {
   const opening = allowed && session?.takingControl && ui.composer.hasAttribute("data-input-open");
   if (!active && !opening) {
-    closePhoneInput();
+    closeTerminalInput();
     terminalInput.clearControl();
     toggleDraft(false);
   }
-  ui["toggle-keyboard"].hidden = !allowed;
-  ui["toggle-keyboard"].disabled = !active && !opening && !session?.live;
+  ui["toggle-keyboard"].hidden = ui["compose-text"].hidden = ui["show-terminal-keys"].hidden = !allowed;
+  ui["toggle-keyboard"].disabled = ui["compose-text"].disabled = ui["show-terminal-keys"].disabled =
+    !active && !opening && !session?.live;
   ui["control-bar"].hidden = !allowed;
-  ui["take-control"].hidden = document.body.hasAttribute("data-phone-terminal") || !allowed || active;
-  ui["take-control"].disabled = !session?.live || Boolean(session?.takingControl);
   document.getElementById("recover-draft").hidden = !active;
-  ui.composer.hidden = !active && !opening;
+  ui.composer.hidden = !allowed || !ui.composer.hasAttribute("data-input-open") || (!active && !opening);
   ui.composer.setAttribute("aria-busy", String(Boolean(opening)));
   ui["insert-draft"].disabled = ui["draft-return"].disabled = !active;
   ui["choose-image"].hidden = !allowed || !session?.canAttachImage;
@@ -601,7 +606,7 @@ async function send(current) {
   if (current !== session || !current.live || !current.controlled) return;
   ui["retry-input"].hidden = true;
   const control = current.control;
-  const result = await control.flush({ signal: current.abort.signal });
+  const result = await control.flush({ signal: current.abort.signal, sendInput: current.sendInput });
   if (current !== session || current.control !== control) return;
   if (selectedImage?.ticket && result.uploads?.includes(selectedImage.ticket)) clearImage();
   if (result.state === "lease_lost" || result.state === "rejected" || result.state === "image_expired") {
@@ -610,7 +615,7 @@ async function send(current) {
       rejected: selectedImage?.queued
         ? "The terminal refused the image path."
         : "The desktop blocked this paste. The text is kept below.",
-      image_expired: "The image expired. Take control and insert it again.",
+      image_expired: "The image expired. Open the keyboard and insert it again.",
     };
     controlEnded(current, result, messages[result.state]);
   } else if (result.state === "unconfirmed") {
@@ -624,6 +629,10 @@ async function send(current) {
 function enqueue(input) {
   const current = session;
   if (!current) return;
+  if (current.live && current.takingControl && current.beforeLease.length < 32) {
+    current.beforeLease.push(input);
+    return;
+  }
   if (!current.live || !current.controlled || !current.control.enqueue(input)) {
     if (input.text) {
       setDrafts(current.id, { unsent: [input] });
@@ -706,9 +715,9 @@ function jumpToLive(current) {
 canvas.addEventListener("click", event => {
   const current = session;
   if (!current?.live || event.button !== 0 || !event.detail) return;
-  if (document.body.hasAttribute("data-phone-terminal") && current.canControl && current.followTail &&
+  if (current.canControl && current.followTail &&
       current.renderer?.isInputPoint(event.clientX, event.clientY)) {
-    openPhoneInput();
+    openTerminalInput();
     return;
   }
   const position = current.renderer?.hitTest(event.clientX, event.clientY);
@@ -765,7 +774,13 @@ screen.addEventListener("scroll", () => {
   current.scrollRow = row;
   current.repaint?.();
 }, { passive: true });
-const viewSize = new ResizeObserver(() => {
+let screenContentWidth;
+const viewSize = new ResizeObserver(entries => {
+  const width = entries.find(entry => entry.target === screen)?.contentRect.width;
+  if (width !== undefined && width !== screenContentWidth) {
+    screenContentWidth = width;
+    if (tabletFocus() && screen.hasAttribute("data-fit")) session?.repaint?.();
+  }
   if (session?.renderer) synchronizeViewport(session, true);
 });
 viewSize.observe(screen);
@@ -776,6 +791,7 @@ function clearSession() {
   ui["select-text"].hidden = true;
   clearImage();
   if (session) {
+    setDrafts(session.id, { unsent: session.beforeLease });
     const draft = ui.input.value + ui["draft-editor"].value;
     if (draft) setDrafts(session.id, { unsent: [{ text: draft }] });
     setDrafts(session.id, session.control.retire());
@@ -817,7 +833,11 @@ function wasmModule() {
 const terminalFallback = '"Menlo", "Consolas", "PingFang SC", ui-monospace, monospace';
 // OpenMono's 600/1000 advance occupies exactly one eight-pixel cell.
 const terminalFont = `13.333333px "OpenMono Nerd", ${terminalFallback}`;
-let terminalFontLoad;
+const terminalFontLoad = localAssets
+  ? (globalThis.conLocalTerminalFont ?? Promise.resolve(false))
+  : document.fonts.load(terminalFont).then(faces => faces.length > 0, () => false);
+const resolvedTerminalFont = (loaded, size) =>
+  `${size}px ${loaded ? '"OpenMono Nerd", ' : ""}${terminalFallback}`;
 
 async function follow(current) {
   const { signal } = current.abort;
@@ -837,19 +857,22 @@ async function follow(current) {
       ui["select-text"].hidden = false;
       screenMessage("");
       synchronizeViewport(current);
+      if (document.activeElement === ui.input) positionInput(current);
       if (current.caughtUp && !current.live) {
         current.live = true;
         setControl(current.canControl, current.controlled);
         connection("live", "Connected");
+        if (current.controlled) void send(current);
       }
     });
   }
   const output = new TerminalOutput(current.id, async () => {
-    const module = await wasmModule();
+    const [module, fontLoaded] = await Promise.all([wasmModule(), terminalFontLoad]);
     if (signal.aborted) throw new Error("Terminal closed");
     const mirror = await openCanvasTerminal(module, canvas, {
       cellWidth: 8, cellHeight: 17, baseline: 13, pixelRatio: devicePixelRatio,
-      font: `14px ${terminalFallback}`,
+      displayWidth: () => tabletFocus() && screen.hasAttribute("data-fit") ? screenContentWidth : undefined,
+      font: resolvedTerminalFont(fontLoaded, 13.333333),
     });
     if (signal.aborted) {
       mirror.dispose();
@@ -857,12 +880,6 @@ async function follow(current) {
     }
     current.renderer = mirror;
     current.repaint = () => schedulePaint(mirror);
-    terminalFontLoad ??= document.fonts.load(terminalFont).catch(() => []);
-    void terminalFontLoad.then(faces => {
-      if (!faces.length || signal.aborted || current.renderer !== mirror) return;
-      mirror.setFont(terminalFont);
-      if (current.live) schedulePaint(mirror);
-    });
     return {
       get sequence() { return mirror.sequence; },
       accept(frame) {
@@ -904,11 +921,12 @@ async function follow(current) {
     }
     const drafts = current.control.retire();
     current.epoch = epoch;
+    setDrafts(current.id, { unsent: current.beforeLease.splice(0) });
     current.controlled = current.takingControl = false;
     current.control = new TerminalControl(current.id, fetch, { epoch });
     ui["retry-input"].hidden = true;
     if (replaced && wasControlling) {
-      controlEnded(current, { drafts }, "The terminal restarted. Take control again to type.");
+      controlEnded(current, { drafts }, "The terminal restarted. Open the keyboard to type again.");
     } else {
       setControl(current.canControl, false);
     }
@@ -918,13 +936,15 @@ async function follow(current) {
       try {
         await output.connectSocket({
           ...options,
-          onCaughtUp() {
+          onCaughtUp(sendInput) {
+            current.sendInput = sendInput;
             current.caughtUp = true;
             schedulePaint(current.renderer);
           },
         });
       } finally {
         if (current === session && !signal.aborted) {
+          current.sendInput = undefined;
           current.caughtUp = current.live = false;
           cancelAnimationFrame(current.paint);
           current.paint = 0;
@@ -977,7 +997,7 @@ function showSurface(entry) {
   clearSession();
   const current = {
     id: surface.id, canControl: surface.can_control, canAttachImage: surface.can_attach_image, controlled: false,
-    abort: new AbortController(), control: new TerminalControl(surface.id), paint: 0, followTail: true,
+    abort: new AbortController(), control: new TerminalControl(surface.id), beforeLease: [], paint: 0, followTail: true,
   };
   session = current;
   connection("connecting", "Connecting");
@@ -1063,7 +1083,7 @@ async function refreshWorkspace({ retry = true } = {}) {
 }
 
 ui["sessions-toggle"].addEventListener("click", () => navigate(!ui.workspace.hasAttribute("data-navigating")));
-for (const query of [wideLayout, tabletopLayout]) {
+for (const query of [wideLayout, tabletopLayout, sideBySideFold]) {
   query.addEventListener("change", () => navigate(false));
 }
 ui["return-terminal"].addEventListener("click", () => navigate(false, true));
@@ -1207,9 +1227,13 @@ ui.fit.addEventListener("click", () => {
     viewOptions.open = false;
     viewOptions.firstElementChild.focus();
   }
+  screen.setAttribute("data-fit-choice", "");
   const fitted = screen.toggleAttribute("data-fit");
   ui.fit.setAttribute("aria-pressed", String(fitted));
-  if (session) synchronizeViewport(session, true);
+  if (session) {
+    synchronizeViewport(session, true);
+    session.repaint?.();
+  }
 });
 ui["retry-input"].addEventListener("click", () => { if (session) void send(session); });
 async function claimControl(current) {
@@ -1218,9 +1242,12 @@ async function claimControl(current) {
   if (current !== session || current.control !== control) return;
   current.takingControl = false;
   current.controlled = result.state === "controlled";
+  const pending = current.beforeLease.splice(0);
   if (current.controlled) {
     notice("");
+    for (const input of pending) enqueue(input);
   } else {
+    setDrafts(current.id, { unsent: pending });
     const draft = draftEditor.value;
     if (draft) {
       setDrafts(current.id, { unsent: [{ text: draft }] });
@@ -1231,43 +1258,63 @@ async function claimControl(current) {
   }
   setControl(current.canControl, current.controlled);
   setDrafts(current.id, result.drafts);
-  if (current.controlled && !document.body.hasAttribute("data-phone-terminal")) {
-    ui.input.focus({ preventScroll: true });
-  } else if (!current.controlled && document.body.hasAttribute("data-phone-terminal")) {
+  if (!current.controlled) {
     ui["toggle-keyboard"].focus({ preventScroll: true });
   }
 }
 
-function openPhoneInput() {
+function positionInput(current) {
+  const point = current.renderer?.inputAnchor();
+  if (!point) return;
+  const bounds = screen.getBoundingClientRect();
+  ui.input.style.setProperty("--terminal-input-x", `${Math.max(bounds.left, Math.min(point.x, bounds.right - 24))}px`);
+  ui.input.style.setProperty("--terminal-input-y", `${Math.max(bounds.top, Math.min(point.y, bounds.bottom - 24))}px`);
+}
+
+function openTerminalInput({ compose = false, keys } = {}) {
   const current = session;
   if (!current?.live || !current.canControl) return;
   if (!current.controlled && !current.takingControl) {
     current.takingControl = true;
     void claimControl(current);
   }
+  if (keys !== undefined || !ui.composer.hasAttribute("data-input-open")) {
+    setTerminalKeys(keys ?? keyboardVisibility.value === "always");
+  }
   ui.composer.setAttribute("data-input-open", "");
   ui["toggle-keyboard"].setAttribute("aria-expanded", "true");
   setControl(current.canControl, current.controlled);
   // Focus in the tap handler so iOS can open its keyboard before the network reply.
-  if (ui["editable-draft"].hidden && document.activeElement !== ui.input) toggleDraft(true);
-  (ui["editable-draft"].hidden ? ui.input : draftEditor).focus({ preventScroll: true });
+  toggleDraft(compose);
+  if (!compose) positionInput(current);
+  (compose ? draftEditor : ui.input).focus({ preventScroll: true });
 }
-ui["take-control"].addEventListener("click", () => {
-  const current = session;
-  if (!current?.live || !current.canControl || current.takingControl) return;
-  current.takingControl = true;
-  setControl(current.canControl, false);
-  void claimControl(current);
+function setTerminalKeys(visible) {
+  ui.composer.toggleAttribute("data-show-terminal-keys", visible);
+  ui["show-terminal-keys"].setAttribute("aria-pressed", String(visible));
+}
+
+ui["compose-text"].addEventListener("click", () => {
+  viewOptions.open = false;
+  openTerminalInput({ compose: true });
+});
+ui["show-terminal-keys"].addEventListener("click", () => {
+  const show = !ui.composer.hasAttribute("data-show-terminal-keys");
+  viewOptions.open = false;
+  openTerminalInput({ keys: show });
 });
 ui["toggle-keyboard"].addEventListener("click", () => {
   if (ui.composer.hasAttribute("data-input-open")) {
-    closePhoneInput();
+    closeTerminalInput();
     ui["toggle-keyboard"].focus({ preventScroll: true });
     return;
   }
-  openPhoneInput();
+  openTerminalInput();
 });
-ui.input.addEventListener("compositionstart", () => ui.input.toggleAttribute("data-composing", true));
+ui.input.addEventListener("compositionstart", () => {
+  if (session) positionInput(session);
+  ui.input.toggleAttribute("data-composing", true);
+});
 ui.input.addEventListener("compositionend", () => ui.input.removeAttribute("data-composing"));
 ui.composer.addEventListener("pointerdown", event => {
   if (event.target.closest("[data-key], [data-modifier], #write-draft, #choose-image")) event.preventDefault();

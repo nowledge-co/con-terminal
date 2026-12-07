@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 use axum::{
     body::{Body, Bytes},
     extract::{Path, State},
-    http::{HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 
@@ -39,14 +39,54 @@ impl RemoteOrigin {
     }
 }
 
-pub(super) async fn index(State(origin): State<RemoteOrigin>) -> Response {
+pub(super) async fn index(State(origin): State<RemoteOrigin>, headers: HeaderMap) -> Response {
     if origin.0.web.engine.get().is_none() {
         return StatusCode::NOT_FOUND.into_response();
     }
-    static_asset(
-        "text/html; charset=utf-8",
-        include_bytes!("../../web/index.html"),
-    )
+    let index = include_str!("../../web/index.html");
+    if uses_ios_assets(&headers) {
+        let html = index
+            .replace("<html lang=\"en\">", "<html lang=\"en\" data-local-assets>")
+            .replace(
+                "/assets/icon-192.png",
+                "con-assets://bundle/assets/icon-192.png",
+            );
+        let html = html
+            .lines()
+            .filter(|line| !line.contains("/assets/openmono-nerd.woff2"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        return ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response();
+    }
+    static_asset("text/html; charset=utf-8", index.as_bytes())
+}
+
+fn ios_stylesheet() -> String {
+    let css = include_str!("../../web/mobile.css");
+    let (_, css) = css.split_once('}').expect("OpenMono font rule");
+    let mut parts = css.split("url(\"/assets/");
+    let mut result = String::from(parts.next().unwrap_or_default());
+    for part in parts {
+        let (asset, tail) = part.split_once("\")").expect("quoted visual asset URL");
+        if let Some(icon) = asset.strip_suffix(".svg") {
+            result.push_str(&format!("var(--con-asset-{icon})"));
+        } else {
+            result.push_str(&format!("url(\"con-assets://bundle/assets/{asset}\")"));
+        }
+        result.push_str(tail);
+    }
+    result
+}
+
+fn uses_ios_assets(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::USER_AGENT)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|agent| {
+            agent
+                .split_ascii_whitespace()
+                .any(|token| token == "conLocalAssets/1")
+        })
 }
 
 pub(super) async fn notification_worker(State(origin): State<RemoteOrigin>) -> Response {
@@ -62,6 +102,7 @@ pub(super) async fn notification_worker(State(origin): State<RemoteOrigin>) -> R
 pub(super) async fn asset(
     State(origin): State<RemoteOrigin>,
     Path(path): Path<String>,
+    headers: HeaderMap,
 ) -> Response {
     let Some(engine) = origin.0.web.engine.get() else {
         return StatusCode::NOT_FOUND.into_response();
@@ -152,6 +193,11 @@ pub(super) async fn asset(
             "text/javascript; charset=utf-8",
             include_bytes!("../../web/mobile.mjs"),
         ),
+        "mobile.css" if uses_ios_assets(&headers) => (
+            [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+            ios_stylesheet(),
+        )
+            .into_response(),
         "mobile.css" => static_asset(
             "text/css; charset=utf-8",
             include_bytes!("../../web/mobile.css"),

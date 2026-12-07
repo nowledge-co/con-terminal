@@ -143,7 +143,7 @@ impl RemoteOrigin {
         }
         let socket_origin = public_origin.replacen("https://", "wss://", 1);
         let content_security_policy = HeaderValue::from_str(&format!(
-            "default-src 'self'; connect-src 'self' {socket_origin}; img-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+            "default-src 'self'; connect-src 'self' {socket_origin}; img-src 'self' blob: data: con-assets:; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         )).ok()?;
         Some(Self(Arc::new(OriginState {
             public_origin: public_origin.into(),
@@ -487,7 +487,7 @@ impl RemoteOrigin {
         self.authorized_device(credential, &assertion.principal, surface, operation)
     }
 
-    async fn authorized_control(
+    async fn authorized_control<R: Send + 'static>(
         &self,
         headers: &HeaderMap,
         surface: Uuid,
@@ -497,10 +497,10 @@ impl RemoteOrigin {
             &mut Surface,
             DeviceId,
             Instant,
-        ) -> Result<Response, StatusCode>
+        ) -> Result<R, StatusCode>
         + Send
         + 'static,
-    ) -> Result<Response, StatusCode> {
+    ) -> Result<R, StatusCode> {
         let Some(queue) = self.0.control_queue.get() else {
             return self.authorized(headers, surface, operation).await;
         };
@@ -775,13 +775,33 @@ async fn dispatch(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, StatusCode> {
+    let command = InputCommand::parse(&body).ok_or(StatusCode::BAD_REQUEST)?;
+    let (status, result) = dispatch_input(&origin, &headers, id, None, command).await?;
+    Ok((status, Json(result)).into_response())
+}
+
+async fn dispatch_input(
+    origin: &RemoteOrigin,
+    headers: &HeaderMap,
+    id: Uuid,
+    epoch: Option<Uuid>,
+    command: InputCommand,
+) -> Result<(StatusCode, InputStatus), StatusCode> {
+    // Both HTTP and WebSocket use the same grant, lease and owning-window checks.
     origin
         .authorized_control(
-            &headers,
+            headers,
             id,
             move |authority, staging, surface, device, now| {
+                if let Some(epoch) = epoch
+                    && surface
+                        .output
+                        .as_ref()
+                        .is_none_or(|output| output.epoch != epoch)
+                {
+                    return Err(StatusCode::CONFLICT);
+                }
                 let endpoint = surface.endpoint.as_mut().ok_or(StatusCode::FORBIDDEN)?;
-                let command = InputCommand::parse(&body).ok_or(StatusCode::BAD_REQUEST)?;
                 let scope = crate::attachment::ImageScope {
                     owner: device,
                     surface: id,
@@ -816,7 +836,7 @@ async fn dispatch(
                     InputStatus::Unauthorized => StatusCode::FORBIDDEN,
                     InputStatus::LeaseLost | InputStatus::OutOfOrder => StatusCode::CONFLICT,
                 };
-                Ok((http_status, Json(status)).into_response())
+                Ok((http_status, status))
             },
         )
         .await

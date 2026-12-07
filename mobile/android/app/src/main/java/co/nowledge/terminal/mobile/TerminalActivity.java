@@ -13,6 +13,8 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import android.webkit.*;
 import android.widget.FrameLayout;
+import java.io.IOException;
+import java.util.Collections;
 
 /** The desktop supplies the terminal renderer. Android owns the window and its back stack. */
 public final class TerminalActivity extends Activity {
@@ -73,6 +75,30 @@ public final class TerminalActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         page.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri resource = request.getUrl();
+                if (request.isForMainFrame() || !"GET".equals(request.getMethod())
+                        || !"https".equals(resource.getScheme()) || resource.getHost() == null
+                        || !desktop.getHost().equalsIgnoreCase(resource.getHost())
+                        || resource.getPort() != desktop.getPort()
+                        || resource.getPathSegments().size() != 2
+                        || !"assets".equals(resource.getPathSegments().get(0))) return null;
+                String name = resource.getLastPathSegment();
+                if (name == null || !name.matches("[a-z0-9][a-z0-9_.-]*")) return null;
+                String type;
+                if (name.endsWith(".woff2")) type = "font/woff2";
+                else if (name.endsWith(".svg")) type = "image/svg+xml";
+                else if (name.endsWith(".png")) type = "image/png";
+                else if (name.endsWith(".webp")) type = "image/webp";
+                else return null;
+                try {
+                    return new WebResourceResponse(type, null, 200, "OK", Collections.emptyMap(),
+                            getAssets().open("terminal/" + name));
+                } catch (IOException missing) {
+                    return new WebResourceResponse(type, null, 404, "Not Found", Collections.emptyMap(), null);
+                }
+            }
+
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 pageHandlesBottom = false;
                 ViewCompat.requestApplyInsets(frame);

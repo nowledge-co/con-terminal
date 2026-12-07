@@ -227,8 +227,6 @@ body:has(.text-selection:not([hidden])) :is(
 ) { display: none; }
 .control-bar { flex: none; padding: 6px 0 0; }
 .primary-button { background: var(--accent); color: var(--on-accent); font-weight: 610; padding: 0 16px; }
-#take-control { background: var(--selected); color: var(--accent); }
-@media (hover: hover) { #take-control:hover { background: var(--hover); } }
 .composer { display: flex; flex-direction: column; gap: 5px; }
 .key-row { display: flex; width: max-content; max-width: 100%; gap: 2px; padding: 2px 1px; border-radius: var(--console-radius); background: var(--fill); }
 .key-scroll {
@@ -250,6 +248,7 @@ body:has(.text-selection:not([hidden])) :is(
 input, textarea { width: 100%; border-radius: 11px; border: 0; background: var(--fill); padding: 11px 12px; }
 textarea { resize: none; }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+#write-draft .icon { display: none; }
 .composer textarea { height: 46px; font-size: 16px; line-height: 23px; caret-color: var(--accent); }
 .notice { flex: none; padding: 5px 8px 0; font-size: 13px; color: var(--muted); }
 .notice textarea { display: block; margin-top: 6px; font-family: ui-monospace, monospace; }
@@ -361,7 +360,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .image-meta small { color: var(--muted); font-size: 11px; }
 
 
-#toggle-keyboard { display: none; }
+#toggle-keyboard { display: grid; width: auto; padding-inline: 8px; }
+#toggle-keyboard .done-label, #toggle-keyboard[aria-expanded="true"] .type-label { display: none; }
+#toggle-keyboard[aria-expanded="true"] .done-label { display: inline; }
 
 /* A single navigation bar on phones. Docked and tabletop layouts keep the
    terminal header inside its own pane. */
@@ -516,9 +517,6 @@ body[data-phone-terminal] .compose-row .icon-button {
 body[data-phone-terminal] .settings-sheet {
   margin-block: auto max(8px, var(--safe-bottom));
 }
-body[data-phone-terminal] .composer[data-keys-on-focus]:not(:focus-within) .key-row {
-  display: none;
-}
 
 .open-pane-previews { color: var(--accent); margin: 0 0 3px 0; }
 .pane-switcher { width: min(560px, calc(100% - 2 * var(--gap))); }
@@ -619,16 +617,7 @@ body[data-phone-terminal] .composer:has([data-composing]) .key-row,
 .draft-actions .quiet-button:not([hidden]):is(:hover, :active) { background: var(--fill); }
 
 .heading { position: relative; }
-.heading:has(#current-panes:not([hidden])) { padding-inline-end: 20px; }
-#current-panes {
-  position: absolute; inset: 0; width: 100%; min-height: 44px;
-  display: flex; align-items: center; justify-content: end;
-  background: transparent; color: var(--muted); border-radius: 8px;
-}
-#current-panes .icon {
-  width: 12px; height: 12px;
-  --symbol: url("/assets/arrow-up-bold.svg"); transform: rotate(180deg);
-}
+.panes-icon { --symbol: url("/assets/columns.svg"); }
 /* Handheld chrome has its own palette and a continuous list surface. */
 body {
   --base: #f3f2f5;
@@ -847,41 +836,34 @@ body[data-phone-terminal] {
   --on-accent: #191d2b;
 }
 
+#view-options { position: relative; }
+#view-options:not(:has(button:not([hidden]))) { display: none; }
+#view-options summary {
+  display: grid; place-items: center; width: 44px; height: 44px;
+  cursor: pointer; color: var(--muted); border-radius: 50%;
+  font: 600 12px/1 system-ui; letter-spacing: 1px;
+}
+#view-options summary::-webkit-details-marker { display: none; }
+#view-options[open] summary { background: var(--fill); }
+#view-options-list {
+  position: absolute; z-index: 3; inset-inline-end: 0; top: 100%;
+  min-width: max-content; background: var(--paper); border-radius: 16px;
+  padding: 5px; box-shadow: inset 0 1px var(--rim), 0 2px 5px var(--contact), 0 8px 24px var(--lift);
+}
+#view-options-list :is(.icon-button, .quiet-button) {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding-inline: 12px;
+  justify-content: start; font: 500 14px/1.2 system-ui; border-radius: 11px;
+}
+#view-options-list .icon-button::before { display: none; }
+#view-options-list .icon-button::after { content: attr(aria-label); }
 body[data-phone-terminal] {
   .masthead:has(.terminal-header):not(:has(.list-header)) { gap: 4px; z-index: 2; }
   .terminal-header .heading { flex: 0 1 auto; max-width: 100%; }
   .terminal-header h1 { font-size: 19px; font-weight: 570; letter-spacing: -.035em; }
   .terminal-header p { font-size: 11px; }
   .terminal-header .view-tools { margin-inline-start: auto; gap: 0; }
-  .heading:has(#current-panes:not([hidden])) { padding-inline-end: 0; }
-  .terminal-title-line { display: flex; align-items: center; gap: 4px; }
+  .terminal-title-line { display: flex; align-items: center; }
   .terminal-title-line h1 { min-width: 0; }
-  .heading:has(#current-panes:not([hidden])) .terminal-title-line::after {
-    content: ""; flex: none; width: 12px; height: 12px; background: var(--muted);
-    mask: url("/assets/caret-down-bold.svg") center / contain no-repeat;
-  }
-  #current-panes { inset-block-start: 50%; height: 44px; translate: 0 -50%; }
-  #current-panes .icon { display: none; }
-  #view-options { position: relative; }
-  #view-options:not(:has(button:not([hidden]))) { display: none; }
-  #view-options summary {
-    display: grid; place-items: center; width: 44px; height: 44px;
-    cursor: pointer; color: var(--muted); border-radius: 50%;
-    font: 600 12px/1 system-ui; letter-spacing: 1px;
-  }
-  #view-options summary::-webkit-details-marker { display: none; }
-  #view-options[open] summary { background: var(--fill); }
-  #view-options-list {
-    position: absolute; z-index: 3; inset-inline-end: 0; top: 100%;
-    min-width: max-content; background: var(--paper); border-radius: 16px;
-    padding: 5px; box-shadow: inset 0 1px var(--rim), 0 2px 5px var(--contact), 0 8px 24px var(--lift);
-  }
-  #view-options-list .icon-button {
-    display: flex; align-items: center; gap: 10px; width: 100%; padding-inline: 12px;
-    justify-content: start; font: 500 14px/1.2 system-ui; border-radius: 11px;
-  }
-  #view-options-list .icon-button::before { display: none; }
-  #view-options-list .icon-button::after { content: attr(aria-label); }
   .workspace:not([data-navigating]) .terminal {
     margin: 0 max(6px, env(safe-area-inset-right)) max(6px, var(--safe-bottom)) max(6px, env(safe-area-inset-left));
     border-radius: 22px; padding: 3px;
@@ -938,7 +920,7 @@ body[data-phone-terminal] {
   --action-surface: linear-gradient(160deg, var(--paper), color-mix(in srgb, var(--paper) 87%, var(--tile-blue)));
   --floating-edge: inset 0 1px 1px var(--rim), inset 0 -1px var(--contact), 0 1px 2px var(--contact), 0 4px 8px -4px var(--contact);
   --action-lift: inset 0 1px var(--rim), inset 0 -1px var(--contact), 0 1px 3px var(--lift);
-  #take-control, #live-output {
+  #live-output {
     position: relative; isolation: isolate; display: inline-flex; align-items: center;
     justify-content: center; gap: 6px; min-height: 44px; padding: 0 11px;
     white-space: nowrap; border-radius: 22px; background: transparent;
@@ -966,7 +948,6 @@ body[data-phone-terminal] {
   #live-output::before { background: var(--action-surface); }
   #live-output > .icon { display: block; color: inherit; width: 16px; height: 16px; }
   .live-arrow { --symbol: url("/assets/arrow-up-bold.svg"); transform: rotate(180deg); }
-  #take-control:disabled { opacity: .55; }
   #live-output:active::before { filter: brightness(.92); }
   #history-rail:has(#live-output:not([hidden])) {
     display: flex; flex: none; align-items: center; justify-content: space-between;
@@ -1008,11 +989,8 @@ body[data-phone-terminal] {
   .composer:has(#editable-draft:not([hidden])) #write-draft {
     grid-area: 1 / 1; display: grid; place-items: center; width: 44px; padding: 0; font-size: 0;
   }
-  #write-draft[aria-expanded="true"] > span { display: none; }
-  #write-draft[aria-expanded="true"]::before {
-    content: ""; width: 19px; height: 19px; background: currentColor;
-    mask: url("/assets/keyboard.svg") center / contain no-repeat;
-  }
+  #write-draft[aria-expanded="true"] .draft-mode-label { display: none; }
+  #write-draft[aria-expanded="true"] .icon { display: block; width: 19px; height: 19px; }
   #editable-draft #draft-editor {
     grid-area: 1 / 2; min-width: 0; width: 100%; margin: 0;
     height: auto; min-height: 44px; max-height: clamp(46px, 13dvh, 98px);
@@ -1368,9 +1346,9 @@ body[data-phone-terminal] .terminal-actions:has(#draft-editor:focus-visible) {
   .pair :is(#pair-button,#pair-another,.access-reload) { border: 1px solid ButtonText; }
 }
 
-/* The label names the permission change. The face is smaller than its touch target. */
+/* Keyboard controls share the toolbar’s 44px touch target. */
 body:is([data-phone-terminal], [data-docked-terminal]) .terminal-header {
-  :is(#take-control, #toggle-keyboard) {
+  #toggle-keyboard {
     min-height: 44px; padding: 0 2px; background: transparent; color: var(--ink);
     font: 530 13px/1.2 system-ui, sans-serif; letter-spacing: -.01em;
   }
@@ -1402,11 +1380,10 @@ body:is([data-phone-terminal], [data-docked-terminal]) .terminal-header {
 }
 @media (max-width: 420px) {
   body[data-phone-terminal] .terminal-header .terminal-action-face { padding-inline: 9px; }
-  body[data-phone-terminal] #take-control .terminal-action-face::before { display: none; }
 }
 
 @media (orientation: landscape) and (max-height: 539px) {
-  body[data-phone-terminal] .masthead .terminal-header .view-tools:has(#take-control:not([hidden]), #toggle-keyboard:not([hidden])) {
+  body[data-phone-terminal] .masthead .terminal-header .view-tools:has(#toggle-keyboard:not([hidden])) {
     background: transparent; box-shadow: none; padding-inline: 0;
   }
 }
@@ -1434,3 +1411,67 @@ body:is([data-phone-terminal], [data-docked-terminal]) .terminal-header {
 .layout-down { transform: rotate(90deg); }
 
 #create-title:focus { outline: none; }
+
+/* iPad keeps navigation one tap away while the selected terminal owns the screen. */
+body[data-tablet-focus] {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  #sessions-toggle { display: flex; }
+  .session-list { display: none; position: absolute; }
+  .workspace[data-navigating] .session-list { display: block; }
+  .terminal-header { gap: 10px; }
+  .screen[data-fit] canvas { width: 100% !important; }
+  .terminal-actions:has(.composer[data-input-open]) {
+    width: min(calc(100% - 12px), 720px);
+    align-self: center;
+    background: var(--paper);
+    box-shadow: var(--tool-relief);
+  }
+  #editable-draft #draft-editor { grid-area: 1 / 2; }
+  .draft-actions { grid-area: 1 / 4; }
+}
+
+/* Direct typing needs a focus target for the OS keyboard and IME. Only an
+   explicit editor, special-key strip, or image attachment uses layout space. */
+.terminal-actions:has(.composer[data-input-open]):not(:has(
+  #editable-draft:not([hidden]), [data-show-terminal-keys], #image-preview:not([hidden]), #drafts:not([hidden]),
+  #input-notice:not([hidden])
+)) {
+  flex: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.terminal-actions:has(.composer[data-input-open]):not(:has(
+  #editable-draft:not([hidden]), [data-show-terminal-keys], #image-preview:not([hidden])
+)) .control-bar {
+  padding: 0;
+}
+.composer:not([data-show-terminal-keys]) .key-row { display: none; }
+.composer:not([data-show-terminal-keys]):has(#editable-draft[hidden]) .compose-row {
+  display: contents;
+}
+.composer:not([data-show-terminal-keys]):has(#editable-draft[hidden]) :is(#write-draft, #choose-image) {
+  display: none;
+}
+.composer:has(#editable-draft[hidden]) #input {
+  position: fixed;
+  z-index: 4;
+  inset: var(--terminal-input-y, 50%) auto auto var(--terminal-input-x, 12px);
+  width: 1px;
+  height: 1em;
+  padding: 0;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.composer:has(#editable-draft[hidden]) #input[data-composing] {
+  width: min(14ch, calc(100vw - var(--terminal-input-x, 12px) - 12px));
+  min-width: 2ch;
+  height: 1.5em;
+  padding-inline: 3px;
+  opacity: 1;
+  background: var(--paper);
+  color: var(--ink);
+}

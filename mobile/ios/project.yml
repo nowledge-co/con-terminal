@@ -7,8 +7,14 @@ targets:
     type: application
     platform: iOS
     sources: [App]
+    preBuildScripts:
+      - name: Bundle terminal font and artwork
+        script: |
+          python3 "$SRCROOT/../scripts/bundle-terminal-assets.py" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/TerminalAssets"
+        basedOnDependencyAnalysis: false
     settings:
       base:
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         CODE_SIGN_ENTITLEMENTS: ConMobile.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: co.nowledge.terminal.mobile
         TARGETED_DEVICE_FAMILY: "1,2"

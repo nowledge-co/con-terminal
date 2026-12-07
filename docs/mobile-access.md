@@ -81,14 +81,19 @@ their explicit RGB colors in each mode.
 
 With host control access, open **Sessions → +**. Choose **New tab** for another terminal in the same desktop window, or **Split right** or **Split down** to divide the selected pane. Both screens show the new terminal. Browsing the session list leaves desktop focus in place.
 
-On phones with control permission, tap **Type** or tap the live terminal’s input line to start typing. con requests control automatically. On wider layouts, choose **Take control**. Tap **Done** to return
-to the full-height terminal. The desktop can take control back through terminal
-input. Type opens a local editor on the phone. Dictate or compose text, then tap
-**Insert** to paste it once. Switch to **Live terminal keys** for shell completion,
-shortcuts and interactive prompts. Tap **Return** on the input bar to send a Return key to the terminal. **Insert** appears when the draft contains text. The keyboard’s Return key adds a newline inside the draft. Tap **Ctrl**
-before the next key to send a Control combination. On narrow screens, scroll
-the key strip to reach more keys. **Sessions → Mobile settings** controls when
-terminal keys are shown within the input area.
+With control permission, tap **Type** or the live terminal’s input line.
+The keyboard opens and con requests control in the same gesture. Type
+directly into the terminal. Choose **Done** to dismiss the keyboard. On iPad, **Sessions** opens the session
+list on demand and the split-pane icon opens previews. The selected pane
+fills the available width by default. Terminal options let you switch back to
+actual size. The desktop can take control back through terminal
+input. For longer text or dictation, open **Terminal options → Compose text**,
+then tap **Insert** to paste it once. The keyboard’s Return key sends Return
+in direct typing and adds a newline in **Compose text**. You can send Return
+from either **Compose text** or the optional **Terminal keys** strip. Tap
+**Ctrl** on the strip before the next key to send a Control combination. On
+narrow screens, scroll the strip to reach more keys. **Sessions → Mobile
+settings** can show terminal keys whenever the keyboard opens.
 
 Paste or choose an image to preview it. **Insert path** uploads the image and
 pastes its quoted path into the active terminal. Press Return yourself when the
