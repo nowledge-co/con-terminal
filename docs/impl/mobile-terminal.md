@@ -280,7 +280,7 @@ devices and releases all capture journals. **Reconnect on Launch** is off by
 default. Turn it on to resume mobile access only when an approved device is
 still valid. With this preference off, choose **Start Mobile Access** after
 restarting con to reconnect previous devices without scanning another code.
-Workspace grants last up to 12 hours from approval and remain bound to
+Workspace grants last up to 30 days from approval and remain bound to
 the same origin and authentication mode. With Access, grants also bind to the
 application and signed account. Changing the Access application
 invalidates the saved approvals. Single-terminal grants stay tied to the live

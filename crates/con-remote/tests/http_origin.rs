@@ -1536,7 +1536,7 @@ async fn approved_browser_reconnects_after_restart_until_the_device_is_revoked()
         let host = RemoteOrigin::persistent(
             ORIGIN,
             AccessVerifier::new("con-fixture", "con-test").unwrap(),
-            Duration::from_mins(10),
+            con_remote::WORKSPACE_PAIRING_LIFETIME,
             &path,
         )
         .unwrap();
@@ -1572,7 +1572,7 @@ async fn approved_browser_reconnects_after_restart_until_the_device_is_revoked()
     assert!(host.resolve_pairing(offer.id, true));
     let response = pair().send().await.unwrap();
     let header = response.headers()[header::SET_COOKIE].to_str().unwrap();
-    assert!(header.contains("Max-Age=600"));
+    assert!(header.contains("Max-Age=2592000"));
     let cookie = header.split(';').next().unwrap().to_owned();
     let device = host.paired_devices()[0].id;
     let notifications = |address, action| {
@@ -1601,6 +1601,14 @@ async fn approved_browser_reconnects_after_restart_until_the_device_is_revoked()
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
     drop(host);
+
+    // Reboot with a grant issued yesterday, beyond the old 12-hour lifetime.
+    let mut stored: Value = serde_json::from_str(&saved).unwrap();
+    let grant = &mut stored["devices"][0];
+    for field in ["issued", "expires"] {
+        grant[field] = json!(grant[field].as_u64().unwrap() - Duration::from_hours(24).as_secs());
+    }
+    std::fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
 
     let workspace = |address, token: &str| {
         client
