@@ -6,6 +6,15 @@ require 'openssl'
 require 'uri'
 
 class AppStoreConnect
+  class RequestError < StandardError
+    attr_reader :status
+
+    def initialize(status, message)
+      @status = status
+      super(message)
+    end
+  end
+
   def initialize
     @key = OpenSSL::PKey.read(Base64.decode64(ENV.fetch('ASC_API_KEY_BASE64')))
     @key_id = ENV.fetch('ASC_KEY_ID')
@@ -34,7 +43,7 @@ class AppStoreConnect
     body = response.body.to_s.empty? ? {} : JSON.parse(response.body)
     unless response.is_a?(Net::HTTPSuccess)
       details = body.fetch('errors', []).map { |error| error['detail'] }.compact.join(', ')
-      abort "App Store Connect #{request.method} #{url.path} failed (#{response.code}): #{details}"
+      raise RequestError.new(response.code.to_i, "App Store Connect #{request.method} #{url.path} failed (#{response.code}): #{details}")
     end
     page&.call(body.dig('links', 'next'))
     body['data']
@@ -50,6 +59,23 @@ class AppStoreConnect
       part.value.to_s(2).rjust(32, "\0")
     end.join
     "#{message}.#{Base64.urlsafe_encode64(signature, padding: false)}"
+  end
+end
+
+def add_build_to_group(api, group_id, relationship)
+  build_id = relationship.fetch(:data).fetch(:id)
+  attempts = 0
+  begin
+    attempts += 1
+    api.request("betaGroups/#{group_id}/relationships/builds", data: [relationship.fetch(:data)])
+  rescue AppStoreConnect::RequestError => error
+    # A freshly VALID build can be visible to reads before group assignment accepts it.
+    raise unless attempts < 7 && error.status == 404 &&
+                 error.message.include?("There is no resource of type 'builds' with id '#{build_id}'")
+
+    warn "TestFlight build is not yet available to Public Beta. Retrying in 20 seconds (#{attempts}/6)."
+    sleep 20
+    retry
   end
 end
 
@@ -118,9 +144,7 @@ while path
   break if member
   path = next_path
 end
-unless member
-  api.request("betaGroups/#{group.fetch('id')}/relationships/builds", data: [relationship.fetch(:data)])
-end
+add_build_to_group(api, group.fetch('id'), relationship) unless member
 
 detail_path = "builds/#{build_id}/buildBetaDetail"
 state = api.request(detail_path).dig('attributes', 'externalBuildState')
