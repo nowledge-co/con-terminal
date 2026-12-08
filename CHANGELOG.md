@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.213` (Unreleased)
+
+### Fixed
+
+- **Mobile pairing.** New workspace pairings stay valid for 30 days, so you can return the next day without pairing again. Pair once after upgrading to replace an older approval. _(PR [#617](https://github.com/nowledge-co/con-terminal/pull/617) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.212` - 2026-12-07
 
 ### Changed
