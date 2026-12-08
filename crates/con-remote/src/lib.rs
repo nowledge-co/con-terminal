@@ -20,6 +20,9 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
+/// Lifetime of a desktop-approved workspace pairing, including its browser cookie.
+pub const WORKSPACE_PAIRING_LIFETIME: Duration = Duration::from_hours(30 * 24);
+
 const BOUND_PAIRING_LIFETIME: Duration = Duration::from_secs(120);
 const MAX_DEVICES: usize = 16;
 const CREDENTIAL_LENGTH: usize = 43;

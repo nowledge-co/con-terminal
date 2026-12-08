@@ -15,7 +15,7 @@ use con_ghostty::GhosttyTerminal;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 use con_remote::push::NoticeKind;
 use con_remote::{
-    Capability,
+    Capability, WORKSPACE_PAIRING_LIFETIME,
     cloudflare::AccessVerifier,
     http::{
         RemoteOrigin, SurfaceIcon, WorkspaceLayout, WorkspacePane, WorkspaceSurface, WorkspaceTab,
@@ -33,7 +33,6 @@ mod devices;
 mod pairing;
 
 const LAYOUT_REFRESH: Duration = Duration::from_millis(400);
-const DEVICE_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 
 struct MobileConfig {
     origin: url::Url,
@@ -401,9 +400,13 @@ impl DesktopRemote {
     ) -> Result<Option<Self>> {
         let config = MobileConfig::from_settings(settings)?;
         let public_origin = config.origin.origin().ascii_serialization();
-        let origin =
-            RemoteOrigin::persistent(&public_origin, config.verifier, DEVICE_LIFETIME, grants)
-                .context("Could not open the paired device store.")?;
+        let origin = RemoteOrigin::persistent(
+            &public_origin,
+            config.verifier,
+            WORKSPACE_PAIRING_LIFETIME,
+            grants,
+        )
+        .context("Could not open the paired device store.")?;
         if only_paired && origin.paired_devices().is_empty() {
             return Ok(None);
         }
@@ -863,7 +866,7 @@ mod tests {
             origin: RemoteOrigin::new(
                 "https://con.example",
                 AccessVerifier::new("fixture", "app").unwrap(),
-                DEVICE_LIFETIME,
+                WORKSPACE_PAIRING_LIFETIME,
             )
             .unwrap(),
             stop: None,
