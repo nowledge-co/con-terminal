@@ -1,6 +1,11 @@
 package co.nowledge.terminal.mobile;
 
 import android.app.AlertDialog;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -13,6 +18,9 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import android.webkit.*;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 import java.io.IOException;
 import java.util.Collections;
 
@@ -52,6 +60,53 @@ public final class TerminalActivity extends UpdateActivity {
         float cssPixels = Math.max(0, navigationInset) / getResources().getDisplayMetrics().density;
         page.evaluateJavascript("document.documentElement.style.setProperty('--con-android-bottom','"
                 + cssPixels + "px')", null);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private View connectionCover(int background, boolean dark) {
+        int ink = Color.parseColor(dark ? "#EFEDF2" : "#24242B");
+        int muted = Color.parseColor(dark ? "#B6B4BE" : "#555660");
+        FrameLayout cover = new FrameLayout(this);
+        cover.setBackgroundColor(background);
+        LinearLayout content = new LinearLayout(this);
+        content.setGravity(Gravity.CENTER);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(24), dp(12), dp(24), dp(12));
+        cover.addView(content, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+
+        FrameLayout marker = new FrameLayout(this);
+        GradientDrawable face = new GradientDrawable();
+        face.setColor(Color.parseColor(dark ? "#232329" : "#FFFFFF"));
+        face.setCornerRadius(dp(14));
+        marker.setBackground(face);
+        content.addView(marker, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+        progress.setIndeterminateTintList(ColorStateList.valueOf(muted));
+        progress.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        marker.addView(progress, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+
+        TextView title = new TextView(this);
+        title.setText("Connecting to desktop");
+        title.setTextSize(16);
+        title.setTextColor(ink);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setGravity(Gravity.CENTER);
+        title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        title.setPadding(0, dp(12), 0, dp(2));
+        content.addView(title);
+
+        TextView host = new TextView(this);
+        host.setText(desktop.getHost());
+        host.setTextSize(13);
+        host.setTextColor(muted);
+        host.setGravity(Gravity.CENTER);
+        host.setMaxLines(2);
+        host.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        content.addView(host);
+        return cover;
     }
 
     @Override public void onCreate(Bundle state) {
@@ -111,6 +166,9 @@ public final class TerminalActivity extends UpdateActivity {
             return webInsets.build();
         });
         frame.addView(page);
+        View connectionCover = connectionCover(background, dark);
+        frame.addView(connectionCover, new FrameLayout.LayoutParams(-1, -1));
+        page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         setContentView(frame);
         WebSettings settings = page.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -147,6 +205,11 @@ public final class TerminalActivity extends UpdateActivity {
                 pageHandlesBottom = false;
                 ViewCompat.requestApplyInsets(frame);
             }
+            @Override public void onPageCommitVisible(WebView view, String url) {
+                if (isFinishing() || isDestroyed()) return;
+                connectionCover.setVisibility(View.GONE);
+                view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            }
             @Override public void onPageFinished(WebView view, String url) {
                 if (hasAppUpdates() && url.equals(view.getUrl()) && isPairedOrigin(url)) {
                     view.evaluateJavascript(UPDATE_SETTINGS_ROW, null);
@@ -175,7 +238,11 @@ public final class TerminalActivity extends UpdateActivity {
                 if (request.isForMainFrame() && !isFinishing()) {
                     new AlertDialog.Builder(TerminalActivity.this).setTitle("Desktop unavailable")
                         .setMessage(desktop.getHost())
-                        .setPositiveButton("Try again", (d,w) -> view.reload())
+                        .setPositiveButton("Try again", (d,w) -> {
+                            connectionCover.setVisibility(View.VISIBLE);
+                            view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                            view.reload();
+                        })
                         .setNegativeButton("Back to desktops", (d,w) -> finish()).show();
                 }
             }

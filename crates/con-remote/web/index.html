@@ -64,7 +64,10 @@
               <span class="icon keyboard-icon" aria-hidden="true"></span>
             </button>
             <button id="terminal-return" class="icon-button" type="button" aria-label="Send Return to terminal" title="Send Return to terminal" hidden>
-              <span class="return-mark" aria-hidden="true">↵</span>
+              <!-- Phosphor ArrowElbowDownLeft Bold, v2.1.1. -->
+              <svg class="return-mark" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
+                <path d="M204,32V176a12,12,0,0,1-12,12H77l27.52,27.51a12,12,0,0,1-17,17l-48-48a12,12,0,0,1,0-17l48-48a12,12,0,1,1,17,17L77,164H180V32a12,12,0,0,1,24,0Z"/>
+              </svg>
             </button>
             <details id="view-options" hidden>
               <summary aria-label="Terminal options"><span class="icon more-icon" aria-hidden="true"></span></summary>
@@ -82,11 +85,24 @@
             </button>
           </div>
         </div>
-        <div id="screen" class="screen" tabindex="-1" role="region" aria-label="Terminal viewport">
-          <div id="terminal-buffer" class="terminal-buffer">
-            <canvas id="terminal-canvas" aria-label="Terminal output" hidden></canvas>
+        <div class="terminal-viewport">
+          <div id="screen" class="screen" tabindex="-1" role="region" aria-label="Terminal viewport">
+            <div id="terminal-buffer" class="terminal-buffer">
+              <canvas id="terminal-canvas" aria-label="Terminal output" hidden></canvas>
+            </div>
+            <div id="screen-message" class="screen-message" role="status">
+              <div class="connection-stage">
+                <span class="connection-mark" aria-hidden="true"><span class="icon"></span></span>
+                <span id="screen-message-text" class="connection-title">Choose a session</span>
+                <span class="connection-progress" aria-hidden="true"></span>
+              </div>
+            </div>
           </div>
-          <div id="screen-message" class="screen-message" role="status">Choose a session</div>
+          <div class="scrollback-track">
+            <div id="scrollback-thumb" role="scrollbar" tabindex="0" aria-label="Terminal scrollback"
+                 aria-controls="screen" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0"
+                 aria-valuenow="0" hidden></div>
+          </div>
         </div>
         <div id="history-rail"><span>Scrollback</span></div>
         <section id="text-selection" class="text-selection" aria-labelledby="selection-title" hidden>
@@ -128,7 +144,10 @@
               <textarea id="draft-editor" rows="1" aria-label="Edit before inserting" placeholder="Type or dictate…" spellcheck="false"></textarea>
               <div class="draft-actions">
                 <button id="insert-draft" class="quiet-button" type="button" hidden aria-label="Insert into terminal">Insert</button>
-                <button id="draft-return" class="quiet-button" type="button" data-key="Enter" aria-label="Send Return to terminal" title="Send Return to terminal"><span class="return-mark" aria-hidden="true">↵</span></button>
+                <button id="draft-return" class="quiet-button" type="button" data-key="Enter" aria-label="Send Return to terminal" title="Send Return to terminal"><!-- Phosphor ArrowElbowDownLeft Bold, v2.1.1. -->
+              <svg class="return-mark" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
+                <path d="M204,32V176a12,12,0,0,1-12,12H77l27.52,27.51a12,12,0,0,1-17,17l-48-48a12,12,0,0,1,0-17l48-48a12,12,0,1,1,17,17L77,164H180V32a12,12,0,0,1,24,0Z"/>
+              </svg></button>
               </div>
             </div>
             <div id="image-preview" class="image-preview" hidden>
@@ -232,7 +251,15 @@
     </div>
   </dialog>
   <div id="startup">
-    <button id="retry-connection" class="quiet-button" type="button" hidden>Retry connection</button>
+    <div class="connection-stage">
+      <span class="connection-mark" aria-hidden="true"><span class="icon"></span></span>
+      <div role="status">
+        <div id="startup-title" class="connection-title">Connecting to desktop</div>
+        <div id="startup-detail" class="connection-detail" hidden>Check that con is open and your desktop is online.</div>
+      </div>
+      <span id="startup-progress" class="connection-progress" aria-hidden="true"></span>
+      <button id="retry-connection" class="quiet-button" type="button" hidden>Try again</button>
+    </div>
   </div>
   <main id="setup" class="setup" hidden>
     <section id="pair-panel" class="pair" aria-labelledby="pair-title">

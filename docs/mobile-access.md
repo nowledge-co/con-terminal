@@ -69,8 +69,11 @@ Open **Sessions** to find terminals grouped by their desktop window and tab.
 For a tab with multiple panes, choose **Preview panes** to see a snapshot of
 each pane and open a terminal. Other terminals stacked in the same pane are
 listed below its preview.
-Swipe in the terminal to read its scrollback, then use **Back to live** to return to the running terminal. A two-finger drag also scrolls the available history. Full-screen programs that keep their own history use their own navigation keys. On phones, **Back to live** appears below the output while reading
-history. **Fit terminal width** changes how the grid is drawn on the phone
+Swipe vertically with one or two fingers. When a running program handles mouse
+input, con sends it wheel events. In a shell, the same gesture reads local
+history. The history scrollbar appears at the edge while you scroll. Drag it
+to move through the buffer, or choose **Back to live** to return to the running
+terminal. Programs that use keyboard navigation keep their own keys. **Fit terminal width** changes how the grid is drawn on the phone
 and keeps the desktop terminal size. Use **Select text** to copy visible output.
 On phones, open **•••** for both actions. The terminal uses bundled OpenMono
 Nerd. **Sessions → Mobile settings → Appearance** follows the device by default,
@@ -81,7 +84,7 @@ their explicit RGB colors in each mode.
 
 With host control access, open **Sessions → +**. Choose **New tab** for another terminal in the same desktop window, or **Split right** or **Split down** to divide the selected pane. Both screens show the new terminal. Browsing the session list leaves desktop focus in place.
 
-With control permission, tap the keyboard icon or the live terminal.
+With control permission, tap the keyboard icon or the live input line.
 The keyboard opens and con requests control in the same gesture. Type
 directly into the terminal. Tap the keyboard icon again to dismiss it. The sidebar icon opens Sessions. In wide landscape on iPad and on unfolded
 phones with two side-by-side segments, the same icon shows or hides the sidebar.

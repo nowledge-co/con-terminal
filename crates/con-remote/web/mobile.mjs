@@ -9,10 +9,10 @@ import { findSurface, readWorkspace, sessionTitle } from "./workspace.mjs";
 const ui = Object.fromEntries([
   "new-terminal", "create-sheet", "create-context", "create-status", "workspace", "setup", "retry-connection", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
   "masthead", "list-header", "terminal-header", "terminal-view", "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
-  "live-output", "history-rail", "terminal-buffer", "view-options", "view-options-list",
+  "live-output", "history-rail", "scrollback-thumb", "terminal-buffer", "view-options", "view-options-list",
   "compose-text", "show-terminal-keys",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
-  "screen-message", "terminal-canvas", "control-bar", "composer",
+  "screen-message", "screen-message-text", "startup-title", "startup-detail", "startup-progress", "terminal-canvas", "control-bar", "composer",
   "appearance", "editable-draft", "draft-editor", "write-draft", "insert-draft", "draft-return",
   "input", "toggle-keyboard", "terminal-return", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
@@ -152,7 +152,7 @@ function connection(state, text) {
 
 function screenMessage(text, { connectionHint = false } = {}) {
   ui["screen-message"].toggleAttribute("data-connection-hint", connectionHint);
-  ui["screen-message"].textContent = text;
+  if (ui["screen-message-text"].textContent !== text) ui["screen-message-text"].textContent = text;
   ui["screen-message"].hidden = !text;
 }
 
@@ -724,11 +724,85 @@ function closeSelection(restoreFocus = false) {
   if (restoreFocus) (ui["view-options"].hidden ? ui["select-text"] : ui["view-options"].firstElementChild).focus();
 }
 
+const scrollThumb = ui["scrollback-thumb"];
+const scrollTrack = scrollThumb.parentElement;
+let scrollThumbTimer;
+let scrollThumbDrag;
+
+function scrollbackEnd(current) {
+  return Math.max(0, Math.min(Math.ceil(current.historyHeight ?? 0), screen.scrollHeight - screen.clientHeight));
+}
+
+function updateScrollThumb(current) {
+  const end = current ? scrollbackEnd(current) : 0;
+  scrollThumb.hidden = !end;
+  if (!end) {
+    clearTimeout(scrollThumbTimer);
+    scrollThumb.removeAttribute("data-visible");
+    scrollThumbDrag = undefined;
+    return;
+  }
+  const track = scrollTrack.clientHeight;
+  if (!track) return;
+  const height = Math.min(track, Math.max(32, track * screen.clientHeight / (end + screen.clientHeight)));
+  const position = Math.min(1, screen.scrollTop / end);
+  scrollThumb.style.setProperty("--scroll-thumb-height", `${height}px`);
+  scrollThumb.style.setProperty("--scroll-thumb-y", `${(track - height) * position}px`);
+  scrollThumb.setAttribute("aria-valuemax", "100");
+  scrollThumb.setAttribute("aria-valuenow", String(Math.round(position * 100)));
+}
+
+function revealScrollThumb(current) {
+  updateScrollThumb(current);
+  if (scrollThumb.hidden || !scrollTrack.clientHeight) return;
+  scrollThumb.setAttribute("data-visible", "");
+  clearTimeout(scrollThumbTimer);
+  if (!scrollThumbDrag) {
+    scrollThumbTimer = setTimeout(() => scrollThumb.removeAttribute("data-visible"), 1000);
+  }
+}
+
+scrollThumb.addEventListener("pointerdown", event => {
+  if (!event.isPrimary || event.button !== 0 || !session) return;
+  const travel = scrollTrack.clientHeight - scrollThumb.offsetHeight;
+  if (travel <= 0) return;
+  event.preventDefault();
+  scrollThumb.setPointerCapture(event.pointerId);
+  scrollThumbDrag = {
+    pointer: event.pointerId, session, y: event.clientY, top: screen.scrollTop,
+    scale: scrollbackEnd(session) / travel,
+  };
+  revealScrollThumb(session);
+});
+scrollThumb.addEventListener("pointermove", event => {
+  const drag = scrollThumbDrag;
+  if (!drag || drag.session !== session || drag.pointer !== event.pointerId) return;
+  screen.scrollTop = Math.max(0, Math.min(scrollbackEnd(session), drag.top + (event.clientY - drag.y) * drag.scale));
+});
+scrollThumb.addEventListener("lostpointercapture", () => {
+  scrollThumbDrag = undefined;
+  if (session) revealScrollThumb(session);
+});
+scrollThumb.addEventListener("keydown", event => {
+  if (!session) return;
+  const end = scrollbackEnd(session);
+  const increments = {
+    ArrowUp: -session.rowHeight, ArrowDown: session.rowHeight,
+    PageUp: -screen.clientHeight, PageDown: screen.clientHeight,
+    Home: -end, End: end,
+  };
+  const increment = increments[event.key];
+  if (!Number.isFinite(increment)) return;
+  event.preventDefault();
+  screen.scrollTop = Math.max(0, Math.min(end, screen.scrollTop + increment));
+});
+
 function positionViewport(current, y) {
   const end = screen.scrollHeight - screen.clientHeight;
   screen.scrollTop = Math.max(0, Math.min(y, end));
   current.programmaticScroll = screen.scrollTop;
   ui["live-output"].hidden = current.followTail;
+  updateScrollThumb(current);
 }
 
 function synchronizeViewport(current, resized = false) {
@@ -747,6 +821,9 @@ function synchronizeViewport(current, resized = false) {
     current.historyHeight = history;
     current.rowHeight = rowHeight;
     current.viewportRows = range.rows;
+  }
+  if (geometryChanged || resized) {
+    screen.toggleAttribute("data-history-scroll", screen.scrollHeight > screen.clientHeight);
   }
   const cursor = current.renderer.cursorRow;
   if (current.followTail) {
@@ -768,6 +845,7 @@ function synchronizeViewport(current, resized = false) {
   }
   current.cursorRow = cursor;
   current.scrollRow = range.offset;
+  if (geometryChanged) updateScrollThumb(current);
 }
 
 function jumpToLive(current) {
@@ -779,28 +857,37 @@ function jumpToLive(current) {
   current.repaint?.();
 }
 
-let touchTap;
+let suppressTapUntil = 0;
 screen.addEventListener("click", event => {
   const current = session;
-  if (!current?.live || event.button !== 0 || !event.detail) return;
-  // WebKit can report a synthetic mouse click for a touchscreen tap.
-  const touch = event.pointerType === "touch" || (touchTap?.ended &&
-    performance.now() - touchTap.ended < 700 &&
-    Math.hypot(event.clientX - touchTap.x, event.clientY - touchTap.y) < 12);
-  touchTap = undefined;
+  if (!current?.live || event.button !== 0 || !event.detail ||
+      (performance.now() < suppressTapUntil && event.sourceCapabilities?.firesTouchEvents !== false)) return;
   if (current.canControl && current.followTail &&
-      ((touch && !ui.composer.hasAttribute("data-input-open")) ||
-        current.renderer?.isInputPoint(event.clientX, event.clientY))) {
+      current.renderer?.isInputPoint(event.clientX, event.clientY)) {
     openTerminalInput();
     return;
   }
   const position = current.renderer?.hitTest(event.clientX, event.clientY);
   if (current.controlled && position) enqueue({ kind: "tap", ...position });
 });
-function terminalScrollTarget(x, y) {
+function terminalScrollTarget(x, y, touch = false) {
   const current = session;
-  if (!current?.live || !current.canControl || !current.followTail || canvas.hidden) return;
-  const position = current.renderer?.hitTest(x, y);
+  if (!current?.live || !current.canControl || !current.followTail || canvas.hidden ||
+      !current.renderer?.mouseTracking) return;
+  if (touch) {
+    // Fingers can straddle a fitted grid or begin on the viewport padding.
+    // Clamp the wheel origin to a visible cell. A tap still needs an exact hit.
+    const bounds = canvas.getBoundingClientRect();
+    const viewport = screen.getBoundingClientRect();
+    const left = Math.max(bounds.left, viewport.left);
+    const right = Math.min(bounds.right, viewport.right);
+    const top = Math.max(bounds.top, viewport.top);
+    const bottom = Math.min(bounds.bottom, viewport.bottom);
+    if (right - left <= 1 || bottom - top <= 1) return;
+    x = Math.max(left, Math.min(x, right - 1));
+    y = Math.max(top, Math.min(y, bottom - 1));
+  }
+  const position = current.renderer.hitTest(x, y);
   if (position) return { current, position, remainder: 0 };
 }
 
@@ -836,54 +923,63 @@ screen.addEventListener("wheel", event => {
   sendTerminalScroll(target, event.deltaY * scale);
 }, { passive: false });
 
-let twoFingerPan;
-screen.addEventListener("touchstart", event => {
-  twoFingerPan = undefined;
-  const touches = event.touches;
-  touchTap = touches.length === 1 ? { x: touches[0].clientX, y: touches[0].clientY } : undefined;
-  if (touches.length !== 2 || !session?.renderer || canvas.hidden) return;
-  const first = touches[0], second = touches[1];
-  const y = (first.clientY + second.clientY) / 2;
-  const target = terminalScrollTarget((first.clientX + second.clientX) / 2, y);
-  if (!target && screen.scrollHeight <= screen.clientHeight) return;
-  twoFingerPan = {
-    y,
-    lastY: y,
-    target,
+let swipe;
+
+function touchGeometry(touches) {
+  const first = touches[0];
+  const second = touches[1] ?? first;
+  return {
+    x: (first.clientX + second.clientX) / 2,
+    y: (first.clientY + second.clientY) / 2,
     spread: Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY),
+  };
+}
+
+function suppressTouchTap() {
+  suppressTapUntil = performance.now() + 700;
+}
+
+screen.addEventListener("touchstart", event => {
+  swipe = undefined;
+  const count = event.touches.length;
+  if (count === 1) suppressTapUntil = 0;
+  else suppressTouchTap();
+  if (count < 1 || count > 2 || !session?.renderer || canvas.hidden) return;
+  const origin = touchGeometry(event.touches);
+  swipe = {
+    ...origin, count, lastY: origin.y, session, claimed: false,
+    target: terminalScrollTarget(origin.x, origin.y, true),
     scrollTop: screen.scrollTop,
-    claimed: false,
   };
 }, { passive: true });
 screen.addEventListener("touchmove", event => {
-  if (touchTap && Math.hypot(event.touches[0].clientX - touchTap.x,
-    event.touches[0].clientY - touchTap.y) >= 12) touchTap = undefined;
-  const pan = twoFingerPan;
-  if (!pan || event.touches.length !== 2) return;
-  const first = event.touches[0], second = event.touches[1];
-  const dy = (first.clientY + second.clientY) / 2 - pan.y;
+  const pan = swipe;
+  if (!pan || pan.session !== session || event.touches.length !== pan.count) return;
+  const point = touchGeometry(event.touches);
+  const dx = point.x - pan.x;
+  const dy = point.y - pan.y;
+  if (Math.hypot(dx, dy) >= 6) suppressTouchTap();
+  if (!event.cancelable || (!pan.target && screen.scrollHeight <= screen.clientHeight)) return;
   if (!pan.claimed) {
-    const spread = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
-    if (!event.cancelable || Math.abs(spread - pan.spread) > 12) {
-      twoFingerPan = undefined;
+    if (Math.abs(point.spread - pan.spread) > 14 + Math.abs(dy) * .65) {
+      swipe = undefined;
       return;
     }
-    if (Math.abs(dy) < 6) return;
+    if (Math.abs(dy) < 6 || Math.abs(dy) < Math.abs(dx)) return;
     pan.claimed = true;
   }
-  if (!event.cancelable) return;
   event.preventDefault();
-  if (pan.target) sendTerminalScroll(pan.target, pan.lastY - (pan.y + dy));
+  if (pan.target) sendTerminalScroll(pan.target, pan.lastY - point.y);
   else screen.scrollTop = pan.scrollTop - dy;
-  pan.lastY = pan.y + dy;
+  pan.lastY = point.y;
 }, { passive: false });
 screen.addEventListener("touchend", () => {
-  if (touchTap) touchTap.ended = performance.now();
-  twoFingerPan = undefined;
+  if (swipe?.claimed || swipe?.count === 2 || suppressTapUntil > performance.now()) suppressTouchTap();
+  swipe = undefined;
 }, { passive: true });
 screen.addEventListener("touchcancel", () => {
-  touchTap = undefined;
-  twoFingerPan = undefined;
+  suppressTouchTap();
+  swipe = undefined;
 }, { passive: true });
 screen.addEventListener("scroll", () => {
   const current = session;
@@ -891,7 +987,8 @@ screen.addEventListener("scroll", () => {
   if (!range?.rows || !current.rowHeight || canvas.hidden ||
       screen.scrollTop === current.programmaticScroll) return;
   current.programmaticScroll = undefined;
-  const liveStart = Math.min(current.historyHeight, screen.scrollHeight - screen.clientHeight);
+  revealScrollThumb(current);
+  const liveStart = scrollbackEnd(current);
   current.followTail = screen.scrollTop >= liveStart - 1;
   ui["live-output"].hidden = current.followTail;
   const maxRow = Math.max(0, range.total - range.rows);
@@ -918,7 +1015,8 @@ viewSize.observe(canvas);
 
 function clearSession() {
   wheelTarget = undefined;
-  twoFingerPan = undefined;
+  swipe = undefined;
+  suppressTapUntil = 0;
   closeSelection();
   ui["select-text"].hidden = true;
   clearImage();
@@ -937,6 +1035,8 @@ function clearSession() {
   session = undefined;
   canvas.hidden = true;
   screen.removeAttribute("data-tui-scroll");
+  screen.removeAttribute("data-history-scroll");
+  updateScrollThumb();
   canvas.width = canvas.height = 0;
   buffer.style.removeProperty("--canvas-height");
   buffer.style.removeProperty("--history-height");
@@ -1042,6 +1142,7 @@ async function follow(current) {
           current.canvasHeight = undefined;
           ui["live-output"].hidden = true;
           canvas.hidden = true;
+          updateScrollThumb();
           ui.fit.hidden = true;
           ui["select-text"].hidden = true;
         }
@@ -1178,10 +1279,19 @@ function showAccessGate() {
   connection("pair", "Sign-in required");
 }
 
+function startupState(state) {
+  const failed = state === "unavailable";
+  ui["startup-title"].textContent = failed ? "Desktop unavailable"
+    : state === "retry" ? "Waiting for desktop" : "Connecting to desktop";
+  ui["startup-detail"].hidden = !failed;
+  ui["startup-progress"].hidden = failed;
+  ui["retry-connection"].hidden = !failed;
+}
+
 async function refreshWorkspace({ retry = true } = {}) {
   if (showingInvitation) return;
   if (workspaceTask) return workspaceTask;
-  ui["retry-connection"].hidden = true;
+  startupState(retry ? "connecting" : "retry");
   workspaceTask = (async () => {
     try {
       const result = await readWorkspace({ signal: AbortSignal.timeout(12_000) });
@@ -1227,9 +1337,11 @@ async function refreshWorkspace({ retry = true } = {}) {
       else if (session.live) connection("live", "Connected");
     } catch {
       if (!session?.live) connection("retry", "Reconnecting");
-      if (retry) setTimeout(() => void refreshWorkspace({ retry: false }), 1500);
-      else if (ui.workspace.hidden && ui.setup.hidden) {
-        ui["retry-connection"].hidden = false;
+      if (retry) {
+        startupState("retry");
+        setTimeout(() => void refreshWorkspace({ retry: false }), 1500);
+      } else if (ui.workspace.hidden && ui.setup.hidden) {
+        startupState("unavailable");
         connection("retry", "Desktop unavailable");
       }
     }
