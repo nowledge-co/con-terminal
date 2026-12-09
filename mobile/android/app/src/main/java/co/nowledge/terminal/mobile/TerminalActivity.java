@@ -46,6 +46,8 @@ public final class TerminalActivity extends Activity {
         page = new WebView(this);
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(!dark);
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightNavigationBars(!dark);
         int background = Color.parseColor(dark ? "#15151A" : "#F3F2F5");
         frame.setBackgroundColor(background);
         page.setBackgroundColor(background);
@@ -71,7 +73,20 @@ public final class TerminalActivity extends Activity {
             }
             if (!webKeyboard) bottom = Math.max(bottom, ime.bottom);
             v.setPadding(bars.left, bars.top, bars.right, bottom);
-            return insets;
+
+            // The native frame owns top and side space. Keep sending inset
+            // updates to WebView, with those already applied edges zeroed.
+            int systemBars = WindowInsetsCompat.Type.systemBars();
+            int cutout = WindowInsetsCompat.Type.displayCutout();
+            int navigationBars = WindowInsetsCompat.Type.navigationBars();
+            int webBottom = legacySafeArea ? 0 : insets.getInsets(navigationBars).bottom;
+            int webCutout = legacySafeArea ? 0 : insets.getInsets(cutout).bottom;
+            WindowInsetsCompat.Builder webInsets = new WindowInsetsCompat.Builder(insets)
+                    .setInsets(systemBars, Insets.NONE)
+                    .setInsets(navigationBars, Insets.of(0, 0, 0, webBottom))
+                    .setInsets(cutout, Insets.of(0, 0, 0, webCutout));
+            if (!webKeyboard) webInsets.setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE);
+            return webInsets.build();
         });
         frame.addView(page);
         setContentView(frame);
