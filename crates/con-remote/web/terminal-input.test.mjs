@@ -129,3 +129,12 @@ test("one-shot Control flushes older text, modifies only the next key and does n
     { kind: "key", key: "Escape" },
   ]);
 });
+
+test("Return still sends once when a software keyboard has already inserted a newline", () => {
+  const f = fixture();
+  f.field.value = "status\n";
+  f.send("input", { inputType: "insertParagraph" });
+  f.tick();
+  assert.deepEqual(f.ops, [{ kind: "text", text: "status" }, { kind: "key", key: "Enter" }]);
+  assert.equal(f.field.value, "");
+});

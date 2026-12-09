@@ -100,6 +100,16 @@ export function bindTerminalInput(textarea, {
   });
   listen("input", event => {
     if (!event.isComposing && !composing) {
+      // Some software keyboards apply Return before delivering a usable event.
+      if (virtualKeys.get(event.inputType) === "Enter") {
+        const offset = (textarea.selectionStart ?? textarea.value.length) - 1;
+        if (textarea.value[offset] === "\n") {
+          textarea.value = textarea.value.slice(0, offset) + textarea.value.slice(offset + 1);
+        }
+        flushBeforeOperation();
+        emitKey({ kind: "key", key: "Enter" });
+        return;
+      }
       if (event.inputType !== "insertText") setControl(false);
       if (event.inputType === "insertText" && pending === null) {
         flush();

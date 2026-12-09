@@ -20,7 +20,6 @@
     <div class="brand">con</div>
     <button id="sessions-toggle" class="quiet-button session-switch" aria-label="Sessions" aria-expanded="false" aria-controls="session-list" hidden>
       <span class="icon sessions-icon" aria-hidden="true"></span>
-      <span class="sessions-label">Sessions</span>
     </button>
     <div id="connection" class="connection" data-state="connecting" role="status">Connecting</div>
   </header>
@@ -32,8 +31,8 @@
           <span class="icon refresh-icon" aria-hidden="true"></span>
         </button>
         <div class="view-tools session-tools" role="group" aria-label="Session actions">
-          <button id="return-terminal" class="quiet-button" type="button" hidden>
-            <span class="icon terminal-icon" aria-hidden="true"></span>Terminal
+          <button id="return-terminal" class="icon-button" type="button" aria-label="Return to terminal" title="Return to terminal" hidden>
+            <span class="icon terminal-icon" aria-hidden="true"></span>
           </button>
           <button id="new-terminal" class="icon-button" type="button" aria-label="New tab or pane" aria-haspopup="dialog" hidden><span class="icon new-terminal-icon" aria-hidden="true"></span></button>
           <button id="open-settings" class="icon-button" aria-label="Mobile settings" aria-haspopup="dialog">
@@ -55,6 +54,9 @@
             <button id="current-panes" class="icon-button" type="button" aria-label="Switch panes" aria-haspopup="dialog" hidden><span class="icon panes-icon" aria-hidden="true"></span></button>
             <button id="toggle-keyboard" class="icon-button" type="button" aria-controls="composer" aria-expanded="false" hidden>
               <span class="terminal-action-face"><span class="type-label">Type</span><span class="done-label">Done</span></span>
+            </button>
+            <button id="terminal-return" class="icon-button" type="button" aria-label="Send Return to terminal" title="Send Return to terminal" hidden>
+              <span class="return-key-face" aria-hidden="true">↵</span>
             </button>
             <details id="view-options" hidden>
               <summary aria-label="Terminal options"><span class="icon more-icon" aria-hidden="true"></span></summary>
@@ -108,7 +110,7 @@
             </div>
             <div class="compose-row">
               <button id="write-draft" class="quiet-button" type="button" aria-expanded="false" aria-controls="editable-draft"><span class="draft-mode-label">Draft</span><span class="icon terminal-icon" aria-hidden="true"></span></button>
-              <textarea id="input" aria-label="Terminal input" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Type in terminal"></textarea>
+              <textarea id="input" aria-label="Terminal input" enterkeyhint="enter" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Type in terminal"></textarea>
               <button id="choose-image" class="icon-button" type="button" aria-label="Attach image" hidden>
                 <span class="icon image-icon" aria-hidden="true"></span>
               </button>

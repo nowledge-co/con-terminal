@@ -4,6 +4,17 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.214` - 2026-12-09
+
+### Changed
+
+- **Mobile Sessions.** Wide iPad and unfolded phones can show or hide the Sessions sidebar with one icon. Long path titles show the directory name first, and the list uses quieter card surfaces and icon navigation. _(PR [#620](https://github.com/nowledge-co/con-terminal/pull/620) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Mobile terminal input.** Tap live output to open the keyboard and request control. A Return button next to Done sends the key without dismissing the keyboard. _(PR [#620](https://github.com/nowledge-co/con-terminal/pull/620) by [@wey-gu](https://github.com/wey-gu))_
+- **TestFlight distribution.** Retry Public Beta assignment when App Store Connect is still making a newly processed build available to the group. _(PR [#619](https://github.com/nowledge-co/con-terminal/pull/619) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.213` - 2026-12-08
 
 ### Fixed
