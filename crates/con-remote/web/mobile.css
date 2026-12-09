@@ -177,6 +177,10 @@ h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.025em; }
 .session-name, .session-path {
   display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
+body[data-phone-terminal] .single-surface .session-copy:not([title]) .session-name {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  white-space: normal; overflow-wrap: anywhere; line-height: 1.3;
+}
 .session-path { margin-block-start: 2px; color: var(--muted); font-size: 11px; font-weight: 450; line-height: 1.3; }
 
 .session-glyph { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: var(--muted); }
@@ -376,10 +380,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .image-meta small { color: var(--muted); font-size: 11px; }
 
 
-#toggle-keyboard { display: grid; width: auto; padding-inline: 8px; }
-#toggle-keyboard .done-label, #toggle-keyboard[aria-expanded="true"] .type-label { display: none; }
-#toggle-keyboard[aria-expanded="true"] .done-label { display: inline; }
-
 /* A single navigation bar on phones. Docked and tabletop layouts keep the
    terminal header inside its own pane. */
 body[data-phone-terminal] {
@@ -387,11 +387,6 @@ body[data-phone-terminal] {
   inset-inline: 0;
   top: var(--visible-input-top, 0px);
 }
-body[data-phone-terminal] #toggle-keyboard { display: grid; }
-body[data-phone-terminal] #toggle-keyboard[aria-expanded="true"] {
-  background: var(--selected);
-}
-body[data-phone-terminal] #toggle-keyboard[aria-expanded="true"] .icon { color: var(--accent); }
 body[data-phone-terminal] .composer:not([data-input-open]),
 body[data-phone-terminal] .control-bar:not(:has(> :not([hidden], .composer), [data-input-open])),
 body[data-phone-terminal] .terminal-actions:not(:has(
@@ -431,6 +426,8 @@ body[data-phone-terminal]:not(:has(.workspace[data-navigating])) .connection:is(
 }
 body[data-phone-terminal] .connection[data-state="retry"] { font-size: 11px; }
 body[data-phone-terminal] .workspace { padding: 0; }
+body[data-phone-terminal] .workspace[data-navigating] .terminal { visibility: hidden; }
+body[data-phone-terminal] .workspace[data-navigating] .session-list { inset-block-end: 0; }
 body[data-phone-terminal] .terminal {
   padding: 0;
   border-radius: 0;
@@ -705,14 +702,14 @@ body[data-phone-terminal] {
     grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px;
   }
   .workspace-tab:has(.open-pane-previews) .tab-label {
-    font-size: 23px; font-weight: 520; margin: 8px 7px;
+    font-size: 17px; font-weight: 600; margin: 6px 7px;
   }
   .open-pane-previews {
     grid-column: 2; grid-row: 1; display: flex; align-items: center;
     gap: 4px; min-height: 48px; padding: 0 7px; color: var(--ink); font-size: 12px;
   }
   .open-pane-previews::before {
-    content: ""; width: 39px; height: 39px;
+    content: ""; width: 30px; height: 30px;
     background: url("/assets/session-panes.webp") center / contain no-repeat;
   }
   .surface-stack {
@@ -735,14 +732,6 @@ body[data-phone-terminal] {
   }
   .session-tools #return-terminal .icon { width: 17px; height: 17px; }
   .terminal-header .view-tools { gap: 1px; }
-  .terminal-header .view-tools .icon-button { position: relative; isolation: isolate; }
-  .terminal-header .view-tools .icon-button::before {
-    content: ""; position: absolute; inset: 4px; z-index: -1;
-    border-radius: 50%; background: var(--paper); box-shadow: 0 1px 2px var(--contact);
-  }
-  .terminal-header .view-tools .icon-button:is([aria-expanded="true"], [aria-pressed="true"])::before {
-    background: var(--selected);
-  }
   .masthead .list-header .view-tools {
     position: fixed; z-index: 4; inset-inline-start: 50%; translate: -50% 0;
     bottom: max(12px, var(--safe-bottom)); padding: 4px 5px; gap: 2px;
@@ -895,7 +884,6 @@ body[data-phone-terminal] {
 body[data-phone-terminal] {
 
   .terminal-header .view-tools { gap: 1px; }
-  .terminal-header .view-tools > #toggle-keyboard::before { content: none; }
   #view-options summary .more-icon {
     width: 22px; height: 22px;
     color: var(--ink);
@@ -938,13 +926,6 @@ body[data-phone-terminal] {
     white-space: nowrap; border-radius: 22px; background: transparent;
     font: 550 13px/1.2 system-ui, sans-serif; letter-spacing: -.01em;
   }
-  #toggle-keyboard, #toggle-keyboard[aria-expanded="true"] {
-    width: auto; min-width: 44px; padding-inline: 6px;
-    color: var(--accent); font: 550 15px/1 system-ui; background: transparent;
-  }
-  #toggle-keyboard .done-label, #toggle-keyboard[aria-expanded="true"] .type-label { display: none; }
-  #toggle-keyboard[aria-expanded="true"] .done-label { display: inline; }
-  #toggle-keyboard:active { opacity: .68; }
   .heading .connection, .sessions-heading-group .connection {
     font-size: 11px; line-height: 1.3; font-weight: 450; margin: 0; color: var(--muted);
   }
@@ -1200,16 +1181,6 @@ body[data-docked-terminal] {
   .terminal-header #terminal-location { margin-block-start: 2px; font-size: 11px; line-height: 1.2; }
   .terminal-header .view-tools { background: transparent; gap: 0; }
   .terminal-header .icon-button, #view-options summary { width: 44px; height: 44px; color: var(--muted); }
-  #view-options summary, #current-panes, #sessions-toggle {
-    position: relative; isolation: isolate; background: transparent;
-  }
-  :is(#view-options summary, #current-panes, #sessions-toggle)::before {
-    content: ""; position: absolute; inset: 7px; z-index: -1; border-radius: 50%;
-    background: var(--paper); box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact);
-  }
-  #sessions-toggle[aria-expanded="true"]::before, #view-options[open] summary::before {
-    background: var(--selected);
-  }
   #view-options-list .icon-button { width: 100%; }
   #view-options summary .icon { width: 18px; height: 18px; }
   .heading .connection:is([data-state="ready"],[data-state="live"]) {
@@ -1358,14 +1329,10 @@ body[data-phone-terminal] .single-surface .session { grid-template-columns: 32px
   background: color-mix(in srgb, var(--paper) 82%, var(--tile-blue));
   color: var(--current-ink); box-shadow: var(--current-edge);
 }
-#terminal-return { width: 44px; height: 44px; position: relative; touch-action: manipulation; }
-.terminal-header .view-tools #terminal-return::before { content: none; }
-.return-key-face {
-  width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%;
-  background: var(--paper); box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact);
-  color: var(--ink); font: 600 18px/1 system-ui, sans-serif;
-}
-#terminal-return:active .return-key-face { background: var(--fill); }
+#terminal-return { touch-action: manipulation; }
+.return-mark { font: 570 17px/1 system-ui, sans-serif; }
+.keyboard-icon { --symbol: url("/assets/keyboard.svg"); }
+
 
 .setup .pair {
   background: linear-gradient(155deg, color-mix(in srgb, var(--tile-blue) 22%, var(--paper)), var(--paper) 48%);
@@ -1406,26 +1373,29 @@ body[data-phone-terminal] .terminal-actions:has(#draft-editor:focus-visible) {
   .pair :is(#pair-button,#pair-another,.access-reload) { border: 1px solid ButtonText; }
 }
 
-/* Keyboard controls share the toolbar’s 44px touch target. */
+/* Shared toolbar targets use the same circular face and glyph scale. */
+body:is([data-phone-terminal], [data-docked-terminal]) {
+  :is(#sessions-toggle, #refresh, #open-settings, #new-terminal, #return-terminal,
+      #current-panes, #toggle-keyboard, #terminal-return, #view-options > summary) {
+    display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px;
+    padding: 0; position: relative; isolation: isolate; border-radius: 50%;
+    background: transparent; box-shadow: none; color: var(--ink);
+    &::before {
+      content: ""; position: absolute; inset: 7px; z-index: -1; border-radius: inherit;
+      background: var(--paper); box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact);
+    }
+    .icon { width: 17px; height: 17px; color: inherit; }
+    &:active::before { background: var(--fill); }
+  }
+  :is(#sessions-toggle, #toggle-keyboard)[aria-expanded="true"]::before,
+  #view-options[open] summary::before { background: var(--selected); }
+  .session-tools :is(#return-terminal, #new-terminal, #open-settings)::before { box-shadow: none; }
+  .session-tools :is(#return-terminal, #new-terminal, #open-settings):active::before {
+    background: var(--fill);
+  }
+  .terminal-header button:focus-visible { outline: 2px solid var(--current-ink); outline-offset: -2px; }
+}
 body:is([data-phone-terminal], [data-docked-terminal]) .terminal-header {
-  #toggle-keyboard {
-    min-height: 44px; padding: 0 2px; background: transparent; color: var(--ink);
-    font: 530 13px/1.2 system-ui, sans-serif; letter-spacing: -.01em;
-  }
-  .terminal-action-face {
-    display: inline-flex; align-items: center; gap: 5px; padding: 0 10px;
-    height: 30px; border-radius: 15px; white-space: nowrap;
-    background: var(--paper); box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact);
-  }
-  .terminal-action-face::before {
-    content: ""; width: 15px; height: 15px; flex: none; background: var(--current-ink);
-    mask: url("/assets/keyboard.svg") center / contain no-repeat;
-  }
-  #toggle-keyboard[aria-expanded="true"] .terminal-action-face::before {
-    mask-image: url("/assets/check-circle-fill.svg");
-  }
-  button:active .terminal-action-face { background: var(--fill); }
-  button:focus-visible { outline: 2px solid var(--current-ink); outline-offset: -2px; }
   .heading .connection:is([data-state="connecting"], [data-state="retry"]) {
     display: flex; align-items: center; gap: 4px; font: 500 11px/1.35 system-ui, sans-serif;
   }
@@ -1437,9 +1407,6 @@ body:is([data-phone-terminal], [data-docked-terminal]) .terminal-header {
     width: 26px; height: 26px; border-radius: 8px;
     background: var(--fill); color: var(--current-ink);
   }
-}
-@media (max-width: 420px) {
-  body[data-phone-terminal] .terminal-header .terminal-action-face { padding-inline: 9px; }
 }
 
 @media (orientation: landscape) and (max-height: 539px) {
@@ -1472,7 +1439,7 @@ body[data-tablet-focus] {
   #sessions-toggle { display: flex; }
   .session-list { display: none; position: absolute; }
   .workspace[data-navigating] .session-list { display: block; }
-  .terminal-header { gap: 10px; }
+  .terminal-header { gap: 4px; }
   .terminal-actions:has(.composer[data-input-open]) {
     width: min(calc(100% - 12px), 720px);
     align-self: center;
@@ -1499,6 +1466,30 @@ body[data-docked-terminal] .terminal-actions:has(#draft-editor:focus-visible) {
 }
 @media (forced-colors: active) {
   body[data-docked-terminal] #draft-editor:focus-visible { outline: 2px solid Highlight; }
+}
+
+body:is([data-phone-terminal], [data-docked-terminal]) {
+  .terminal-actions:has(#editable-draft:not([hidden])) {
+    background: var(--paper); border-radius: 16px;
+  }
+  .terminal-actions:has(#draft-editor:focus-visible) {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 31%, var(--paper)), 0 1px 2px var(--contact);
+  }
+  .composer:has(#editable-draft:not([hidden])) #write-draft {
+    width: 44px; padding: 0; display: grid; place-items: center; color: var(--muted);
+  }
+  #write-draft[aria-expanded="true"] .draft-mode-label { display: none; }
+  #write-draft[aria-expanded="true"] .icon {
+    display: block; width: 17px; height: 17px;
+    --symbol: url("/assets/keyboard.svg");
+  }
+  .draft-actions #draft-return { border: 0; border-radius: 10px; }
+  .draft-actions #insert-draft:not([hidden]) {
+    background: var(--fill); color: var(--ink);
+  }
+}
+@media (forced-colors: active) {
+  #draft-editor:focus-visible { outline: 2px solid Highlight !important; }
 }
 
 /* Direct typing needs a focus target for the OS keyboard and IME. Only an

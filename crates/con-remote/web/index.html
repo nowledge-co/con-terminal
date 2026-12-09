@@ -52,11 +52,11 @@
           </div>
           <div class="view-tools">
             <button id="current-panes" class="icon-button" type="button" aria-label="Switch panes" aria-haspopup="dialog" hidden><span class="icon panes-icon" aria-hidden="true"></span></button>
-            <button id="toggle-keyboard" class="icon-button" type="button" aria-controls="composer" aria-expanded="false" hidden>
-              <span class="terminal-action-face"><span class="type-label">Type</span><span class="done-label">Done</span></span>
+            <button id="toggle-keyboard" class="icon-button" type="button" aria-label="Open keyboard" title="Open keyboard" aria-controls="composer" aria-expanded="false" hidden>
+              <span class="icon keyboard-icon" aria-hidden="true"></span>
             </button>
             <button id="terminal-return" class="icon-button" type="button" aria-label="Send Return to terminal" title="Send Return to terminal" hidden>
-              <span class="return-key-face" aria-hidden="true">↵</span>
+              <span class="return-mark" aria-hidden="true">↵</span>
             </button>
             <details id="view-options" hidden>
               <summary aria-label="Terminal options"><span class="icon more-icon" aria-hidden="true"></span></summary>
@@ -120,7 +120,7 @@
               <textarea id="draft-editor" rows="1" aria-label="Edit before inserting" placeholder="Type or dictate…" spellcheck="false"></textarea>
               <div class="draft-actions">
                 <button id="insert-draft" class="quiet-button" type="button" hidden aria-label="Insert into terminal">Insert</button>
-                <button id="draft-return" class="quiet-button" type="button" data-key="Enter" aria-label="Send Return to terminal">Return</button>
+                <button id="draft-return" class="quiet-button" type="button" data-key="Enter" aria-label="Send Return to terminal" title="Send Return to terminal"><span class="return-mark" aria-hidden="true">↵</span></button>
               </div>
             </div>
             <div id="image-preview" class="image-preview" hidden>
