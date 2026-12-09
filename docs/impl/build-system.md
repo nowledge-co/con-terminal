@@ -109,6 +109,14 @@ actionlint .github/workflows/release-*.yml
 
 See [the beta.148 incident](../../postmortem/2026-10-23-updater-draft-download.md).
 
+## Companion-only releases
+
+Use the Mobile companions workflow's manual Android or TestFlight dispatch for
+changes confined to the companion apps. Choose a build number above the last
+distributed build. This path skips desktop release builds. The terminal page,
+Ghostty WASM and remote-input protocol are served by the desktop host, so
+changes to those pieces ship in a desktop beta.
+
 ## macOS Release Handoff
 
 Dependency setup reuses the runner's installed CMake and logs its version.

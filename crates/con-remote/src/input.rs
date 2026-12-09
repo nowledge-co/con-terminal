@@ -110,6 +110,13 @@ pub enum Input {
         columns: u16,
         rows: u16,
     },
+    Scroll {
+        column: u16,
+        row: u16,
+        columns: u16,
+        rows: u16,
+        lines: i8,
+    },
     Attachment(Uuid),
 }
 
@@ -132,6 +139,13 @@ enum WireInput {
         row: u16,
         columns: u16,
         rows: u16,
+    },
+    Scroll {
+        column: u16,
+        row: u16,
+        columns: u16,
+        rows: u16,
+        lines: i8,
     },
     Attachment {
         upload_id: String,
@@ -175,6 +189,26 @@ impl Input {
                 columns,
                 rows,
             },
+            WireInput::Scroll {
+                column,
+                row,
+                columns,
+                rows,
+                lines,
+            } if column < columns
+                && row < rows
+                && columns <= 1024
+                && rows <= 1024
+                && (1..=8).contains(&lines.unsigned_abs()) =>
+            {
+                Self::Scroll {
+                    column,
+                    row,
+                    columns,
+                    rows,
+                    lines,
+                }
+            }
             WireInput::Attachment { upload_id } if upload_id.len() == 36 => {
                 Self::Attachment(Uuid::parse_str(&upload_id).ok()?)
             }
@@ -222,6 +256,22 @@ impl InputCommand {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wheel_input_bounds_the_delta_and_grid() {
+        for (lines, column, accepted) in [
+            (-8, 1, true),
+            (8, 1, true),
+            (0, 1, false),
+            (9, 1, false),
+            (1, 80, false),
+        ] {
+            let wire = format!(
+                r#"{{"kind":"scroll","column":{column},"row":0,"columns":80,"rows":24,"lines":{lines}}}"#
+            );
+            assert_eq!(Input::parse(wire.as_bytes()).is_some(), accepted);
+        }
+    }
 
     #[test]
     fn typed_input_keeps_text_paste_and_keys_distinct() {

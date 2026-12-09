@@ -418,6 +418,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     get sequence() { return stream.sequence; },
     get background() { return background; },
     get cursorRow() { return cursorRow; },
+    get mouseTracking() { return Boolean(hitGrid); },
     accept: frame => {
       if (disposed) throw new Error("Terminal mirror has been disposed");
       return stream.accept(frame);

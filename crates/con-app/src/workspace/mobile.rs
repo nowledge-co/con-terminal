@@ -248,6 +248,13 @@ impl con_remote::http::SurfaceInput for NativeControl {
                 columns,
                 rows,
             } => self.0.tap(column, row, columns, rows),
+            Input::Scroll {
+                column,
+                row,
+                columns,
+                rows,
+                lines,
+            } => self.0.scroll(column, row, columns, rows, lines),
             Input::Attachment(_) => return Err(con_remote::http::SurfaceWriteError::Rejected),
         }
         .map_err(native_input_error)
@@ -960,6 +967,13 @@ impl con_remote::http::SurfaceInput for PortableControl {
                 columns,
                 rows,
             } => self.0.tap(column, row, columns, rows),
+            Input::Scroll {
+                column,
+                row,
+                columns,
+                rows,
+                lines,
+            } => self.0.scroll(column, row, columns, rows, lines),
             Input::Attachment(_) => return Err(con_remote::http::SurfaceWriteError::Rejected),
         }
         .map_err(input_error)

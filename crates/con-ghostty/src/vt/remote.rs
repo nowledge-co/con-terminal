@@ -223,6 +223,28 @@ impl RemoteVtInput {
         columns: u16,
         rows: u16,
     ) -> Result<(), RemoteVtInputError> {
+        self.mouse_at(column, row, columns, rows, None)
+    }
+
+    pub fn scroll(
+        &self,
+        column: u16,
+        row: u16,
+        columns: u16,
+        rows: u16,
+        lines: i8,
+    ) -> Result<(), RemoteVtInputError> {
+        self.mouse_at(column, row, columns, rows, Some(lines))
+    }
+
+    fn mouse_at(
+        &self,
+        column: u16,
+        row: u16,
+        columns: u16,
+        rows: u16,
+        lines: Option<i8>,
+    ) -> Result<(), RemoteVtInputError> {
         self.write(|parser| {
             use super::{
                 GhosttyMouseEncoderSize, GhosttyTerminalData, MouseEncoderState, VtMouseAction,
@@ -260,7 +282,11 @@ impl RemoteVtInput {
             );
             let event = VtMouseEvent {
                 action: VtMouseAction::Press,
-                button: Some(VtMouseButton::Left),
+                button: Some(match lines {
+                    Some(count) if count < 0 => VtMouseButton::Button4,
+                    Some(_) => VtMouseButton::Button5,
+                    None => VtMouseButton::Left,
+                }),
                 modifiers: VtMouseModifiers::default(),
                 surface_x_px: (f32::from(column) + 0.5) * cell_width as f32,
                 surface_y_px: (f32::from(row) + 0.5) * cell_height as f32,
@@ -274,17 +300,26 @@ impl RemoteVtInput {
             let press = encoder
                 .encode(event, &mut press, &mut press_overflow)
                 .map_err(|_| RemoteVtInputError::WriteFailed)?;
-            let release = encoder
-                .encode(
-                    VtMouseEvent {
-                        action: VtMouseAction::Release,
-                        ..event
-                    },
-                    &mut release,
-                    &mut release_overflow,
-                )
-                .map_err(|_| RemoteVtInputError::WriteFailed)?;
             if press.is_empty() {
+                return Ok(());
+            }
+            let bytes = if let Some(lines) = lines {
+                // Wheel buttons report a press for each notch, with no release.
+                press.repeat(usize::from(lines.unsigned_abs().min(8)))
+            } else {
+                let release = encoder
+                    .encode(
+                        VtMouseEvent {
+                            action: VtMouseAction::Release,
+                            ..event
+                        },
+                        &mut release,
+                        &mut release_overflow,
+                    )
+                    .map_err(|_| RemoteVtInputError::WriteFailed)?;
+                [press, release].concat()
+            };
+            if bytes.is_empty() {
                 return Ok(());
             }
 
@@ -293,9 +328,7 @@ impl RemoteVtInput {
             };
             let order = state.write_order.clone();
             let _position = order.lock();
-            // Both reports were encoded under one mode snapshot. Submit one
-            // write so a dropped connection cannot leave a pressed button.
-            let bytes = [press, release].concat();
+            // Submit one ordered write for the complete click or wheel batch.
             drop(encoder);
             drop(inner);
             write(&bytes, PtyWriteClass::Regular).map_err(|_| RemoteVtInputError::WriteFailed)
@@ -466,6 +499,13 @@ mod tests {
                     columns,
                     rows,
                 } => self.0.tap(column, row, columns, rows),
+                Input::Scroll {
+                    column,
+                    row,
+                    columns,
+                    rows,
+                    lines,
+                } => self.0.scroll(column, row, columns, rows, lines),
                 _ => return Err(SurfaceWriteError::Rejected),
             };
             result.map_err(|error| match error {
