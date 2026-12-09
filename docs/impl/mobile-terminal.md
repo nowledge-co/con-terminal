@@ -134,8 +134,10 @@ pings while idle and closes on revocation. The loopback HTTP output route
 remains available to integration tests. Cloudflare Tunnel can buffer plain
 HTTP streaming responses, so the browser uses WebSocket for live output.
 The browser closes its socket when the page goes into the background or
-the back/forward cache. It retains the last applied cursor across
-connections and validates each record before
+the back/forward cache. It retains the painted canvas, Ghostty instance and
+last applied cursor across connections. A network-online event interrupts retry
+backoff without restarting an active socket. iOS tries one reload if the OS
+terminates the WebKit content process. The browser validates each record before
 passing it to libghostty. An interrupted record never advances that
 cursor. The origin bounds concurrent streams and replay batches, honors
 response backpressure, checks the view grant before each record, and wakes
@@ -202,8 +204,13 @@ Access redirects an expired login, the browser hides the terminal and provides a
 sign-in action on the original site. Unsent text is available to copy before
 leaving the page.
 
-The terminal preloads the bundled OpenMono Nerd regular face in parallel with
-terminal startup. It uses a system monospace fallback if the font cannot load.
+The page starts the terminal modules and OpenMono Nerd load in parallel.
+Ghostty instantiates and replays the checkpoint while the font loads. The first
+visible frame waits for a font result. On failure, terminal text uses the
+monospace fallback. Program marks use a stable terminal icon until OpenMono is
+available, including when it fails to load. The browser can revalidate the font
+by content hash without downloading its body again. Device and terminal data
+continue to use no-store.
 The native iOS and Android packages include the OpenMono WOFF2 and terminal
 artwork. Android serves package assets for the paired origin's visual resource
 requests. iOS advertises its bundled visuals to compatible desktop hosts. WebKit uses
@@ -224,9 +231,10 @@ terminal using a desktop theme such as Flexoki Light keeps that theme even on
 a dark phone.
 
 The browser compiles the Ghostty WASM module once per page. Each live terminal
-mirror gets its own instance and parser state. The Canvas renderer draws each
-grapheme from Ghostty's cell data at its reported column, reusing the assigned
-Canvas font and color within each paint. With DEC mode 2027 enabled, a joined emoji is one glyph
+mirror gets its own instance and parser state. Canvas redraws Ghostty's dirty
+rows and uses the packed scalar for single-codepoint cells. It asks Ghostty for
+UTF-8 when a cell contains a grapheme cluster. Each glyph keeps its reported
+column, and paint reuses the assigned Canvas font and color. With DEC mode 2027 enabled, a joined emoji is one glyph
 draw spanning the native cell width. When that mode is off, the browser
 preserves the separate cells and their positions.
 

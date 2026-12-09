@@ -289,6 +289,9 @@ function surfaceGlyph(surface) {
   if (icon?.glyph && /^[\uE000-\uF8FF]$/u.test(icon.glyph)) {
     symbol.className = "program-glyph";
     symbol.textContent = icon.glyph;
+    const placeholder = document.createElement("span");
+    placeholder.className = "icon terminal-icon program-glyph-placeholder";
+    glyph.append(placeholder);
   } else {
     symbol.className = "icon terminal-icon";
     if (/^[a-z][a-z0-9-]*\.svg$/.test(icon?.asset ?? "")) {
@@ -860,7 +863,10 @@ const viewSize = new ResizeObserver(entries => {
     screenContentWidth = width;
     if (tabletFit() && screen.hasAttribute("data-fit")) session?.repaint?.();
   }
-  if (session?.renderer) synchronizeViewport(session, true);
+  if (session?.renderer) {
+    synchronizeViewport(session, true);
+    if (ui.input.hasAttribute("data-composing")) positionInput(session);
+  }
 });
 viewSize.observe(screen);
 viewSize.observe(canvas);
@@ -912,31 +918,42 @@ function wasmModule() {
 const terminalFallback = '"Menlo", "Consolas", "PingFang SC", ui-monospace, monospace';
 // OpenMono's 600/1000 advance occupies exactly one eight-pixel cell.
 const terminalFont = `13.333333px "OpenMono Nerd", ${terminalFallback}`;
-const terminalFontLoad = localAssets
+let terminalFontLoaded;
+const terminalFontLoad = (localAssets
   ? (globalThis.conLocalTerminalFont ?? Promise.resolve(false))
-  : document.fonts.load(terminalFont).then(faces => faces.length > 0, () => false);
+  : document.fonts.load(terminalFont).then(faces => faces.length > 0))
+  .catch(() => false)
+  .then(loaded => {
+    terminalFontLoaded = loaded;
+    document.documentElement.toggleAttribute("data-terminal-font-ready", loaded);
+    session?.repaint?.();
+    return loaded;
+  });
 const resolvedTerminalFont = (loaded, size) =>
   `${size}px ${loaded ? '"OpenMono Nerd", ' : ""}${terminalFallback}`;
 
 async function follow(current) {
   const { signal } = current.abort;
   function schedulePaint(mirror) {
-    if (current.paint) return;
+    // Decode the checkpoint and replay independently of the font. Only the
+    // first visible frame waits for the final typeface.
+    if (current.paint || !mirror || !current.caughtUp || terminalFontLoaded === undefined) return;
     current.paint = requestAnimationFrame(() => {
       current.paint = 0;
       if (signal.aborted || current.renderer !== mirror) return;
       mirror.paint(terminalTheme());
-      screen.style.backgroundColor = mirror.background;
       if (terminalBackground !== mirror.background) {
-        terminalBackground = mirror.background;
-        updateAppearance();
+        screen.style.backgroundColor = terminalBackground = mirror.background;
+        if (ui.appearance.value === "terminal") updateAppearance();
       }
-      canvas.hidden = false;
-      ui.fit.hidden = false;
-      ui["select-text"].hidden = false;
-      screenMessage("");
+      if (canvas.hidden) {
+        canvas.hidden = false;
+        ui.fit.hidden = false;
+        ui["select-text"].hidden = false;
+        screenMessage("");
+      }
       synchronizeViewport(current);
-      if (document.activeElement === ui.input) positionInput(current);
+      if (ui.input.hasAttribute("data-composing")) positionInput(current);
       if (current.caughtUp && !current.live) {
         current.live = true;
         setControl(current.canControl, current.controlled);
@@ -946,12 +963,12 @@ async function follow(current) {
     });
   }
   const output = new TerminalOutput(current.id, async () => {
-    const [module, fontLoaded] = await Promise.all([wasmModule(), terminalFontLoad]);
+    const module = await wasmModule();
     if (signal.aborted) throw new Error("Terminal closed");
     const mirror = await openCanvasTerminal(module, canvas, {
       cellWidth: 8, cellHeight: 17, baseline: 13, pixelRatio: devicePixelRatio,
       displayWidth: () => tabletFit() && screen.hasAttribute("data-fit") ? screenContentWidth : undefined,
-      font: resolvedTerminalFont(fontLoaded, 13.333333),
+      font: terminalFont,
     });
     if (signal.aborted) {
       mirror.dispose();
@@ -1143,12 +1160,12 @@ async function refreshWorkspace({ retry = true } = {}) {
       const changed = JSON.stringify(snapshot) !== JSON.stringify(result.workspace);
       const wasClosed = ui.workspace.hidden;
       snapshot = result.workspace;
-      ui.setup.hidden = true;
-      ui.workspace.hidden = false;
-      layoutTerminalHeader();
-      ui["sessions-toggle"].hidden = false;
-      showSurface(findSurface(snapshot, selectedId));
       if (changed || wasClosed) {
+        ui.setup.hidden = true;
+        ui.workspace.hidden = false;
+        layoutTerminalHeader();
+        ui["sessions-toggle"].hidden = false;
+        showSurface(findSurface(snapshot, selectedId));
         ui["pane-switcher"].close();
         drawTree();
       }

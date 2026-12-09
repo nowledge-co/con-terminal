@@ -241,7 +241,10 @@ export async function followVisibleOutput({
   let wake;
   let delay = 200;
   const change = () => {
-    if (!visible() || signal.aborted) attempt?.abort();
+    if (!visible() || signal.aborted) {
+      delay = 200;
+      attempt?.abort();
+    }
     wake?.();
   };
   const hide = () => { inPageCache = true; change(); };
@@ -249,6 +252,7 @@ export async function followVisibleOutput({
   visibility.addEventListener("visibilitychange", change, { signal: events.signal });
   page.addEventListener("pagehide", hide, { signal: events.signal });
   page.addEventListener("pageshow", show, { signal: events.signal });
+  page.addEventListener("online", () => { delay = 200; }, { signal: events.signal });
   signal.addEventListener("abort", change, { signal: events.signal });
   try {
     while (!signal.aborted) {
@@ -267,20 +271,22 @@ export async function followVisibleOutput({
           delay = Math.min(delay * 2, 5000);
         }
       }
-      if (!attempt.signal.aborted) await reconnectDelay(delay, attempt.signal);
+      if (!attempt.signal.aborted) await reconnectDelay(delay, attempt.signal, page);
     }
   } finally {
     events.abort();
   }
 }
 
-function reconnectDelay(delay, signal) {
+function reconnectDelay(delay, signal, page) {
   return new Promise(resolve => {
     const timer = setTimeout(settle, delay);
     signal.addEventListener("abort", settle, { once: true });
+    page.addEventListener("online", settle, { once: true });
     function settle() {
       clearTimeout(timer);
       signal.removeEventListener("abort", settle);
+      page.removeEventListener("online", settle);
       resolve();
     }
   });

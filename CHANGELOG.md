@@ -4,6 +4,17 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.216` - 2026-12-09
+
+### Changed
+
+- **Mobile terminal.** Start restoring the Ghostty terminal while fonts load, and reduce the work needed to redraw active terminal programs. _(PR [#623](https://github.com/nowledge-co/con-terminal/pull/623) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile Settings.** Appearance, keyboard and device settings have clearer grouping, consistent controls and a layout that adapts to narrow screens. _(PR [#623](https://github.com/nowledge-co/con-terminal/pull/623) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Mobile fonts and reconnection.** Program icons stay stable while OpenMono loads. Returning to a terminal keeps the last frame visible while it catches up, and network recovery skips the retry delay. On iOS, con retries once if the system stops the web renderer. _(PR [#623](https://github.com/nowledge-co/con-terminal/pull/623) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.215` - 2026-12-09
 
 ### Changed

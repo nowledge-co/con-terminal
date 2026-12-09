@@ -802,7 +802,17 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
         .error_for_status()
         .unwrap();
     assert_eq!(font.headers()[header::CONTENT_TYPE], "font/woff2");
+    assert_eq!(font.headers()[header::CACHE_CONTROL], "private, no-cache");
+    let font_etag = font.headers()[header::ETAG].clone();
     assert!(font.bytes().await.unwrap().starts_with(b"wOF2"));
+    let cached_font = client
+        .get(format!("{page}assets/openmono-nerd.woff2"))
+        .header(header::IF_NONE_MATCH, font_etag)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(cached_font.status(), StatusCode::NOT_MODIFIED);
+    assert!(cached_font.bytes().await.unwrap().is_empty());
     let manifest = client
         .get(format!("{page}assets/mobile.webmanifest"))
         .send()

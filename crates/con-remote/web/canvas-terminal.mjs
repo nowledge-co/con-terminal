@@ -117,6 +117,15 @@ export async function openCanvasTerminal(module, canvas, metrics) {
   const hasFlag = (style, name) => (style & (1 << flags[name].lsb)) !== 0;
   const rawLayout = types.GhosttyCellsView.fields;
   const cellLayout = types.GhosttyCell;
+  const contentTag = cellLayout.bits.content_tag;
+  const tagMask = (1 << contentTag.width) - 1;
+  const content = cellLayout.bits.content;
+  const codepoint = content.arms.CODEPOINT.bits.codepoint;
+  // The exported packed cell puts the content and tag in its low word.
+  const codepointShift = content.lsb + codepoint.lsb;
+  const codepointMask = (1 << codepoint.width) - 1;
+  const contentTags = types.GhosttyCellContentTag.values;
+  const tag = low => (low >>> contentTag.lsb) & tagMask;
   const wide = cellLayout.bits.wide;
   const { WIDE, SPACER_HEAD, SPACER_TAIL } = types.GhosttyCellWide.values;
   const wideShift = BigInt(wide.lsb);
@@ -135,7 +144,14 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     check(api.ghostty_render_state_row_cells_get(cells, cellKinds.STYLE, scratch));
     return view().getUint16(scratch + styleLayout.fields.flags.offset, true);
   }
-  function cellText() {
+  function cellText(low, kind) {
+    // Ghostty already exports the packed scalar in the row. Reserve the
+    // UTF-8 round trip for cells containing an actual grapheme cluster.
+    if (kind === contentTags.CODEPOINT) {
+      const scalar = (low >>> codepointShift) & codepointMask;
+      return scalar ? String.fromCodePoint(scalar) : "";
+    }
+    if (kind !== contentTags.CODEPOINT_GRAPHEME) return "";
     view().setUint32(scratch + textLayout.fields.ptr.offset, text, true);
     view().setUint32(scratch + textLayout.fields.cap.offset, textSize, true);
     const rc = api.ghostty_render_state_row_cells_get(cells, cellKinds.GRAPHEMES_UTF8, scratch);
@@ -275,16 +291,19 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       };
       for (let col = 0; col < Math.min(cols, count); col++) {
         // Bulk cell access lets empty default cells skip per-cell WASM calls.
-        const raw = view().getBigUint64(ptr + col * cellLayout.size, true);
-        if (raw === 0n) continue;
+        const cell = ptr + col * cellLayout.size;
+        const memory = view();
+        const low = memory.getUint32(cell, true);
+        if (low === 0 && memory.getUint32(cell + 4, true) === 0) continue;
         const x = col * cellWidth;
         const style = cellStyle(col);
         const has = name => hasFlag(style, name);
         // Read both indices before another Ghostty call reuses scratch.
         const inkIndex = theme ? paletteIndex("fg_color") : -1;
         let paperIndex = theme ? paletteIndex("bg_color") : -1;
-        if (theme && Number(raw & 3n) === types.GhosttyCellContentTag.values.BG_COLOR_PALETTE) {
-          paperIndex = Number((raw >> BigInt(cellLayout.bits.content.lsb)) & 255n);
+        const kind = tag(low);
+        if (theme && kind === contentTags.BG_COLOR_PALETTE) {
+          paperIndex = (low >>> content.lsb) & 255;
         }
         let ink = theme?.ansi[inkIndex] ?? color(cellKinds.FG_COLOR, fg);
         let paper = theme?.ansi[paperIndex] ?? color(cellKinds.BG_COLOR, bg);
@@ -294,8 +313,8 @@ export async function openCanvasTerminal(module, canvas, metrics) {
           context.fillRect(x, y, cellWidth, cellHeight);
         }
         if (has("invisible")) continue;
-        const value = cellText();
-        if (!value) continue;
+        const value = cellText(low, kind);
+        if (!value || value === " ") continue;
         const fontIndex = (has("italic") ? 2 : 0) + (has("bold") ? 1 : 0);
         glyphs.push([x, value, ink, fontIndex]);
       }
@@ -355,7 +374,8 @@ export async function openCanvasTerminal(module, canvas, metrics) {
         const raw = view().getBigUint64(ptr + col * cellLayout.size, true);
         const width = Number((raw >> wideShift) & wideMask);
         if (width === SPACER_HEAD || width === SPACER_TAIL) continue;
-        const value = raw && !hasFlag(cellStyle(col), "invisible") ? cellText() : "";
+        const low = view().getUint32(ptr + col * cellLayout.size, true);
+        const value = low && !hasFlag(cellStyle(col), "invisible") ? cellText(low, tag(low)) : "";
         line += value || (width === WIDE ? "  " : " ");
       }
       if (!wraps) {

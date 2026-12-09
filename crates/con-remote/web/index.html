@@ -12,6 +12,14 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png">
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <link rel="stylesheet" href="/assets/mobile.css">
+  <link rel="modulepreload" href="/assets/canvas-terminal.mjs">
+  <link rel="modulepreload" href="/assets/terminal-output.mjs">
+  <link rel="modulepreload" href="/assets/records.mjs">
+  <link rel="modulepreload" href="/assets/terminal-control.mjs">
+  <link rel="modulepreload" href="/assets/input-queue.mjs">
+  <link rel="modulepreload" href="/assets/terminal-input.mjs">
+  <link rel="modulepreload" href="/assets/notifications.mjs">
+  <link rel="modulepreload" href="/assets/workspace.mjs">
   <script type="module" src="/assets/mobile.mjs"></script>
   <link rel="preload" href="/assets/openmono-nerd.woff2" as="font" type="font/woff2" crossorigin>
 </head>
@@ -173,34 +181,54 @@
     <header class="settings-heading">
       <h2 id="settings-heading" tabindex="-1" autofocus>Settings</h2>
       <form method="dialog">
-        <button class="quiet-button settings-done" aria-label="Done, close settings">Done</button>
+        <button class="icon-button settings-dismiss" aria-label="Close settings">
+          <span class="icon remove-icon" aria-hidden="true"></span>
+        </button>
       </form>
     </header>
     <div class="preference-group">
-      <label class="settings-row" for="appearance">
-        <span class="setting-name">Appearance</span>
-        <select id="appearance">
-          <option value="system">Device</option>
-          <option value="terminal">Desktop terminal</option>
-          <option value="light">Paper Light</option>
-          <option value="dark">Flexoki Dark</option>
-        </select>
-      </label>
-      <label class="settings-row" for="keyboard-visibility">
-        <span class="setting-name">Terminal keys<small>Esc, Ctrl and arrows</small></span>
-        <select id="keyboard-visibility">
-          <option value="typing">On demand</option>
-          <option value="always">While typing</option>
-        </select>
-      </label>
-      <a id="ios-desktops" class="quiet-button" href="con-mobile://desktops" hidden>Switch desktop</a>
-      <section id="notifications" class="notification-setting settings-row" aria-labelledby="notifications-label" hidden>
-        <div>
-          <h3 id="notifications-label">Notifications</h3>
+      <div class="settings-row">
+        <span class="setting-symbol"><span class="icon setting-appearance" aria-hidden="true"></span></span>
+        <label class="setting-name" for="appearance">Appearance</label>
+        <span class="setting-picker">
+          <select id="appearance">
+            <option value="system">Device</option>
+            <option value="terminal">Desktop terminal</option>
+            <option value="light">Paper Light</option>
+            <option value="dark">Flexoki Dark</option>
+          </select>
+          <span class="icon setting-caret" aria-hidden="true"></span>
+        </span>
+      </div>
+      <div class="settings-row">
+        <span class="setting-symbol"><span class="icon keyboard-icon" aria-hidden="true"></span></span>
+        <div class="setting-copy">
+          <label class="setting-name" for="keyboard-visibility">Terminal keys</label>
+          <p id="terminal-keys-detail">Esc, Ctrl and arrows</p>
+        </div>
+        <span class="setting-picker">
+          <select id="keyboard-visibility" aria-describedby="terminal-keys-detail">
+            <option value="typing">On demand</option>
+            <option value="always">While typing</option>
+          </select>
+          <span class="icon setting-caret" aria-hidden="true"></span>
+        </span>
+      </div>
+    </div>
+    <div class="preference-group settings-device">
+      <section id="notifications" class="settings-row" aria-labelledby="notifications-label" hidden>
+        <span class="setting-symbol"><span class="icon setting-activity" aria-hidden="true"></span></span>
+        <div class="setting-copy">
+          <h3 id="notifications-label" class="setting-name">Notifications</h3>
           <p id="notifications-detail" role="status"></p>
         </div>
         <button id="notifications-toggle" class="quiet-button" type="button" aria-describedby="notifications-detail" hidden>Turn on</button>
       </section>
+      <a id="ios-desktops" class="settings-row settings-link" href="con-mobile://desktops" hidden>
+        <span class="setting-symbol"><span class="icon setting-desktops" aria-hidden="true"></span></span>
+        <span class="setting-name">Switch desktop</span>
+        <span class="icon setting-caret" aria-hidden="true"></span>
+      </a>
     </div>
   </dialog>
   <div id="startup">

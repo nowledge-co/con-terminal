@@ -24,6 +24,7 @@ struct TerminalScreen: View {
             } else {
                 ZStack {
                     TerminalWebView(url: url, close: close, requestAlerts: requestAlerts,
+                                    restoring: { loading = true },
                                     committed: { loading = false },
                                     failed: { failed = true }).id(attempt)
                         .ignoresSafeArea(.container)
@@ -50,6 +51,7 @@ private struct TerminalWebView: UIViewRepresentable {
     let url: URL
     let close: () -> Void
     let requestAlerts: (URL) -> Void
+    let restoring: () -> Void
     let committed: () -> Void
     let failed: () -> Void
 
@@ -77,6 +79,8 @@ private struct TerminalWebView: UIViewRepresentable {
 
     final class Delegate: NSObject, WKNavigationDelegate {
         let screen: TerminalWebView
+        private var attemptedProcessRecovery = false
+
         init(_ screen: TerminalWebView) { self.screen = screen }
 
         @objc func swiped(_ gesture: UIScreenEdgePanGestureRecognizer) {
@@ -117,6 +121,15 @@ private struct TerminalWebView: UIViewRepresentable {
             if (error as NSError).code != NSURLErrorCancelled { screen.failed() }
         }
 
-        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { screen.failed() }
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            // A surviving WebView resumes through the page lifecycle. Reload
+            // once only when the system has actually reclaimed its renderer.
+            guard !attemptedProcessRecovery, webView.reload() != nil else {
+                screen.failed()
+                return
+            }
+            attemptedProcessRecovery = true
+            screen.restoring()
+        }
     }
 }
