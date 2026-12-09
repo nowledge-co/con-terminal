@@ -31,3 +31,17 @@ export function findSurface(workspace, selectedId = null) {
   }
   return null;
 }
+
+/** A path title leads with the directory name and keeps its context separately. */
+export function sessionTitle(title, fallback = "Terminal") {
+  if (!title) return { name: fallback };
+  if (!/^(?:\/|~\/|[a-z]:[\\/]|\\\\)/i.test(title)) return { name: title };
+  const parts = title.replaceAll("\\", "/").split("/").filter(Boolean);
+  const name = parts.at(-1);
+  if (!name || name === "~" || /^[a-z]:$/i.test(name)) return { name: title };
+  const parents = parts.slice(0, -1);
+  const location = parents.length > 2
+    ? `…/${parents.slice(-2).join("/")}`
+    : (title.startsWith("/") ? "/" : title.startsWith("\\\\") ? "//" : "") + parents.join("/");
+  return { name, location, path: title };
+}

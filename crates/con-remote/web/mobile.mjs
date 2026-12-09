@@ -4,7 +4,7 @@ import { bindTerminalInput } from "./terminal-input.mjs";
 import { TerminalOutput, followVisibleOutput } from "./terminal-output.mjs";
 import { bindNotifications } from "./notifications.mjs";
 import { CHECKPOINT, VIEWPORT_CHECKPOINT, decodeRecord, readRecords } from "./records.mjs";
-import { findSurface, readWorkspace } from "./workspace.mjs";
+import { findSurface, readWorkspace, sessionTitle } from "./workspace.mjs";
 
 const ui = Object.fromEntries([
   "new-terminal", "create-sheet", "create-context", "create-status", "workspace", "setup", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
@@ -14,7 +14,7 @@ const ui = Object.fromEntries([
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "terminal-canvas", "control-bar", "composer",
   "appearance", "editable-draft", "draft-editor", "write-draft", "insert-draft", "draft-return",
-  "input", "toggle-keyboard", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
+  "input", "toggle-keyboard", "terminal-return", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
   "pair-confirmation", "pair-number", "pair-cancel", "pair-entry", "pair-host", "pair-spoken", "pair-sessions", "pair-another",
   "choose-image", "image-file",
@@ -76,8 +76,14 @@ const tabletopLayout = matchMedia("(vertical-viewport-segments: 2)");
 const sideBySideFold = matchMedia("(horizontal-viewport-segments: 2)");
 const tablet = /iPad/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const tabletFocus = () => tablet && !sideBySideFold.matches && !tabletopLayout.matches;
+const tabletTwoColumns = matchMedia("(orientation: landscape) and (min-width: 960px) and (min-height: 540px)");
+const tabletFit = () => tablet && !sideBySideFold.matches && !tabletopLayout.matches;
+const tabletFocus = () => tabletFit() && !tabletTwoColumns.matches;
 const sidebarDocked = () => wideLayout.matches && !tabletFocus() && !tabletopLayout.matches;
+let dockedSessionsVisible = true;
+try {
+  dockedSessionsVisible = localStorage.getItem("con.remote.docked-sessions") !== "hidden";
+} catch { /* Keep the choice for this page. */ }
 const fragment = new URLSearchParams(location.hash.slice(1));
 if (navigator.userAgent.includes("conMobileEmbedded/1")) {
   document.getElementById("ios-desktops").hidden = false;
@@ -163,11 +169,25 @@ function layoutTerminalHeader() {
   const docked = !ui.workspace.hidden && sidebarDocked();
   document.body.toggleAttribute("data-phone-terminal", phone);
   document.body.toggleAttribute("data-tablet-focus", !ui.workspace.hidden && tabletFocus());
+  screen.toggleAttribute("data-fill-width", tabletFit());
   if (!screen.hasAttribute("data-fit-choice")) {
-    screen.toggleAttribute("data-fit", tabletFocus());
-    ui.fit.setAttribute("aria-pressed", String(tabletFocus()));
+    screen.toggleAttribute("data-fit", tabletFit());
+    ui.fit.setAttribute("aria-pressed", String(tabletFit()));
   }
   document.body.toggleAttribute("data-docked-terminal", docked);
+  ui.workspace.toggleAttribute("data-sidebar-hidden", docked && !dockedSessionsVisible);
+  const toggle = ui["sessions-toggle"];
+  const expanded = docked ? dockedSessionsVisible : ui.workspace.hasAttribute("data-navigating");
+  const toggleLabel = expanded ? "Hide sessions" : "Show sessions";
+  toggle.setAttribute("aria-label", toggleLabel);
+  toggle.setAttribute("aria-expanded", String(expanded));
+  toggle.title = toggleLabel;
+  const toggleParent = docked ? ui["terminal-header"] : ui.masthead;
+  if (toggle.parentElement !== toggleParent) {
+    const focused = document.activeElement === toggle;
+    toggleParent.prepend(toggle);
+    if (focused) toggle.focus({ preventScroll: true });
+  }
   const options = ui["view-options"];
   const tools = phone ? ui["view-options-list"] : options.parentElement;
   if (ui.fit.parentElement !== tools) tools.append(ui["select-text"], ui.fit);
@@ -200,7 +220,6 @@ function layoutTerminalHeader() {
 function navigate(open, restoreFocus = false) {
   const show = open && !sidebarDocked();
   ui.workspace.toggleAttribute("data-navigating", show);
-  ui["sessions-toggle"].setAttribute("aria-expanded", String(show));
   if (show) closeTerminalInput();
   ui.terminal.inert = show;
   layoutTerminalHeader();
@@ -288,7 +307,7 @@ function showPanePreviews(tab, opener) {
   previewRequest = request;
   previewOpener = opener;
   dialog.toggleAttribute("data-from-terminal", opener === ui["current-panes"]);
-  ui["pane-switcher-context"].textContent = tab.title || "";
+  ui["pane-switcher-context"].textContent = sessionTitle(tab.title, "").name;
   const items = [];
   const cards = tab.panes.filter(pane => pane.surfaces.length).map(pane => {
     const surface = pane.surfaces.find(candidate => candidate.id === selectedId) ?? pane.surfaces[0];
@@ -370,6 +389,23 @@ ui["pane-switcher"].addEventListener("close", () => {
   previewOpener = undefined;
 });
 
+function renderSessionTitle(element, title, fallback) {
+  const { name, location, path } = sessionTitle(title, fallback);
+  const label = document.createElement("span");
+  label.className = "session-name";
+  label.textContent = name;
+  element.append(label);
+  if (!path) return;
+  element.title = path;
+  element.setAttribute("aria-label", path);
+  if (location) {
+    const parent = document.createElement("small");
+    parent.className = "session-path";
+    parent.textContent = location;
+    element.append(parent);
+  }
+}
+
 function drawTree() {
   const focused = ui.tree.contains(document.activeElement)
     ? document.activeElement.dataset.surface : undefined;
@@ -391,7 +427,7 @@ function drawTree() {
       if (tab.title && (!single || tab.title !== single.title)) {
         const heading = document.createElement("h4");
         heading.className = "tab-label";
-        heading.textContent = tab.title;
+        renderSessionTitle(heading, tab.title);
         tabGroup.append(heading);
       }
       if (tab.panes.length > 1) {
@@ -420,7 +456,9 @@ function drawTree() {
           button.dataset.surface = surface.id;
           if (surface.id === selectedId) button.setAttribute("aria-current", "true");
           const title = document.createElement("span");
-          title.textContent = surface.title || "Terminal";
+          title.className = "session-copy";
+          renderSessionTitle(title, surface.title);
+          if (title.title) button.setAttribute("aria-label", title.title);
           button.append(surfaceGlyph(surface), title);
           stack.append(button);
         }
@@ -463,6 +501,7 @@ function notice(message) {
 function toggleDraft(open) {
   if (open) terminalInput.clearControl();
   ui["editable-draft"].hidden = !open;
+  ui["terminal-return"].hidden = open || !ui.composer.hasAttribute("data-input-open");
   ui["write-draft"].setAttribute("aria-expanded", String(open));
   const label = open ? "Live terminal keys" : "Compose";
   ui["write-draft"].firstElementChild.textContent = label;
@@ -528,6 +567,7 @@ function closeTerminalInput() {
   setTerminalKeys(false);
   ui.composer.hidden = true;
   ui["toggle-keyboard"].setAttribute("aria-expanded", "false");
+  ui["terminal-return"].hidden = true;
   document.body.style.removeProperty("--visible-input-height");
   document.body.style.removeProperty("--visible-input-top");
 }
@@ -712,11 +752,18 @@ function jumpToLive(current) {
   current.repaint?.();
 }
 
-canvas.addEventListener("click", event => {
+let touchTap;
+screen.addEventListener("click", event => {
   const current = session;
   if (!current?.live || event.button !== 0 || !event.detail) return;
+  // WebKit can report a synthetic mouse click for a touchscreen tap.
+  const touch = event.pointerType === "touch" || (touchTap?.ended &&
+    performance.now() - touchTap.ended < 700 &&
+    Math.hypot(event.clientX - touchTap.x, event.clientY - touchTap.y) < 12);
+  touchTap = undefined;
   if (current.canControl && current.followTail &&
-      current.renderer?.isInputPoint(event.clientX, event.clientY)) {
+      ((touch && !ui.composer.hasAttribute("data-input-open")) ||
+        current.renderer?.isInputPoint(event.clientX, event.clientY))) {
     openTerminalInput();
     return;
   }
@@ -727,6 +774,7 @@ let twoFingerPan;
 screen.addEventListener("touchstart", event => {
   twoFingerPan = undefined;
   const touches = event.touches;
+  touchTap = touches.length === 1 ? { x: touches[0].clientX, y: touches[0].clientY } : undefined;
   if (touches.length !== 2 || screen.scrollHeight <= screen.clientHeight ||
       !session?.renderer || canvas.hidden) return;
   const first = touches[0], second = touches[1];
@@ -738,6 +786,8 @@ screen.addEventListener("touchstart", event => {
   };
 }, { passive: true });
 screen.addEventListener("touchmove", event => {
+  if (touchTap && Math.hypot(event.touches[0].clientX - touchTap.x,
+    event.touches[0].clientY - touchTap.y) >= 12) touchTap = undefined;
   const pan = twoFingerPan;
   if (!pan || event.touches.length !== 2) return;
   const first = event.touches[0], second = event.touches[1];
@@ -755,9 +805,14 @@ screen.addEventListener("touchmove", event => {
   event.preventDefault();
   screen.scrollTop = pan.scrollTop - dy;
 }, { passive: false });
-for (const name of ["touchend", "touchcancel"]) {
-  screen.addEventListener(name, () => { twoFingerPan = undefined; }, { passive: true });
-}
+screen.addEventListener("touchend", () => {
+  if (touchTap) touchTap.ended = performance.now();
+  twoFingerPan = undefined;
+}, { passive: true });
+screen.addEventListener("touchcancel", () => {
+  touchTap = undefined;
+  twoFingerPan = undefined;
+}, { passive: true });
 screen.addEventListener("scroll", () => {
   const current = session;
   const range = current?.renderer?.viewport();
@@ -779,7 +834,7 @@ const viewSize = new ResizeObserver(entries => {
   const width = entries.find(entry => entry.target === screen)?.contentRect.width;
   if (width !== undefined && width !== screenContentWidth) {
     screenContentWidth = width;
-    if (tabletFocus() && screen.hasAttribute("data-fit")) session?.repaint?.();
+    if (tabletFit() && screen.hasAttribute("data-fit")) session?.repaint?.();
   }
   if (session?.renderer) synchronizeViewport(session, true);
 });
@@ -871,7 +926,7 @@ async function follow(current) {
     if (signal.aborted) throw new Error("Terminal closed");
     const mirror = await openCanvasTerminal(module, canvas, {
       cellWidth: 8, cellHeight: 17, baseline: 13, pixelRatio: devicePixelRatio,
-      displayWidth: () => tabletFocus() && screen.hasAttribute("data-fit") ? screenContentWidth : undefined,
+      displayWidth: () => tabletFit() && screen.hasAttribute("data-fit") ? screenContentWidth : undefined,
       font: resolvedTerminalFont(fontLoaded, 13.333333),
     });
     if (signal.aborted) {
@@ -979,14 +1034,17 @@ function showSurface(entry) {
   if (!entry) {
     clearSession();
     ui["terminal-title"].textContent = "Sessions";
+    ui["terminal-title"].removeAttribute("title");
     ui["terminal-location"].textContent = "";
     screenMessage(selectedId ? "This session is unavailable." : "No shared terminals");
     return;
   }
   const { surface, window, tab } = entry;
-  ui["terminal-title"].textContent = surface.title || "Terminal";
+  const title = sessionTitle(surface.title);
+  ui["terminal-title"].textContent = title.name;
+  ui["terminal-title"].title = title.path ?? "";
   ui["terminal-location"].textContent = [window.title, tab.title]
-    .filter(title => title && title !== surface.title).join(" / ");
+    .filter(label => label && label !== surface.title).map(label => sessionTitle(label).name).join(" / ");
   if (session?.id === surface.id) {
     session.canControl = surface.can_control;
     session.canAttachImage = surface.can_attach_image;
@@ -1082,8 +1140,18 @@ async function refreshWorkspace({ retry = true } = {}) {
   return workspaceTask;
 }
 
-ui["sessions-toggle"].addEventListener("click", () => navigate(!ui.workspace.hasAttribute("data-navigating")));
-for (const query of [wideLayout, tabletopLayout, sideBySideFold]) {
+ui["sessions-toggle"].addEventListener("click", () => {
+  if (!sidebarDocked()) {
+    navigate(!ui.workspace.hasAttribute("data-navigating"));
+    return;
+  }
+  dockedSessionsVisible = !dockedSessionsVisible;
+  try {
+    localStorage.setItem("con.remote.docked-sessions", dockedSessionsVisible ? "visible" : "hidden");
+  } catch { /* Keep the choice for this page. */ }
+  layoutTerminalHeader();
+});
+for (const query of [wideLayout, tabletTwoColumns, tabletopLayout, sideBySideFold]) {
   query.addEventListener("change", () => navigate(false));
 }
 ui["return-terminal"].addEventListener("click", () => navigate(false, true));
@@ -1310,6 +1378,11 @@ ui["toggle-keyboard"].addEventListener("click", () => {
     return;
   }
   openTerminalInput();
+});
+ui["terminal-return"].addEventListener("mousedown", event => event.preventDefault());
+ui["terminal-return"].addEventListener("click", () => {
+  ui.input.focus({ preventScroll: true });
+  terminalInput.sendKey("Enter");
 });
 ui.input.addEventListener("compositionstart", () => {
   if (session) positionInput(session);

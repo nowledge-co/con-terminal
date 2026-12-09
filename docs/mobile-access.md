@@ -13,7 +13,7 @@ Keep the computer awake with con and its tunnel running.
 
 The phone shortcut starts a **View and control** invitation. To share read-only
 access, choose **Switch to view only** before scanning the new QR code. Once
-approved for control, select a terminal on the phone and tap **Type** or the live input line when you want to type.
+approved for control, select a terminal on the phone and tap **Type** or tap the live terminal when you want to type.
 
 The QR code is valid for ten minutes. If it expires, choose **New invitation** in the same window and scan again. The new code keeps your selected access. To remove a phone
 that you already approved, choose **Mobile Devices…** in the command palette.
@@ -81,16 +81,17 @@ their explicit RGB colors in each mode.
 
 With host control access, open **Sessions → +**. Choose **New tab** for another terminal in the same desktop window, or **Split right** or **Split down** to divide the selected pane. Both screens show the new terminal. Browsing the session list leaves desktop focus in place.
 
-With control permission, tap **Type** or the live terminal’s input line.
+With control permission, tap **Type** or tap the live terminal.
 The keyboard opens and con requests control in the same gesture. Type
-directly into the terminal. Choose **Done** to dismiss the keyboard. On iPad, **Sessions** opens the session
-list on demand and the split-pane icon opens previews. The selected pane
+directly into the terminal. Choose **Done** to dismiss the keyboard. The sidebar icon opens Sessions. In wide landscape on iPad and on unfolded
+phones with two side-by-side segments, the same icon shows or hides the sidebar.
+The split-pane icon opens previews. The selected pane
 fills the available width by default. Terminal options let you switch back to
 actual size. The desktop can take control back through terminal
 input. For longer text or dictation, open **Terminal options → Compose text**,
 then tap **Insert** to paste it once. The keyboard’s Return key sends Return
-in direct typing and adds a newline in **Compose text**. You can send Return
-from either **Compose text** or the optional **Terminal keys** strip. Tap
+in direct typing and adds a newline in **Compose text**. While typing, tap **↵** in the toolbar to send Return without dismissing the
+keyboard. **Compose text** and **Terminal keys** also offer a Return button. Tap
 **Ctrl** on the strip before the next key to send a Control combination. On
 narrow screens, scroll the strip to reach more keys. **Sessions → Mobile
 settings** can show terminal keys whenever the keyboard opens.

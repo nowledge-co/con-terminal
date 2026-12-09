@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findSurface, readWorkspace } from "./workspace.mjs";
+import { findSurface, readWorkspace, sessionTitle } from "./workspace.mjs";
 
 const first = { id: "first", title: "Review", can_control: false };
 const second = { id: "second", title: "Codex", can_control: true };
@@ -40,4 +40,15 @@ test("an edge sign-in redirect stops the inventory fetch before credentials can 
     },
   });
   assert.deepEqual(result, { status: 0, workspace: null, signInRequired: true });
+});
+
+test("path-only session titles retain the project name and directory context", () => {
+  assert.deepEqual(sessionTitle("/Users/wei/dev/team/con/"), {
+    name: "con", location: "…/dev/team", path: "/Users/wei/dev/team/con/",
+  });
+  assert.deepEqual(sessionTitle("C:\\src\\应用"), {
+    name: "应用", location: "C:/src", path: "C:\\src\\应用",
+  });
+  assert.deepEqual(sessionTitle("claude / review"), { name: "claude / review" });
+  assert.deepEqual(sessionTitle("/"), { name: "/" });
 });
