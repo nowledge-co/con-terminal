@@ -823,7 +823,24 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
         .await
         .unwrap();
     assert_eq!(wasm.headers()[header::CONTENT_TYPE], "application/wasm");
+    assert_eq!(wasm.headers()[header::CACHE_CONTROL], "private, no-cache");
+    let etag = wasm.headers()[header::ETAG].clone();
     assert_eq!(wasm.bytes().await.unwrap().as_ref(), module);
+    for (validator, expected) in [
+        (etag, StatusCode::NOT_MODIFIED),
+        (
+            header::HeaderValue::from_static("\"older-engine\""),
+            StatusCode::OK,
+        ),
+    ] {
+        let response = client
+            .get(format!("{page}assets/ghostty-vt.wasm"))
+            .header(header::IF_NONE_MATCH, validator)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+    }
     assert_eq!(
         client
             .get(format!("{page}assets/http_origin.rs"))

@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#f2f0e5" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#100f0f" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f3f2f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#15151a" media="(prefers-color-scheme: dark)">
   <title>con</title>
   <link rel="manifest" href="/assets/mobile.webmanifest" crossorigin="use-credentials">
   <link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png">
@@ -203,7 +203,10 @@
       </section>
     </div>
   </dialog>
-  <main id="setup" class="setup">
+  <div id="startup">
+    <button id="retry-connection" class="quiet-button" type="button" hidden>Retry connection</button>
+  </div>
+  <main id="setup" class="setup" hidden>
     <section id="pair-panel" class="pair" aria-labelledby="pair-title">
       <div class="pair-device">
         <img class="pair-mark" src="/assets/icon-192.png" alt="" width="42" height="42">
