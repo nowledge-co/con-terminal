@@ -10,6 +10,38 @@ struct TerminalScreen: View {
     @State private var failed = false
     @State private var attempt = 0
 
+    private var canvas: Color {
+        colorScheme == .dark ? Color(red: 21/255, green: 21/255, blue: 26/255)
+                             : Color(red: 243/255, green: 242/255, blue: 245/255)
+    }
+
+    private var connectionCover: some View {
+        VStack(spacing: 12) {
+            ProgressView()
+                .tint(.primary.opacity(0.65))
+                .frame(width: 46, height: 46)
+                .background(.background, in: RoundedRectangle(cornerRadius: 14))
+                .accessibilityHidden(true)
+            VStack(spacing: 3) {
+                Text("Connecting to desktop")
+                    .font(.callout.weight(.semibold))
+                if let host = url.host {
+                    Text(host)
+                        .font(.footnote)
+                        .foregroundStyle(.primary.opacity(0.68))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                }
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { canvas.ignoresSafeArea() }
+        .accessibilityElement(children: .combine)
+        .allowsHitTesting(false)
+    }
+
     var body: some View {
         Group {
             if failed {
@@ -29,20 +61,11 @@ struct TerminalScreen: View {
                                     failed: { failed = true }).id(attempt)
                         .ignoresSafeArea(.container)
                         .accessibilityHidden(loading)
-                    if loading {
-                        ProgressView("Connecting to desktop")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .allowsHitTesting(false)
-                    }
+                    if loading { connectionCover }
                 }
             }
         }
-        .background {
-            (colorScheme == .dark ? Color(red: 21/255, green: 21/255, blue: 26/255)
-                                  : Color(red: 243/255, green: 242/255, blue: 245/255))
-                .ignoresSafeArea()
-        }
+        .background { canvas.ignoresSafeArea() }
         .accessibilityAction(.escape, close)
     }
 }
