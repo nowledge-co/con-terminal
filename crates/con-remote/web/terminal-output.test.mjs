@@ -150,6 +150,34 @@ test("hidden tabs and cached pages release their sockets and resume once visible
   assert.equal(attempts[1].aborted, true);
 });
 
+test("network recovery skips backoff without replacing a healthy stream", async () => {
+  const { followVisibleOutput } = await import("./terminal-output.mjs");
+  const visibility = Object.assign(new EventTarget(), { hidden: false });
+  const page = new EventTarget();
+  const session = new AbortController();
+  const attempts = [];
+  const loop = followVisibleOutput({
+    visibility, page, signal: session.signal, onRetry: () => {},
+    connect: async ({ signal }) => {
+      attempts.push(signal);
+      if (attempts.length === 1) throw new Error("Offline");
+      await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+    },
+  });
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  await tick();
+  assert.equal(attempts.length, 1);
+  page.dispatchEvent(new Event("online"));
+  await tick();
+  assert.equal(attempts.length, 2);
+  page.dispatchEvent(new Event("online"));
+  await tick();
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[1].aborted, false);
+  session.abort();
+  await loop;
+});
+
 test("socket input acknowledgments match the lease and sequence, even across takeover", async () => {
   const surface = "810ac448-f356-40ec-a1ac-912dc0c89ce1";
   const epoch = "0282066d-f111-4b31-8f22-6c148e1b7179";

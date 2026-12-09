@@ -42,12 +42,31 @@ final class TerminalAssets: NSObject, WKURLSchemeHandler {
             for (const [icon, data] of Object.entries(\(String(decoding: json, as: UTF8.self)))) {
               root.style.setProperty("--con-asset-" + icon, 'url("data:image/svg+xml;base64,' + data + '")');
             }
-            const bytes = Uint8Array.from(atob("\(font)"), char => char.charCodeAt(0));
-            const face = new FontFace("OpenMono Nerd", bytes.buffer);
-            document.fonts.add(face);
-            face.load().then(() => finish(true), () => finish(false));
+            try {
+              const binary = atob("\(font)");
+              if (!binary.length) { finish(false); return; }
+              const bytes = new Uint8Array(binary.length);
+              for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+              const face = new FontFace("OpenMono Nerd", bytes.buffer);
+              document.fonts.add(face);
+              face.load().then(() => finish(true), () => finish(false));
+            } catch {
+              finish(false);
+            }
           };
-          document.addEventListener("DOMContentLoaded", install, { once: true, capture: true });
+          if (document.documentElement?.hasAttribute("data-local-assets")) install();
+          else {
+            const ready = () => {
+              head.disconnect();
+              document.removeEventListener("DOMContentLoaded", ready);
+              install();
+            };
+            const head = new MutationObserver(() => {
+              if (document.documentElement?.hasAttribute("data-local-assets")) ready();
+            });
+            head.observe(document, { childList: true });
+            document.addEventListener("DOMContentLoaded", ready, { once: true });
+          }
         })();
         """
     }()

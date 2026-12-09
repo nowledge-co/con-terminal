@@ -38,8 +38,7 @@ impl RemoteOrigin {
         if wasm.len() > MAX_ENGINE_BYTES || !wasm.starts_with(ENGINE_HEADER) {
             return Err(MobileEngineError::InvalidWasm);
         }
-        let etag = HeaderValue::from_str(&format!("\"{:x}\"", Sha256::digest(&wasm)))
-            .expect("SHA-256 is a valid entity tag");
+        let etag = content_etag(&wasm);
         self.0
             .web
             .engine
@@ -184,33 +183,12 @@ pub(super) async fn asset(
         "keyboard-fill.svg"
     );
     match path.as_str() {
-        "ghostty-vt.wasm" => {
-            let tag = engine.etag.to_str().expect("ASCII entity tag");
-            let unchanged = headers
-                .get(header::IF_NONE_MATCH)
-                .and_then(|value| value.to_str().ok())
-                .is_some_and(|value| {
-                    value.split(',').map(str::trim).any(|candidate| {
-                        candidate == "*" || candidate.trim_start_matches("W/") == tag
-                    })
-                });
-            let mut response = if unchanged {
-                StatusCode::NOT_MODIFIED.into_response()
-            } else {
-                (
-                    [(header::CONTENT_TYPE, "application/wasm")],
-                    Body::from(engine.bytes.clone()),
-                )
-                    .into_response()
-            };
-            let headers = response.headers_mut();
-            headers.insert(header::ETAG, engine.etag.clone());
-            headers.insert(
-                header::CACHE_CONTROL,
-                HeaderValue::from_static("private, no-cache"),
-            );
-            response
-        }
+        "ghostty-vt.wasm" => revalidated_asset(
+            "application/wasm",
+            engine.bytes.clone(),
+            &engine.etag,
+            &headers,
+        ),
         "mobile.webmanifest" => static_asset(
             "application/manifest+json",
             include_bytes!("../../web/mobile.webmanifest"),
@@ -238,10 +216,13 @@ pub(super) async fn asset(
         "terminal-input.mjs" => script!("terminal-input.mjs"),
         "terminal-output.mjs" => script!("terminal-output.mjs"),
         "workspace.mjs" => script!("workspace.mjs"),
-        "openmono-nerd.woff2" => static_asset(
-            "font/woff2",
-            include_bytes!("../../../../assets/fonts/openmono/OpenMonoNerd-Regular.woff2"),
-        ),
+        "openmono-nerd.woff2" => {
+            static FONT_ETAG: OnceLock<HeaderValue> = OnceLock::new();
+            let bytes =
+                include_bytes!("../../../../assets/fonts/openmono/OpenMonoNerd-Regular.woff2");
+            let etag = FONT_ETAG.get_or_init(|| content_etag(bytes));
+            revalidated_asset("font/woff2", Bytes::from_static(bytes), etag, &headers)
+        }
         "openmono-license.txt" => static_asset(
             "text/plain; charset=utf-8",
             include_bytes!("../../../../assets/fonts/openmono/OFL.txt"),
@@ -315,6 +296,40 @@ pub(super) async fn asset(
         ),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
+}
+
+fn content_etag(bytes: &[u8]) -> HeaderValue {
+    HeaderValue::from_str(&format!("\"{:x}\"", Sha256::digest(bytes)))
+        .expect("SHA-256 is a valid entity tag")
+}
+
+fn revalidated_asset(
+    content_type: &'static str,
+    bytes: Bytes,
+    etag: &HeaderValue,
+    headers: &HeaderMap,
+) -> Response {
+    let tag = etag.to_str().expect("ASCII entity tag");
+    let unchanged = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            value.split(',').map(str::trim).any(|candidate| {
+                candidate == "*" || candidate.strip_prefix("W/").unwrap_or(candidate) == tag
+            })
+        });
+    let mut response = if unchanged {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        ([(header::CONTENT_TYPE, content_type)], Body::from(bytes)).into_response()
+    };
+    let headers = response.headers_mut();
+    headers.insert(header::ETAG, etag.clone());
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-cache"),
+    );
+    response
 }
 
 fn static_asset(content_type: &'static str, body: &'static [u8]) -> Response {

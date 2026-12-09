@@ -991,6 +991,8 @@ body[data-phone-terminal] {
 }
 
 .program-glyph { font: 18px/1 "OpenMono Nerd", monospace; }
+:root:not([data-terminal-font-ready]) .program-glyph,
+:root[data-terminal-font-ready] .program-glyph-placeholder { display: none; }
 .pane-caption .session-glyph, .pane-preview-sibling .session-glyph {
   display: inline-grid; vertical-align: middle; width: 20px; height: 20px;
   margin-inline-end: 4px; background: transparent; color: var(--muted);
