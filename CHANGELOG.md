@@ -4,6 +4,17 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.219` - 2026-12-09
+
+### Fixed
+
+- **Mobile terminal gestures.** Scroll with one or two fingers without opening the keyboard. A slim, draggable thumb shows shell history and fades after use. Tap the live input line to type, and use the centered Return control to send a newline. _(PR [#626](https://github.com/nowledge-co/con-terminal/pull/626) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile connection.** First connection shows a centered status and a retry when needed. Reconnecting to an open terminal keeps the last frame in view. _(PR [#626](https://github.com/nowledge-co/con-terminal/pull/626) by [@wey-gu](https://github.com/wey-gu))_
+
+### Changed
+
+- **Mobile Desktops and Android updates.** The desktop picker has a compact layout on both platforms. Android shows new updates when you return to the app, with manual checks in Settings and Desktops. These changes first shipped in mobile build 218. _(PR [#625](https://github.com/nowledge-co/con-terminal/pull/625) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.217` - 2026-12-09
 
 ### Fixed
