@@ -1591,3 +1591,5 @@ body[data-phone-terminal] #mobile-settings {
     forced-color-adjust: none; background-color: CanvasText;
   }
 }
+
+#screen[data-tui-scroll] { touch-action: pan-x pinch-zoom; }

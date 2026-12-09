@@ -8251,6 +8251,30 @@ mod tests {
     }
 
     #[test]
+    fn remote_scroll_writes_one_batch_only_for_the_live_grid_and_mode() {
+        let (screen, writes) = mouse_test_screen(80, 24);
+        let screen = Arc::new(screen);
+        let mut input = screen.remote_input();
+        input.claim().unwrap();
+        input.scroll(1, 0, 80, 24, -2).unwrap();
+        screen.feed(b"\x1b[?1000h\x1b[?1006h");
+        input.scroll(1, 0, 79, 24, -2).unwrap();
+        assert!(writes.lock().is_empty());
+        input.scroll(1, 0, 80, 24, -2).unwrap();
+        input.scroll(1, 0, 80, 24, 1).unwrap();
+        assert_eq!(
+            writes.lock().as_slice(),
+            [
+                (
+                    b"\x1b[<64;2;1M\x1b[<64;2;1M".to_vec(),
+                    PtyWriteClass::Regular
+                ),
+                (b"\x1b[<65;2;1M".to_vec(), PtyWriteClass::Regular),
+            ],
+        );
+    }
+
+    #[test]
     fn mouse_encoder_emits_legacy_utf8_sgr_urxvt_and_pixel_formats() {
         let cases = [
             (

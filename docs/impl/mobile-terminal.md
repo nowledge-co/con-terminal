@@ -69,8 +69,12 @@ Report semantic keys, committed text, paste, selection and terminal mouse
 as different operations. While controlling a terminal, a tap on the active
 grid clicks a cell when the program has enabled terminal mouse tracking.
 The host checks the current grid and mode, then sends the press and release
-together through Ghostty. Swipes scroll the phone viewport. History cells
-cannot send clicks to the live program. A pasted or picked image gets a
+together through Ghostty. Two-finger swipes and vertical wheel gestures over
+a live, mouse-tracking TUI send bounded wheel steps to its current grid. A
+gesture can use the existing control lease or request one without opening the
+keyboard. Swipes in history or in a regular terminal scroll the phone viewport.
+Pinch remains a zoom gesture. History cells cannot send clicks or wheel events
+to the live program. A pasted or picked image gets a
 local preview.
 **Insert path** sends PNG, JPEG, WebP or GIF bytes through a bounded upload
 and pastes a quoted desktop path into the selected terminal. It does not

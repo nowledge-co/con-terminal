@@ -1207,6 +1207,7 @@ impl GhosttyApp {
             #[cfg(con_ghostty_surface_capture)]
             remote_source_id: OnceLock::new(),
             remote_input_generation: AtomicU64::new(0),
+            remote_content_scale: AtomicU64::new(scale_factor.to_bits()),
             surface_owner_thread: std::thread::current().id(),
             state,
             userdata_ptr: surface_userdata,
@@ -1261,6 +1262,7 @@ pub struct GhosttyTerminal {
     #[cfg(con_ghostty_surface_capture)]
     remote_source_id: OnceLock<uuid::Uuid>,
     remote_input_generation: AtomicU64,
+    remote_content_scale: AtomicU64,
     surface_owner_thread: std::thread::ThreadId,
     state: StateRef,
     /// Raw pointer to the Box<StateRef> we allocated for surface userdata.
@@ -1355,6 +1357,8 @@ impl GhosttyTerminal {
 
     /// Set content scale (e.g., 2.0 for Retina).
     pub fn set_content_scale(&self, scale: f64) {
+        self.remote_content_scale
+            .store(scale.to_bits(), Ordering::Relaxed);
         unsafe { ffi::ghostty_surface_set_content_scale(self.surface, scale, scale) }
     }
 

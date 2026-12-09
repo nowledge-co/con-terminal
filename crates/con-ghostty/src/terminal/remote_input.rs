@@ -75,6 +75,17 @@ impl NativeRemoteInput {
         self.write(RemoteAction::Tap(column, row, columns, rows))
     }
 
+    pub fn scroll(
+        &self,
+        column: u16,
+        row: u16,
+        columns: u16,
+        rows: u16,
+        lines: i8,
+    ) -> Result<(), NativeRemoteInputError> {
+        self.write(RemoteAction::Scroll(column, row, columns, rows, lines))
+    }
+
     fn write(&self, action: RemoteAction<'_>) -> Result<(), NativeRemoteInputError> {
         let terminal = self.live_surface()?;
         if self.claimed_generation != Some(terminal.remote_input_generation.load(Ordering::Relaxed))
@@ -82,7 +93,7 @@ impl NativeRemoteInput {
             return Err(NativeRemoteInputError::LeaseLost);
         }
         action.apply(&terminal)?;
-        if !matches!(action, RemoteAction::Tap(..)) {
+        if !matches!(action, RemoteAction::Tap(..) | RemoteAction::Scroll(..)) {
             let mut state = terminal.state.lock();
             state.input_generation = state.input_generation.saturating_add(1);
             drop(state);
@@ -99,6 +110,7 @@ enum RemoteAction<'a> {
     Key(&'a str, i32),
     Paste(&'a str),
     Tap(u16, u16, u16, u16),
+    Scroll(u16, u16, u16, u16, i8),
 }
 
 impl RemoteAction<'_> {
@@ -115,6 +127,33 @@ impl RemoteAction<'_> {
                 }
                 Self::Paste(text) => {
                     ghostty_surface_remote_paste(surface, text.as_ptr(), text.len())
+                }
+                Self::Scroll(column, row, columns, rows, lines) => {
+                    let size = terminal.size();
+                    if (size.columns, size.rows) == (columns, rows)
+                        && column < columns
+                        && row < rows
+                        && terminal.mouse_captured()
+                    {
+                        let scale =
+                            f64::from_bits(terminal.remote_content_scale.load(Ordering::Relaxed));
+                        let cell_center = |index, cell, extent: u32, count| {
+                            let inset = extent.saturating_sub(u32::from(count) * cell);
+                            (f64::from(inset) / 2.0 + (f64::from(index) + 0.5) * f64::from(cell))
+                                / scale
+                        };
+                        let x = cell_center(column, size.cell_width_px, size.width_px, columns);
+                        let y = cell_center(row, size.cell_height_px, size.height_px, rows);
+                        terminal.send_mouse_pos(x, y, 0);
+                        // Ghostty uses positive Y for wheel-up, unlike DOM scrolling.
+                        crate::ffi::ghostty_surface_mouse_scroll(
+                            surface,
+                            0.0,
+                            -f64::from(lines.clamp(-8, 8)) * f64::from(size.cell_height_px),
+                            crate::ffi::GHOSTTY_SCROLL_MODS_PRECISION,
+                        );
+                    }
+                    0
                 }
                 Self::Tap(column, row, columns, rows) => {
                     ghostty_surface_remote_tap(surface, column, row, columns, rows)

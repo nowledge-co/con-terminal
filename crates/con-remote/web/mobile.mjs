@@ -704,12 +704,12 @@ function enqueue(input) {
     if (input.text) {
       setDrafts(current.id, { unsent: [input] });
       notice("Input saved for recovery.");
-    } else {
+    } else if (input.kind !== "scroll") {
       notice(current.live ? "Input is on hold." : "Key ignored while reconnecting.");
     }
     return;
   }
-  if (input.kind !== "tap" && !current.followTail) jumpToLive(current);
+  if (input.kind !== "tap" && input.kind !== "scroll" && !current.followTail) jumpToLive(current);
   void send(current);
 }
 
@@ -797,16 +797,59 @@ screen.addEventListener("click", event => {
   const position = current.renderer?.hitTest(event.clientX, event.clientY);
   if (current.controlled && position) enqueue({ kind: "tap", ...position });
 });
+function terminalScrollTarget(x, y) {
+  const current = session;
+  if (!current?.live || !current.canControl || !current.followTail || canvas.hidden) return;
+  const position = current.renderer?.hitTest(x, y);
+  if (position) return { current, position, remainder: 0 };
+}
+
+function sendTerminalScroll(target, pixels) {
+  const { current, position } = target;
+  if (session !== current || !current.live || !current.followTail ||
+      !current.renderer?.mouseTracking) return;
+  target.remainder += pixels / (current.rowHeight || 17);
+  const lines = Math.max(-8, Math.min(8, Math.trunc(target.remainder)));
+  if (!lines) return;
+  target.remainder %= 1;
+  if (!current.controlled && !current.takingControl) {
+    current.takingControl = true;
+    void claimControl(current, { forScroll: true });
+  }
+  enqueue({ kind: "scroll", ...position, lines });
+}
+
+let wheelTarget;
+screen.addEventListener("wheel", event => {
+  if (!event.cancelable || event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+  const target = terminalScrollTarget(event.clientX, event.clientY);
+  if (!target) { wheelTarget = undefined; return; }
+  event.preventDefault();
+  const { row, column } = target.position;
+  if (wheelTarget?.current === target.current &&
+      wheelTarget.position.row === row && wheelTarget.position.column === column) {
+    target.remainder = wheelTarget.remainder;
+  }
+  wheelTarget = target;
+  const scale = event.deltaMode === 1 ? (target.current.rowHeight || 17)
+    : event.deltaMode === 2 ? screen.clientHeight : 1;
+  sendTerminalScroll(target, event.deltaY * scale);
+}, { passive: false });
+
 let twoFingerPan;
 screen.addEventListener("touchstart", event => {
   twoFingerPan = undefined;
   const touches = event.touches;
   touchTap = touches.length === 1 ? { x: touches[0].clientX, y: touches[0].clientY } : undefined;
-  if (touches.length !== 2 || screen.scrollHeight <= screen.clientHeight ||
-      !session?.renderer || canvas.hidden) return;
+  if (touches.length !== 2 || !session?.renderer || canvas.hidden) return;
   const first = touches[0], second = touches[1];
+  const y = (first.clientY + second.clientY) / 2;
+  const target = terminalScrollTarget((first.clientX + second.clientX) / 2, y);
+  if (!target && screen.scrollHeight <= screen.clientHeight) return;
   twoFingerPan = {
-    y: (first.clientY + second.clientY) / 2,
+    y,
+    lastY: y,
+    target,
     spread: Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY),
     scrollTop: screen.scrollTop,
     claimed: false,
@@ -830,7 +873,9 @@ screen.addEventListener("touchmove", event => {
   }
   if (!event.cancelable) return;
   event.preventDefault();
-  screen.scrollTop = pan.scrollTop - dy;
+  if (pan.target) sendTerminalScroll(pan.target, pan.lastY - (pan.y + dy));
+  else screen.scrollTop = pan.scrollTop - dy;
+  pan.lastY = pan.y + dy;
 }, { passive: false });
 screen.addEventListener("touchend", () => {
   if (touchTap) touchTap.ended = performance.now();
@@ -872,6 +917,8 @@ viewSize.observe(screen);
 viewSize.observe(canvas);
 
 function clearSession() {
+  wheelTarget = undefined;
+  twoFingerPan = undefined;
   closeSelection();
   ui["select-text"].hidden = true;
   clearImage();
@@ -889,6 +936,7 @@ function clearSession() {
   updateDraftComposer();
   session = undefined;
   canvas.hidden = true;
+  screen.removeAttribute("data-tui-scroll");
   canvas.width = canvas.height = 0;
   buffer.style.removeProperty("--canvas-height");
   buffer.style.removeProperty("--history-height");
@@ -942,6 +990,7 @@ async function follow(current) {
       current.paint = 0;
       if (signal.aborted || current.renderer !== mirror) return;
       mirror.paint(terminalTheme());
+      screen.toggleAttribute("data-tui-scroll", current.canControl && current.followTail && mirror.mouseTracking);
       if (terminalBackground !== mirror.background) {
         screen.style.backgroundColor = terminalBackground = mirror.background;
         if (ui.appearance.value === "terminal") updateAppearance();
@@ -1356,16 +1405,19 @@ ui.fit.addEventListener("click", () => {
   }
 });
 ui["retry-input"].addEventListener("click", () => { if (session) void send(session); });
-async function claimControl(current) {
+async function claimControl(current, { forScroll = false } = {}) {
   const control = current.control;
   const result = await control.takeControl({ signal: current.abort.signal });
   if (current !== session || current.control !== control) return;
   current.takingControl = false;
   current.controlled = result.state === "controlled";
   const pending = current.beforeLease.splice(0);
+  const scrollOnly = forScroll && !ui.composer.hasAttribute("data-input-open");
   if (current.controlled) {
     notice("");
     for (const input of pending) enqueue(input);
+  } else if (scrollOnly) {
+    notice("Could not scroll the terminal. Try again.");
   } else {
     setDrafts(current.id, { unsent: pending });
     const draft = draftEditor.value;
@@ -1378,7 +1430,7 @@ async function claimControl(current) {
   }
   setControl(current.canControl, current.controlled);
   setDrafts(current.id, result.drafts);
-  if (!current.controlled) {
+  if (!current.controlled && !scrollOnly) {
     ui["toggle-keyboard"].focus({ preventScroll: true });
   }
 }
