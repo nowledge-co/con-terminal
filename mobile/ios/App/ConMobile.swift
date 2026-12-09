@@ -51,48 +51,172 @@ private struct DesktopView: View {
         show(desktop, fragment: pairing)
     }
 
+    private var canScan: Bool {
+        DataScannerViewController.isSupported && DataScannerViewController.isAvailable
+    }
+
+    private func scan() {
+        Task {
+            if await AVCaptureDevice.requestAccess(for: .video) { scanning = true }
+            else { error = "Camera access is off. Paste the link or enable the camera in Settings." }
+        }
+    }
+
+    @ViewBuilder
+    private func group<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0, content: content)
+            .background(Color(uiColor: .secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 16))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(.primary.opacity(0.07), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var rowDivider: some View {
+        Divider().padding(.leading, 52).padding(.trailing, 12)
+    }
+
+    private func row(_ title: String, icon: String, disclosure: Bool = false) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .medium))
+                .frame(width: 30, height: 30)
+                .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(2)
+                .truncationMode(.middle)
+            Spacer(minLength: 8)
+            if disclosure {
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
+    }
+
+    private var muted: Color { .primary.opacity(0.68) }
+
+    private var hasAddress: Bool {
+        !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var linkForm: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Pairing link or desktop address")
+                .font(.footnote)
+                .foregroundStyle(muted)
+                .accessibilityHidden(true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { linkField.frame(minWidth: 104); connectButton }
+                VStack(alignment: .trailing, spacing: 8) { linkField; connectButton }
+            }
+        }
+        .padding(12)
+    }
+
+    private var linkField: some View {
+        TextField("Pairing link or desktop address", text: $address,
+                  prompt: Text("https://").foregroundStyle(muted))
+            .accessibilityLabel("Pairing link or desktop address")
+            .textInputAutocapitalization(.never).autocorrectionDisabled()
+            .keyboardType(.URL).privacySensitive().submitLabel(.go).onSubmit { connect(address) }
+            .font(.subheadline)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var connectButton: some View {
+        Button { connect(address) } label: {
+            Text("Connect")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 44)
+                .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!hasAddress)
+        .opacity(hasAddress ? 1 : 0.5)
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
-                if let challenge = requestedChallenge {
-                    Section {
-                        Button("Enable Alerts") {
-                            requestedChallenge = nil
-                            Task { await notifications.begin(origin: desktop, challenge: challenge) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let challenge = requestedChallenge {
+                        group {
+                            Button {
+                                requestedChallenge = nil
+                                Task { await notifications.begin(origin: desktop, challenge: challenge) }
+                            } label: { row("Enable terminal alerts", icon: "bell") }
+                            .buttonStyle(.plain)
+                            rowDivider
+                            Button { requestedChallenge = nil } label: { row("Cancel", icon: "xmark") }
+                                .buttonStyle(.plain)
                         }
-                        Button("Cancel", role: .cancel) { requestedChallenge = nil }
-                    } header: { Text("Terminal alerts") }
-                      footer: { Text("Receive activity from " + (URL(string: desktop)?.host ?? desktop) + " on this device.") }
-                }
-                if let saved = URL(string: desktop), let host = saved.host {
-                    Section("Your desktop") {
-                        Button { connect(desktop) } label: { Label(host, systemImage: "desktopcomputer") }
-                        Button("Forget desktop…", role: .destructive) { confirmForget = true }
                     }
-                }
-                Section {
-                    if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
-                        Button {
-                            Task {
-                                if await AVCaptureDevice.requestAccess(for: .video) { scanning = true }
-                                else { error = "Camera access is off. Paste the link or enable the camera in Settings." }
+                    if let saved = URL(string: desktop), let host = saved.host {
+                        group {
+                            Button { connect(desktop) } label: {
+                                row(host, icon: "terminal", disclosure: true)
                             }
-                        } label: { Label("Scan pairing code", systemImage: "qrcode.viewfinder") }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Open " + host)
+                            rowDivider
+                            Button { confirmForget = true } label: {
+                                row("Forget desktop", icon: "trash")
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    TextField("HTTPS address or pairing link", text: $address)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .keyboardType(.URL).privacySensitive().submitLabel(.go).onSubmit { connect(address) }
-                    Button("Connect") { connect(address) }.disabled(address.isEmpty)
-                    if let error { Text(error).foregroundStyle(.secondary) }
-                    if let status = notifications.message { Text(status).foregroundStyle(.secondary) }
-                } header: { Text("Connect a desktop") }
-                  footer: { Text("Open the phone button in con to get a pairing link.") }
+                    group {
+                        if canScan {
+                            Button(action: scan) {
+                                row("Scan pairing code", icon: "qrcode.viewfinder", disclosure: true)
+                            }
+                            .buttonStyle(.plain)
+                            rowDivider
+                        }
+                        linkForm
+                    }
+                    Text("On your desktop, open con and choose Pair a phone.")
+                        .font(.footnote)
+                        .foregroundStyle(muted)
+                        .padding(.horizontal, 12)
+                    if let error {
+                        Text(error).font(.footnote).foregroundStyle(.red).padding(.horizontal, 12)
+                    }
+                    if let status = notifications.message {
+                        Text(status).font(.footnote).foregroundStyle(muted).padding(.horizontal, 12)
+                    }
+                }
+                .frame(maxWidth: 440)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
             .navigationTitle("Desktops")
+            .navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Forget this desktop?", isPresented: $confirmForget, titleVisibility: .visible) {
                 Button("Forget desktop", role: .destructive) {
                     notifications.forget(origin: desktop)
                     desktop = ""
+                    address = ""
                     requestedChallenge = nil
                     error = nil
                 }

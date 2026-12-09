@@ -8,6 +8,10 @@ The terminal occupies the largest continuous surface. Keep its cell grid, cursor
 
 The header identifies the surface first and its location second. Keep the disclosure mark next to the surface name, even when the path is longer. Keep the illustrated terminal emblem in the session list. In the compact header, use the surface’s own mark in a quiet inset tile, with the terminal glyph as fallback. Use the paired emblem only where a tap opens multiple panes. A 44 CSS pixel hit target can contain a much smaller visible glyph.
 
+## Desktops
+
+The native desktop picker uses an inline title and a single readable column on phones, tablets and foldables. Lead with the saved host when there is one. Keep scanning and entering a link together, with one short instruction below. Match Sessions with a neutral face, rounded groups and inset dividers. Keep update and alert actions separate from pairing.
+
 ## Edges and input
 
 All four terminal corners have a 22px radius. A 3px inset follows the viewport’s 19px radius. The viewport owns its border so the top edge survives clipping. The input rail sits 6px inside its side and bottom edges, with a 16px radius. The common center of these curves keeps the gap even through the corners. The rail owns the highlight and shadow. The draft text sits directly on that material. The caret identifies the insertion point, and keyboard focus marks the perimeter of the whole rail. Buttons retain their own keyboard focus indicators.
