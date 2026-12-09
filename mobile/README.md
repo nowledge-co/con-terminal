@@ -13,7 +13,7 @@ On iPhone or iPad, scan the desktop QR code or paste the invitation. On Android,
 
 ## Release automation
 
-Once the desktop beta passes artifact validation and is published, the finalizer runs both companion jobs from the same tagged source. The tag supplies the mobile marketing version and beta number as the build number. Android publishes the signed APK and update feed. iOS uploads to Apple and queues public distribution. Manual companion dispatch remains available for standalone fixes. Use a build number below the next scheduled desktop beta to preserve the shared numbering sequence.
+Once the desktop beta passes artifact validation and is published, the finalizer runs both companion jobs from the same tagged source. The tag supplies the mobile marketing version and beta number as the build number. Android publishes the signed APK and update feed. iOS uploads to Apple and queues public distribution. Manual companion dispatch remains available for standalone fixes. Standalone Android builds advance the Android feed independently. If a subsequent desktop beta has the same or a lower build number, its Android job leaves that feed in place.
 
 ## Android distribution
 
@@ -21,7 +21,7 @@ The **Mobile companions** workflow on main has an **android** dispatch. Supply t
 
 The workflow publishes a signed APK in the independent `android-build-N` GitHub release and confirms its published digest before updating `mobile/android.json` on gh-pages. Desktop Latest and the Android feed advance independently. If publication stops after the APK is uploaded, rerun the failed job. It reuses the existing asset from the same tagged commit and verifies the digest before updating the feed.
 
-The app checks at launch at most once every six hours after a successful check. A manual check is available on the Desktops screen. Later suppresses automatic prompts for that build. Download and installation require user action. Before handing off to the Android installer, the app verifies the length, SHA-256, package ID, version name, increasing version code and installed signing certificate. Devices with managed installation restrictions can continue using the web client.
+The app checks when it enters the foreground, including inside a terminal. Automatic checks are spaced by one hour after success and five minutes after a failed attempt. To check immediately, choose **Settings → Check for updates** inside a terminal or **Check for updates** in Desktops. **Later** postpones automatic prompts for the offered build for six hours. The prompt includes the build number. Download and installation require user action. Before handing off to the Android installer, the app verifies the length, SHA-256, package ID, version name, increasing version code and installed signing certificate. Devices with managed installation restrictions can continue using the web client.
 
 ## TestFlight
 

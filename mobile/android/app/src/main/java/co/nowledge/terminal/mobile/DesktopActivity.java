@@ -1,7 +1,5 @@
 package co.nowledge.terminal.mobile;
 
-import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -24,28 +22,19 @@ import java.net.URI;
 import android.content.pm.PackageManager;
 import com.journeyapps.barcodescanner.ScanOptions;
 import com.google.zxing.client.android.Intents;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
-public class DesktopActivity extends Activity {
+public class DesktopActivity extends UpdateActivity {
     private static final int SCAN_PAIRING_CODE = 43;
-    private final ExecutorService work = Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
     private EditText address;
     private Button saved;
-    private Button updates;
     private TextView status, title;
     private LinearLayout savedDesktop;
     private int ink, muted, paper, surface, rule, ripple, primaryInk;
-    private Updates.Release permissionPending;
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        if (state != null && state.containsKey("pendingRelease")) {
-            try { permissionPending = new Updates.Release(new org.json.JSONObject(state.getString("pendingRelease"))); }
-            catch (Exception ignored) { permissionPending = null; }
-        }
         prefs = getSharedPreferences("desktop", MODE_PRIVATE);
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
@@ -172,13 +161,11 @@ public class DesktopActivity extends Activity {
         connectLayout.setMarginStart(dp(6));
         connect.setLayoutParams(connectLayout);
 
-        updates = button(home, "Check for updates", v -> check(true));
+        Button updates = button(home, "Check for updates", v -> checkForUpdates(true));
         updates.setTextColor(muted);
         status = text(home, "", 13, muted);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        boolean distributionBuild = getPackageName().equals("co.nowledge.terminal.mobile");
-        updates.setVisibility(distributionBuild ? View.VISIBLE : View.GONE);
-        if (distributionBuild && permissionPending == null && System.currentTimeMillis() - prefs.getLong("checked", 0) >= 6 * 3600_000L) check(false);
+        updates.setVisibility(hasAppUpdates() ? View.VISIBLE : View.GONE);
     }
 
     private void scanPairingCode() {
@@ -257,59 +244,6 @@ public class DesktopActivity extends Activity {
 
     }
 
-    private void check(boolean manual) {
-        updates.setEnabled(false);
-        if (manual) status.setText("Checking for updates…");
-        work.execute(() -> {
-            try {
-                Updates.Release release = Updates.check(this);
-                prefs.edit().putLong("checked", System.currentTimeMillis()).apply();
-                runOnUiThread(() -> {
-                    if (isDestroyed() || isFinishing()) return;
-                    updates.setEnabled(true);
-                    if (release == null) { if (manual) status.setText("You’re up to date."); return; }
-                    if (!manual && prefs.getInt("later", 0) == release.code) return;
-                    status.setText("");
-                    new AlertDialog.Builder(this).setTitle("Update to " + release.version + "?")
-                        .setMessage(release.notes).setNegativeButton("Later", (d,w) -> prefs.edit().putInt("later", release.code).apply())
-                        .setPositiveButton("Download", (d,w) -> download(release)).show();
-                });
-            } catch (Exception e) { finished(manual ? "Could not check for updates." : ""); }
-        });
-    }
-    private void download(Updates.Release release) {
-        if (!getPackageManager().canRequestPackageInstalls()) {
-            new AlertDialog.Builder(this).setTitle("Allow updates from con")
-                .setMessage("Android will ask you to confirm the installation after the download is verified.")
-                .setNegativeButton("Cancel", null).setPositiveButton("Open Settings", (d,w) -> {
-                    permissionPending = release;
-                    try { startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + getPackageName())), 42); }
-                    catch (android.content.ActivityNotFoundException e) { permissionPending = null; status.setText("Open system settings to allow app updates."); }
-                }).show();
-            return;
-        }
-        status.setText("Downloading and verifying update…"); updates.setEnabled(false);
-        work.execute(() -> {
-            try {
-                Uri apk = Updates.download(this, release);
-                runOnUiThread(() -> {
-                    if (isDestroyed() || isFinishing()) return;
-                    updates.setEnabled(true); status.setText("");
-                    try { startActivity(new Intent(Intent.ACTION_INSTALL_PACKAGE, apk)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); }
-                    catch (android.content.ActivityNotFoundException e) { status.setText("The package installer is unavailable."); }
-                });
-            } catch (Exception e) { finished("Download or verification failed. Check again to retry."); }
-        });
-    }
-    private void finished(String message) {
-        runOnUiThread(() -> { if (!isDestroyed()) { updates.setEnabled(true); status.setText(message); } });
-    }
-    @Override protected void onSaveInstanceState(Bundle state) {
-        super.onSaveInstanceState(state);
-        if (permissionPending != null) state.putString("pendingRelease", permissionPending.metadata);
-    }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == SCAN_PAIRING_CODE) {
@@ -319,11 +253,5 @@ public class DesktopActivity extends Activity {
                 status.setText("Allow camera access to scan, or paste the pairing link.");
             return;
         }
-        if (request != 42 || permissionPending == null) return;
-        Updates.Release release = permissionPending;
-        permissionPending = null;
-        if (getPackageManager().canRequestPackageInstalls()) download(release);
-        else status.setText("Update postponed.");
     }
-    @Override public void onDestroy() { work.shutdownNow(); super.onDestroy(); }
 }
