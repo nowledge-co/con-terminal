@@ -4,6 +4,16 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.215` - 2026-12-09
+
+### Changed
+
+- **Mobile terminal and Sessions.** Keyboard, Return, and pane controls share the same compact toolbar. The text composer has a clearer edge and long path titles show the directory name first. _(PR [#622](https://github.com/nowledge-co/con-terminal/pull/622) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Android pairing and Pixel Fold.** The pairing screen is more compact, with one clear scan action and a link field beside Connect. The terminal avoids extra space under the status bar on the cover and unfolded displays. _(PR [#622](https://github.com/nowledge-co/con-terminal/pull/622) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.214` - 2026-12-09
 
 ### Changed

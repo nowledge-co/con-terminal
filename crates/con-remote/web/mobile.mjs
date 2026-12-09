@@ -329,7 +329,12 @@ function showPanePreviews(tab, opener) {
     title.className = "pane-caption";
     const label = document.createElement("span");
     label.className = "pane-caption-label";
-    label.textContent = surface.title || "Terminal";
+    const caption = sessionTitle(surface.title);
+    label.textContent = caption.name;
+    if (caption.path) {
+      label.title = caption.path;
+      button.setAttribute("aria-label", caption.path);
+    }
     title.append(surfaceGlyph(surface), label);
     if (surface.id === selectedId) {
       const mark = document.createElement("span");
@@ -349,7 +354,12 @@ function showPanePreviews(tab, opener) {
       const stackEntry = document.createElement("button");
       stackEntry.type = "button";
       stackEntry.className = "quiet-button pane-preview-sibling";
-      stackEntry.textContent = sibling.title || "Terminal";
+      const caption = sessionTitle(sibling.title);
+      stackEntry.textContent = caption.name;
+      if (caption.path) {
+        stackEntry.title = caption.path;
+        stackEntry.setAttribute("aria-label", caption.path);
+      }
       stackEntry.prepend(surfaceGlyph(sibling));
       stackEntry.addEventListener("click", () => {
         previewOpener = undefined;
@@ -389,8 +399,7 @@ ui["pane-switcher"].addEventListener("close", () => {
   previewOpener = undefined;
 });
 
-function renderSessionTitle(element, title, fallback) {
-  const { name, location, path } = sessionTitle(title, fallback);
+function renderSessionTitle(element, { name, location, path }) {
   const label = document.createElement("span");
   label.className = "session-name";
   label.textContent = name;
@@ -424,10 +433,12 @@ function drawTree() {
       const single = tab.panes.length === 1 && tab.panes[0].surfaces.length === 1
         ? tab.panes[0].surfaces[0] : null;
       if (single) tabGroup.classList.add("single-surface");
+      const tabTitle = sessionTitle(tab.title);
+      let terminalsInDirectory = 0;
       if (tab.title && (!single || tab.title !== single.title)) {
         const heading = document.createElement("h4");
         heading.className = "tab-label";
-        renderSessionTitle(heading, tab.title);
+        renderSessionTitle(heading, tabTitle);
         tabGroup.append(heading);
       }
       if (tab.panes.length > 1) {
@@ -457,8 +468,13 @@ function drawTree() {
           if (surface.id === selectedId) button.setAttribute("aria-current", "true");
           const title = document.createElement("span");
           title.className = "session-copy";
-          renderSessionTitle(title, surface.title);
-          if (title.title) button.setAttribute("aria-label", title.title);
+          const label = sessionTitle(surface.title);
+          if (!single && tabTitle.path && label.path === tabTitle.path) {
+            label.name = `Terminal ${++terminalsInDirectory}`;
+            label.location = undefined;
+            button.setAttribute("aria-label", `${label.name}, ${label.path}`);
+          } else if (label.path) button.setAttribute("aria-label", label.path);
+          renderSessionTitle(title, label);
           button.append(surfaceGlyph(surface), title);
           stack.append(button);
         }
@@ -496,6 +512,14 @@ function setDrafts(id, pending) {
 function notice(message) {
   ui["input-notice"].textContent = message;
   ui["input-notice"].hidden = !message;
+}
+
+function updateKeyboardToggle(open) {
+  const button = ui["toggle-keyboard"];
+  const label = open ? "Hide keyboard" : "Open keyboard";
+  button.setAttribute("aria-expanded", String(open));
+  button.setAttribute("aria-label", label);
+  button.title = label;
 }
 
 function toggleDraft(open) {
@@ -541,7 +565,7 @@ document.getElementById("recover-draft").addEventListener("click", () => {
     setTerminalKeys(keys ?? keyboardVisibility.value === "always");
   }
   ui.composer.setAttribute("data-input-open", "");
-  ui["toggle-keyboard"].setAttribute("aria-expanded", "true");
+  updateKeyboardToggle(true);
   toggleDraft(true);
   ui["draft-editor"].focus({ preventScroll: true });
 });
@@ -566,7 +590,7 @@ function closeTerminalInput() {
   ui.composer.removeAttribute("data-input-open");
   setTerminalKeys(false);
   ui.composer.hidden = true;
-  ui["toggle-keyboard"].setAttribute("aria-expanded", "false");
+  updateKeyboardToggle(false);
   ui["terminal-return"].hidden = true;
   document.body.style.removeProperty("--visible-input-height");
   document.body.style.removeProperty("--visible-input-top");
@@ -1361,7 +1385,7 @@ function openTerminalInput({ compose = false, keys } = {}) {
     setTerminalKeys(keys ?? keyboardVisibility.value === "always");
   }
   ui.composer.setAttribute("data-input-open", "");
-  ui["toggle-keyboard"].setAttribute("aria-expanded", "true");
+  updateKeyboardToggle(true);
   setControl(current.canControl, current.controlled);
   // Focus in the tap handler so iOS can open its keyboard before the network reply.
   toggleDraft(compose);
