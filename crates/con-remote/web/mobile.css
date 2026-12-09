@@ -36,7 +36,7 @@
 }
 :root[data-scheme="dark"] {
     color-scheme: dark;
-    --base: #100f0f;
+    --base: #15151a;
     --terminal: #100f0f;
     --terminal-ink: #cecdc3;
     --paper: #1c1b1a;
@@ -48,6 +48,10 @@
     --error: #ef8d84;
 }
 :root[data-scheme="light"] { color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-scheme]) { color-scheme: dark; background: #15151a; }
+  :root:not([data-scheme]) body { --base: #15151a; --paper: #232329; --ink: #efedf2; --muted: #acabb5; }
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; min-height: 100dvh; }
@@ -71,6 +75,13 @@ button, input, textarea, summary { -webkit-tap-highlight-color: transparent; }
   gap: 12px;
   min-height: var(--masthead-height);
   padding: env(safe-area-inset-top) calc(var(--right) + 10px) 0 calc(var(--side) + 10px);
+}
+#startup {
+  min-height: 35dvh; display: grid; place-items: center;
+}
+body:has(:is(#workspace, #setup):not([hidden])) #startup { display: none; }
+#retry-connection {
+  padding-inline: 16px; background: var(--paper); box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact);
 }
 .brand { font-size: 20px; font-weight: 670; letter-spacing: -.04em; }
 .connection {
@@ -938,7 +949,7 @@ body[data-phone-terminal] {
     font-size: 11px; line-height: 1.3; font-weight: 450; margin: 0; color: var(--muted);
   }
   .heading:has(.connection:is([data-state="connecting"], [data-state="retry"])) #terminal-location { display: none; }
-  &:has(.heading .connection:is([data-state="connecting"], [data-state="retry"])) .screen-message[data-connection-hint] { visibility: hidden; }
+  .screen-message[data-connection-hint] { color: var(--muted); }
   .sessions-heading-group { min-width: 0; }
   .screen:focus-visible { outline-offset: -2px; }
   #live-output::before {
@@ -1178,11 +1189,29 @@ body[data-docked-terminal] {
   .masthead { display: none; }
   .workspace { padding-top: max(8px, env(safe-area-inset-top)); align-items: stretch; }
   .session-list { padding: 0 2px 8px; background: transparent; }
-  .list-header, .terminal-header { min-height: 54px; padding-inline: 8px; }
+  .list-header, .terminal-header { height: 48px; min-height: 48px; padding: 0 4px 4px; }
+  .list-header { gap: 0; }
+  .list-header .session-tools { gap: 0; }
+  .list-header #refresh { margin-inline-start: auto; }
   .terminal { padding: 0; background: transparent; }
   .terminal-view { min-height: 0; }
-  .terminal-header { gap: 8px; }
-  .terminal-header .view-tools { background: transparent; }
+  .terminal-header { gap: 4px; }
+  .terminal-header h1 { font-size: 17px; line-height: 1.18; font-weight: 620; }
+  .terminal-header #terminal-location { margin-block-start: 2px; font-size: 11px; line-height: 1.2; }
+  .terminal-header .view-tools { background: transparent; gap: 0; }
+  .terminal-header .icon-button, #view-options summary { width: 44px; height: 44px; color: var(--muted); }
+  #view-options summary, #current-panes, #sessions-toggle {
+    position: relative; isolation: isolate; background: transparent;
+  }
+  :is(#view-options summary, #current-panes, #sessions-toggle)::before {
+    content: ""; position: absolute; inset: 7px; z-index: -1; border-radius: 50%;
+    background: var(--paper); box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact);
+  }
+  #sessions-toggle[aria-expanded="true"]::before, #view-options[open] summary::before {
+    background: var(--selected);
+  }
+  #view-options-list .icon-button { width: 100%; }
+  #view-options summary .icon { width: 18px; height: 18px; }
   .heading .connection:is([data-state="ready"],[data-state="live"]) {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
@@ -1452,6 +1481,24 @@ body[data-tablet-focus] {
   }
   #editable-draft #draft-editor { grid-area: 1 / 2; }
   .draft-actions { grid-area: 1 / 4; }
+}
+
+body[data-docked-terminal] .terminal-actions:has(#editable-draft:not([hidden])) {
+  margin-block-start: 6px;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact);
+}
+body[data-docked-terminal] .terminal-actions:has(#editable-draft:not([hidden])) .control-bar {
+  margin: 0;
+  padding: 4px;
+}
+body[data-docked-terminal] #draft-editor:focus-visible { outline: none; }
+body[data-docked-terminal] .terminal-actions:has(#draft-editor:focus-visible) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 36%, var(--paper)), 0 1px 2px var(--contact);
+}
+@media (forced-colors: active) {
+  body[data-docked-terminal] #draft-editor:focus-visible { outline: 2px solid Highlight; }
 }
 
 /* Direct typing needs a focus target for the OS keyboard and IME. Only an

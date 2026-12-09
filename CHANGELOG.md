@@ -14,6 +14,7 @@ con is still pre-release, so entries may group related beta work while the produ
 
 - **Mobile terminal input.** Tap live output to open the keyboard and request control. A Return button next to Done sends the key without dismissing the keyboard. _(PR [#620](https://github.com/nowledge-co/con-terminal/pull/620) by [@wey-gu](https://github.com/wey-gu))_
 - **TestFlight distribution.** Retry Public Beta assignment when App Store Connect is still making a newly processed build available to the group. _(PR [#619](https://github.com/nowledge-co/con-terminal/pull/619) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile launch and layout.** Reopening a session follows device appearance from the first screen, loads the terminal engine sooner, and reuses it when possible. The iPad and foldable toolbar keeps primary actions together, and the input editor follows the terminal edges. _(PR [#621](https://github.com/nowledge-co/con-terminal/pull/621) by [@wey-gu](https://github.com/wey-gu))_
 
 ## `v0.1.0-beta.213` - 2026-12-08
 

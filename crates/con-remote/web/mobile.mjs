@@ -7,7 +7,7 @@ import { CHECKPOINT, VIEWPORT_CHECKPOINT, decodeRecord, readRecords } from "./re
 import { findSurface, readWorkspace, sessionTitle } from "./workspace.mjs";
 
 const ui = Object.fromEntries([
-  "new-terminal", "create-sheet", "create-context", "create-status", "workspace", "setup", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
+  "new-terminal", "create-sheet", "create-context", "create-status", "workspace", "setup", "retry-connection", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
   "masthead", "list-header", "terminal-header", "terminal-view", "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
   "live-output", "history-rail", "terminal-buffer", "view-options", "view-options-list",
   "compose-text", "show-terminal-keys",
@@ -189,7 +189,7 @@ function layoutTerminalHeader() {
     if (focused) toggle.focus({ preventScroll: true });
   }
   const options = ui["view-options"];
-  const tools = phone ? ui["view-options-list"] : options.parentElement;
+  const tools = phone || docked ? ui["view-options-list"] : options.parentElement;
   if (ui.fit.parentElement !== tools) tools.append(ui["select-text"], ui.fit);
   const liveParent = phone ? ui["history-rail"] : options.parentElement;
   if (ui["live-output"].parentElement !== liveParent) liveParent.append(ui["live-output"]);
@@ -875,7 +875,7 @@ function clearSession() {
 }
 
 function wasmModule() {
-  wasm ??= fetch("/assets/ghostty-vt.wasm").then(response => {
+  wasm ??= fetch("/assets/ghostty-vt.wasm", { signal: AbortSignal.timeout(30_000) }).then(response => {
     if (!response.ok) throw new Error("Could not load the terminal engine");
     return WebAssembly.compileStreaming(response);
   }).catch(error => {
@@ -1064,6 +1064,8 @@ function showSurface(entry) {
   screen.scrollTop = screen.scrollLeft = 0;
   screenMessage("Connecting to terminal", { connectionHint: true });
   setControl(current.canControl, false);
+  // The checkpoint stream and engine download can advance together.
+  void wasmModule().catch(() => {});
   void follow(current);
 }
 
@@ -1089,9 +1091,10 @@ function showAccessGate() {
 async function refreshWorkspace({ retry = true } = {}) {
   if (showingInvitation) return;
   if (workspaceTask) return workspaceTask;
+  ui["retry-connection"].hidden = true;
   workspaceTask = (async () => {
     try {
-      const result = await readWorkspace();
+      const result = await readWorkspace({ signal: AbortSignal.timeout(12_000) });
       if (showingInvitation) return;
       if (result.signInRequired) {
         showAccessGate();
@@ -1135,11 +1138,19 @@ async function refreshWorkspace({ retry = true } = {}) {
     } catch {
       if (!session?.live) connection("retry", "Reconnecting");
       if (retry) setTimeout(() => void refreshWorkspace({ retry: false }), 1500);
+      else if (ui.workspace.hidden && ui.setup.hidden) {
+        ui["retry-connection"].hidden = false;
+        connection("retry", "Desktop unavailable");
+      }
     }
   })().finally(() => { workspaceTask = undefined; });
   return workspaceTask;
 }
 
+ui["retry-connection"].addEventListener("click", () => {
+  connection("connecting", "Connecting");
+  void refreshWorkspace();
+});
 ui["sessions-toggle"].addEventListener("click", () => {
   if (!sidebarDocked()) {
     navigate(!ui.workspace.hasAttribute("data-navigating"));
@@ -1642,6 +1653,7 @@ ui["pair-form"].addEventListener("submit", async event => {
 });
 pairEntry();
 if (showingInvitation) {
+  ui.setup.hidden = false;
   connection("pair", "Pairing required");
   if (!invitation) setPairError("This link is incomplete. Open a fresh invitation from con.");
 } else {

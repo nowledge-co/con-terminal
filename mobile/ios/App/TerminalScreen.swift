@@ -5,6 +5,8 @@ struct TerminalScreen: View {
     let url: URL
     let close: () -> Void
     let requestAlerts: (URL) -> Void
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var loading = true
     @State private var failed = false
     @State private var attempt = 0
 
@@ -16,13 +18,29 @@ struct TerminalScreen: View {
                 } description: {
                     Text(url.host ?? "")
                 } actions: {
-                    Button("Try again") { attempt += 1; failed = false }
+                    Button("Try again") { attempt += 1; loading = true; failed = false }
                     Button("Back to desktops", action: close)
                 }
             } else {
-                TerminalWebView(url: url, close: close, requestAlerts: requestAlerts,
-                                failed: { failed = true }).id(attempt)
+                ZStack {
+                    TerminalWebView(url: url, close: close, requestAlerts: requestAlerts,
+                                    committed: { loading = false },
+                                    failed: { failed = true }).id(attempt)
+                        .ignoresSafeArea(.container)
+                        .accessibilityHidden(loading)
+                    if loading {
+                        ProgressView("Connecting to desktop")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .allowsHitTesting(false)
+                    }
+                }
             }
+        }
+        .background {
+            (colorScheme == .dark ? Color(red: 21/255, green: 21/255, blue: 26/255)
+                                  : Color(red: 243/255, green: 242/255, blue: 245/255))
+                .ignoresSafeArea()
         }
         .accessibilityAction(.escape, close)
     }
@@ -32,6 +50,7 @@ private struct TerminalWebView: UIViewRepresentable {
     let url: URL
     let close: () -> Void
     let requestAlerts: (URL) -> Void
+    let committed: () -> Void
     let failed: () -> Void
 
     func makeCoordinator() -> Delegate { Delegate(self) }
@@ -41,6 +60,10 @@ private struct TerminalWebView: UIViewRepresentable {
         configuration.applicationNameForUserAgent = "conMobileEmbedded/1 conLocalAssets/1"
         TerminalAssets.install(in: configuration)
         let view = WKWebView(frame: .zero, configuration: configuration)
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.scrollView.backgroundColor = .clear
+        view.scrollView.contentInsetAdjustmentBehavior = .never
         view.navigationDelegate = context.coordinator
         let back = UIScreenEdgePanGestureRecognizer(target: context.coordinator,
                                                      action: #selector(Delegate.swiped(_:)))
@@ -79,6 +102,10 @@ private struct TerminalWebView: UIViewRepresentable {
             } else {
                 decisionHandler(.allow)
             }
+        }
+
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            screen.committed()
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,

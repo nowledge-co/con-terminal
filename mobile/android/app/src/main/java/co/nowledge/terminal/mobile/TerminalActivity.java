@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.content.pm.PackageInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -39,9 +40,15 @@ public final class TerminalActivity extends Activity {
             return;
         }
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         FrameLayout frame = new FrameLayout(this);
         page = new WebView(this);
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        int background = Color.parseColor(dark ? "#15151A" : "#F3F2F5");
+        frame.setBackgroundColor(background);
+        page.setBackgroundColor(background);
         PackageInfo provider = WebView.getCurrentWebViewPackage();
         int milestone = 0;
         if (provider != null && provider.versionName != null) {

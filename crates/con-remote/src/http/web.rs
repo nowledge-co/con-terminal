@@ -7,6 +7,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
+use sha2::{Digest, Sha256};
+
 use super::RemoteOrigin;
 
 const MAX_ENGINE_BYTES: usize = 4 * 1024 * 1024;
@@ -14,7 +16,12 @@ const ENGINE_HEADER: &[u8] = b"\0asm\x01\0\0\0";
 
 #[derive(Default)]
 pub(super) struct WebAssets {
-    engine: OnceLock<Bytes>,
+    engine: OnceLock<MobileEngine>,
+}
+
+struct MobileEngine {
+    bytes: Bytes,
+    etag: HeaderValue,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -31,10 +38,12 @@ impl RemoteOrigin {
         if wasm.len() > MAX_ENGINE_BYTES || !wasm.starts_with(ENGINE_HEADER) {
             return Err(MobileEngineError::InvalidWasm);
         }
+        let etag = HeaderValue::from_str(&format!("\"{:x}\"", Sha256::digest(&wasm)))
+            .expect("SHA-256 is a valid entity tag");
         self.0
             .web
             .engine
-            .set(wasm)
+            .set(MobileEngine { bytes: wasm, etag })
             .map_err(|_| MobileEngineError::AlreadyInstalled)
     }
 }
@@ -176,10 +185,29 @@ pub(super) async fn asset(
     );
     match path.as_str() {
         "ghostty-vt.wasm" => {
-            let mut response = Body::from(engine.clone()).into_response();
-            response.headers_mut().insert(
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/wasm"),
+            let tag = engine.etag.to_str().expect("ASCII entity tag");
+            let unchanged = headers
+                .get(header::IF_NONE_MATCH)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|value| {
+                    value.split(',').map(str::trim).any(|candidate| {
+                        candidate == "*" || candidate.trim_start_matches("W/") == tag
+                    })
+                });
+            let mut response = if unchanged {
+                StatusCode::NOT_MODIFIED.into_response()
+            } else {
+                (
+                    [(header::CONTENT_TYPE, "application/wasm")],
+                    Body::from(engine.bytes.clone()),
+                )
+                    .into_response()
+            };
+            let headers = response.headers_mut();
+            headers.insert(header::ETAG, engine.etag.clone());
+            headers.insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-cache"),
             );
             response
         }
