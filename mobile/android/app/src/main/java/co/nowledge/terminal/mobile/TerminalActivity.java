@@ -1,6 +1,5 @@
 package co.nowledge.terminal.mobile;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
@@ -18,13 +17,36 @@ import java.io.IOException;
 import java.util.Collections;
 
 /** The desktop supplies the terminal renderer. Android owns the window and its back stack. */
-public final class TerminalActivity extends Activity {
+public final class TerminalActivity extends UpdateActivity {
+    private static final String UPDATE_ACTION = "con-mobile://updates";
+    private static final String UPDATE_SETTINGS_ROW = "(() => {"
+            + "const settings = document.getElementById('mobile-settings');"
+            + "if (!settings || document.getElementById('android-app-updates')) return;"
+            + "const group = settings.querySelector('.settings-device') || settings.querySelector('.preference-group');"
+            + "if (!group) return;"
+            + "const row = document.createElement('a');"
+            + "row.id = 'android-app-updates'; row.className = 'settings-row settings-link';"
+            + "row.href = 'con-mobile://updates';"
+            + "row.innerHTML = '<span class=setting-symbol><span class=icon aria-hidden=true "
+            + "style=\"--symbol:url(/assets/arrow-clockwise-bold.svg)\"></span></span>"
+            + "<span class=setting-name>Check for updates</span>"
+            + "<span class=\"icon setting-caret\" aria-hidden=true></span>';"
+            + "group.append(row);"
+            + "})()";
+
     private WebView page;
     private ValueCallback<Uri[]> picker;
     private Uri desktop;
     private boolean legacySafeArea;
     private boolean pageHandlesBottom;
     private int navigationInset = -1;
+
+    private boolean isPairedOrigin(String url) {
+        if (url == null) return false;
+        Uri uri = Uri.parse(url);
+        return "https".equalsIgnoreCase(uri.getScheme()) && desktop.getHost().equalsIgnoreCase(uri.getHost())
+                && (uri.getPort() == -1 ? 443 : uri.getPort()) == (desktop.getPort() == -1 ? 443 : desktop.getPort());
+    }
 
     private void sendNavigationInset() {
         float cssPixels = Math.max(0, navigationInset) / getResources().getDisplayMetrics().density;
@@ -126,6 +148,9 @@ public final class TerminalActivity extends Activity {
                 ViewCompat.requestApplyInsets(frame);
             }
             @Override public void onPageFinished(WebView view, String url) {
+                if (hasAppUpdates() && url.equals(view.getUrl()) && isPairedOrigin(url)) {
+                    view.evaluateJavascript(UPDATE_SETTINGS_ROW, null);
+                }
                 if (!legacySafeArea) return;
                 // Older WebView cannot expose CSS safe areas itself. Older desktop
                 // pages that do not consume the hint keep the native safe inset.
@@ -138,6 +163,12 @@ public final class TerminalActivity extends Activity {
                 });
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (UPDATE_ACTION.equals(request.getUrl().toString())) {
+                    if (request.isForMainFrame() && request.hasGesture() && isPairedOrigin(view.getUrl())) {
+                        checkForUpdates(true);
+                    }
+                    return true;
+                }
                 return !"https".equalsIgnoreCase(request.getUrl().getScheme());
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {

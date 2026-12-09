@@ -1,0 +1,8 @@
+<!-- Phosphor arrow-clockwise -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256">
+    <path android:pathData="M184 104 232 104 232 56"
+        android:strokeColor="#FF000000" android:strokeWidth="16" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M188.4,192a88,88,0,1,1,1.83-126.23L232,104"
+        android:strokeColor="#FF000000" android:strokeWidth="16" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</vector>

@@ -1,7 +1,5 @@
 package co.nowledge.terminal.mobile;
 
-import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -10,6 +8,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.graphics.Typeface;
 import android.content.res.ColorStateList;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.Configuration;
@@ -24,38 +23,28 @@ import java.net.URI;
 import android.content.pm.PackageManager;
 import com.journeyapps.barcodescanner.ScanOptions;
 import com.google.zxing.client.android.Intents;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
-public class DesktopActivity extends Activity {
+public class DesktopActivity extends UpdateActivity {
     private static final int SCAN_PAIRING_CODE = 43;
-    private final ExecutorService work = Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
     private EditText address;
     private Button saved;
-    private Button updates;
-    private TextView status, title;
+    private TextView status;
     private LinearLayout savedDesktop;
-    private int ink, muted, paper, surface, rule, ripple, primaryInk;
-    private Updates.Release permissionPending;
+    private int ink, muted, paper, surface, rule, ripple;
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        if (state != null && state.containsKey("pendingRelease")) {
-            try { permissionPending = new Updates.Release(new org.json.JSONObject(state.getString("pendingRelease"))); }
-            catch (Exception ignored) { permissionPending = null; }
-        }
         prefs = getSharedPreferences("desktop", MODE_PRIVATE);
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        surface = Color.parseColor(dark ? "#15151A" : "#F3F2F5");
-        paper = Color.parseColor(dark ? "#232329" : "#FFFFFF");
+        surface = Color.parseColor(dark ? "#151517" : "#F4F4F6");
+        paper = Color.parseColor(dark ? "#222225" : "#FFFFFF");
         ink = Color.parseColor(dark ? "#EFEDF2" : "#24242B");
         muted = Color.parseColor(dark ? "#B6B4BE" : "#60616C");
         rule = Color.parseColor(dark ? "#3C3B43" : "#E1DFE7");
         ripple = Color.parseColor(dark ? "#25FFFFFF" : "#1624242B");
-        primaryInk = Color.parseColor(dark ? "#232329" : "#FFFFFF");
 
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
@@ -89,32 +78,16 @@ public class DesktopActivity extends Activity {
         setContentView(scroll);
         ViewCompat.requestApplyInsets(scroll);
 
-        LinearLayout heading = new LinearLayout(this);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams headingLayout = new LinearLayout.LayoutParams(-1, -2);
-        headingLayout.bottomMargin = dp(18);
-        home.addView(heading, headingLayout);
-
-        ImageView mark = new ImageView(this);
-        mark.setImageResource(R.mipmap.con_launcher);
-        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        heading.addView(mark, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
-        LinearLayout headingCopy = new LinearLayout(this);
-        headingCopy.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams copyLayout = new LinearLayout.LayoutParams(0, -2, 1);
-        copyLayout.setMarginStart(dp(12));
-        heading.addView(headingCopy, copyLayout);
-        title = text(headingCopy, "Connect a desktop", 24, ink);
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView title = text(home, "Desktops", 17, ink);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         title.setAccessibilityHeading(true);
-        title.setIncludeFontPadding(false);
-        TextView instructions = text(headingCopy, "In con on your desktop, click the phone icon.", 14, muted);
-        instructions.setPadding(0, dp(3), 0, 0);
+        title.setPadding(dp(12), dp(4), dp(12), dp(14));
 
         savedDesktop = card(home);
         saved = button(savedDesktop, "", v -> connect(prefs.getString("origin", "")));
-        saved.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        rowIcon(saved, R.drawable.mobile_terminal, true);
+        saved.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        divider(savedDesktop, 46);
         Button browser = button(savedDesktop, "Open in browser for alerts", v -> {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(prefs.getString("origin", "")))); }
             catch (android.content.ActivityNotFoundException e) { status.setText("No browser available."); }
@@ -123,18 +96,19 @@ public class DesktopActivity extends Activity {
         updateSaved();
 
         LinearLayout pairing = card(home);
-        boolean hasCamera = getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
-        if (hasCamera) {
+        if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
             Button scan = button(pairing, "Scan pairing code", v -> scanPairingCode());
-            scan.setBackground(touchSurface(ink, 12));
-            scan.setTextColor(primaryInk);
-            scan.setGravity(Gravity.CENTER);
-            scan.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            scan.setMinHeight(dp(48));
+            rowIcon(scan, R.drawable.mobile_phone, true);
+            scan.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            divider(pairing, 46);
         }
 
-        TextView link = text(pairing, "Pairing link or desktop address", 13, muted);
-        link.setPadding(dp(2), dp(hasCamera ? 14 : 2), 0, dp(5));
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(12), dp(10), dp(12), dp(12));
+        pairing.addView(form, new LinearLayout.LayoutParams(-1, -2));
+        TextView link = text(form, "Pairing link or desktop address", 13, muted);
+        link.setPadding(dp(2), 0, 0, dp(6));
         address = new EditText(this);
         address.setId(View.generateViewId());
         link.setLabelFor(address.getId());
@@ -153,12 +127,15 @@ public class DesktopActivity extends Activity {
             connect(address.getText().toString());
             return true;
         });
-        address.setBackground(material(surface, 11, rule));
+        address.setBackground(material(surface, 10, Color.TRANSPARENT));
         address.setSaveEnabled(false);
         LinearLayout linkRow = new LinearLayout(this);
-        linkRow.setGravity(Gravity.CENTER_VERTICAL);
-        linkRow.addView(address, new LinearLayout.LayoutParams(0, -2, 1));
-        pairing.addView(linkRow);
+        boolean stacked = getResources().getConfiguration().fontScale >= 1.3f;
+        linkRow.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        linkRow.setGravity(stacked ? Gravity.END : Gravity.CENTER_VERTICAL);
+        linkRow.addView(address, stacked ? new LinearLayout.LayoutParams(-1, -2)
+                : new LinearLayout.LayoutParams(0, -2, 1));
+        form.addView(linkRow);
         if (Intent.ACTION_SEND.equals(getIntent().getAction())) {
             address.setText(getIntent().getStringExtra(Intent.EXTRA_TEXT));
             setIntent(new Intent());
@@ -169,16 +146,33 @@ public class DesktopActivity extends Activity {
         connect.setMinHeight(dp(46));
         connect.setMinimumHeight(dp(46));
         LinearLayout.LayoutParams connectLayout = new LinearLayout.LayoutParams(-2, -2);
-        connectLayout.setMarginStart(dp(6));
+        if (stacked) connectLayout.topMargin = dp(8);
+        else connectLayout.setMarginStart(dp(8));
         connect.setLayoutParams(connectLayout);
+        Runnable updateConnect = () -> {
+            boolean enabled = !address.getText().toString().trim().isEmpty();
+            connect.setEnabled(enabled);
+            connect.setAlpha(enabled ? 1f : .5f);
+        };
+        address.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                updateConnect.run();
+            }
+            @Override public void afterTextChanged(android.text.Editable value) {}
+        });
+        updateConnect.run();
 
-        updates = button(home, "Check for updates", v -> check(true));
-        updates.setTextColor(muted);
+        TextView instructions = text(home, "On your desktop, open con and choose Pair a phone.", 13, muted);
+        instructions.setPadding(dp(12), dp(1), dp(12), dp(12));
+        if (hasAppUpdates()) {
+            LinearLayout updateCard = card(home);
+            Button updates = button(updateCard, "Check for updates", v -> checkForUpdates(true));
+            rowIcon(updates, R.drawable.mobile_refresh, false);
+        }
         status = text(home, "", 13, muted);
+        status.setPadding(dp(12), 0, dp(12), 0);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        boolean distributionBuild = getPackageName().equals("co.nowledge.terminal.mobile");
-        updates.setVisibility(distributionBuild ? View.VISIBLE : View.GONE);
-        if (distributionBuild && permissionPending == null && System.currentTimeMillis() - prefs.getLong("checked", 0) >= 6 * 3600_000L) check(false);
     }
 
     private void scanPairingCode() {
@@ -206,10 +200,10 @@ public class DesktopActivity extends Activity {
     private LinearLayout card(LinearLayout parent) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(10), dp(10), dp(10), dp(10));
-        card.setBackground(material(paper, 17, rule));
+        card.setBackground(material(paper, 16, rule));
+        card.setClipToOutline(true);
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
-        layout.bottomMargin = dp(9);
+        layout.bottomMargin = dp(12);
         parent.addView(card, layout);
         return card;
     }
@@ -231,17 +225,34 @@ public class DesktopActivity extends Activity {
         button.setAllCaps(false);
         button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         button.setPadding(dp(12), dp(5), dp(12), dp(5));
-        button.setMinHeight(dp(44));
+        button.setMinHeight(dp(48));
         button.setBackground(touchSurface(Color.TRANSPARENT, 11));
         button.setOnClickListener(click);
         parent.addView(button, new LinearLayout.LayoutParams(-1, -2));
         return button;
     }
 
+    private void divider(LinearLayout parent, int inset) {
+        View line = new View(this);
+        line.setBackgroundColor(rule);
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, 1);
+        layout.setMarginStart(dp(inset));
+        layout.setMarginEnd(dp(12));
+        parent.addView(line, layout);
+    }
+
+    private void rowIcon(Button button, int symbol, boolean disclosure) {
+        Drawable leading = getDrawable(symbol).mutate();
+        leading.setTint(ink);
+        Drawable trailing = disclosure ? getDrawable(R.drawable.mobile_caret).mutate() : null;
+        if (trailing != null) trailing.setTint(muted);
+        button.setCompoundDrawablePadding(dp(10));
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(leading, null, trailing, null);
+    }
+
     private void updateSaved() {
         String origin = prefs.getString("origin", "");
         savedDesktop.setVisibility(origin.isEmpty() ? View.GONE : View.VISIBLE);
-        title.setText(origin.isEmpty() ? "Connect a desktop" : "Desktops");
         saved.setText(Uri.parse(origin).getHost());
     }
 
@@ -257,59 +268,6 @@ public class DesktopActivity extends Activity {
 
     }
 
-    private void check(boolean manual) {
-        updates.setEnabled(false);
-        if (manual) status.setText("Checking for updates…");
-        work.execute(() -> {
-            try {
-                Updates.Release release = Updates.check(this);
-                prefs.edit().putLong("checked", System.currentTimeMillis()).apply();
-                runOnUiThread(() -> {
-                    if (isDestroyed() || isFinishing()) return;
-                    updates.setEnabled(true);
-                    if (release == null) { if (manual) status.setText("You’re up to date."); return; }
-                    if (!manual && prefs.getInt("later", 0) == release.code) return;
-                    status.setText("");
-                    new AlertDialog.Builder(this).setTitle("Update to " + release.version + "?")
-                        .setMessage(release.notes).setNegativeButton("Later", (d,w) -> prefs.edit().putInt("later", release.code).apply())
-                        .setPositiveButton("Download", (d,w) -> download(release)).show();
-                });
-            } catch (Exception e) { finished(manual ? "Could not check for updates." : ""); }
-        });
-    }
-    private void download(Updates.Release release) {
-        if (!getPackageManager().canRequestPackageInstalls()) {
-            new AlertDialog.Builder(this).setTitle("Allow updates from con")
-                .setMessage("Android will ask you to confirm the installation after the download is verified.")
-                .setNegativeButton("Cancel", null).setPositiveButton("Open Settings", (d,w) -> {
-                    permissionPending = release;
-                    try { startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + getPackageName())), 42); }
-                    catch (android.content.ActivityNotFoundException e) { permissionPending = null; status.setText("Open system settings to allow app updates."); }
-                }).show();
-            return;
-        }
-        status.setText("Downloading and verifying update…"); updates.setEnabled(false);
-        work.execute(() -> {
-            try {
-                Uri apk = Updates.download(this, release);
-                runOnUiThread(() -> {
-                    if (isDestroyed() || isFinishing()) return;
-                    updates.setEnabled(true); status.setText("");
-                    try { startActivity(new Intent(Intent.ACTION_INSTALL_PACKAGE, apk)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); }
-                    catch (android.content.ActivityNotFoundException e) { status.setText("The package installer is unavailable."); }
-                });
-            } catch (Exception e) { finished("Download or verification failed. Check again to retry."); }
-        });
-    }
-    private void finished(String message) {
-        runOnUiThread(() -> { if (!isDestroyed()) { updates.setEnabled(true); status.setText(message); } });
-    }
-    @Override protected void onSaveInstanceState(Bundle state) {
-        super.onSaveInstanceState(state);
-        if (permissionPending != null) state.putString("pendingRelease", permissionPending.metadata);
-    }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == SCAN_PAIRING_CODE) {
@@ -319,11 +277,5 @@ public class DesktopActivity extends Activity {
                 status.setText("Allow camera access to scan, or paste the pairing link.");
             return;
         }
-        if (request != 42 || permissionPending == null) return;
-        Updates.Release release = permissionPending;
-        permissionPending = null;
-        if (getPackageManager().canRequestPackageInstalls()) download(release);
-        else status.setText("Update postponed.");
     }
-    @Override public void onDestroy() { work.shutdownNow(); super.onDestroy(); }
 }
