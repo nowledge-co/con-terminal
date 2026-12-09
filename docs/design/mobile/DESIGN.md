@@ -28,11 +28,15 @@ Use the blue-to-lilac material on selected pane preview frames and identity tile
 
 On phones the sheet uses two columns, switching below 350px to rows with the image beside its caption. Allow long names to wrap and a tall inventory to scroll. Keep system safe areas clear. On dismissal return focus to the opener if it still exists.
 
+## Settings
+
+On phones, Settings opens as an inset bottom sheet. On wide screens it is a compact dialog, placed on the appropriate segment when there is a hinge. Use the workspace palette, the Panes heading scale and a circular close control with the same face as terminal toolbar actions. Use the Sessions card highlight and contact shadow for preference groups. Settings icons use neutral tiles with a subtle upper edge. Group appearance and keyboard preferences on a shared surface with hairlines beginning at the text edge. Keep muted native picker values and chevrons on the trailing edge. On very narrow screens the value can sit below the label. Stack notifications and the desktop switch in a separate group when available, with the desktop switch opening as a full-width navigation row.
+
 ## Reviewing a change
 
 Inspect actual rendered surfaces in both appearances. Exercise a short and multiline draft, IME composition, attachment selection, a scrollback return and a view-only session. Open the pane sheet from both the header and Sessions, select a stacked surface, and test long names and unavailable snapshots. Compare a narrow phone, an ordinary phone and a docked tablet. Check real mobile keyboards and safe areas on hardware before declaring mobile interaction accepted.
 
-Keep the keyboard action in the same toolbar position while typing. Browsing and switching terminals leave input ownership with the current writer. Align settings labels and values on opposite reading edges inside one surface. Settings and pane sheets settle by 8px on entry and exit. Reduced motion uses immediate state changes.
+Keep the keyboard action in the same toolbar position while typing. Browsing and switching terminals leave input ownership with the current writer. Settings and pane sheets settle by 8px on entry and exit. Reduced motion uses immediate state changes.
 
 Sessions reflects the authorized workspace. Single surfaces get compact cards, stacks share an inset separator aligned to their labels, and split tabs open live pane previews. Reuse each surface’s desktop presentation icon for lists and preview captions. Renaming a surface changes its label only.
 
