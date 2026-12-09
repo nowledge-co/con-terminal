@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.217` - 2026-12-09
+
+### Fixed
+
+- **Mobile TUI scrolling.** Use two fingers or a trackpad to scroll inside terminal programs that handle mouse input. Shell history still scrolls locally, and the gesture keeps the keyboard closed. _(PR [#624](https://github.com/nowledge-co/con-terminal/pull/624) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.216` - 2026-12-09
 
 ### Changed
