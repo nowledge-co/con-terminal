@@ -1,1 +1,1 @@
-{"versionCode": 217, "versionName": "0.1.0", "size": 7036761, "sha256": "a7aa531cbde1d4c40eded97991bcad57b8b3847a3454c173d43e413fa831897f", "notes": "Companion update for the matching con desktop beta."}
+{"versionCode": 218, "versionName": "0.1.0", "size": 7045361, "sha256": "6842337ad3f54f34386dcf4b6985f734ccbc3f7aa81619c2442e27fdee28c057", "notes": "con checks for updates when you return to the app. You can also check in Settings or Desktops. The desktop picker has a compact new layout."}
