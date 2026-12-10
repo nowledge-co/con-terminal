@@ -37,8 +37,10 @@ mod configuration;
 mod mobile_access;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
 pub(crate) use mobile_access::{open_android_download, open_ios_download};
+mod model_test;
 #[cfg(target_os = "macos")]
 mod native_sessions;
+use model_test::{ModelTest, ModelTestRoute};
 mod subscription;
 use configuration::{ConfigurationImport, ConfigurationImportStatus};
 mod window_chrome;
@@ -296,6 +298,7 @@ pub struct SettingsPanel {
     suggestion_model_select: Entity<SelectState<SearchableVec<String>>>,
     oauth_states: HashMap<ProviderKind, ProviderOAuthState>,
     provider_model_fetching: bool,
+    model_tests: HashMap<ModelTestRoute, ModelTest>,
     provider_model_status: Option<String>,
     provider_model_status_error: bool,
 
@@ -1402,6 +1405,7 @@ impl SettingsPanel {
                 if matches!(event, gpui_component::input::InputEvent::Change) {
                     let pc = this.read_provider_inputs(cx);
                     this.load_reasoning_options(&pc, window, cx);
+                    cx.notify();
                 }
             },
         )
@@ -1421,7 +1425,7 @@ impl SettingsPanel {
                 .or_else(|| pc.api_key_env.clone())
                 .unwrap_or_default();
             s.set_value(&val, window, cx);
-            s
+            s.masked(true)
         });
         let base_url_input = cx.new(|cx| {
             let mut s = InputState::new(window, cx);
@@ -1455,6 +1459,7 @@ impl SettingsPanel {
                             cx,
                         );
                         this.load_reasoning_options(&pc, window, cx);
+                        cx.notify();
                     }
                 },
             )
@@ -1924,6 +1929,7 @@ impl SettingsPanel {
             suggestion_model_select,
             oauth_states: HashMap::new(),
             provider_model_fetching: false,
+            model_tests: HashMap::new(),
             provider_model_status: None,
             provider_model_status_error: false,
             terminal_font_select,
@@ -2245,8 +2251,10 @@ impl SettingsPanel {
             .clone()
             .or_else(|| pc.api_key_env.clone())
             .unwrap_or_default();
-        self.api_key_input
-            .update(cx, |s, cx| s.set_value(&key_val, window, cx));
+        self.api_key_input.update(cx, |s, cx| {
+            s.set_masked(true, window, cx);
+            s.set_value(&key_val, window, cx);
+        });
         self.base_url_input.update(cx, |s, cx| {
             s.set_value(pc.base_url.clone().unwrap_or_default(), window, cx)
         });
@@ -2350,12 +2358,16 @@ impl SettingsPanel {
         cx.subscribe_in(
             &entity,
             window,
-            |this, _, ev: &SelectEvent<SearchableVec<String>>, _, cx| {
+            |this, _, ev: &SelectEvent<SearchableVec<String>>, window, cx| {
                 if let SelectEvent::Confirm(Some(value)) = ev {
                     let provider = this.config.agent.provider.clone();
                     let mut pc = this.config.agent.providers.get_or_default(&provider);
                     pc.model = Some(value.clone());
                     this.config.agent.providers.set(&provider, pc);
+                    if this.selected_provider == provider {
+                        this.model_input
+                            .update(cx, |input, cx| input.set_value(value.clone(), window, cx));
+                    }
                     cx.notify();
                 }
             },
@@ -5102,7 +5114,6 @@ impl SettingsPanel {
 
     fn render_ai(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
         let mobile = ResponsiveMode::from_width(window.viewport_size().width.as_f32()).is_mobile();
-        let theme = cx.theme();
         let card_opacity = self.card_opacity();
         let max_turns_input = self.max_turns_input.clone();
         let temperature_input = self.temperature_input.clone();
@@ -5110,6 +5121,9 @@ impl SettingsPanel {
         let active_model_select = self.active_model_select.clone();
         let suggestion_provider_select = self.suggestion_provider_select.clone();
         let suggestion_model_select = self.suggestion_model_select.clone();
+        let active_test = self.render_model_test(ModelTestRoute::Active, cx);
+        let suggestions_test = self.render_model_test(ModelTestRoute::Suggestions, cx);
+        let theme = cx.theme();
         let routing_card = card(theme, card_opacity)
             .child(searchable_select_row(
                     "Active Provider",
@@ -5125,6 +5139,8 @@ impl SettingsPanel {
                     "Select a model…",
                     theme,
                 mobile))
+            .child(div().px(rems(1.0)).pb(px(10.0)).child(active_test))
+            .child(row_separator(theme))
             .child(toggle_row(
                     "AI Command Suggestions",
                     "Use the suggestion provider only when local command history has no strong match.",
@@ -5158,7 +5174,8 @@ impl SettingsPanel {
                             "Select a suggestion model…",
                             theme,
                         mobile)),
-                );
+                )
+            .child(div().px(rems(1.0)).pb(px(10.0)).child(suggestions_test));
 
         let behavior_card = card(theme, card_opacity)
             .child(toggle_row(
@@ -5218,6 +5235,7 @@ impl SettingsPanel {
     }
 
     fn render_providers(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let provider_test = self.render_model_test(ModelTestRoute::Provider, cx);
         let theme = cx.theme();
         let card_opacity = self.card_opacity();
         let viewport_w = window.viewport_size().width.as_f32();
@@ -5506,9 +5524,10 @@ impl SettingsPanel {
                         )
                         .child(
                             div().debug_selector(|| "settings-provider-fetch".into()).flex_shrink_0().child(
-                                Button::new("fetch-openai-compatible-models")
-                                    .small()
-                                    .ghost()
+                                crate::dialog_style::inset_action(
+                                    Button::new("fetch-openai-compatible-models").small(),
+                                    cx,
+                                )
                                     .label("Fetch Models")
                                     .loading(self.provider_model_fetching)
                                     .disabled(self.provider_model_fetching)
@@ -5517,7 +5536,8 @@ impl SettingsPanel {
                                     })),
                             ),
                         )
-                }),
+                })
+                .child(provider_test),
         );
 
         let right_col = div()
@@ -5762,13 +5782,13 @@ impl SettingsPanel {
                         .children((!is_codex_local).then(|| stacked_input_field(
                             Self::provider_api_key_label(&self.selected_provider),
                             Self::provider_api_key_hint(&self.selected_provider),
-                            &api_key_input,
+                            Input::new(&api_key_input).mask_toggle(),
                             theme,
                         )))
                         .children((!is_codex_local).then(|| stacked_input_field(
                             "Base URL",
                             Self::provider_base_url_hint(&self.selected_provider),
-                            &base_url_input,
+                            Input::new(&base_url_input),
                             theme,
                         )))
                         .children(if endpoint_presets.is_empty() {
@@ -5801,7 +5821,7 @@ impl SettingsPanel {
                         .child(stacked_input_field(
                             "Max Tokens",
                             "Per-provider token ceiling.",
-                            &max_tokens_input,
+                            Input::new(&max_tokens_input),
                             theme,
                         )),
                 )
@@ -6607,7 +6627,22 @@ impl Render for SettingsPanel {
                 } else {
                     FontWeight::NORMAL
                 })
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if section_val == SettingsSection::Ai
+                        && this.config.agent.provider == this.selected_provider
+                    {
+                        let provider = this.selected_provider.clone();
+                        let pending = this.read_provider_inputs(cx);
+                        if pending != this.config.agent.providers.get_or_default(&provider) {
+                            this.config.agent.providers.set(&provider, pending);
+                            this.active_model_select = Self::make_active_model_select(
+                                &this.config,
+                                &this.registry,
+                                window,
+                                cx,
+                            );
+                        }
+                    }
                     this.active_section = section_val;
                     if section_val == SettingsSection::Configuration {
                         this.discover_configuration_sources(cx);
@@ -7599,7 +7634,7 @@ fn toggle_row(
 fn stacked_input_field(
     label: &str,
     hint: &str,
-    input: &Entity<InputState>,
+    input: Input,
     theme: &gpui_component::Theme,
 ) -> Div {
     div()
@@ -7626,7 +7661,7 @@ fn stacked_input_field(
                         .child(hint.to_string()),
                 ),
         )
-        .child(Input::new(input))
+        .child(input.aria_label(label.to_string()))
 }
 
 /// Access a keybinding config field by settings-panel field name.
