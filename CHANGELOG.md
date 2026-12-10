@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.224` - 2026-12-11
+
+### Fixed
+
+- **Mobile terminal reconnect.** Returning to the iOS app reconnects the open session in place. Pending input confirmation resumes with the same request identity, and the status and retry action fit narrow screens. _(PR [#631](https://github.com/nowledge-co/con-terminal/pull/631) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.223` - 2026-12-11
 
 ### Fixed
