@@ -303,7 +303,16 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .composer textarea { height: 46px; font-size: 16px; line-height: 23px; caret-color: var(--accent); }
 .notice { flex: none; padding: 5px 8px 0; font-size: 13px; color: var(--muted); }
 .notice textarea { display: block; margin-top: 6px; font-family: ui-monospace, monospace; }
-.retry { align-self: flex-start; }
+/* Keep the status and its optional action together at any viewport width. */
+.input-feedback {
+  display: flex; flex: none; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: 2px 8px;
+  min-width: 0; padding: 6px 10px;
+  color: var(--muted); background: var(--paper); border-radius: 12px;
+  font-size: 12px; line-height: 1.35; overflow-wrap: anywhere;
+}
+.input-feedback > span { flex: 1 1 140px; min-width: 0; }
+.input-feedback button { flex: none; min-height: 44px; margin-inline-start: auto; }
 .setup {
   display: grid; justify-items: center;
   padding: clamp(24px, 10dvh, 110px) var(--right) max(28px, var(--safe-bottom)) var(--side);
@@ -1514,7 +1523,7 @@ body:is([data-phone-terminal], [data-docked-terminal]) {
    explicit editor, special-key strip, or image attachment uses layout space. */
 .terminal-actions:has(.composer[data-input-open]):not(:has(
   #editable-draft:not([hidden]), [data-show-terminal-keys], #image-preview:not([hidden]), #drafts:not([hidden]),
-  #input-notice:not([hidden])
+  #input-feedback:not([hidden])
 )) {
   flex: none;
   min-height: 0;

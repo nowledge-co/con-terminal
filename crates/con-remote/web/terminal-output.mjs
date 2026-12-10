@@ -4,6 +4,7 @@ const socketProtocol = "con-terminal-v1";
 const maxQueuedBytes = 5 * 1024 * 1024;
 const connectDeadline = 10_000;
 const inputDeadline = 8_000;
+const heartbeatDeadline = 30_000;
 const recordType = "application/vnd.con.terminal-records.v1";
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
@@ -39,6 +40,7 @@ export class TerminalOutput {
     this.#connecting = true;
     try {
       const url = new URL(`/api/surfaces/${this.#surface}/stream`, base);
+      url.searchParams.set("heartbeat", "true");
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
       const sequence = this.#renderer?.sequence;
       if (sequence && this.#epoch) {
@@ -53,6 +55,8 @@ export class TerminalOutput {
         let receivedHello = false;
         let receivedReady = false;
         let acceptsInput = false;
+        let heartbeat = false;
+        let heartbeatTimer;
         const inputReplies = new Map();
         let bytesQueued = 0;
         let apply = Promise.resolve();
@@ -60,6 +64,7 @@ export class TerminalOutput {
           if (done) return;
           done = true;
           clearTimeout(deadline);
+          clearTimeout(heartbeatTimer);
           for (const { reject, timer } of inputReplies.values()) {
             clearTimeout(timer);
             reject(new Error("Terminal input confirmation interrupted"));
@@ -92,6 +97,11 @@ export class TerminalOutput {
         const abort = () => finish("disconnected");
         const deadline = setTimeout(() => fail("Terminal stream timed out"), connectDeadline);
         signal?.addEventListener("abort", abort, { once: true });
+        const renewHeartbeat = () => {
+          if (!heartbeat) return;
+          clearTimeout(heartbeatTimer);
+          heartbeatTimer = setTimeout(() => fail("Terminal stream stopped responding"), heartbeatDeadline);
+        };
         socket.onmessage = ({ data }) => {
           if (done) return;
           if (!receivedHello) {
@@ -99,7 +109,8 @@ export class TerminalOutput {
               if (socket.protocol !== socketProtocol || typeof data !== "string" || data.length > 128) {
                 throw new Error("Invalid terminal stream handshake");
               }
-              const { epoch, input } = JSON.parse(data);
+              const { epoch, input, heartbeat: supported } = JSON.parse(data);
+              heartbeat = supported === true;
               acceptsInput = input === true;
               if (!uuid.test(epoch ?? "")) throw new Error("Invalid terminal epoch");
               receivedHello = true;
@@ -118,11 +129,14 @@ export class TerminalOutput {
               const applied = this.#renderer.sequence;
               if (!applied || ready !== applied.toString()) throw new Error("Terminal replay is incomplete");
               clearTimeout(deadline);
+              renewHeartbeat();
               onCaughtUp?.(acceptsInput ? sendInput : undefined);
             });
             void apply.catch(error => finish(undefined, error));
             return;
           }
+          if (receivedReady) renewHeartbeat();
+          if (heartbeat && receivedReady && data === '{"heartbeat":true}') return;
           if (acceptsInput && receivedReady && typeof data === "string" && data.length <= 160) {
             try {
               const { input_ack: ack } = JSON.parse(data);
@@ -253,6 +267,14 @@ export async function followVisibleOutput({
   page.addEventListener("pagehide", hide, { signal: events.signal });
   page.addEventListener("pageshow", show, { signal: events.signal });
   page.addEventListener("online", () => { delay = 200; }, { signal: events.signal });
+  // A WKWebView can return from suspension without changing document.hidden.
+  // Replace the transport even if it still appears open. Replay resumes from
+  // the existing renderer's cursor and keeps the input lease in scope.
+  page.addEventListener("con-terminal-resume", () => {
+    delay = 200;
+    attempt?.abort();
+    wake?.();
+  }, { signal: events.signal });
   signal.addEventListener("abort", change, { signal: events.signal });
   try {
     while (!signal.aborted) {

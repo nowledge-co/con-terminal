@@ -535,7 +535,7 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
 
     let socket_request = |from: &'static str, sequence: u64| {
         let mut request = format!(
-            "ws://{address}/api/surfaces/{surface}/stream?epoch={new_epoch}&sequence={sequence}"
+            "ws://{address}/api/surfaces/{surface}/stream?epoch={new_epoch}&sequence={sequence}&heartbeat=true"
         )
         .into_client_request()
         .unwrap();
@@ -562,7 +562,7 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
     let hello = message(socket.next().await);
     assert_eq!(
         hello.to_text().unwrap(),
-        json!({"epoch": new_epoch, "input": true}).to_string()
+        json!({"epoch": new_epoch, "input": true, "heartbeat": true}).to_string()
     );
     let ready = tokio::time::timeout(Duration::from_secs(3), socket.next())
         .await
@@ -599,7 +599,7 @@ async fn output_resumes_replays_and_resnapshots_without_a_control_grant() {
     let hello = message(socket.next().await);
     assert_eq!(
         hello.to_text().unwrap(),
-        json!({"epoch": new_epoch, "input": true}).to_string()
+        json!({"epoch": new_epoch, "input": true, "heartbeat": true}).to_string()
     );
     let Message::Binary(bytes) = message(socket.next().await) else {
         panic!("expected checkpoint after reset")

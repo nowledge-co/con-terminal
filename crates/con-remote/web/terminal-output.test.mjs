@@ -87,7 +87,7 @@ test("a binary WebSocket resumes without losing ordered frames while the rendere
     base: "https://con.example",
     onCaughtUp: () => ready.push(received.length),
     makeSocket(url, protocol) {
-      assert.equal(url.href, `wss://con.example/api/surfaces/${surface}/stream${expectedSearch}`);
+      assert.equal(url.href, `wss://con.example/api/surfaces/${surface}/stream?heartbeat=true${expectedSearch}`);
       assert.equal(protocol, "con-terminal-v1");
       const socket = { protocol, close() {} };
       queueMicrotask(() => {
@@ -101,9 +101,9 @@ test("a binary WebSocket resumes without losing ordered frames while the rendere
     },
   });
   assert.equal(await connect("", [encode(CHECKPOINT, 1n, 10), encode(OUTPUT, 2n, 11)], "2"), "disconnected");
-  assert.equal(await connect(`?epoch=${epoch}&sequence=2`, [], "2"), "disconnected");
-  assert.equal(await connect(`?epoch=${epoch}&sequence=2`, [encode(OUTPUT, 3n, 12)], "3"), "disconnected");
-  await assert.rejects(connect(`?epoch=${epoch}&sequence=3`, [], "4"), /replay is incomplete/);
+  assert.equal(await connect(`&epoch=${epoch}&sequence=2`, [], "2"), "disconnected");
+  assert.equal(await connect(`&epoch=${epoch}&sequence=2`, [encode(OUTPUT, 3n, 12)], "3"), "disconnected");
+  await assert.rejects(connect(`&epoch=${epoch}&sequence=3`, [], "4"), /replay is incomplete/);
   assert.equal(renderers, 1);
   assert.deepEqual(ready, [2, 2, 3]);
   assert.deepEqual(received, [["checkpoint", 10], ["output", 11], ["output", 12]]);
@@ -193,7 +193,7 @@ test("socket input acknowledgments match the lease and sequence, even across tak
     base: "https://con.example", makeSocket: () => socket, onCaughtUp: ready,
   });
   const emit = data => socket.onmessage({ data });
-  emit(JSON.stringify({ epoch, input: true }));
+  emit(JSON.stringify({ epoch, input: true, heartbeat: true }));
   emit(encode(CHECKPOINT, 1n, 7).buffer);
   emit(JSON.stringify({ ready: "1" }));
   const sendInput = await caughtUp;
@@ -203,9 +203,36 @@ test("socket input acknowledgments match the lease and sequence, even across tak
   assert.equal(sendInput(packet(leases[1])), current, "same pending packet shares its confirmation");
   assert.equal(sent.length, 2);
   const ack = lease => ({ lease_id: lease, sequence: "1", status: 200, result: "applied" });
+  emit('{"heartbeat":true}');
   for (const lease of leases) emit(JSON.stringify({ input_ack: ack(lease) }));
   assert.deepEqual(await old, ack(leases[0]));
   assert.deepEqual(await current, ack(leases[1]));
   socket.onclose();
   assert.equal(await connection, "disconnected");
+});
+
+test("native foreground replaces a silent socket without a visibility transition", async () => {
+  const { followVisibleOutput } = await import("./terminal-output.mjs");
+  const page = new EventTarget();
+  const visibility = Object.assign(new EventTarget(), { hidden: false });
+  const session = new AbortController();
+  const attempts = [];
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  const loop = followVisibleOutput({
+    visibility, page, signal: session.signal,
+    onRetry: () => assert.fail("a foreground restart is not an outage"),
+    connect: ({ signal }) => {
+      attempts.push(signal);
+      return new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+    },
+  });
+  await tick();
+  assert.equal(attempts.length, 1);
+  page.dispatchEvent(new Event("con-terminal-resume"));
+  await tick();
+  assert.equal(attempts.length, 2);
+  assert(attempts[0].aborted);
+  assert(!attempts[1].aborted);
+  session.abort();
+  await loop;
 });

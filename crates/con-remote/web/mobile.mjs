@@ -14,7 +14,7 @@ const ui = Object.fromEntries([
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "screen-message-text", "startup-title", "startup-detail", "startup-progress", "terminal-canvas", "control-bar", "composer",
   "appearance", "editable-draft", "draft-editor", "write-draft", "insert-draft", "draft-return",
-  "input", "toggle-keyboard", "terminal-return", "keyboard-control", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
+  "input", "toggle-keyboard", "terminal-return", "keyboard-control", "input-feedback", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
   "pair-confirmation", "pair-number", "pair-cancel", "pair-entry", "pair-host", "pair-spoken", "pair-sessions", "pair-another",
   "choose-image", "image-file",
@@ -342,7 +342,9 @@ async function paintPanePreview(surface, target, request) {
 function chooseSurface(id) {
   const surface = findSurface(snapshot, id);
   if (!surface) return;
+  const reconnect = session?.id === id && !session.live;
   showSurface(surface);
+  if (reconnect) window.dispatchEvent(new Event("con-terminal-resume"));
   drawTree();
   navigate(false, !sidebarDocked());
 }
@@ -582,7 +584,7 @@ function setDrafts(id, pending) {
 
 function notice(message) {
   ui["input-notice"].textContent = message;
-  ui["input-notice"].hidden = !message;
+  ui["input-feedback"].hidden = !message;
 }
 
 function updateKeyboardToggle(open) {
@@ -741,8 +743,22 @@ async function send(current) {
   if (current !== session || !current.live || !current.controlled) return;
   ui["retry-input"].hidden = true;
   const control = current.control;
-  const result = await control.flush({ signal: current.abort.signal, sendInput: current.sendInput });
-  if (current !== session || current.control !== control) return;
+  const transport = current.transport;
+  if (current.sending) {
+    if (current.sending.control === control && current.sending.transport === transport) {
+      // Add new packets to this transport's existing pipeline.
+      void control.flush();
+    }
+    return;
+  }
+  current.sending = { control, transport };
+  const result = await control.flush({ signal: transport, sendInput: current.sendInput })
+    .finally(() => { current.sending = undefined; });
+  if (current !== session) return;
+  if (current.control !== control) {
+    void send(current);
+    return;
+  }
   if (selectedImage?.ticket && result.uploads?.includes(selectedImage.ticket)) clearImage();
   if (result.state === "lease_lost" || result.state === "rejected" || result.state === "image_expired") {
     const messages = {
@@ -754,10 +770,12 @@ async function send(current) {
     };
     controlEnded(current, result, messages[result.state]);
   } else if (result.state === "unconfirmed") {
-    notice("Waiting for input confirmation.");
-    ui["retry-input"].hidden = false;
+    notice(current.live ? "Input could not be confirmed." : "Input pending confirmation.");
+    ui["retry-input"].hidden = !current.live;
+    if (current.transport !== transport && current.live) void send(current);
   } else {
     notice("");
+    if (current.transport !== transport && current.live) void send(current);
   }
 }
 
@@ -1331,6 +1349,7 @@ async function follow(current) {
   });
   await followVisibleOutput({
     async connect(options) {
+      current.transport = options.signal;
       try {
         await output.connectSocket({
           ...options,
@@ -1343,6 +1362,7 @@ async function follow(current) {
       } finally {
         if (current === session && !signal.aborted) {
           current.sendInput = undefined;
+          ui["retry-input"].hidden = true;
           current.caughtUp = current.live = false;
           cancelAnimationFrame(current.paint);
           current.paint = 0;
@@ -1597,6 +1617,7 @@ document.addEventListener("keydown", event => {
   if (ui.workspace.hasAttribute("data-navigating")) navigate(false, true);
   else closeSelection(true);
 });
+window.addEventListener("con-terminal-resume", () => void refreshWorkspace());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     terminalInput.clearControl();

@@ -160,8 +160,10 @@
             </div>
           </div>
         </div>
-        <div id="input-notice" class="notice" role="status" hidden></div>
-        <button id="retry-input" class="quiet-button retry" hidden>Retry input</button>
+        <div id="input-feedback" class="input-feedback" hidden>
+          <span id="input-notice" role="status"></span>
+          <button id="retry-input" class="quiet-button" type="button" hidden>Retry input</button>
+        </div>
         <details id="drafts" class="notice" hidden>
           <summary>Saved input</summary>
           <textarea id="draft-text" aria-label="Saved input" rows="2" readonly></textarea>
