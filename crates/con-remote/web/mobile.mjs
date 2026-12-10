@@ -9,7 +9,7 @@ import { findSurface, readWorkspace, sessionTitle } from "./workspace.mjs";
 const ui = Object.fromEntries([
   "new-terminal", "create-sheet", "create-context", "create-status", "workspace", "setup", "retry-connection", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
   "masthead", "list-header", "terminal-header", "terminal-view", "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
-  "live-output", "history-rail", "scrollback-thumb", "terminal-buffer", "view-options", "view-options-list",
+  "live-output", "history-rail", "scrollback-preview", "scrollback-thumb", "terminal-buffer", "view-options", "view-options-list",
   "compose-text", "show-terminal-keys",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "screen-message-text", "startup-title", "startup-detail", "startup-progress", "terminal-canvas", "control-bar", "composer",
@@ -30,13 +30,19 @@ const buffer = ui["terminal-buffer"];
 const deviceScheme = matchMedia("(prefers-color-scheme: dark)");
 let session;
 let terminalBackground;
+const desktopThemes = new Map();
+let themeRequest;
+let savedAppearance;
+
 function terminalTheme() {
-  return ui.appearance.value === "terminal" ? undefined : document.documentElement.dataset.scheme;
+  const choice = ui.appearance.value;
+  return choice === "terminal" ? undefined : desktopThemes.get(choice) ?? document.documentElement.dataset.scheme;
 }
 function updateAppearance() {
   const choice = ui.appearance.value;
   let scheme = deviceScheme.matches ? "dark" : "light";
   if (choice === "light" || choice === "dark") scheme = choice;
+  else if (desktopThemes.has(choice)) scheme = desktopThemes.get(choice).dark ? "dark" : "light";
   else if (choice === "terminal" && terminalBackground) {
     const color = parseInt(terminalBackground.slice(1), 16);
     const brightness = .213 * (color >> 16) + .715 * ((color >> 8) & 255) + .072 * (color & 255);
@@ -46,15 +52,38 @@ function updateAppearance() {
   session?.repaint?.();
 }
 try {
-  const saved = localStorage.getItem("con.remote.appearance");
-  if (["terminal", "system", "light", "dark"].includes(saved)) ui.appearance.value = saved;
+  savedAppearance = localStorage.getItem("con.remote.appearance");
+  if (["terminal", "system", "light", "dark"].includes(savedAppearance)) ui.appearance.value = savedAppearance;
 } catch { /* Storage is optional. */ }
 ui.appearance.addEventListener("change", () => {
+  savedAppearance = ui.appearance.value;
   updateAppearance();
-  try { localStorage.setItem("con.remote.appearance", ui.appearance.value); } catch { /* Optional. */ }
+  try { localStorage.setItem("con.remote.appearance", savedAppearance); } catch { /* Optional. */ }
 });
 deviceScheme.addEventListener("change", updateAppearance);
 updateAppearance();
+function loadDesktopThemes() {
+  return themeRequest ??= fetch("/assets/terminal-themes.json", { credentials: "same-origin" })
+    .then(response => response.ok ? response.json() : [])
+    .then(themes => {
+      const group = document.createElement("optgroup");
+      group.label = "Built-in themes";
+      for (const theme of themes) {
+        if (!theme.name || !Array.isArray(theme.ansi) || theme.ansi.length !== 16) continue;
+        if (["paper-light", "flexoki-dark"].includes(theme.name)) continue;
+        const value = `theme:${theme.name}`;
+        desktopThemes.set(value, theme);
+        const label = theme.name === "tokyonight" ? "Tokyo Night"
+          : theme.name.split("-").map(part => part[0].toUpperCase() + part.slice(1)).join(" ");
+        group.append(new Option(label, value));
+      }
+      if (group.children.length) ui.appearance.append(group);
+      if (desktopThemes.has(savedAppearance)) ui.appearance.value = savedAppearance;
+      updateAppearance();
+    })
+    .catch(() => { themeRequest = undefined; });
+}
+
 const settingsKey = "con.remote.terminal-keys";
 const keyboardVisibility = ui["keyboard-visibility"];
 try {
@@ -64,8 +93,26 @@ keyboardVisibility.addEventListener("change", () => {
   if (ui.composer.hasAttribute("data-input-open")) setTerminalKeys(keyboardVisibility.value === "always");
   try { localStorage.setItem(settingsKey, keyboardVisibility.value); } catch { /* Storage is optional. */ }
 });
-ui["open-settings"].addEventListener("click", () => ui["mobile-settings"].showModal());
-ui["mobile-settings"].addEventListener("close", () => {
+const settingsSheet = ui["mobile-settings"];
+function openSettings() {
+  if (settingsSheet.open) return;
+  void loadDesktopThemes();
+  settingsSheet.showModal();
+}
+ui["open-settings"].addEventListener("click", openSettings);
+let settingsBackdropPressed = false;
+const outsideSettings = event => {
+  if (event.target !== settingsSheet) return false;
+  const bounds = settingsSheet.getBoundingClientRect();
+  return event.clientX < bounds.left || event.clientX >= bounds.right ||
+    event.clientY < bounds.top || event.clientY >= bounds.bottom;
+};
+settingsSheet.addEventListener("pointerdown", event => { settingsBackdropPressed = outsideSettings(event); });
+settingsSheet.addEventListener("click", event => {
+  if (settingsBackdropPressed && outsideSettings(event)) settingsSheet.close();
+  settingsBackdropPressed = false;
+});
+settingsSheet.addEventListener("close", () => {
   const opener = ui["open-settings"];
   if (opener.getClientRects().length) opener.focus({ preventScroll: true });
 });
@@ -219,13 +266,19 @@ function layoutTerminalHeader() {
 
 function navigate(open, restoreFocus = false) {
   const show = open && !sidebarDocked();
+  const wasBrowsing = ui.workspace.hasAttribute("data-navigating");
   ui.workspace.toggleAttribute("data-navigating", show);
+  ui.workspace.toggleAttribute("data-returning", wasBrowsing && !show && !reducedMotion.matches);
   if (show) closeTerminalInput();
   ui.terminal.inert = show;
   layoutTerminalHeader();
   if (show) (ui.tree.querySelector('[aria-current="true"]') ?? ui.refresh).focus();
   if (restoreFocus) ui["sessions-toggle"].focus();
 }
+
+ui["terminal-view"].addEventListener("animationend", event => {
+  if (event.animationName === "terminal-return") ui.workspace.removeAttribute("data-returning");
+});
 
 async function paintPanePreview(surface, target, request) {
   const timeout = AbortSignal.timeout(4500);
@@ -729,6 +782,36 @@ const scrollTrack = scrollThumb.parentElement;
 let scrollThumbTimer;
 let scrollThumbDrag;
 
+const historyPreview = ui["scrollback-preview"];
+const previewCanvas = historyPreview.querySelector("canvas");
+const previewCaption = historyPreview.querySelector("figcaption");
+
+function updateHistoryPreview(current) {
+  const drag = scrollThumbDrag;
+  if (!drag || drag.session !== current || canvas.hidden) return;
+  const { width } = canvas.getBoundingClientRect();
+  const ratio = canvas.width / width;
+  if (!Number.isFinite(ratio) || !ratio) return;
+  const context = previewCanvas.getContext("2d");
+  if (!context) return;
+  const x = Math.min(canvas.width - 1, Math.max(0, screen.scrollLeft * ratio));
+  const sampleWidth = Math.min(canvas.width - x, screen.clientWidth * ratio);
+  const sampleHeight = Math.min(canvas.height, sampleWidth * previewCanvas.height / previewCanvas.width);
+  if (sampleWidth <= 0 || sampleHeight <= 0) return;
+
+  context.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+  context.drawImage(canvas, x, 0, sampleWidth, sampleHeight, 0, 0, previewCanvas.width, previewCanvas.height);
+  const trackBounds = scrollTrack.getBoundingClientRect();
+  const y = scrollThumb.offsetTop + scrollThumb.offsetHeight / 2;
+  historyPreview.style.setProperty("--preview-center", `${trackBounds.top - screen.getBoundingClientRect().top + y}px`);
+  const range = current.renderer?.viewport();
+  if (range) {
+    const position = scrollThumb.getAttribute("aria-valuenow");
+    previewCaption.textContent = position === "100" ? "Live" : `Line ${(range.offset + 1).toLocaleString()}`;
+  }
+  historyPreview.hidden = false;
+}
+
 function scrollbackEnd(current) {
   return Math.max(0, Math.min(Math.ceil(current.historyHeight ?? 0), screen.scrollHeight - screen.clientHeight));
 }
@@ -740,11 +823,12 @@ function updateScrollThumb(current) {
     clearTimeout(scrollThumbTimer);
     scrollThumb.removeAttribute("data-visible");
     scrollThumbDrag = undefined;
+    historyPreview.hidden = true;
     return;
   }
   const track = scrollTrack.clientHeight;
   if (!track) return;
-  const height = Math.min(track, Math.max(32, track * screen.clientHeight / (end + screen.clientHeight)));
+  const height = Math.min(track, 44);
   const position = Math.min(1, screen.scrollTop / end);
   scrollThumb.style.setProperty("--scroll-thumb-height", `${height}px`);
   scrollThumb.style.setProperty("--scroll-thumb-y", `${(track - height) * position}px`);
@@ -773,6 +857,7 @@ scrollThumb.addEventListener("pointerdown", event => {
     scale: scrollbackEnd(session) / travel,
   };
   revealScrollThumb(session);
+  updateHistoryPreview(session);
 });
 scrollThumb.addEventListener("pointermove", event => {
   const drag = scrollThumbDrag;
@@ -781,6 +866,7 @@ scrollThumb.addEventListener("pointermove", event => {
 });
 scrollThumb.addEventListener("lostpointercapture", () => {
   scrollThumbDrag = undefined;
+  historyPreview.hidden = true;
   if (session) revealScrollThumb(session);
 });
 scrollThumb.addEventListener("keydown", event => {
@@ -1056,6 +1142,7 @@ viewSize.observe(screen);
 viewSize.observe(canvas);
 
 function clearSession() {
+  if (session) finishFirstTerminalCover();
   stopScrollGlide();
   wheelTarget = undefined;
   swipe = undefined;
@@ -1142,11 +1229,13 @@ async function follow(current) {
       }
       if (canvas.hidden) {
         canvas.hidden = false;
+        finishFirstTerminalCover();
         ui.fit.hidden = false;
         ui["select-text"].hidden = false;
         screenMessage("");
       }
       synchronizeViewport(current);
+      if (scrollThumbDrag) updateHistoryPreview(current);
       if (ui.input.hasAttribute("data-composing")) positionInput(current);
       if (current.caughtUp && !current.live) {
         current.live = true;
@@ -1257,6 +1346,12 @@ ui["current-panes"].addEventListener("click", () => {
   const entry = findSurface(snapshot, selectedId);
   if (entry) showPanePreviews(entry.tab, ui["current-panes"]);
 });
+
+let firstTerminalCover;
+function finishFirstTerminalCover() {
+  clearTimeout(firstTerminalCover);
+  document.body.removeAttribute("data-first-terminal");
+}
 
 function showSurface(entry) {
   ui["new-terminal"].hidden = !snapshot.can_create || !entry;
@@ -1370,17 +1465,25 @@ async function refreshWorkspace({ retry = true } = {}) {
       snapshot = result.workspace;
       if (changed || wasClosed) {
         ui.setup.hidden = true;
+        const entry = findSurface(snapshot, selectedId);
+        if (wasClosed && entry && !returningFromEnrollment) {
+          document.body.setAttribute("data-first-terminal", "");
+          firstTerminalCover = setTimeout(finishFirstTerminalCover, 3000);
+        }
         ui.workspace.hidden = false;
         layoutTerminalHeader();
         ui["sessions-toggle"].hidden = false;
-        showSurface(findSurface(snapshot, selectedId));
+        showSurface(entry);
         ui["pane-switcher"].close();
         drawTree();
       }
-      if (wasClosed) void notifications.prepare();
+      if (wasClosed) {
+        void notifications.prepare();
+        void loadDesktopThemes();
+      }
       if (returningFromEnrollment) {
         returningFromEnrollment = false;
-        ui["mobile-settings"].showModal();
+        openSettings();
       }
       if (!session) connection("ready", "Connected");
       else if (session.live) connection("live", "Connected");
@@ -1911,5 +2014,7 @@ if (showingInvitation) {
   connection("pair", "Pairing required");
   if (!invitation) setPairError("This link is incomplete. Open a fresh invitation from con.");
 } else {
+  // Begin the workspace request and engine compilation without waiting on either.
   void refreshWorkspace();
+  void wasmModule().catch(() => {});
 }

@@ -744,6 +744,26 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
     );
     assert_eq!(html.headers()[header::CACHE_CONTROL], "no-store");
     assert!(html.text().await.unwrap().contains("/assets/mobile.mjs"));
+    let themes: Value = client
+        .get(format!("{page}assets/terminal-themes.json"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let catalog = themes.as_array().unwrap();
+    for name in con_terminal::TerminalTheme::available() {
+        let expected = con_terminal::TerminalTheme::by_name(name).unwrap();
+        let actual = catalog.iter().find(|item| item["name"] == *name).unwrap();
+        assert_eq!(actual["background"], expected.background.to_u32());
+        assert_eq!(
+            actual["ansi"],
+            json!(expected.ansi.map(|color| color.to_u32()))
+        );
+    }
     let ios = "Mobile conMobileEmbedded/1 conLocalAssets/1";
     let html = client
         .get(&page)

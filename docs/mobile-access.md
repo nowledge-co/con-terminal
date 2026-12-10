@@ -79,7 +79,7 @@ On phones, open **•••** for both actions. The terminal uses bundled OpenMo
 Nerd. **Sessions → Mobile settings → Appearance** follows the device by default,
 with **Paper Light** in light mode and **Flexoki Dark** in dark mode. Choose
 either theme to keep it throughout the day, or choose **Desktop terminal**
-to see the host palette. The browser remembers your choice. Programs retain
+to see the host palette. The picker also offers con’s built-in desktop themes. The browser remembers your choice. Programs retain
 their explicit RGB colors in each mode.
 
 With host control access, open **Sessions → +**. Choose **New tab** for another terminal in the same desktop window, or **Split right** or **Split down** to divide the selected pane. Both screens show the new terminal. Browsing the session list leaves desktop focus in place.

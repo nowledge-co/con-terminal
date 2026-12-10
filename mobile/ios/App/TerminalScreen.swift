@@ -149,7 +149,7 @@ private struct TerminalWebView: UIViewRepresentable {
             Task { await PairingCredential.save(from: cookieStore, for: url) }
         }
 
-        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             screen.committed()
             cookiesDidChange(in: webView.configuration.websiteDataStore.httpCookieStore)
         }
