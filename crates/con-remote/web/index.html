@@ -74,15 +74,11 @@
               <div id="view-options-list">
                 <button id="compose-text" class="quiet-button" type="button" hidden><span class="icon compose-menu-icon" aria-hidden="true"></span>Compose text</button>
                 <button id="show-terminal-keys" class="quiet-button" type="button" aria-pressed="false" hidden><span class="icon keyboard-icon" aria-hidden="true"></span>Terminal keys</button>
+                <button id="select-text" class="quiet-button" type="button" aria-controls="text-selection" aria-expanded="false" hidden><span class="icon selection-icon" aria-hidden="true"></span>Select text</button>
+                <button id="fit" class="quiet-button" type="button" aria-pressed="false" hidden><span class="icon fit-icon" aria-hidden="true"></span>Fit terminal width</button>
               </div>
             </details>
-            <button id="select-text" class="icon-button" aria-label="Select text" title="Select text" aria-controls="text-selection" aria-expanded="false" hidden>
-              <span class="icon selection-icon" aria-hidden="true"></span>
-            </button>
             <button id="live-output" class="quiet-button" hidden><span class="icon live-arrow" aria-hidden="true"></span>Back to live</button>
-            <button id="fit" class="icon-button" aria-label="Fit terminal width" title="Fit terminal width" aria-pressed="false" hidden>
-              <span class="icon fit-icon" aria-hidden="true"></span>
-            </button>
           </div>
         </div>
         <div class="terminal-viewport">
@@ -212,7 +208,9 @@
     <div class="preference-group">
       <div class="settings-row">
         <span class="setting-symbol"><span class="icon setting-appearance" aria-hidden="true"></span></span>
-        <label class="setting-name" for="appearance">Appearance</label>
+        <div class="setting-copy"><label class="setting-name" for="appearance">Appearance</label>
+          <p id="appearance-status" role="status" hidden></p>
+        </div>
         <span class="setting-picker">
           <select id="appearance">
             <option value="system">Device</option>

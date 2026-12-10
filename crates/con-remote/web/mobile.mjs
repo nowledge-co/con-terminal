@@ -9,7 +9,7 @@ import { findSurface, readWorkspace, sessionTitle } from "./workspace.mjs";
 const ui = Object.fromEntries([
   "new-terminal", "create-sheet", "create-context", "create-status", "workspace", "setup", "retry-connection", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
   "masthead", "list-header", "terminal-header", "terminal-view", "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
-  "live-output", "history-rail", "scrollback-preview", "scrollback-thumb", "terminal-buffer", "view-options", "view-options-list",
+  "live-output", "history-rail", "scrollback-preview", "scrollback-thumb", "terminal-buffer", "view-options", "appearance-status",
   "compose-text", "show-terminal-keys",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "screen-message-text", "startup-title", "startup-detail", "startup-progress", "terminal-canvas", "control-bar", "composer",
@@ -63,8 +63,19 @@ ui.appearance.addEventListener("change", () => {
 deviceScheme.addEventListener("change", updateAppearance);
 updateAppearance();
 function loadDesktopThemes() {
-  return themeRequest ??= fetch("/assets/terminal-themes.json", { credentials: "same-origin" })
-    .then(response => response.ok ? response.json() : [])
+  if (themeRequest) return themeRequest;
+  const status = ui["appearance-status"];
+  status.hidden = true;
+  return themeRequest = fetch("/assets/terminal-themes.json", { credentials: "same-origin" })
+    .then(response => {
+      if (response.status === 404) {
+        status.textContent = "Update the desktop to load more themes.";
+        status.hidden = false;
+        return [];
+      }
+      if (!response.ok) throw new Error("Theme catalog unavailable");
+      return response.json();
+    })
     .then(themes => {
       const group = document.createElement("optgroup");
       group.label = "Built-in themes";
@@ -81,7 +92,11 @@ function loadDesktopThemes() {
       if (desktopThemes.has(savedAppearance)) ui.appearance.value = savedAppearance;
       updateAppearance();
     })
-    .catch(() => { themeRequest = undefined; });
+    .catch(() => {
+      status.textContent = "Themes unavailable. Reopen Settings to retry.";
+      status.hidden = false;
+      themeRequest = undefined;
+    });
 }
 
 const settingsKey = "con.remote.terminal-keys";
@@ -222,7 +237,9 @@ function layoutTerminalHeader() {
     ui.fit.setAttribute("aria-pressed", String(tabletFit()));
   }
   document.body.toggleAttribute("data-docked-terminal", docked);
-  ui.workspace.toggleAttribute("data-sidebar-hidden", docked && !dockedSessionsVisible);
+  const sidebarHidden = docked && !dockedSessionsVisible;
+  ui.workspace.toggleAttribute("data-sidebar-hidden", sidebarHidden);
+  ui["session-list"].inert = sidebarHidden;
   const toggle = ui["sessions-toggle"];
   const expanded = docked ? dockedSessionsVisible : ui.workspace.hasAttribute("data-navigating");
   const toggleLabel = expanded ? "Hide sessions" : "Show sessions";
@@ -236,8 +253,6 @@ function layoutTerminalHeader() {
     if (focused) toggle.focus({ preventScroll: true });
   }
   const options = ui["view-options"];
-  const tools = phone || docked ? ui["view-options-list"] : options.parentElement;
-  if (ui.fit.parentElement !== tools) tools.append(ui["select-text"], ui.fit);
   const liveParent = phone ? ui["history-rail"] : options.parentElement;
   if (ui["live-output"].parentElement !== liveParent) liveParent.append(ui["live-output"]);
   options.hidden = false;
@@ -823,6 +838,7 @@ function updateScrollThumb(current) {
     clearTimeout(scrollThumbTimer);
     scrollThumb.removeAttribute("data-visible");
     scrollThumbDrag = undefined;
+    scrollThumb.removeAttribute("data-dragging");
     historyPreview.hidden = true;
     return;
   }
@@ -856,6 +872,7 @@ scrollThumb.addEventListener("pointerdown", event => {
     pointer: event.pointerId, session, y: event.clientY, top: screen.scrollTop,
     scale: scrollbackEnd(session) / travel,
   };
+  scrollThumb.setAttribute("data-dragging", "");
   revealScrollThumb(session);
   updateHistoryPreview(session);
 });
@@ -866,6 +883,7 @@ scrollThumb.addEventListener("pointermove", event => {
 });
 scrollThumb.addEventListener("lostpointercapture", () => {
   scrollThumbDrag = undefined;
+  scrollThumb.removeAttribute("data-dragging");
   historyPreview.hidden = true;
   if (session) revealScrollThumb(session);
 });
