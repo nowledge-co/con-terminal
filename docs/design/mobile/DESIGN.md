@@ -12,6 +12,10 @@ The header identifies the surface first and its location second. Keep the disclo
 
 The native desktop picker uses an inline title and a single readable column on phones, tablets and foldables. Lead with the saved host when there is one. Keep scanning and entering a link together, with one short instruction below. Match Sessions with a neutral face, rounded groups and inset dividers. Keep update and alert actions separate from pairing.
 
+## Rounded displays and safe areas
+
+Let the workspace background continue into the status and gesture areas. Keep text, terminal cells and touch targets within the safe area. The workspace or phone terminal frame owns the side and bottom insets. The terminal grid, scroll thumb and input rail use only their own component padding inside that frame. A keyboard that already covers the bottom edge consumes that part of the safe area. Short landscape uses a 44px toolbar row and brings the terminal material to the screen edge. Let decorative corners clip naturally. Inset the grid, scroll thumb and controls to keep text and touch targets clear of hardware and system gestures. The system insets and hinge segments determine usable space across device shapes.
+
 ## Edges and input
 
 All four terminal corners have a 22px radius. A 3px inset follows the viewport’s 19px radius. The viewport owns its border so the top edge survives clipping. The input rail sits 6px inside its side and bottom edges, with a 16px radius. The common center of these curves keeps the gap even through the corners. The rail owns the highlight and shadow. The draft text sits directly on that material. The caret identifies the insertion point, and keyboard focus marks the perimeter of the whole rail. Buttons retain their own keyboard focus indicators.

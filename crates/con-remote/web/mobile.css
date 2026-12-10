@@ -20,7 +20,8 @@
   --fill: color-mix(in srgb, var(--ink) 6%, transparent);
   --hover: color-mix(in srgb, var(--ink) 9%, transparent);
   --selected: color-mix(in srgb, var(--accent) 13%, transparent);
-  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--con-android-bottom, 0px));
+  --bottom-inset: max(env(safe-area-inset-bottom, 0px), var(--con-android-bottom, 0px));
+  --safe-bottom: var(--bottom-inset);
   --gap: clamp(8px, 1.65vw, 16px);
   --panel-inset: 6px;
   --content-inset: 14px;
@@ -56,6 +57,9 @@
 [hidden] { display: none !important; }
 body { margin: 0; min-height: 100dvh; }
 body:has(.workspace:not([hidden])) {
+  /* VisualViewport gives the body a shorter height while the IME covers the edge. */
+  --covered-bottom: max(0px, calc(100dvh - var(--visible-input-height, 100dvh)));
+  --safe-bottom: max(0px, calc(var(--bottom-inset) - var(--covered-bottom)));
   height: min(100dvh, var(--visible-input-height, 100dvh));
   min-height: 0;
   display: flex;
@@ -458,17 +462,8 @@ body[data-phone-terminal] .terminal {
   border-radius: 0;
   background: var(--base);
 }
-body[data-phone-terminal] .screen {
-  border-radius: 0;
-  padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
-}
-body[data-phone-terminal] .terminal-actions {
-  padding: 0 var(--right) var(--safe-bottom) var(--side);
-  background: var(--base);
-}
-body[data-phone-terminal] .terminal-actions:has(> :not([hidden])) {
-  padding-bottom: max(5px, var(--safe-bottom));
-}
+body[data-phone-terminal] .screen { border-radius: 0; }
+body[data-phone-terminal] .terminal-actions { background: var(--base); }
 body[data-phone-terminal] .session-list {
   inset: 0 0 var(--safe-bottom);
   padding-inline: var(--side) var(--right);
@@ -1191,9 +1186,10 @@ body[data-docked-terminal] {
 @media (orientation: landscape) and (max-height: 539px) {
   body[data-phone-terminal]:not(:has(.workspace[data-navigating])) .masthead:has(.terminal-header) {
     margin-inline: max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right));
-    gap: 4px; padding-inline: 0; padding-bottom: 5px;
+    gap: 4px; padding: 0; min-height: 44px; margin-block-end: 4px;
   }
   body[data-phone-terminal] {
+    .masthead .terminal-header { min-height: 44px; padding-block-end: 0; }
     .masthead .session-switch { background: var(--paper); box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact); }
     .masthead .terminal-header .heading {
       flex: 0 1 auto; min-width: 0; max-width: 60%; min-height: 44px;
@@ -1203,6 +1199,21 @@ body[data-docked-terminal] {
     .terminal-header .heading::before, #terminal-identity:not(:empty) { inset-inline-start: 6px; }
     .masthead .terminal-header .view-tools { padding-inline: 5px; border-radius: 24px; background: var(--paper); box-shadow: inset 0 1px var(--rim), 0 1px 2px var(--contact); }
     .masthead .terminal-header h1 { font-size: 15px; }
+    .workspace:not([data-navigating]) .terminal {
+      /* The terminal material can reach the corners. Keep the readable grid
+         and its auxiliary controls clear of the camera and gesture edges. */
+      margin-inline: 3px;
+      margin-block-end: 3px;
+      padding-block-end: max(3px, calc(var(--safe-bottom) - 3px));
+    }
+    .terminal-viewport > .screen {
+      padding-inline-start: max(8px, calc(env(safe-area-inset-left, 0px) - 6px));
+      padding-inline-end: max(16px, calc(env(safe-area-inset-right, 0px) - 6px));
+    }
+    #history-rail, .terminal-actions, .text-selection {
+      margin-inline: max(0px, calc(env(safe-area-inset-left, 0px) - 6px))
+        max(0px, calc(env(safe-area-inset-right, 0px) - 6px));
+    }
     .workspace-window { grid-template-columns: repeat(auto-fit,minmax(min(200px,100%),1fr)); }
     .workspace-tab:has(.open-pane-previews), .workspace-tab:has(.surface-stack) { grid-column: auto; }
   }
@@ -1360,8 +1371,21 @@ body:is([data-phone-terminal], [data-docked-terminal]) {
     .icon { width: 17px; height: 17px; color: inherit; }
     &:active::before { background: var(--fill); }
   }
-  :is(#sessions-toggle, #toggle-keyboard)[aria-expanded="true"]::before,
-  #view-options[open] summary::before { background: var(--selected); }
+  #sessions-toggle[aria-expanded="true"]::before { background: var(--selected); }
+  .terminal-header .view-tools {
+    --toolbar-active-face: color-mix(in srgb, var(--paper) 89%, var(--ink));
+  }
+  .terminal-header .view-tools > button:active::before,
+  .terminal-header .view-tools #toggle-keyboard[aria-expanded="true"]::before,
+  .terminal-header .view-tools #view-options[open] > summary::before {
+    background: var(--toolbar-active-face);
+    box-shadow: inset 0 1px 2px var(--contact), inset 0 -1px var(--rim);
+  }
+  .terminal-header .view-tools > button:focus-visible,
+  .terminal-header .view-tools #view-options > summary:focus-visible {
+    outline: 1px solid var(--muted);
+    outline-offset: -3px;
+  }
   .session-tools :is(#return-terminal, #new-terminal, #open-settings)::before { box-shadow: none; }
   .session-tools :is(#return-terminal, #new-terminal, #open-settings):active::before {
     background: var(--fill);
@@ -1634,11 +1658,11 @@ body[data-phone-terminal] #mobile-settings {
 @media (pointer: coarse) {
   .terminal-viewport > .screen {
     scrollbar-width: none;
-    padding-inline-end: max(16px, env(safe-area-inset-right));
+    padding-inline-end: 16px;
   }
   .scrollback-track {
     display: block; position: absolute; inset-block: 10px;
-    inset-inline-end: max(1px, calc(env(safe-area-inset-right) - 15px));
+    inset-inline-end: 1px;
     width: 16px; pointer-events: none;
   }
   #scrollback-thumb {
@@ -1690,11 +1714,23 @@ html:has(.workspace:not([hidden])), body:has(.workspace:not([hidden])) { overscr
   #view-options-list button:hover { background: var(--fill); }
 }
 
-body:is([data-phone-terminal], [data-docked-terminal]) #view-options[open] summary::before {
-  background: var(--fill);
-}
 #view-options-list button[aria-pressed="true"]::before {
   content: ""; display: block; order: 1; flex: none;
   margin-inline-start: auto; width: 14px; height: 14px;
   background: currentColor; mask: url("/assets/check.svg") center / contain no-repeat;
+}
+
+@media (orientation: landscape) and (max-height: 539px) {
+  body[data-phone-terminal]:not([data-tablet-focus]) .workspace:not([data-navigating]) .terminal {
+    background: var(--live-terminal-background, var(--terminal));
+  }
+  body[data-phone-terminal]:not([data-tablet-focus]) #history-rail:has(#live-output:not([hidden])) {
+    color: var(--terminal-ink);
+  }
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 539px) {
+  body[data-phone-terminal] .scrollback-track {
+    inset-inline-end: max(1px, calc(env(safe-area-inset-right, 0px) - 6px));
+  }
 }
