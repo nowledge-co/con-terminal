@@ -5,6 +5,7 @@ struct TerminalScreen: View {
     let url: URL
     let close: () -> Void
     let requestAlerts: (URL) -> Void
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @State private var loading = true
     @State private var failed = false
@@ -55,7 +56,7 @@ struct TerminalScreen: View {
                 }
             } else {
                 ZStack {
-                    TerminalWebView(url: url, close: close, requestAlerts: requestAlerts,
+                    TerminalWebView(url: url, isActive: scenePhase == .active, close: close, requestAlerts: requestAlerts,
                                     restoring: { loading = true },
                                     committed: { loading = false },
                                     failed: { failed = true }).id(attempt)
@@ -72,6 +73,7 @@ struct TerminalScreen: View {
 
 private struct TerminalWebView: UIViewRepresentable {
     let url: URL
+    let isActive: Bool
     let close: () -> Void
     let requestAlerts: (URL) -> Void
     let restoring: () -> Void
@@ -106,7 +108,14 @@ private struct TerminalWebView: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {}
+    func updateUIView(_ view: WKWebView, context: Context) {
+        let wasActive = context.coordinator.isActive
+        context.coordinator.isActive = isActive
+        guard isActive, !wasActive, let current = view.url,
+              current.scheme == url.scheme, current.host == url.host,
+              (current.port ?? 443) == (url.port ?? 443) else { return }
+        view.evaluateJavaScript("window.dispatchEvent(new Event('con-terminal-resume'))", completionHandler: nil)
+    }
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Delegate) {
         view.configuration.websiteDataStore.httpCookieStore.remove(coordinator)
@@ -116,8 +125,12 @@ private struct TerminalWebView: UIViewRepresentable {
     final class Delegate: NSObject, WKNavigationDelegate, WKHTTPCookieStoreObserver {
         let screen: TerminalWebView
         private var attemptedProcessRecovery = false
+        var isActive: Bool
 
-        init(_ screen: TerminalWebView) { self.screen = screen }
+        init(_ screen: TerminalWebView) {
+            self.screen = screen
+            self.isActive = screen.isActive
+        }
 
         @objc func swiped(_ gesture: UIScreenEdgePanGestureRecognizer) {
             if gesture.state == .ended, gesture.translation(in: gesture.view).x > 70 { screen.close() }
@@ -150,6 +163,7 @@ private struct TerminalWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            attemptedProcessRecovery = false
             screen.committed()
             cookiesDidChange(in: webView.configuration.websiteDataStore.httpCookieStore)
         }

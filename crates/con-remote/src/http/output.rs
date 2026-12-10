@@ -141,6 +141,8 @@ pub(super) async fn subscribe(
 pub(super) struct AttachQuery {
     epoch: Option<Uuid>,
     sequence: Option<String>,
+    #[serde(default)]
+    heartbeat: bool,
 }
 
 pub(super) async fn socket(
@@ -165,7 +167,7 @@ pub(super) async fn socket(
         .max_message_size(MAX_INPUT_JSON_BYTES)
         .write_buffer_size(0)
         .max_write_buffer_size(5 * 1024 * 1024)
-        .on_upgrade(move |socket| state.send_socket(socket, headers)))
+        .on_upgrade(move |socket| state.send_socket(socket, headers, query.heartbeat)))
 }
 
 async fn start(
@@ -310,8 +312,12 @@ impl SubscriptionState {
                 .is_some_and(|published| published.epoch == self.output.epoch)
     }
 
-    async fn send_socket(mut self, mut socket: WebSocket, headers: HeaderMap) {
-        let epoch = serde_json::json!({ "epoch": self.output.epoch, "input": true }).to_string();
+    async fn send_socket(mut self, mut socket: WebSocket, headers: HeaderMap, heartbeat: bool) {
+        let mut hello = serde_json::json!({ "epoch": self.output.epoch, "input": true });
+        if heartbeat {
+            hello["heartbeat"] = true.into();
+        }
+        let epoch = hello.to_string();
         if !self.authorized() || !send(&mut socket, Message::Text(epoch.into())).await {
             return;
         }
@@ -352,7 +358,13 @@ impl SubscriptionState {
                     }
                     _ => break,
                 },
-                _ = ping.tick() => Message::Ping(Bytes::new()),
+                _ = ping.tick() => {
+                    if heartbeat && !needs_ready {
+                        Message::Text(r#"{"heartbeat":true}"#.into())
+                    } else {
+                        Message::Ping(Bytes::new())
+                    }
+                },
             };
             if !self.authorized() || !send(&mut socket, outgoing).await {
                 break;

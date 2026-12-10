@@ -21,6 +21,8 @@ export class TerminalControl {
   }
 
   #post(route, body, signal) {
+    const deadline = AbortSignal.timeout(8_000);
+    signal = signal ? AbortSignal.any([signal, deadline]) : deadline;
     return this.#fetch(`${this.#base}/${route}`, {
       method: "POST",
       credentials: "same-origin",
