@@ -1085,6 +1085,7 @@ function clearSession() {
   buffer.style.removeProperty("--history-height");
   ui["live-output"].hidden = true;
   screen.style.removeProperty("background-color");
+  ui.terminal.style.removeProperty("--live-terminal-background");
   terminalBackground = undefined;
   updateAppearance();
   ui.input.value = "";
@@ -1136,6 +1137,7 @@ async function follow(current) {
       screen.toggleAttribute("data-tui-scroll", current.canControl && current.followTail && mirror.mouseTracking);
       if (terminalBackground !== mirror.background) {
         screen.style.backgroundColor = terminalBackground = mirror.background;
+        ui.terminal.style.setProperty("--live-terminal-background", terminalBackground);
         if (ui.appearance.value === "terminal") updateAppearance();
       }
       if (canvas.hidden) {
