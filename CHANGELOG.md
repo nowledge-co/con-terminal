@@ -4,6 +4,16 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.223` - 2026-12-11
+
+### Fixed
+
+- **Mobile terminal menu.** All actions use aligned icons and labels on phones and tablets. Settings shows what to do if the desktop theme list is unavailable. _(PR [#630](https://github.com/nowledge-co/con-terminal/pull/630) by [@wey-gu](https://github.com/wey-gu))_
+
+### Changed
+
+- **Tablet layout and scrollback.** The terminal uses the same clean edge with the Sessions rail open or closed. The rail eases in and out, and the scrollback grip expands while dragging or using keyboard focus. _(PR [#630](https://github.com/nowledge-co/con-terminal/pull/630) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.222` - 2026-12-10
 
 ### Added
