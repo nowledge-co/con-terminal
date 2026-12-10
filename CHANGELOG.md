@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.221` - 2026-12-10
+
+### Changed
+
+- **Mobile terminal layout.** In short landscape, the terminal reaches the rounded display edges while fixed controls stay clear of the camera and gesture areas. The keyboard can reclaim the bottom inset it already covers, the title has room to breathe, and active toolbar buttons use a neutral surface. _(PR [#628](https://github.com/nowledge-co/con-terminal/pull/628) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.220` - 2026-12-10
 
 ### Fixed
