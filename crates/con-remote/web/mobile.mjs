@@ -849,6 +849,7 @@ function synchronizeViewport(current, resized = false) {
 }
 
 function jumpToLive(current) {
+  stopScrollGlide();
   if (!current?.renderer || canvas.hidden) return;
   current.followTail = true;
   current.renderer.scrollToRow();
@@ -924,6 +925,36 @@ screen.addEventListener("wheel", event => {
 }, { passive: false });
 
 let swipe;
+let scrollGlide = 0;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+function stopScrollGlide() {
+  cancelAnimationFrame(scrollGlide);
+  scrollGlide = 0;
+}
+
+function glideHistory(pan) {
+  if (pan.target || reducedMotion.matches || performance.now() - pan.lastTime > 85 ||
+      Math.abs(pan.velocity) < .35) return;
+  let speed = Math.max(-2.5, Math.min(2.5, pan.velocity));
+  let last = performance.now();
+  let offset = screen.scrollTop;
+  const advance = time => {
+    scrollGlide = 0;
+    if (session !== pan.session || canvas.hidden) return;
+    const elapsed = Math.min(32, Math.max(0, time - last));
+    last = time;
+    offset += speed * elapsed;
+    screen.scrollTop = offset;
+    speed *= Math.exp(-elapsed / 140);
+    if (Math.abs(speed) >= .06 && offset > 0 && offset < screen.scrollHeight - screen.clientHeight) {
+      scrollGlide = requestAnimationFrame(advance);
+    }
+  };
+  scrollGlide = requestAnimationFrame(advance);
+}
+screen.addEventListener("wheel", stopScrollGlide, { passive: true });
+scrollThumb.addEventListener("pointerdown", stopScrollGlide);
 
 function touchGeometry(touches) {
   const first = touches[0];
@@ -940,6 +971,7 @@ function suppressTouchTap() {
 }
 
 screen.addEventListener("touchstart", event => {
+  stopScrollGlide();
   swipe = undefined;
   const count = event.touches.length;
   if (count === 1) suppressTapUntil = 0;
@@ -949,7 +981,7 @@ screen.addEventListener("touchstart", event => {
   swipe = {
     ...origin, count, lastY: origin.y, session, claimed: false,
     target: terminalScrollTarget(origin.x, origin.y, true),
-    scrollTop: screen.scrollTop,
+    scrollTop: screen.scrollTop, velocity: 0, lastTime: performance.now(),
   };
 }, { passive: true });
 screen.addEventListener("touchmove", event => {
@@ -969,11 +1001,21 @@ screen.addEventListener("touchmove", event => {
     pan.claimed = true;
   }
   event.preventDefault();
-  if (pan.target) sendTerminalScroll(pan.target, pan.lastY - point.y);
-  else screen.scrollTop = pan.scrollTop - dy;
+  const time = performance.now();
+  const delta = pan.lastY - point.y;
+  const speed = delta / Math.max(8, time - pan.lastTime);
+  if (pan.target) {
+    // A quick thumb flick covers more rows without accumulating a remote scroll tail.
+    sendTerminalScroll(pan.target, delta * (1 + Math.min(1.2, Math.abs(speed) * .6)));
+  } else {
+    screen.scrollTop = pan.scrollTop - dy;
+  }
+  pan.velocity = .35 * pan.velocity + .65 * speed;
   pan.lastY = point.y;
+  pan.lastTime = time;
 }, { passive: false });
-screen.addEventListener("touchend", () => {
+screen.addEventListener("touchend", event => {
+  if (swipe?.claimed && !event.touches?.length) glideHistory(swipe);
   if (swipe?.claimed || swipe?.count === 2 || suppressTapUntil > performance.now()) suppressTouchTap();
   swipe = undefined;
 }, { passive: true });
@@ -1014,6 +1056,7 @@ viewSize.observe(screen);
 viewSize.observe(canvas);
 
 function clearSession() {
+  stopScrollGlide();
   wheelTarget = undefined;
   swipe = undefined;
   suppressTapUntil = 0;
@@ -1302,7 +1345,8 @@ async function refreshWorkspace({ retry = true } = {}) {
       }
       ui["access-gate"].hidden = true;
       ui["pair-panel"].hidden = false;
-      if (result.status === 401 || result.status === 403) {
+      // Only a response from the desktop authorization layer can require pairing.
+      if (result.pairingRequired) {
         ui["mobile-settings"].close();
         ui["pane-switcher"].close();
         clearSession();
@@ -1313,6 +1357,9 @@ async function refreshWorkspace({ retry = true } = {}) {
         navigate(false);
         ui["sessions-toggle"].hidden = true;
         connection("pair", "Pairing required");
+        if (result.pairingRequired === "grant_not_valid") {
+          setPairError("This device’s approval is no longer valid. Pair again from your desktop.");
+        }
         return;
       }
       if (!result.workspace) throw new Error("Workspace unavailable");

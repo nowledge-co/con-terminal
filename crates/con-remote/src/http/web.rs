@@ -166,6 +166,7 @@ pub(super) async fn asset(
         "app-window.svg",
         "globe.svg",
         "pulse.svg",
+        "pencil-simple.svg",
         "book-open.svg"
     );
     icon_assets!(

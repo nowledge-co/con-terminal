@@ -214,8 +214,10 @@ private struct DesktopView: View {
             .navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Forget this desktop?", isPresented: $confirmForget, titleVisibility: .visible) {
                 Button("Forget desktop", role: .destructive) {
+                    let forgotten = URL(string: desktop)
                     notifications.forget(origin: desktop)
                     desktop = ""
+                    if let forgotten { Task { await PairingCredential.forget(forgotten) } }
                     address = ""
                     requestedChallenge = nil
                     error = nil

@@ -713,20 +713,25 @@ async fn pair(
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
             .ok_or(StatusCode::FORBIDDEN)?
     };
-    let mut cookie = format!(
-        "{DEVICE_COOKIE}={}; Secure; HttpOnly; SameSite=Strict; Path=/",
-        credential.expose()
-    );
-    if let Some(seconds) = desktop.authority.cookie_max_age(device) {
-        use std::fmt::Write as _;
-        write!(&mut cookie, "; Max-Age={seconds}").expect("write cookie age");
-    }
     let mut response = Json(serde_json::json!({ "device_id": device.as_uuid() })).into_response();
     response.headers_mut().insert(
         header::SET_COOKIE,
-        HeaderValue::from_str(&cookie).expect("base64 cookie"),
+        paired_cookie(
+            credential.expose(),
+            desktop.authority.cookie_max_age(device),
+        ),
     );
     Ok(response)
+}
+
+fn paired_cookie(credential: &str, max_age: Option<u64>) -> HeaderValue {
+    let mut cookie =
+        format!("{DEVICE_COOKIE}={credential}; Secure; HttpOnly; SameSite=Strict; Path=/");
+    if let Some(seconds) = max_age {
+        use std::fmt::Write as _;
+        write!(&mut cookie, "; Max-Age={seconds}").expect("write cookie age");
+    }
+    HeaderValue::from_str(&cookie).expect("validated device cookie")
 }
 
 async fn take_control(

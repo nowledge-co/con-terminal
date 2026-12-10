@@ -42,6 +42,15 @@ test("an edge sign-in redirect stops the inventory fetch before credentials can 
   assert.deepEqual(result, { status: 0, workspace: null, signInRequired: true });
 });
 
+test("desktop distinguishes device recovery from upstream authentication", async () => {
+  const read = (status, body) => readWorkspace({
+    fetchImpl: async () => Response.json(body, { status }),
+  });
+  assert.equal((await read(401, { connection_error: "sign_in_required" })).signInRequired, true);
+  assert.equal((await read(401, { connection_error: "credential_missing" })).pairingRequired, "credential_missing");
+  assert.equal((await read(403, {})).pairingRequired, undefined);
+});
+
 test("path-only session titles retain the project name and directory context", () => {
   assert.deepEqual(sessionTitle("/Users/wei/dev/team/con/"), {
     name: "con", location: "…/dev/team", path: "/Users/wei/dev/team/con/",
