@@ -98,13 +98,17 @@
               </div>
             </div>
           </div>
+          <div id="history-rail"></div>
+          <figure id="scrollback-preview" aria-hidden="true" hidden>
+            <canvas width="420" height="96"></canvas>
+            <figcaption></figcaption>
+          </figure>
           <div class="scrollback-track">
             <div id="scrollback-thumb" role="scrollbar" tabindex="0" aria-label="Terminal scrollback"
                  aria-controls="screen" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0"
                  aria-valuenow="0" hidden></div>
           </div>
         </div>
-        <div id="history-rail"><span>Scrollback</span></div>
         <section id="text-selection" class="text-selection" aria-labelledby="selection-title" hidden>
           <div class="selection-top">
             <h2 id="selection-title">Visible text</h2>
@@ -198,12 +202,12 @@
   </dialog>
   <dialog id="mobile-settings" class="settings-sheet" aria-labelledby="settings-heading">
     <header class="settings-heading">
-      <h2 id="settings-heading" tabindex="-1" autofocus>Settings</h2>
       <form method="dialog">
         <button class="icon-button settings-dismiss" aria-label="Close settings">
           <span class="icon remove-icon" aria-hidden="true"></span>
         </button>
       </form>
+      <h2 id="settings-heading" tabindex="-1" autofocus>Settings</h2>
     </header>
     <div class="preference-group">
       <div class="settings-row">

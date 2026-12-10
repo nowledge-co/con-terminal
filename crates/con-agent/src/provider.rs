@@ -2482,7 +2482,7 @@ impl AgentProvider {
                 .await?
             }
             ProviderKind::ChatGPT => stream_with!(self.build_chatgpt_client()?),
-            ProviderKind::GitHubCopilot => stream_with!(self.build_github_copilot_client()?),
+            ProviderKind::GitHubCopilot => stream_with!(self.build_github_copilot_client(true)?),
             ProviderKind::OpenAICompatible => {
                 stream_with!(self.build_openai_compatible_client()?)
             }
@@ -2601,7 +2601,7 @@ impl AgentProvider {
         )
     }
 
-    fn build_github_copilot_client(&self) -> Result<copilot::Client> {
+    fn build_github_copilot_client(&self, allow_device_flow: bool) -> Result<copilot::Client> {
         let mut builder = copilot::Client::builder();
         if let Some(url) = self.config.effective_base_url(&ProviderKind::GitHubCopilot) {
             builder = builder.base_url(url);
@@ -2610,7 +2610,7 @@ impl AgentProvider {
             if let Some(api_key) = self.resolve_optional_api_key(&ProviderKind::GitHubCopilot)? {
                 builder.api_key(api_key)
             } else {
-                builder.oauth()
+                builder.oauth().allow_device_flow(allow_device_flow)
             };
         if let Some(dir) = oauth_token_dir(&ProviderKind::GitHubCopilot) {
             builder = builder.token_dir(dir);
@@ -2942,7 +2942,9 @@ impl AgentProvider {
                 crate::codex_local::complete(&self.config, prompt, preamble).await
             }
             ProviderKind::ChatGPT => do_complete!(self.build_chatgpt_client()?),
-            ProviderKind::GitHubCopilot => do_complete!(self.build_github_copilot_client()?),
+            // Lightweight completion runs without a device-code UI. Sign-in
+            // stays in the explicit provider authorization flow.
+            ProviderKind::GitHubCopilot => do_complete!(self.build_github_copilot_client(false)?),
             ProviderKind::OpenAICompatible => {
                 do_complete!(self.build_openai_compatible_client()?)
             }

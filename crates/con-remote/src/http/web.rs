@@ -167,6 +167,7 @@ pub(super) async fn asset(
         "globe.svg",
         "pulse.svg",
         "pencil-simple.svg",
+        "caret-up.svg",
         "book-open.svg"
     );
     icon_assets!(
@@ -196,6 +197,33 @@ pub(super) async fn asset(
         ),
         "icon-192.png" => static_asset("image/png", include_bytes!("../../web/icon-192.png")),
         "icon-512.png" => static_asset("image/png", include_bytes!("../../web/icon-512.png")),
+        "terminal-themes.json" => {
+            static THEMES: OnceLock<Bytes> = OnceLock::new();
+            static TAG: OnceLock<HeaderValue> = OnceLock::new();
+            let body = THEMES.get_or_init(|| {
+                use con_terminal::TerminalTheme;
+                let themes = TerminalTheme::available()
+                    .iter()
+                    .filter_map(|name| {
+                        let theme = TerminalTheme::by_name(name)?;
+                        Some(serde_json::json!({
+                            "name": theme.name,
+                            "dark": theme.is_dark(),
+                            "foreground": theme.foreground.to_u32(),
+                            "background": theme.background.to_u32(),
+                            "ansi": theme.ansi.map(|color| color.to_u32())
+                        }))
+                    })
+                    .collect::<Vec<_>>();
+                Bytes::from(serde_json::to_vec(&themes).expect("terminal themes serialize"))
+            });
+            revalidated_asset(
+                "application/json",
+                body.clone(),
+                TAG.get_or_init(|| content_etag(body)),
+                &headers,
+            )
+        }
         "mobile.mjs" => static_asset(
             "text/javascript; charset=utf-8",
             include_bytes!("../../web/mobile.mjs"),

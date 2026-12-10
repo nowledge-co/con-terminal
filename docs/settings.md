@@ -139,6 +139,13 @@ Use the strongest model for agent work when the answer matters. Use a faster or
 cheaper model for suggestions if you want inline help without slowing down the
 terminal.
 
+Choose **Test Model** in **AI → Routing** to check the active or suggestions
+route, or in **Providers → Provider Default Model** to check that provider
+directly. The test uses the fields as shown, including unsaved changes, and
+sends one short prompt without terminal or project context. A reply confirms
+the provider accepted that model for text completion. API keys are hidden by
+default in Settings.
+
 ChatGPT and GitHub Copilot can use OAuth, so you can leave the API key empty for
 those sign-in flows. ChatGPT fetches its subscription model catalog after sign-in;
 use **Fetch Models** to refresh it later. Con refreshes expired OAuth access tokens

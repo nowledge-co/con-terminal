@@ -4,6 +4,18 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.222` - 2026-12-10
+
+### Added
+
+- **Test Model in Settings.** Check the active model, suggestions model, or provider default with a short request using the values currently in the form. The result appears in place, and API keys are hidden by default. _(PR [#629](https://github.com/nowledge-co/con-terminal/pull/629) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile terminal themes.** Choose from the built-in desktop themes in mobile Settings. _(PR [#629](https://github.com/nowledge-co/con-terminal/pull/629) by [@wey-gu](https://github.com/wey-gu))_
+
+### Changed
+
+- **Mobile terminal.** The terminal reaches the bottom display edge. Drag the floating history thumb to preview nearby lines, or use the centered Back to Live action to return to the prompt. _(PR [#629](https://github.com/nowledge-co/con-terminal/pull/629) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile navigation.** Settings opens from the bottom on phones. Opening a desktop shows one connecting view, and browsing Sessions keeps an open terminal connected. _(PR [#629](https://github.com/nowledge-co/con-terminal/pull/629) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.221` - 2026-12-10
 
 ### Changed

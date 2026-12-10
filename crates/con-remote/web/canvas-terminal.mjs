@@ -208,7 +208,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
 
   function paint(name) {
     if (disposed || !terminal) return 0;
-    const theme = themes[name];
+    const theme = typeof name === "object" ? name : themes[name];
     if (theme !== appliedTheme) fullPaint = true;
     appliedTheme = theme;
     check(api.ghostty_render_state_update(state, terminal));
