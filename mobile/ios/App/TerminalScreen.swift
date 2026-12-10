@@ -89,18 +89,31 @@ private struct TerminalWebView: UIViewRepresentable {
         view.backgroundColor = .clear
         view.scrollView.backgroundColor = .clear
         view.scrollView.contentInsetAdjustmentBehavior = .never
+        view.scrollView.bounces = false
         view.navigationDelegate = context.coordinator
         let back = UIScreenEdgePanGestureRecognizer(target: context.coordinator,
                                                      action: #selector(Delegate.swiped(_:)))
         back.edges = .left
         view.addGestureRecognizer(back)
-        view.load(URLRequest(url: url))
+        let store = configuration.websiteDataStore.httpCookieStore
+        let delegate = context.coordinator
+        Task { @MainActor [weak view] in
+            await PairingCredential.restore(into: store, for: url)
+            guard let view else { return }
+            store.add(delegate)
+            view.load(URLRequest(url: url))
+        }
         return view
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {}
 
-    final class Delegate: NSObject, WKNavigationDelegate {
+    static func dismantleUIView(_ view: WKWebView, coordinator: Delegate) {
+        view.configuration.websiteDataStore.httpCookieStore.remove(coordinator)
+        view.stopLoading()
+    }
+
+    final class Delegate: NSObject, WKNavigationDelegate, WKHTTPCookieStoreObserver {
         let screen: TerminalWebView
         private var attemptedProcessRecovery = false
 
@@ -131,8 +144,14 @@ private struct TerminalWebView: UIViewRepresentable {
             }
         }
 
+        func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
+            let url = screen.url
+            Task { await PairingCredential.save(from: cookieStore, for: url) }
+        }
+
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
             screen.committed()
+            cookiesDidChange(in: webView.configuration.websiteDataStore.httpCookieStore)
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,

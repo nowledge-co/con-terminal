@@ -115,12 +115,11 @@ Alerts can report terminal attention and supported agent status changes.
 Tapping a notice opens its terminal after authentication. A phone already
 viewing the live terminal receives the update there.
 
-Workspace approvals last up to 30 days from pairing. After restarting con,
+Workspace approvals stay active when you connect regularly and expire after 30 days of inactivity. After restarting con,
 choose **Start Mobile Access** to let previously approved devices reconnect.
 Enable **Reconnect on Launch** if you want con to do that automatically while
 an approval is still valid. Pair again when the approval expires or when you
-change the Access application. Pair once after upgrading if your existing
-approval used the older 12-hour limit.
+change the Access application. Previously expired approvals still need one new pairing.
 
 On iOS, **Desktops → Forget desktop** removes the saved address and local alerts.
 Use **Mobile Devices… → Revoke access** on the desktop to disconnect a single

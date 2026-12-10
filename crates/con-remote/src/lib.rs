@@ -436,6 +436,37 @@ impl Authority {
         })
     }
 
+    /// Renew an authenticated host grant at most daily. Write the authorization
+    /// before the caller extends the browser credential.
+    pub(crate) fn renew_host_grant(&mut self, id: DeviceId, now: Instant) -> io::Result<bool> {
+        let Some(store) = &self.store else {
+            return Ok(false);
+        };
+        let Some(device) = self.devices.get_mut(&id) else {
+            return Ok(false);
+        };
+        let Some((issued, previous)) = device.persisted_times else {
+            return Ok(false);
+        };
+        let wall = grants::unix_seconds()?;
+        let expires = wall.saturating_add(self.device_lifetime.as_secs());
+        if device.expires <= now
+            || expires.saturating_sub(previous) < Duration::from_hours(24).as_secs()
+        {
+            return Ok(false);
+        }
+        let old_deadline = device.expires;
+        device.persisted_times = Some((issued, expires));
+        device.expires = now + self.device_lifetime;
+        if let Err(error) = store.save(self.devices.iter()) {
+            let device = self.devices.get_mut(&id).expect("renewed device");
+            device.persisted_times = Some((issued, previous));
+            device.expires = old_deadline;
+            return Err(error);
+        }
+        Ok(true)
+    }
+
     pub fn permits(
         &self,
         id: DeviceId,
@@ -561,6 +592,41 @@ mod tests {
             issuer: "https://identity.example".into(),
             subject: subject.into(),
         }
+    }
+
+    #[test]
+    fn active_host_grants_renew_on_disk_without_changing_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("grants.json");
+        let lifetime = WORKSPACE_PAIRING_LIFETIME;
+        let mut authority = Authority::persistent(&path, [0; 32], lifetime).unwrap();
+        let now = Instant::now();
+        let identity = principal("phone");
+        let code = authority
+            .begin_pairing(identity.clone(), Scope::Host, Capability::View, now)
+            .unwrap();
+        let (id, secret) = authority
+            .redeem(code.expose(), &identity, now)
+            .unwrap()
+            .unwrap();
+        assert!(!authority.renew_host_grant(id, now).unwrap());
+
+        let grant = authority.devices.get_mut(&id).unwrap();
+        let (issued, expires) = grant.persisted_times.unwrap();
+        grant.persisted_times = Some((issued - 86400, expires - 86400));
+        grant.expires -= Duration::from_hours(24);
+        assert!(authority.renew_host_grant(id, now).unwrap());
+        assert!(!authority.renew_host_grant(id, now).unwrap());
+        drop(authority);
+
+        let mut restored = Authority::persistent(&path, [0; 32], lifetime).unwrap();
+        let later = Instant::now() + lifetime - Duration::from_hours(12);
+        assert_eq!(
+            restored.authenticate(secret.expose(), &identity, later),
+            Some(id)
+        );
+        assert!(restored.revoke(id).unwrap());
+        assert!(!restored.renew_host_grant(id, now).unwrap());
     }
 
     #[test]

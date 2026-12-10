@@ -4,6 +4,13 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.220` - 2026-12-10
+
+### Fixed
+
+- **Mobile pairing.** Regular use renews device approval. iOS can restore its local credential when the web cookie is missing, and a temporary connection or sign-in problem no longer automatically sends you to pairing. _(PR [#627](https://github.com/nowledge-co/con-terminal/pull/627) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile terminal.** A quick one-finger swipe covers more ground, shell history glides briefly, and the terminal keeps the page in place at its edges. Terminal options share aligned icons and a neutral focus treatment. _(PR [#627](https://github.com/nowledge-co/con-terminal/pull/627) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.219` - 2026-12-09
 
 ### Fixed

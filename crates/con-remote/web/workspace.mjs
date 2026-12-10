@@ -8,7 +8,17 @@ export async function readWorkspace({ signal, fetchImpl = fetch } = {}) {
     signal,
   });
   if (response.type === "opaqueredirect") return { status: 0, workspace: null, signInRequired: true };
-  if (!response.ok) return { status: response.status, workspace: null };
+  if (!response.ok) {
+    const result = { status: response.status, workspace: null };
+    if (response.status === 401 && response.headers.get("content-type")?.includes("application/json")) {
+      const body = await response.json().catch(() => null);
+      if (body?.connection_error === "sign_in_required") result.signInRequired = true;
+      if (["credential_missing", "grant_not_valid"].includes(body?.connection_error)) {
+        result.pairingRequired = body.connection_error;
+      }
+    }
+    return result;
+  }
   const workspace = await response.json();
   if (!Array.isArray(workspace.windows)) throw new Error("Invalid workspace response");
   return { status: response.status, workspace };

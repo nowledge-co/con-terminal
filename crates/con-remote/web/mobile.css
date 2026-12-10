@@ -1662,3 +1662,39 @@ body[data-phone-terminal] #mobile-settings {
     #scrollback-thumb::after { background: ButtonText; box-shadow: none; }
   }
 }
+
+/* Keep terminal edge gestures inside the terminal, including at the top of history. */
+html:has(.workspace:not([hidden])), body:has(.workspace:not([hidden])) { overscroll-behavior-y: none; }
+#screen { overscroll-behavior: none; }
+
+#view-options-list {
+  min-width: min(212px, calc(100vw - 24px));
+  padding: 5px;
+}
+#view-options-list :is(.icon-button, .quiet-button) {
+  min-height: 44px; height: auto; padding: 6px 9px;
+  background: transparent; color: var(--ink); box-shadow: none;
+  text-align: start; white-space: normal;
+}
+#view-options-list .icon {
+  flex: none; width: 24px; height: 24px;
+  mask-size: 16px 16px; color: var(--muted);
+}
+.compose-menu-icon { --symbol: url("/assets/pencil-simple.svg"); }
+#view-options-list button[aria-pressed="true"],
+#view-options-list button:active { background: var(--fill); color: var(--ink); }
+#view-options-list button:focus-visible {
+  outline: 1px solid var(--muted); outline-offset: -2px; background: var(--fill);
+}
+@media (hover: hover) {
+  #view-options-list button:hover { background: var(--fill); }
+}
+
+body:is([data-phone-terminal], [data-docked-terminal]) #view-options[open] summary::before {
+  background: var(--fill);
+}
+#view-options-list button[aria-pressed="true"]::before {
+  content: ""; display: block; order: 1; flex: none;
+  margin-inline-start: auto; width: 14px; height: 14px;
+  background: currentColor; mask: url("/assets/check.svg") center / contain no-repeat;
+}

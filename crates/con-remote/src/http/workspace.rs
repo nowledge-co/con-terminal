@@ -5,7 +5,8 @@ use std::{collections::HashSet, time::Instant};
 use axum::{
     Json,
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -160,15 +161,40 @@ struct VisibleSurface {
 pub(super) async fn list_workspace(
     State(origin): State<RemoteOrigin>,
     headers: HeaderMap,
-) -> Result<Json<WorkspaceListing>, StatusCode> {
-    let identity = origin.assertion(&headers).await?;
-    let cookie = device_cookie(&headers).ok_or(StatusCode::UNAUTHORIZED)?;
-    let desktop = origin.0.desktop.lock().expect("remote desktop state");
+) -> Result<Response, Response> {
+    let rejection = |status, code| {
+        (
+            status,
+            Json(serde_json::json!({ "connection_error": code })),
+        )
+            .into_response()
+    };
+    let identity = origin.assertion(&headers).await.map_err(|status| {
+        rejection(
+            status,
+            if status == StatusCode::UNAUTHORIZED {
+                "sign_in_required"
+            } else {
+                "unavailable"
+            },
+        )
+    })?;
+    let cookie = device_cookie(&headers)
+        .ok_or_else(|| rejection(StatusCode::UNAUTHORIZED, "credential_missing"))?;
+    let mut desktop = origin.0.desktop.lock().expect("remote desktop state");
     let now = Instant::now();
     let device = desktop
         .authority
         .authenticate(cookie, &identity.principal, now)
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+        .ok_or_else(|| rejection(StatusCode::UNAUTHORIZED, "grant_not_valid"))?;
+    let renew = desktop
+        .authority
+        .renew_host_grant(device, now)
+        .unwrap_or_else(|error| {
+            eprintln!("Could not renew mobile device grant: {:?}", error.kind());
+
+            false
+        });
     let include_ancestor_titles = desktop
         .authority
         .devices
@@ -237,11 +263,19 @@ pub(super) async fn list_workspace(
             });
         }
     }
-    Ok(Json(WorkspaceListing {
+    let mut response = Json(WorkspaceListing {
         can_create: origin.0.layout_queue.get().is_some()
             && host_control(&desktop.authority, device),
         windows,
-    }))
+    })
+    .into_response();
+    if renew {
+        response.headers_mut().insert(
+            header::SET_COOKIE,
+            super::paired_cookie(cookie, desktop.authority.cookie_max_age(device)),
+        );
+    }
+    Ok(response)
 }
 
 fn host_control(authority: &crate::Authority, device: crate::DeviceId) -> bool {
