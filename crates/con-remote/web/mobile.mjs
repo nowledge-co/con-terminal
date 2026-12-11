@@ -1,4 +1,4 @@
-import { openCanvasTerminal } from "./canvas-terminal.mjs";
+import { defaultTerminalThemes, openCanvasTerminal } from "./canvas-terminal.mjs";
 import { TerminalControl } from "./terminal-control.mjs";
 import { bindTerminalInput } from "./terminal-input.mjs";
 import { TerminalOutput, followVisibleOutput } from "./terminal-output.mjs";
@@ -9,7 +9,7 @@ import { findSurface, readWorkspace, sessionTitle } from "./workspace.mjs";
 const ui = Object.fromEntries([
   "new-terminal", "create-sheet", "create-context", "create-status", "workspace", "setup", "retry-connection", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
   "masthead", "list-header", "terminal-header", "terminal-view", "tree", "terminal", "terminal-title", "terminal-location", "fit", "screen",
-  "live-output", "history-rail", "scrollback-preview", "scrollback-thumb", "terminal-buffer", "view-options", "appearance-status",
+  "live-output", "history-rail", "scrollback-preview", "scrollback-thumb", "terminal-buffer", "view-options", "appearance-status", "appearance-current",
   "compose-text", "show-terminal-keys",
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "screen-message-text", "startup-title", "startup-detail", "startup-progress", "terminal-canvas", "control-bar", "composer",
@@ -31,19 +31,23 @@ const deviceScheme = matchMedia("(prefers-color-scheme: dark)");
 let session;
 let terminalBackground;
 const desktopThemes = new Map();
+const themeLabels = new Map([
+  ["system", "Device"], ["terminal", "Desktop terminal"], ["light", "Paper Light"], ["dark", "Flexoki Dark"],
+]);
 let themeRequest;
 let savedAppearance;
+let appearance = "system";
+try { savedAppearance = localStorage.getItem("con.remote.appearance"); } catch { /* Optional. */ }
+if (themeLabels.has(savedAppearance)) appearance = savedAppearance;
 
 function terminalTheme() {
-  const choice = ui.appearance.value;
-  return choice === "terminal" ? undefined : desktopThemes.get(choice) ?? document.documentElement.dataset.scheme;
+  return appearance === "terminal" ? undefined : desktopThemes.get(appearance) ?? document.documentElement.dataset.scheme;
 }
 function updateAppearance() {
-  const choice = ui.appearance.value;
   let scheme = deviceScheme.matches ? "dark" : "light";
-  if (choice === "light" || choice === "dark") scheme = choice;
-  else if (desktopThemes.has(choice)) scheme = desktopThemes.get(choice).dark ? "dark" : "light";
-  else if (choice === "terminal" && terminalBackground) {
+  if (appearance === "light" || appearance === "dark") scheme = appearance;
+  else if (desktopThemes.has(appearance)) scheme = desktopThemes.get(appearance).dark ? "dark" : "light";
+  else if (appearance === "terminal" && terminalBackground) {
     const color = parseInt(terminalBackground.slice(1), 16);
     const brightness = .213 * (color >> 16) + .715 * ((color >> 8) & 255) + .072 * (color & 255);
     scheme = brightness < 128 ? "dark" : "light";
@@ -51,16 +55,76 @@ function updateAppearance() {
   document.documentElement.dataset.scheme = scheme;
   session?.repaint?.();
 }
-try {
-  savedAppearance = localStorage.getItem("con.remote.appearance");
-  if (["terminal", "system", "light", "dark"].includes(savedAppearance)) ui.appearance.value = savedAppearance;
-} catch { /* Storage is optional. */ }
-ui.appearance.addEventListener("change", () => {
-  savedAppearance = ui.appearance.value;
+
+const themeCards = new Map();
+function colorHex(color) {
+  return "#" + color.toString(16).padStart(6, "0");
+}
+function styleThemeSample(sample, theme) {
+  for (const [role, color] of Object.entries({
+    paper: theme.background, ink: theme.foreground, prompt: theme.ansi[2],
+    branch: theme.ansi[6], change: theme.ansi[3],
+  })) sample.style.setProperty(`--sample-${role}`, colorHex(color));
+}
+function renderThemeSample(sample, theme) {
+  sample.replaceChildren();
+  sample.classList.toggle("theme-sample-desktop", !theme);
+  if (theme) {
+    styleThemeSample(sample, theme);
+    const command = document.createElement("span");
+    const prompt = document.createElement("b");
+    prompt.textContent = "❯ ";
+    command.append(prompt, "git status");
+    const result = document.createElement("span");
+    result.className = "theme-sample-result";
+    const changed = document.createElement("b");
+    changed.textContent = " M";
+    result.append("main", changed);
+    sample.append(command, result);
+  } else {
+    const symbol = document.createElement("span");
+    symbol.className = "icon setting-appearance";
+    sample.append(symbol);
+  }
+}
+function addThemeCard(value, title, theme) {
+  const label = document.createElement("label");
+  label.className = "theme-card";
+  const radio = document.createElement("input");
+  radio.type = "radio";
+  radio.name = "terminal-theme";
+  radio.value = value;
+  const sample = document.createElement("span");
+  sample.className = "theme-sample";
+  sample.setAttribute("aria-hidden", "true");
+  renderThemeSample(sample, theme);
+  const name = document.createElement("span");
+  name.className = "theme-name";
+  name.textContent = title;
+  label.append(radio, sample, name);
+  ui.appearance.append(label);
+  themeCards.set(value, { radio, sample });
+}
+function syncThemePicker() {
+  ui["appearance-current"].textContent = themeLabels.get(appearance);
+  themeCards.get(appearance).radio.checked = true;
+}
+function deviceTheme() { return defaultTerminalThemes[deviceScheme.matches ? "dark" : "light"]; }
+for (const [value, title] of themeLabels) {
+  addThemeCard(value, title, value === "system" ? deviceTheme() : defaultTerminalThemes[value]);
+}
+ui.appearance.addEventListener("change", ({ target }) => {
+  if (!themeLabels.has(target.value)) return;
+  appearance = savedAppearance = target.value;
+  syncThemePicker();
   updateAppearance();
-  try { localStorage.setItem("con.remote.appearance", savedAppearance); } catch { /* Optional. */ }
+  try { localStorage.setItem("con.remote.appearance", appearance); } catch { /* Optional. */ }
 });
-deviceScheme.addEventListener("change", updateAppearance);
+deviceScheme.addEventListener("change", () => {
+  styleThemeSample(themeCards.get("system").sample, deviceTheme());
+  updateAppearance();
+});
+syncThemePicker();
 updateAppearance();
 function loadDesktopThemes() {
   if (themeRequest) return themeRequest;
@@ -77,19 +141,19 @@ function loadDesktopThemes() {
       return response.json();
     })
     .then(themes => {
-      const group = document.createElement("optgroup");
-      group.label = "Built-in themes";
       for (const theme of themes) {
         if (!theme.name || !Array.isArray(theme.ansi) || theme.ansi.length !== 16) continue;
         if (["paper-light", "flexoki-dark"].includes(theme.name)) continue;
         const value = `theme:${theme.name}`;
+        if (desktopThemes.has(value)) continue;
         desktopThemes.set(value, theme);
         const label = theme.name === "tokyonight" ? "Tokyo Night"
           : theme.name.split("-").map(part => part[0].toUpperCase() + part.slice(1)).join(" ");
-        group.append(new Option(label, value));
+        themeLabels.set(value, label);
+        addThemeCard(value, label, theme);
       }
-      if (group.children.length) ui.appearance.append(group);
-      if (desktopThemes.has(savedAppearance)) ui.appearance.value = savedAppearance;
+      if (desktopThemes.has(savedAppearance)) appearance = savedAppearance;
+      syncThemePicker();
       updateAppearance();
     })
     .catch(() => {
@@ -108,9 +172,18 @@ keyboardVisibility.addEventListener("change", () => {
   if (ui.composer.hasAttribute("data-input-open")) setTerminalKeys(keyboardVisibility.value === "always");
   try { localStorage.setItem(settingsKey, keyboardVisibility.value); } catch { /* Storage is optional. */ }
 });
+const keyboardInputMode = document.getElementById("keyboard-input-mode");
+const keyboardInputKey = "con.remote.keyboard-input";
+try {
+  if (localStorage.getItem(keyboardInputKey) === "compose") keyboardInputMode.value = "compose";
+} catch { /* Storage is optional. */ }
+keyboardInputMode.addEventListener("change", () => {
+  try { localStorage.setItem(keyboardInputKey, keyboardInputMode.value); } catch { /* Storage is optional. */ }
+});
 const settingsSheet = ui["mobile-settings"];
 function openSettings() {
   if (settingsSheet.open) return;
+  renderThemeSample(themeCards.get("terminal").sample, session?.renderer?.hostTheme());
   void loadDesktopThemes();
   settingsSheet.showModal();
 }
@@ -605,21 +678,26 @@ function toggleDraft(open) {
   ui["write-draft"].setAttribute("aria-label", label);
 }
 const draftEditor = ui["draft-editor"];
+let draftComposing = false;
 function updateDraftComposer() {
-  ui["insert-draft"].hidden = !draftEditor.value;
-  if (!draftEditor.value) ui.composer.removeAttribute("data-expanded-draft");
+  const hasDraft = Boolean(draftEditor.value);
+  const ready = session?.controlled && session.live && !draftComposing;
+  ui["insert-draft"].hidden = !hasDraft;
+  ui["insert-draft"].disabled = !ready;
+  ui["draft-return"].disabled = !ready || hasDraft;
 }
-const draftSize = new ResizeObserver(() => {
-  // Keep the wider editor while composing. Rechecking at the expanded width
-  // could collapse it immediately and wrap the same text again.
-  if (draftEditor.scrollHeight <= 46 || ui.composer.hasAttribute("data-expanded-draft")) return;
-  requestAnimationFrame(() => {
-    if (draftEditor.value && draftEditor.scrollHeight > 46) {
-      ui.composer.setAttribute("data-expanded-draft", "");
-    }
-  });
+draftEditor.addEventListener("compositionstart", () => {
+  draftComposing = true;
+  updateDraftComposer();
 });
-draftSize.observe(draftEditor);
+draftEditor.addEventListener("compositionend", () => {
+  draftComposing = false;
+  updateDraftComposer();
+});
+draftEditor.addEventListener("blur", () => {
+  draftComposing = false;
+  updateDraftComposer();
+});
 
 ui["write-draft"].addEventListener("click", () => {
   const open = ui["editable-draft"].hidden;
@@ -634,18 +712,12 @@ document.getElementById("recover-draft").addEventListener("click", () => {
   updateDraftComposer();
   retainedDrafts.delete(session.id);
   setDrafts(session.id);
-  if (keys !== undefined || !ui.composer.hasAttribute("data-input-open")) {
-    setTerminalKeys(keys ?? keyboardVisibility.value === "always");
-  }
-  ui.composer.setAttribute("data-input-open", "");
-  updateKeyboardToggle(true);
-  toggleDraft(true);
-  ui["draft-editor"].focus({ preventScroll: true });
+  openTerminalInput({ compose: true });
 });
 draftEditor.addEventListener("input", updateDraftComposer);
 ui["insert-draft"].addEventListener("click", () => {
   const text = ui["draft-editor"].value;
-  if (!text || !session?.controlled) return;
+  if (!text || ui["insert-draft"].disabled) return;
   if (new TextEncoder().encode(text).byteLength > 40 * 1024) {
     notice("Insert up to 40 KB at a time.");
     return;
@@ -683,7 +755,7 @@ function setControl(allowed, active) {
   document.getElementById("recover-draft").hidden = !active;
   ui.composer.hidden = !allowed || !ui.composer.hasAttribute("data-input-open") || (!active && !opening);
   ui.composer.setAttribute("aria-busy", String(Boolean(opening)));
-  ui["insert-draft"].disabled = ui["draft-return"].disabled = !active;
+  updateDraftComposer();
   ui["choose-image"].hidden = !allowed || !session?.canAttachImage;
   ui["choose-image"].disabled = !active;
 }
@@ -1261,7 +1333,7 @@ async function follow(current) {
       if (terminalBackground !== mirror.background) {
         screen.style.backgroundColor = terminalBackground = mirror.background;
         ui.terminal.style.setProperty("--live-terminal-background", terminalBackground);
-        if (ui.appearance.value === "terminal") updateAppearance();
+        if (appearance === "terminal") updateAppearance();
       }
       if (canvas.hidden) {
         canvas.hidden = false;
@@ -1746,14 +1818,16 @@ function positionInput(current) {
   ui.input.style.setProperty("--terminal-input-y", `${Math.max(bounds.top, Math.min(point.y, bounds.bottom - 24))}px`);
 }
 
-function openTerminalInput({ compose = false, keys } = {}) {
+function openTerminalInput({ compose, keys } = {}) {
   const current = session;
   if (!current?.live || !current.canControl) return;
   if (!current.controlled && !current.takingControl) {
     current.takingControl = true;
     void claimControl(current);
   }
-  if (keys !== undefined || !ui.composer.hasAttribute("data-input-open")) {
+  const alreadyOpen = ui.composer.hasAttribute("data-input-open");
+  compose ??= alreadyOpen ? !ui["editable-draft"].hidden : keyboardInputMode.value === "compose";
+  if (keys !== undefined || !alreadyOpen) {
     setTerminalKeys(keys ?? keyboardVisibility.value === "always");
   }
   ui.composer.setAttribute("data-input-open", "");
@@ -1776,7 +1850,7 @@ ui["compose-text"].addEventListener("click", () => {
 ui["show-terminal-keys"].addEventListener("click", () => {
   const show = !ui.composer.hasAttribute("data-show-terminal-keys");
   viewOptions.open = false;
-  openTerminalInput({ keys: show });
+  openTerminalInput({ compose: false, keys: show });
 });
 ui["toggle-keyboard"].addEventListener("click", () => {
   if (ui.composer.hasAttribute("data-input-open")) {
@@ -1797,10 +1871,10 @@ ui.input.addEventListener("compositionstart", () => {
 });
 ui.input.addEventListener("compositionend", () => ui.input.removeAttribute("data-composing"));
 ui.composer.addEventListener("pointerdown", event => {
-  if (event.target.closest("[data-key], [data-modifier], #write-draft, #choose-image")) event.preventDefault();
+  if (event.target.closest("[data-key], [data-modifier], #write-draft, #choose-image, #insert-draft")) event.preventDefault();
 });
 ui.composer.addEventListener("click", event => {
-  const key = event.target.closest("[data-key]")?.dataset.key;
+  const key = event.target.closest("[data-key]:not(:disabled)")?.dataset.key;
   if (key) terminalInput.sendKey(key);
 });
 ui["keyboard-control"].addEventListener("click", () => {

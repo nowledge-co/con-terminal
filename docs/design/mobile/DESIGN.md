@@ -75,3 +75,9 @@ Give the QR code an uninterrupted white quiet zone in both themes. Place the act
 Align the con mark beside the heading and its instruction. Follow it with the QR action. Put the link and its Connect action on one row. Keep the form near the top and cap its reading width on an unfolded device. Match the status and navigation symbols to the surrounding light or dark canvas.
 
 Apply the top and side system insets once in the native frame. Dispatch inset changes to WebView with those edges cleared. Keep bottom and keyboard insets available to WebView when its version handles them. Check both Pixel Fold displays because switching posture changes the applicable window bounds and cutout.
+
+## Appearance and Compose
+
+Use the renderer’s terminal palette for each theme preview. Show the current choice in the collapsed Appearance row, and use terminal samples and a check to distinguish choices when expanded. The device preview follows the OS; the desktop option represents a live host palette.
+
+Give an editable draft the full width of its surface from the first line. Keep the mode and attachment controls on one stable row with Insert and Return at the trailing edge. The field grows to a bounded height and then scrolls independently. Keep dictation and IME revisions local until Insert. Keep Return separate so reviewing a draft cannot submit the terminal prompt.

@@ -72,7 +72,7 @@
             <details id="view-options" hidden>
               <summary aria-label="Terminal options"><span class="icon more-icon" aria-hidden="true"></span></summary>
               <div id="view-options-list">
-                <button id="compose-text" class="quiet-button" type="button" hidden><span class="icon compose-menu-icon" aria-hidden="true"></span>Compose text</button>
+                <button id="compose-text" class="quiet-button" type="button" hidden><span class="icon compose-menu-icon" aria-hidden="true"></span>Compose or dictate</button>
                 <button id="show-terminal-keys" class="quiet-button" type="button" aria-pressed="false" hidden><span class="icon keyboard-icon" aria-hidden="true"></span>Terminal keys</button>
                 <button id="select-text" class="quiet-button" type="button" aria-controls="text-selection" aria-expanded="false" hidden><span class="icon selection-icon" aria-hidden="true"></span>Select text</button>
                 <button id="fit" class="quiet-button" type="button" aria-pressed="false" hidden><span class="icon fit-icon" aria-hidden="true"></span>Fit terminal width</button>
@@ -141,7 +141,7 @@
               <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
             </div>
             <div id="editable-draft" hidden>
-              <textarea id="draft-editor" rows="1" aria-label="Edit before inserting" placeholder="Type or dictate…" spellcheck="false"></textarea>
+              <textarea id="draft-editor" rows="1" aria-label="Compose or dictate before inserting" placeholder="Type or dictate…" spellcheck="false"></textarea>
               <div class="draft-actions">
                 <button id="insert-draft" class="quiet-button" type="button" hidden aria-label="Insert into terminal">Insert</button>
                 <button id="draft-return" class="quiet-button" type="button" data-key="Enter" aria-label="Send Return to terminal" title="Send Return to terminal"><!-- Phosphor ArrowElbowDownLeft Bold, v2.1.1. -->
@@ -208,17 +208,25 @@
       <h2 id="settings-heading" tabindex="-1" autofocus>Settings</h2>
     </header>
     <div class="preference-group">
+      <details id="theme-picker">
+        <summary class="settings-row">
+          <span class="setting-symbol"><span class="icon setting-appearance" aria-hidden="true"></span></span>
+          <span class="setting-name">Appearance</span>
+          <span class="theme-current"><span id="appearance-current"></span><span class="icon setting-caret" aria-hidden="true"></span></span>
+        </summary>
+        <fieldset id="appearance" aria-label="Terminal theme"></fieldset>
+        <p id="appearance-status" role="status" hidden></p>
+      </details>
       <div class="settings-row">
-        <span class="setting-symbol"><span class="icon setting-appearance" aria-hidden="true"></span></span>
-        <div class="setting-copy"><label class="setting-name" for="appearance">Appearance</label>
-          <p id="appearance-status" role="status" hidden></p>
+        <span class="setting-symbol"><span class="icon compose-menu-icon" aria-hidden="true"></span></span>
+        <div class="setting-copy">
+          <label class="setting-name" for="keyboard-input-mode">Keyboard input</label>
+          <p id="keyboard-input-detail">Compose lets you review dictation before inserting it.</p>
         </div>
         <span class="setting-picker">
-          <select id="appearance">
-            <option value="system">Device</option>
-            <option value="terminal">Desktop terminal</option>
-            <option value="light">Paper Light</option>
-            <option value="dark">Flexoki Dark</option>
+          <select id="keyboard-input-mode" aria-describedby="keyboard-input-detail">
+            <option value="live">Live keys</option>
+            <option value="compose">Compose</option>
           </select>
           <span class="icon setting-caret" aria-hidden="true"></span>
         </span>

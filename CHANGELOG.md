@@ -4,6 +4,17 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.226` - 2026-12-11
+
+### Added
+
+- **Mobile theme previews.** Compare terminal palettes in Appearance and apply a theme directly from its preview. _(PR [#633](https://github.com/nowledge-co/con-terminal/pull/633) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Mobile Compose and dictation.** Multiline drafts use the full input width. Dictation can revise earlier words before Insert, and Return remains a separate action. _(PR [#633](https://github.com/nowledge-co/con-terminal/pull/633) by [@wey-gu](https://github.com/wey-gu))_
+- **Public TestFlight delivery.** Distribution waits for the build to become available to the public group, resumes safely after temporary Apple API errors, and enables automatic tester notifications. _(PR [#633](https://github.com/nowledge-co/con-terminal/pull/633) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.225` - 2026-12-11
 
 ### Fixed

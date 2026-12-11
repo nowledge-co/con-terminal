@@ -48,6 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: ruby mobile/scripts/test-distribute-testflight.rb
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: "17"}
       - uses: gradle/actions/setup-gradle@v4
@@ -117,15 +118,18 @@ jobs:
 
   distribute-testflight:
     needs: testflight
-    runs-on: macos-26
-    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    timeout-minutes: 115
     concurrency: con-public-beta-${{ inputs.version }}-${{ inputs.build }}
     environment: mobile-testflight
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source || github.sha }}
-      - name: Add build to Public Beta and submit for review
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - name: Reconcile Public Beta membership and review submission
         env:
           MOBILE_VERSION: ${{ inputs.version }}
           BUILD_NUMBER: ${{ inputs.build }}

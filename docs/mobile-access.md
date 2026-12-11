@@ -79,8 +79,7 @@ On phones, open **•••** for both actions. The terminal uses bundled OpenMo
 Nerd. **Sessions → Mobile settings → Appearance** follows the device by default,
 with **Paper Light** in light mode and **Flexoki Dark** in dark mode. Choose
 either theme to keep it throughout the day, or choose **Desktop terminal**
-to see the host palette. The picker also offers con’s built-in desktop themes. The browser remembers your choice. Programs retain
-their explicit RGB colors in each mode.
+to see the host palette. The picker previews con’s built-in themes with a short terminal sample. Your choice applies immediately and is remembered on this device. Programs retain their explicit RGB colors in each mode.
 
 With host control access, open **Sessions → +**. Choose **New tab** for another terminal in the same desktop window, or **Split right** or **Split down** to divide the selected pane. Both screens show the new terminal. Browsing the session list leaves desktop focus in place.
 
@@ -91,13 +90,17 @@ phones with two side-by-side segments, the same icon shows or hides the sidebar.
 The split-pane icon opens previews. The selected pane
 fills the available width by default. Terminal options let you switch back to
 actual size. The desktop can take control back through terminal
-input. For longer text or dictation, open **Terminal options → Compose text**,
+input. For longer text or dictation, open **Terminal options → Compose or dictate**,
 then tap **Insert** to paste it once. The keyboard’s Return key sends Return
-in direct typing and adds a newline in **Compose text**. While typing, tap **↵** in the toolbar to send Return without dismissing the
-keyboard. **Compose text** and **Terminal keys** also offer a Return button. Tap
+in direct typing and adds a newline in **Compose or dictate**. While typing, tap **↵** in the toolbar to send Return without dismissing the
+keyboard. **Compose or dictate** and **Terminal keys** also offer a Return button. Tap
 **Ctrl** on the strip before the next key to send a Control combination. On
 narrow screens, scroll the strip to reach more keys. **Sessions → Mobile
 settings** can show terminal keys whenever the keyboard opens.
+
+If you dictate often, select **Settings → Keyboard input → Compose**. Tapping
+the terminal input line or keyboard button then opens the editable composer.
+Start your keyboard’s dictation there. Review or edit the whole draft, then tap **Insert** once the text is ready. To submit the inserted text, tap **↵** separately.
 
 Paste or choose an image to preview it. **Insert path** uploads the image and
 pastes its quoted path into the active terminal. Press Return yourself when the
