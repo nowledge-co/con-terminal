@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.225` - 2026-12-11
+
+### Fixed
+
+- **Mobile connection errors.** When the desktop is unavailable, iOS and Android show a native recovery screen with options to retry or return to Desktops. Your pairing is kept. _(PR [#632](https://github.com/nowledge-co/con-terminal/pull/632) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.224` - 2026-12-11
 
 ### Fixed
