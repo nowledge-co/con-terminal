@@ -1,7 +1,7 @@
 import { SurfaceStream } from "./records.mjs";
 
 // First sixteen ANSI entries match con-terminal's built-in terminal themes.
-const themes = {
+export const defaultTerminalThemes = {
   light: {
     foreground: 0x141413, background: 0xfaf9f5,
     ansi: [0x3d3d3a, 0xe05a52, 0x139352, 0xa37200, 0x356ad1, 0x8741bb, 0x0e7e83, 0x595953,
@@ -206,9 +206,25 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       ? view().getUint8(ptr + styleColor.value.offset) : -1;
   }
 
+  function readColors() {
+    view().setUint32(scratch, colorLayout.size, true);
+    check(api.ghostty_render_state_get(state, render.COLORS, scratch));
+  }
+
+  function hostTheme() {
+    if (disposed || !terminal || !paintedGrid) return undefined;
+    readColors();
+    const palette = colorLayout.fields.palette;
+    return {
+      foreground: rgb(scratch + colorLayout.fields.foreground.offset),
+      background: rgb(scratch + colorLayout.fields.background.offset),
+      ansi: Array.from({ length: 16 }, (_, i) => rgb(scratch + palette.offset + i * palette.size / palette.count)),
+    };
+  }
+
   function paint(name) {
     if (disposed || !terminal) return 0;
-    const theme = typeof name === "object" ? name : themes[name];
+    const theme = typeof name === "object" ? name : defaultTerminalThemes[name];
     if (theme !== appliedTheme) fullPaint = true;
     appliedTheme = theme;
     check(api.ghostty_render_state_update(state, terminal));
@@ -239,8 +255,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       if (pixelRatio !== 1) context.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
     }
 
-    view().setUint32(scratch, colorLayout.size, true);
-    check(api.ghostty_render_state_get(state, render.COLORS, scratch));
+    readColors();
     const fg = theme?.foreground ?? rgb(scratch + colorLayout.fields.foreground.offset);
     const bg = theme?.background ?? rgb(scratch + colorLayout.fields.background.offset);
     const cursorColor = theme ? fg : view().getUint8(scratch + colorLayout.fields.cursor_has_value.offset)
@@ -424,6 +439,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       return stream.accept(frame);
     },
     paint,
+    hostTheme,
     setFont,
     visibleText,
     viewport,

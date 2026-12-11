@@ -68,12 +68,16 @@ try {
   assert.equal(mirror.paint(), 36);
   assert.deepEqual([canvas.width, canvas.height], [1600, 1152]);
   const hostBackground = mirror.background;
+  const hostTheme = mirror.hostTheme();
+  assert.equal(hostTheme.background, Number.parseInt(hostBackground.slice(1), 16));
+  assert.equal(hostTheme.ansi.length, 16);
   for (const [theme, bg, red] of [
     ["light", "#faf9f5", "#e05a52"], ["dark", "#100f0f", "#d14d41"], [undefined, hostBackground, "#cc6666"],
   ]) {
     draws.length = 0;
     assert.equal(mirror.paint(theme), 36);
     assert.equal(mirror.background, bg);
+    assert.deepEqual(mirror.hostTheme(), hostTheme, "the desktop preview retains host colors under an override");
     assert.ok(draws.some(draw => draw[0] === "glyph" && draw[1] === red && draw[2] === "你"));
     assert.equal(mirror.paint(theme), 0);
   }

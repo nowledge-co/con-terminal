@@ -607,9 +607,30 @@ body[data-phone-terminal] .composer:has([data-composing]) .compose-row,
 body[data-phone-terminal] .composer:has([data-composing]) .key-row,
 #editable-draft, .composer > .image-preview { grid-column: 1 / -1; }
 .composer:has(#editable-draft:not([hidden])) :is(.key-row, #input) { display: none; }
-#editable-draft { padding: 4px; text-align: end; background: var(--paper); border-radius: 14px; }
-#editable-draft textarea { display: block; height: 4.5em; text-align: start; }
+/* Keep the field's width stable as text wraps and actions become available. */
+.composer:has(#editable-draft:not([hidden])) {
+  display: grid;
+  grid-template-columns: 44px 44px minmax(0, 1fr) auto;
+  gap: 0;
+}
+.composer:has(#editable-draft:not([hidden])) :is(.compose-row, #editable-draft) { display: contents; }
+.composer:has(#editable-draft:not([hidden])) :is(#write-draft, #choose-image) { grid-row: 2; margin: 0; }
+.composer:has(#editable-draft:not([hidden])) #write-draft { grid-column: 1; }
+.composer:has(#editable-draft:not([hidden])) #choose-image { grid-column: 2; }
+#editable-draft #draft-editor {
+  grid-area: 1 / 1 / 2 / -1;
+  display: block; width: 100%; min-width: 0; min-height: 44px; height: auto;
+  max-height: clamp(66px, 24dvh, 132px);
+  field-sizing: content; overflow-y: auto; overscroll-behavior: contain;
+  padding: 10px 12px; margin: 0; border-radius: 10px;
+  background: transparent; line-height: 22px; text-align: start;
+}
+@supports not (field-sizing: content) {
+  #editable-draft #draft-editor { height: 66px; }
+}
 .draft-actions {
+  grid-area: 2 / 4;
+  gap: 2px;
   display: flex;
   justify-content: end;
   align-items: center;
@@ -627,10 +648,6 @@ body[data-phone-terminal] .composer:has([data-composing]) .key-row,
   font-weight: 550;
 }
 .draft-actions #insert-draft { color: var(--current-ink); }
-.draft-actions #insert-draft:not([hidden]) + #draft-return {
-  border-inline-start: 1px solid var(--contact);
-  border-radius: 0 10px 10px 0;
-}
 .draft-actions .quiet-button:not([hidden]):is(:hover, :active) { background: var(--fill); }
 
 .heading { position: relative; }
@@ -954,31 +971,6 @@ body[data-phone-terminal] {
   .terminal .composer :is(#write-draft, .key.enter) {
     box-shadow: none; color: var(--accent); background: transparent; font-weight: 550;
   }
-  .composer:has(#editable-draft:not([hidden])) {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    align-items: center; gap: 0;
-  }
-  .composer:has(#editable-draft:not([hidden])) :is(.compose-row, #editable-draft) { display: contents; }
-  .composer:has(#editable-draft:not([hidden])) #choose-image { grid-area: 1 / 3; margin: 0; }
-  .composer:has(#editable-draft:not([hidden])) #write-draft {
-    grid-area: 1 / 1; display: grid; place-items: center; width: 44px; padding: 0; font-size: 0;
-  }
-  #write-draft[aria-expanded="true"] .draft-mode-label { display: none; }
-  #write-draft[aria-expanded="true"] .icon { display: block; width: 19px; height: 19px; }
-  #editable-draft #draft-editor {
-    grid-area: 1 / 2; min-width: 0; width: 100%; margin: 0;
-    height: auto; min-height: 44px; max-height: clamp(46px, 13dvh, 98px);
-    field-sizing: content; padding: 11px 6px; border-radius: 10px;
-    background: transparent; line-height: 22px; overflow-y: auto;
-  }
-  .composer:has(#editable-draft:not([hidden])) .draft-actions { grid-area: 1 / 4; }
-  .composer[data-expanded-draft]:has(#editable-draft:not([hidden])) #draft-editor {
-    grid-area: 1 / 1 / 2 / -1;
-    padding-inline: 11px;
-  }
-  .composer[data-expanded-draft]:has(#editable-draft:not([hidden])) :is(#write-draft, #choose-image, .draft-actions) {
-    grid-row: 2;
-  }
   .composer :is(#draft-editor, #input[data-composing]):focus-visible {
     outline: none; background: transparent; box-shadow: none;
   }
@@ -1068,16 +1060,6 @@ body[data-phone-terminal] {
   .workspace-tab .tab-label { margin: 0 6px; }
   .workspace-tab .workspace-pane { grid-column: 1 / -1; }
   .open-pane-previews { grid-column: 2; grid-row: 1; padding-inline: 6px; margin: 0; }
-  .composer:has(#editable-draft:not([hidden])) {
-    display: grid; grid-template-columns: auto auto 1fr; gap: 0;
-    padding: 4px; border-radius: 14px; background: var(--fill);
-  }
-  .composer:has(#editable-draft:not([hidden])) :is(.compose-row, #editable-draft) { display: contents; }
-  #editable-draft #draft-editor {
-    grid-column: 1 / -1; grid-row: 1; background: transparent;
-    min-height: 46px; height: auto; field-sizing: content; max-height: 15dvh;
-  }
-  .draft-actions { grid-column: 3; }
   .surface-stack { padding: 0; overflow: hidden; }
   .surface-stack .session { position: relative; border-radius: 0; }
   .surface-stack .session + .session::before {
@@ -1473,8 +1455,6 @@ body[data-tablet-focus] {
     background: var(--paper);
     box-shadow: var(--tool-relief);
   }
-  #editable-draft #draft-editor { grid-area: 1 / 2; }
-  .draft-actions { grid-area: 1 / 4; }
 }
 
 body[data-docked-terminal] .terminal-actions:has(#editable-draft:not([hidden])) {
@@ -1500,7 +1480,7 @@ body:is([data-phone-terminal], [data-docked-terminal]) {
     background: var(--paper); border-radius: 16px;
   }
   .terminal-actions:has(#draft-editor:focus-visible) {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 31%, var(--paper)), 0 1px 2px var(--contact);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, var(--paper)), 0 1px 2px var(--contact);
   }
   .composer:has(#editable-draft:not([hidden])) #write-draft {
     width: 44px; padding: 0; display: grid; place-items: center; color: var(--muted);
@@ -1629,7 +1609,62 @@ body:is([data-phone-terminal], [data-docked-terminal]) {
   position: relative; display: grid;
   max-width: min(37vw, 148px);
 }
-.setting-picker:has(#appearance) { max-width: min(49vw, 190px); }
+#theme-picker summary { cursor: pointer; list-style: none; }
+#theme-picker summary::-webkit-details-marker { display: none; }
+#theme-picker + .settings-row::before {
+  content: ""; position: absolute; top: 0; inset-inline: 54px 12px;
+  height: 1px; background: var(--settings-rule);
+}
+.theme-current {
+  display: flex; align-items: center; gap: 8px; color: var(--muted);
+  font-size: 13px; max-width: 43vw; padding-inline-end: 4px;
+}
+.theme-current > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#theme-picker[open] .setting-caret { rotate: 180deg; }
+#appearance {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+  min-inline-size: 0; padding: 0 10px 10px; border: 0; margin: 0;
+}
+.theme-card {
+  position: relative; min-width: 0; display: grid; gap: 5px; padding: 4px;
+  border-radius: 12px; cursor: pointer;
+  background: var(--fill);
+}
+.theme-card:has(:checked) { background: var(--session-selected); box-shadow: var(--current-edge); }
+.theme-card:has(:focus-visible) { outline: 2px solid currentColor; outline-offset: 1px; }
+.theme-card input {
+  position: absolute; inline-size: 1px; block-size: 1px;
+  margin: 0; opacity: 0; pointer-events: none;
+}
+.theme-sample {
+  display: grid; align-content: center; gap: 3px; min-height: 54px;
+  padding: 7px 8px; border-radius: 8px; overflow: hidden;
+  color: var(--sample-ink); background: var(--sample-paper);
+  font: 11px/1.2 ui-monospace, monospace; white-space: nowrap;
+}
+.theme-sample b { color: var(--sample-prompt); font-weight: 650; }
+.theme-sample-result { display: flex; gap: 8px; color: var(--sample-branch); }
+.theme-sample-result b { color: var(--sample-change); }
+.theme-sample-desktop { place-items: center; background: var(--action-surface); color: var(--muted); }
+.theme-sample-desktop .icon { width: 21px; height: 21px; }
+.theme-name {
+  display: flex; align-items: center; min-height: 24px;
+  padding: 0 4px; font-size: 11px; font-weight: 560;
+}
+.theme-card:has(:checked)::after {
+  content: ""; position: absolute; top: 10px; inset-inline-end: 10px;
+  width: 14px; height: 14px; color: var(--ink);
+  background: currentColor; mask: url("/assets/check.svg") center / contain no-repeat;
+}
+.theme-card:has(:checked) { color: var(--current-ink); }
+.theme-card:has(:checked) .theme-sample::after {
+  content: ""; position: absolute; top: 7px; inset-inline-end: 7px;
+  width: 20px; height: 20px; border-radius: 6px; background: var(--paper);
+}
+#appearance-status { margin: 0 12px 10px; color: var(--muted); font-size: 12px; }
+@media (forced-colors: active) {
+  .theme-card:has(:checked) { outline: 1px solid Highlight; }
+}
 .setting-picker select {
   appearance: none;
   width: 100%; min-width: 0; min-height: 44px;
