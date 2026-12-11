@@ -40,7 +40,6 @@ struct TerminalScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { canvas.ignoresSafeArea() }
         .accessibilityElement(children: .combine)
-        .allowsHitTesting(false)
     }
 
     var body: some View {
@@ -49,7 +48,7 @@ struct TerminalScreen: View {
                 ContentUnavailableView {
                     Label("Desktop unavailable", systemImage: "desktopcomputer")
                 } description: {
-                    Text(url.host ?? "")
+                    Text("Check that con is running on your desktop, then try again.")
                 } actions: {
                     Button("Try again") { attempt += 1; loading = true; failed = false }
                     Button("Back to desktops", action: close)
@@ -152,6 +151,20 @@ private struct TerminalWebView: UIViewRepresentable {
             // Allow HTTPS redirects for Cloudflare Access and the user's identity provider.
             if action.targetFrame?.isMainFrame == true && target.scheme != "https" {
                 decisionHandler(.cancel)
+            } else {
+                decisionHandler(.allow)
+            }
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            // A tunnel gateway can return a valid HTML document with a
+            // server-error status. Cancel before WebKit presents that document.
+            if navigationResponse.isForMainFrame,
+               let response = navigationResponse.response as? HTTPURLResponse,
+               (500...599).contains(response.statusCode) {
+                decisionHandler(.cancel)
+                screen.failed()
             } else {
                 decisionHandler(.allow)
             }

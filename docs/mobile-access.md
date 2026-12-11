@@ -131,5 +131,13 @@ For an always-available connection after a laptop restart, you can explicitly in
 
 If Access keeps returning to sign-in, check that the public hostname, team and
 AUD belong to the same Access application. If the hostname loads an origin
-error, check that con has started Mobile Access and that its local port matches
-the Tunnel route.
+error in a browser, or the mobile app shows **Desktop unavailable**, check that
+con has started Mobile Access and that its local port matches the Tunnel route.
+Then choose **Try again** in the app. The companion keeps the saved desktop and
+pairing while the origin is unavailable.
+
+For an always-running connector, keep the normal log level at `info` or
+`warn`. If you need persistent logs, prefer cloudflared's rotating
+`--log-directory` to an unbounded stdout/stderr redirect. Use debug logging
+only for a short diagnostic capture because it can record HTTP headers.
+[Cloudflare Tunnel observability](https://developers.cloudflare.com/tunnel/observability/)

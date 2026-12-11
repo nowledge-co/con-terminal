@@ -1,6 +1,5 @@
 package co.nowledge.terminal.mobile;
 
-import android.app.AlertDialog;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -17,6 +16,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import android.webkit.*;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -47,6 +47,12 @@ public final class TerminalActivity extends UpdateActivity {
     private Uri desktop;
     private boolean legacySafeArea;
     private boolean pageHandlesBottom;
+    private View cover;
+    private View connectionMarker;
+    private TextView connectionTitle;
+    private TextView connectionDetail;
+    private View connectionActions;
+    private boolean connectionFailed;
     private int navigationInset = -1;
 
     private boolean isPairedOrigin(String url) {
@@ -71,6 +77,7 @@ public final class TerminalActivity extends UpdateActivity {
         int muted = Color.parseColor(dark ? "#B6B4BE" : "#555660");
         FrameLayout cover = new FrameLayout(this);
         cover.setBackgroundColor(background);
+        cover.setClickable(true);
         LinearLayout content = new LinearLayout(this);
         content.setGravity(Gravity.CENTER);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -82,13 +89,14 @@ public final class TerminalActivity extends UpdateActivity {
         face.setColor(Color.parseColor(dark ? "#232329" : "#FFFFFF"));
         face.setCornerRadius(dp(14));
         marker.setBackground(face);
+        connectionMarker = marker;
         content.addView(marker, new LinearLayout.LayoutParams(dp(46), dp(46)));
         ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
         progress.setIndeterminateTintList(ColorStateList.valueOf(muted));
         progress.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         marker.addView(progress, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
 
-        TextView title = new TextView(this);
+        TextView title = connectionTitle = new TextView(this);
         title.setText("Connecting to desktop");
         title.setTextSize(16);
         title.setTextColor(ink);
@@ -98,7 +106,7 @@ public final class TerminalActivity extends UpdateActivity {
         title.setPadding(0, dp(12), 0, dp(2));
         content.addView(title);
 
-        TextView host = new TextView(this);
+        TextView host = connectionDetail = new TextView(this);
         host.setText(desktop.getHost());
         host.setTextSize(13);
         host.setTextColor(muted);
@@ -106,7 +114,45 @@ public final class TerminalActivity extends UpdateActivity {
         host.setMaxLines(2);
         host.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         content.addView(host);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        actions.setGravity(Gravity.CENTER);
+        actions.setPadding(0, dp(12), 0, 0);
+        Button retry = new Button(this);
+        retry.setText("Try again");
+        retry.setAllCaps(false);
+        retry.setOnClickListener(view -> {
+            connectionFailed = false;
+            showConnectionCover(false);
+            page.loadUrl(desktop.toString());
+        });
+        actions.addView(retry);
+        Button back = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        back.setText("Back to desktops");
+        back.setAllCaps(false);
+        back.setOnClickListener(view -> finish());
+        actions.addView(back);
+        actions.setVisibility(View.GONE);
+        connectionActions = actions;
+        content.addView(actions);
         return cover;
+    }
+
+    private void showConnectionCover(boolean failed) {
+        connectionTitle.setText(failed ? "Desktop unavailable" : "Connecting to desktop");
+        connectionDetail.setText(failed ? "Check that con is running on your desktop, then try again." : desktop.getHost());
+        connectionMarker.setVisibility(failed ? View.GONE : View.VISIBLE);
+        connectionActions.setVisibility(failed ? View.VISIBLE : View.GONE);
+        cover.setVisibility(View.VISIBLE);
+        page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    }
+
+    private void failConnection(WebView view) {
+        if (connectionFailed || isFinishing() || isDestroyed()) return;
+        connectionFailed = true;
+        showConnectionCover(true);
+        view.setVisibility(View.INVISIBLE);
+        view.stopLoading();
     }
 
     @Override public void onCreate(Bundle state) {
@@ -166,8 +212,8 @@ public final class TerminalActivity extends UpdateActivity {
             return webInsets.build();
         });
         frame.addView(page);
-        View connectionCover = connectionCover(background, dark);
-        frame.addView(connectionCover, new FrameLayout.LayoutParams(-1, -1));
+        cover = connectionCover(background, dark);
+        frame.addView(cover, new FrameLayout.LayoutParams(-1, -1));
         page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         setContentView(frame);
         WebSettings settings = page.getSettings();
@@ -202,15 +248,18 @@ public final class TerminalActivity extends UpdateActivity {
             }
 
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                if (!connectionFailed) showConnectionCover(false);
                 pageHandlesBottom = false;
                 ViewCompat.requestApplyInsets(frame);
             }
             @Override public void onPageCommitVisible(WebView view, String url) {
-                if (isFinishing() || isDestroyed()) return;
-                connectionCover.setVisibility(View.GONE);
+                if (connectionFailed || isFinishing() || isDestroyed()) return;
+                view.setVisibility(View.VISIBLE);
+                cover.setVisibility(View.GONE);
                 view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
             }
             @Override public void onPageFinished(WebView view, String url) {
+                if (connectionFailed) return;
                 if (hasAppUpdates() && url.equals(view.getUrl()) && isPairedOrigin(url)) {
                     view.evaluateJavascript(UPDATE_SETTINGS_ROW, null);
                 }
@@ -235,16 +284,12 @@ public final class TerminalActivity extends UpdateActivity {
                 return !"https".equalsIgnoreCase(request.getUrl().getScheme());
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame() && !isFinishing()) {
-                    new AlertDialog.Builder(TerminalActivity.this).setTitle("Desktop unavailable")
-                        .setMessage(desktop.getHost())
-                        .setPositiveButton("Try again", (d,w) -> {
-                            connectionCover.setVisibility(View.VISIBLE);
-                            view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-                            view.reload();
-                        })
-                        .setNegativeButton("Back to desktops", (d,w) -> finish()).show();
-                }
+                if (request.isForMainFrame()) failConnection(view);
+            }
+
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                int status = response.getStatusCode();
+                if (request.isForMainFrame() && status >= 500 && status < 600) failConnection(view);
             }
         });
         page.setWebChromeClient(new WebChromeClient() {
@@ -272,7 +317,7 @@ public final class TerminalActivity extends UpdateActivity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        if (page != null) page.saveState(state);
+        if (page != null && !connectionFailed) page.saveState(state);
     }
 
     @Override public void onDestroy() {
