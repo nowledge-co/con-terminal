@@ -729,6 +729,11 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
     );
     let module = b"\0asm\x01\0\0\0";
     origin.install_mobile_engine(module.to_vec()).unwrap();
+    let probe = client.head(&page).send().await.unwrap();
+    assert_eq!(probe.status(), StatusCode::OK);
+    assert_eq!(probe.headers()["x-con-mobile"], "1");
+    assert_eq!(probe.headers()[header::CACHE_CONTROL], "no-store");
+    assert!(probe.bytes().await.unwrap().is_empty());
     let html = client
         .get(&page)
         .send()
