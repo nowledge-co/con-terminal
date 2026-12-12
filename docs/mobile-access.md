@@ -108,6 +108,15 @@ command or prompt is ready.
 
 ## Alerts and reconnecting
 
+The iOS and Android apps retry temporary gateway and network failures while
+the connection screen stays open in the foreground. You can also choose
+**Try again** immediately. Reconnecting uses the existing pairing.
+
+On the desktop, open **Mobile Access → Connection settings → Check public URL**.
+This checks whether the configured HTTPS address responds as con independently
+of the local service indicator. If Cloudflare Access requires sign-in, verify
+the route from a signed-in phone. The check does not sign in for you.
+
 Open **Sessions → Settings → Notifications** on the mobile device and choose **Turn on**.
 In the iOS companion (TestFlight build 2 or later), connect to a desktop running beta.197 or later, turn on notifications, and allow alerts when iOS asks. If an enrollment alert appears, tap it to finish. In Safari, first add con to the Home Screen, open it there, then enable notifications.
 [WebKit Home Screen notifications](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).

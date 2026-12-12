@@ -8,6 +8,8 @@ import android.view.View;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.content.pm.PackageInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -53,6 +55,13 @@ public final class TerminalActivity extends UpdateActivity {
     private TextView connectionDetail;
     private View connectionActions;
     private boolean connectionFailed;
+    private boolean automaticRetry;
+    private boolean foreground;
+    private int retryFailures;
+    private final Handler retryHandler = new Handler(Looper.getMainLooper());
+    private final Runnable retryConnection = () -> {
+        if (foreground && connectionFailed && automaticRetry && !isFinishing()) reconnect();
+    };
     private int navigationInset = -1;
 
     private boolean isPairedOrigin(String url) {
@@ -121,11 +130,7 @@ public final class TerminalActivity extends UpdateActivity {
         Button retry = new Button(this);
         retry.setText("Try again");
         retry.setAllCaps(false);
-        retry.setOnClickListener(view -> {
-            connectionFailed = false;
-            showConnectionCover(false);
-            page.loadUrl(desktop.toString());
-        });
+        retry.setOnClickListener(view -> reconnect());
         actions.addView(retry);
         Button back = new Button(this, null, android.R.attr.borderlessButtonStyle);
         back.setText("Back to desktops");
@@ -140,19 +145,50 @@ public final class TerminalActivity extends UpdateActivity {
 
     private void showConnectionCover(boolean failed) {
         connectionTitle.setText(failed ? "Desktop unavailable" : "Connecting to desktop");
-        connectionDetail.setText(failed ? "Check that con is running on your desktop, then try again." : desktop.getHost());
+        connectionDetail.setText(!failed ? desktop.getHost() : automaticRetry
+                ? "con will reconnect when the desktop is reachable."
+                : "Check that con is running on your desktop, then try again.");
         connectionMarker.setVisibility(failed ? View.GONE : View.VISIBLE);
         connectionActions.setVisibility(failed ? View.VISIBLE : View.GONE);
         cover.setVisibility(View.VISIBLE);
         page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     }
 
-    private void failConnection(WebView view) {
+    private void reconnect() {
+        retryHandler.removeCallbacks(retryConnection);
+        connectionFailed = false;
+        showConnectionCover(false);
+        page.loadUrl(desktop.toString());
+    }
+
+    private void scheduleRetry() {
+        retryHandler.removeCallbacks(retryConnection);
+        if (foreground && connectionFailed && automaticRetry) {
+            retryHandler.postDelayed(retryConnection, Math.min(30, 1 << retryFailures) * 1000L);
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        foreground = true;
+        scheduleRetry();
+    }
+
+    @Override protected void onPause() {
+        foreground = false;
+        retryHandler.removeCallbacks(retryConnection);
+        super.onPause();
+    }
+
+    private void failConnection(WebView view, boolean retryable) {
         if (connectionFailed || isFinishing() || isDestroyed()) return;
         connectionFailed = true;
+        automaticRetry = retryable;
+        retryFailures = Math.min(retryFailures + 1, 5);
         showConnectionCover(true);
         view.setVisibility(View.INVISIBLE);
         view.stopLoading();
+        scheduleRetry();
     }
 
     @Override public void onCreate(Bundle state) {
@@ -254,6 +290,7 @@ public final class TerminalActivity extends UpdateActivity {
             }
             @Override public void onPageCommitVisible(WebView view, String url) {
                 if (connectionFailed || isFinishing() || isDestroyed()) return;
+                retryFailures = 0;
                 view.setVisibility(View.VISIBLE);
                 cover.setVisibility(View.GONE);
                 view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
@@ -284,12 +321,15 @@ public final class TerminalActivity extends UpdateActivity {
                 return !"https".equalsIgnoreCase(request.getUrl().getScheme());
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) failConnection(view);
+                if (!request.isForMainFrame()) return;
+                int code = error.getErrorCode();
+                failConnection(view, code == ERROR_CONNECT || code == ERROR_HOST_LOOKUP
+                        || code == ERROR_IO || code == ERROR_TIMEOUT);
             }
 
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
                 int status = response.getStatusCode();
-                if (request.isForMainFrame() && status >= 500 && status < 600) failConnection(view);
+                if (request.isForMainFrame() && status >= 500 && status < 600) failConnection(view, true);
             }
         });
         page.setWebChromeClient(new WebChromeClient() {

@@ -52,6 +52,7 @@ pub(super) async fn index(State(origin): State<RemoteOrigin>, headers: HeaderMap
         return StatusCode::NOT_FOUND.into_response();
     }
     let index = include_str!("../../web/index.html");
+    let marker = [("x-con-mobile", "1")];
     if uses_ios_assets(&headers) {
         let html = index
             .replace("<html lang=\"en\">", "<html lang=\"en\" data-local-assets>")
@@ -64,9 +65,18 @@ pub(super) async fn index(State(origin): State<RemoteOrigin>, headers: HeaderMap
             .filter(|line| !line.contains("/assets/openmono-nerd.woff2"))
             .collect::<Vec<_>>()
             .join("\n");
-        return ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response();
+        return (
+            marker,
+            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            html,
+        )
+            .into_response();
     }
-    static_asset("text/html; charset=utf-8", index.as_bytes())
+    (
+        marker,
+        static_asset("text/html; charset=utf-8", index.as_bytes()),
+    )
+        .into_response()
 }
 
 fn ios_stylesheet() -> String {

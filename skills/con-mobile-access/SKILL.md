@@ -64,6 +64,14 @@ For the iOS companion, enable notifications inside the paired session and comple
 
 ## Find the failing layer
 
+In **Connection settings**, compare the local service indicator with **Check
+public URL**. A running local service does not guarantee the public route
+works. If both are healthy now, check the connector logs at the time of the
+failure. Repeated QUIC handshake timeouts indicate a connector-to-edge
+problem. Test HTTP/2 on that connector before changing the default for an
+existing route. Keep the same hostname and local origin.
+[Cloudflare Tunnel troubleshooting](https://developers.cloudflare.com/tunnel/troubleshooting/)
+
 | Symptom | First check |
 | --- | --- |
 | Hostname has no DNS answer | Verify the Tunnel's published hostname in the expected zone |

@@ -3,6 +3,65 @@ use super::*;
 use crate::dialog_style::action_button;
 use crate::mobile_qr::{surface, terminal_mark};
 use con_core::config::MobileAccessConfig;
+use std::time::Duration;
+
+#[derive(Clone, Copy)]
+enum PublicConnection {
+    Checking,
+    Reachable,
+    AccessLogin,
+    Gateway,
+    Unexpected,
+    Unreachable,
+}
+
+impl PublicConnection {
+    fn from_response(status: u16, marker: bool, protected: bool) -> Self {
+        match status {
+            200 if marker => Self::Reachable,
+            301..=399 | 401 | 403 if protected => Self::AccessLogin,
+            500..=599 => Self::Gateway,
+            _ => Self::Unexpected,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Checking => "Checking public URL…",
+            Self::Reachable => "Public URL reached con",
+            Self::AccessLogin => "Public URL requires Access sign-in",
+            Self::Gateway => "The gateway could not reach con. Check the tunnel.",
+            Self::Unexpected => "Public URL did not return con. Check the tunnel route.",
+            Self::Unreachable => "Public URL could not be reached from this desktop.",
+        }
+    }
+}
+
+async fn check_public_connection(origin: String, protected: bool) -> PublicConnection {
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(8))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+    else {
+        return PublicConnection::Unreachable;
+    };
+    let Ok(response) = client
+        .head(origin)
+        .header("Cache-Control", "no-cache")
+        .send()
+        .await
+    else {
+        return PublicConnection::Unreachable;
+    };
+    PublicConnection::from_response(
+        response.status().as_u16(),
+        response
+            .headers()
+            .get("x-con-mobile")
+            .is_some_and(|value| value == "1"),
+        protected,
+    )
+}
 
 const SETUP_GUIDE: &str = "https://con.nowledge.co/docs/mobile-access/";
 
@@ -12,6 +71,7 @@ pub(super) struct MobileAccessFields {
     prompt_copied: bool,
     show_connection: bool,
     show_advanced: bool,
+    public_connection: Option<(String, PublicConnection)>,
     origin: Entity<InputState>,
     team: Entity<InputState>,
     audience: Entity<InputState>,
@@ -31,6 +91,7 @@ impl MobileAccessFields {
         Self {
             prompt_copied: false,
             show_connection: false,
+            public_connection: None,
             show_advanced: !settings.access_team.is_empty() || !settings.access_audience.is_empty(),
             origin: input(&settings.origin, "https://mobile.example.com"),
             team: input(&settings.access_team, "example-team.cloudflareaccess.com"),
@@ -264,6 +325,44 @@ impl Render for CompanionDownload {
 }
 
 impl SettingsPanel {
+    fn check_mobile_public_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(fields) = &mut self.mobile_access_fields else {
+            return;
+        };
+        let origin = fields.origin.read(cx).value().trim().to_owned();
+        let settings = MobileAccessConfig {
+            origin: origin.clone(),
+            ..self.config.mobile.clone()
+        };
+        if crate::workspace::validate_mobile_access_settings(&settings).is_err()
+            || matches!(
+                fields.public_connection,
+                Some((_, PublicConnection::Checking))
+            )
+        {
+            return;
+        }
+
+        fields.public_connection = Some((origin.clone(), PublicConnection::Checking));
+        cx.notify();
+        let protected = !settings.access_team.is_empty();
+        let request = self
+            .oauth_runtime
+            .spawn(check_public_connection(origin.clone(), protected));
+        cx.spawn_in(window, async move |this, window| {
+            let outcome = request.await.unwrap_or(PublicConnection::Unreachable);
+            let _ = window.update(|_, cx| {
+                let _ = this.update(cx, |panel, cx| {
+                    if let Some(fields) = &mut panel.mobile_access_fields {
+                        fields.public_connection = Some((origin, outcome));
+                        cx.notify();
+                    }
+                });
+            });
+        })
+        .detach();
+    }
+
     pub(super) fn render_mobile_access(
         &self,
         fields: &MobileAccessFields,
@@ -518,6 +617,15 @@ impl SettingsPanel {
                     format!("Show {label}")
                 })
         };
+        let local_running = crate::workspace::ConWorkspace::mobile_host_running(cx);
+        let public_status = fields
+            .public_connection
+            .as_ref()
+            .filter(|(origin, _)| origin == fields.origin.read(cx).value().trim());
+        let checking = matches!(
+            fields.public_connection,
+            Some((_, PublicConnection::Checking))
+        );
         let connection = div()
             .rounded(px(12.))
             .when(fields.show_connection, |row| row.bg(surface(theme, false)))
@@ -551,22 +659,64 @@ impl SettingsPanel {
                                 )),
                             ),
                     )
-                    .when(
-                        crate::workspace::ConWorkspace::mobile_host_running(cx),
-                        |row| {
-                            row.child(
-                                action_button(Button::new("manage-mobile-devices"), cx, false)
-                                    .small()
-                                    .label("Paired devices")
-                                    .on_click(cx.listener(|_, _, _, cx| {
-                                        cx.emit(MobileAccessRequested::ManageDevices)
-                                    })),
-                            )
-                        },
-                    ),
+                    .when(local_running, |row| {
+                        row.child(
+                            action_button(Button::new("manage-mobile-devices"), cx, false)
+                                .small()
+                                .label("Paired devices")
+                                .on_click(cx.listener(|_, _, _, cx| {
+                                    cx.emit(MobileAccessRequested::ManageDevices)
+                                })),
+                        )
+                    }),
             )
             .when(fields.show_connection, |card| {
                 card.child(row_field("Public URL", &fields.origin, compact))
+                    .child(
+                        div()
+                            .px(rems(1.))
+                            .pb(px(8.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(5.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap(px(8.))
+                                    .child(div().text_sm().text_color(muted).child(
+                                        if local_running {
+                                            "Local service running"
+                                        } else {
+                                            "Local service off"
+                                        },
+                                    ))
+                                    .child(
+                                        action_button(
+                                            Button::new("mobile-check-public"),
+                                            cx,
+                                            false,
+                                        )
+                                        .small()
+                                        .label(if checking {
+                                            "Checking…"
+                                        } else {
+                                            "Check public URL"
+                                        })
+                                        .disabled(!configured || !saved_matches || checking)
+                                        .on_click(
+                                            cx.listener(|this, _, window, cx| {
+                                                this.check_mobile_public_url(window, cx)
+                                            }),
+                                        ),
+                                    ),
+                            )
+                            .when_some(public_status, |row, (_, status)| {
+                                row.child(div().text_sm().text_color(muted).child(status.label()))
+                            }),
+                    )
                     .child(toggle_row(
                         "Reconnect on launch",
                         "Let approved phones reconnect when con opens.",
@@ -635,7 +785,32 @@ impl SettingsPanel {
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, MobileAccessConfig, ModelRegistry, SettingsPanel};
+    use super::{Config, MobileAccessConfig, ModelRegistry, PublicConnection, SettingsPanel};
+
+    #[test]
+    fn public_check_distinguishes_con_from_other_gateway_responses() {
+        use PublicConnection::*;
+        assert!(matches!(
+            PublicConnection::from_response(200, true, false),
+            Reachable
+        ));
+        assert!(matches!(
+            PublicConnection::from_response(200, false, false),
+            Unexpected
+        ));
+        assert!(matches!(
+            PublicConnection::from_response(302, false, true),
+            AccessLogin
+        ));
+        assert!(matches!(
+            PublicConnection::from_response(302, false, false),
+            Unexpected
+        ));
+        assert!(matches!(
+            PublicConnection::from_response(530, false, false),
+            Gateway
+        ));
+    }
     use gpui::{px, size};
     use std::sync::Arc;
 

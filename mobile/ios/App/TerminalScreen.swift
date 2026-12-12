@@ -10,6 +10,18 @@ struct TerminalScreen: View {
     @State private var loading = true
     @State private var failed = false
     @State private var attempt = 0
+    @State private var retryFailures = 0
+    @State private var automaticRetry = false
+
+    private var retryAttempt: Int? {
+        scenePhase == .active && failed && automaticRetry ? attempt : nil
+    }
+
+    private func reconnect() {
+        attempt += 1
+        loading = true
+        failed = false
+    }
 
     private var canvas: Color {
         colorScheme == .dark ? Color(red: 21/255, green: 21/255, blue: 26/255)
@@ -48,17 +60,26 @@ struct TerminalScreen: View {
                 ContentUnavailableView {
                     Label("Desktop unavailable", systemImage: "desktopcomputer")
                 } description: {
-                    Text("Check that con is running on your desktop, then try again.")
+                    Text(automaticRetry
+                         ? "con will reconnect when the desktop is reachable."
+                         : "Check that con is running on your desktop, then try again.")
                 } actions: {
-                    Button("Try again") { attempt += 1; loading = true; failed = false }
+                    Button("Try again", action: reconnect)
                     Button("Back to desktops", action: close)
                 }
             } else {
                 ZStack {
                     TerminalWebView(url: url, isActive: scenePhase == .active, close: close, requestAlerts: requestAlerts,
                                     restoring: { loading = true },
-                                    committed: { loading = false },
-                                    failed: { failed = true }).id(attempt)
+                                    committed: {
+                                        loading = false
+                                        retryFailures = 0
+                                    },
+                                    failed: { retryable in
+                                        automaticRetry = retryable
+                                        retryFailures = min(retryFailures + 1, 5)
+                                        failed = true
+                                    }).id(attempt)
                         .ignoresSafeArea(.container)
                         .accessibilityHidden(loading)
                     if loading { connectionCover }
@@ -66,6 +87,17 @@ struct TerminalScreen: View {
             }
         }
         .background { canvas.ignoresSafeArea() }
+        .task(id: retryAttempt) {
+            guard retryAttempt != nil else { return }
+            let delay = min(30, 1 << retryFailures)
+            do {
+                try await Task.sleep(for: .seconds(delay))
+                try Task.checkCancellation()
+                if retryAttempt != nil { reconnect() }
+            } catch is CancellationError {
+                // Leaving the screen or backgrounding the app cancels the timer.
+            } catch {}
+        }
         .accessibilityAction(.escape, close)
     }
 }
@@ -77,7 +109,7 @@ private struct TerminalWebView: UIViewRepresentable {
     let requestAlerts: (URL) -> Void
     let restoring: () -> Void
     let committed: () -> Void
-    let failed: () -> Void
+    let failed: (Bool) -> Void
 
     func makeCoordinator() -> Delegate { Delegate(self) }
 
@@ -164,7 +196,7 @@ private struct TerminalWebView: UIViewRepresentable {
                let response = navigationResponse.response as? HTTPURLResponse,
                (500...599).contains(response.statusCode) {
                 decisionHandler(.cancel)
-                screen.failed()
+                screen.failed(true)
             } else {
                 decisionHandler(.allow)
             }
@@ -183,18 +215,28 @@ private struct TerminalWebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
                      withError error: Error) {
-            if (error as NSError).code != NSURLErrorCancelled { screen.failed() }
+            reportNavigationFailure(error)
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            if (error as NSError).code != NSURLErrorCancelled { screen.failed() }
+            reportNavigationFailure(error)
+        }
+
+        private func reportNavigationFailure(_ error: Error) {
+            let failure = error as NSError
+            guard failure.code != NSURLErrorCancelled else { return }
+            let transient = failure.domain == NSURLErrorDomain && [
+                NSURLErrorTimedOut, NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost,
+                NSURLErrorNetworkConnectionLost, NSURLErrorDNSLookupFailed, NSURLErrorNotConnectedToInternet,
+            ].contains(failure.code)
+            screen.failed(transient)
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             // A surviving WebView resumes through the page lifecycle. Reload
             // once only when the system has actually reclaimed its renderer.
             guard !attemptedProcessRecovery, webView.reload() != nil else {
-                screen.failed()
+                screen.failed(false)
                 return
             }
             attemptedProcessRecovery = true
