@@ -4,6 +4,16 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.227` - 2026-12-12
+
+### Fixed
+
+- **Mobile connection recovery.** iOS and Android retry temporary network and tunnel errors while the connection screen is open. The existing pairing is kept. _(PR [#634](https://github.com/nowledge-co/con-terminal/pull/634) by [@wey-gu](https://github.com/wey-gu))_
+
+### Added
+
+- **Mobile Access diagnostics.** Check the public URL separately from the local service to tell whether the tunnel reaches con or requires Cloudflare Access sign-in. _(PR [#634](https://github.com/nowledge-co/con-terminal/pull/634) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.226` - 2026-12-11
 
 ### Added
