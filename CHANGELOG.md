@@ -4,6 +4,16 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.229` - 2026-12-14
+
+### Changed
+
+- **Desktop tabs.** Hover over a split tab and click a pane in its preview to focus it directly. _(PR [#637](https://github.com/nowledge-co/con-terminal/pull/637) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Foldables and tablets.** Hiding Sessions now expands the terminal and keeps the sidebar toggle within reach. Update the paired desktop to receive this fix. _(PR [#637](https://github.com/nowledge-co/con-terminal/pull/637) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.228` - 2026-12-14
 
 ### Changed
