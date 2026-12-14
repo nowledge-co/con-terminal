@@ -1855,7 +1855,9 @@ body:is([data-tablet-focus], [data-docked-terminal]) .terminal-viewport > .scree
     border-block-end: 0;
     padding-inline-start: max(8px, env(safe-area-inset-left, 0px));
     padding-inline-end: max(16px, env(safe-area-inset-right, 0px));
-    padding-block-end: max(8px, var(--safe-bottom));
+    /* Scrollable text may enter the gesture inset. Keep the last baseline
+       above the home indicator. Fixed controls retain the full inset. */
+    padding-block-end: clamp(8px, var(--safe-bottom), 14px);
   }
   /* Once tools occupy the bottom edge they inherit the gesture inset.
      Direct typing leaves the invisible IME target out of the layout. */
