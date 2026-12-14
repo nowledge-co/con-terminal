@@ -7,6 +7,7 @@ struct TerminalScreen: View {
     let requestAlerts: (URL) -> Void
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var loading = true
     @State private var failed = false
     @State private var attempt = 0
@@ -23,70 +24,81 @@ struct TerminalScreen: View {
         failed = false
     }
 
-    private var canvas: Color {
-        colorScheme == .dark ? Color(red: 21/255, green: 21/255, blue: 26/255)
-                             : Color(red: 243/255, green: 242/255, blue: 245/255)
-    }
+    private var palette: DesktopPalette { DesktopPalette(colorScheme) }
 
     private var connectionCover: some View {
-        VStack(spacing: 12) {
-            ProgressView()
-                .tint(.primary.opacity(0.65))
-                .frame(width: 46, height: 46)
-                .background(.background, in: RoundedRectangle(cornerRadius: 14))
-                .accessibilityHidden(true)
-            VStack(spacing: 3) {
-                Text("Connecting to desktop")
-                    .font(.callout.weight(.semibold))
-                if let host = url.host {
-                    Text(host)
-                        .font(.footnote)
-                        .foregroundStyle(.primary.opacity(0.68))
-                        .lineLimit(2)
-                        .truncationMode(.middle)
+        ScrollView {
+            VStack(spacing: 16) {
+                TerminalEmblem().frame(width: 60, height: 60)
+                VStack(spacing: 6) {
+                    HStack(spacing: 8) {
+                        if !failed && !reduceMotion {
+                            ProgressView().controlSize(.small).accessibilityHidden(true)
+                        }
+                        Text(failed ? "Desktop unavailable" : "Connecting to desktop")
+                            .font(.headline)
+                    }
+                    if let host = url.host {
+                        Text(host)
+                            .font(.subheadline)
+                            .foregroundStyle(palette.ink.opacity(0.72))
+                            .lineLimit(2)
+                            .truncationMode(.middle)
+                    }
                 }
-            }
-        }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { canvas.ignoresSafeArea() }
-        .accessibilityElement(children: .combine)
-    }
-
-    var body: some View {
-        Group {
-            if failed {
-                ContentUnavailableView {
-                    Label("Desktop unavailable", systemImage: "desktopcomputer")
-                } description: {
+                .accessibilityElement(children: .combine)
+                if failed {
                     Text(automaticRetry
                          ? "con will reconnect when the desktop is reachable."
                          : "Check that con is running on your desktop, then try again.")
-                } actions: {
+                        .font(.callout)
+                        .foregroundStyle(palette.ink.opacity(0.72))
                     Button("Try again", action: reconnect)
-                    Button("Back to desktops", action: close)
+                        .buttonStyle(DesktopActionStyle())
                 }
-            } else {
-                ZStack {
-                    TerminalWebView(url: url, isActive: scenePhase == .active, close: close, requestAlerts: requestAlerts,
-                                    restoring: { loading = true },
-                                    committed: {
-                                        loading = false
-                                        retryFailures = 0
-                                    },
-                                    failed: { retryable in
-                                        automaticRetry = retryable
-                                        retryFailures = min(retryFailures + 1, 5)
-                                        failed = true
-                                    }).id(attempt)
-                        .ignoresSafeArea(.container)
-                        .accessibilityHidden(loading)
-                    if loading { connectionCover }
+                Button(action: close) {
+                    Text("Back to desktops")
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 46)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+            }
+            .multilineTextAlignment(.center)
+            .foregroundStyle(palette.ink)
+            .frame(maxWidth: 320)
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.center)
+        .scrollBounceBehavior(.basedOnSize)
+        .background { palette.canvas.ignoresSafeArea() }
+    }
+
+    var body: some View {
+        ZStack {
+            if !failed {
+                TerminalWebView(url: url, isActive: scenePhase == .active, close: close, requestAlerts: requestAlerts,
+                                restoring: { loading = true },
+                                committed: {
+                                    loading = false
+                                    retryFailures = 0
+                                },
+                                failed: { retryable in
+                                    automaticRetry = retryable
+                                    retryFailures = min(retryFailures + 1, 5)
+                                    failed = true
+                                }).id(attempt)
+                    .ignoresSafeArea(.container)
+                    .accessibilityHidden(loading)
+            }
+            if loading || failed {
+                connectionCover.transition(.opacity)
             }
         }
-        .background { canvas.ignoresSafeArea() }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: loading || failed)
+        .background { palette.canvas.ignoresSafeArea() }
         .task(id: retryAttempt) {
             guard retryAttempt != nil else { return }
             let delay = min(30, 1 << retryFailures)

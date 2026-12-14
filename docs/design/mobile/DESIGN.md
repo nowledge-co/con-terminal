@@ -81,3 +81,7 @@ Apply the top and side system insets once in the native frame. Dispatch inset ch
 Use the renderer’s terminal palette for each theme preview. Show the current choice in the collapsed Appearance row, and use terminal samples and a check to distinguish choices when expanded. The device preview follows the OS; the desktop option represents a live host palette.
 
 Give an editable draft the full width of its surface from the first line. Keep the mode and attachment controls on one stable row with Insert and Return at the trailing edge. The field grows to a bounded height and then scrolls independently. Keep dictation and IME revisions local until Insert. Keep Return separate so reviewing a draft cannot submit the terminal prompt.
+
+## Sheet continuity
+
+Settings, pane previews and creation share one dismissal gesture. Both press and release must land outside the sheet. Keep previews painted through dismissal and restore focus to the opener when it still exists. Reduced motion must preserve the same final state without waiting for a timer.

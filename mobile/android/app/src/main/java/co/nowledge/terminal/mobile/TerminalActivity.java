@@ -1,8 +1,7 @@
 package co.nowledge.terminal.mobile;
 
 import android.content.res.ColorStateList;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.animation.ValueAnimator;
 import android.view.Gravity;
 import android.view.View;
 import android.content.Intent;
@@ -23,6 +22,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.ScrollView;
 import java.io.IOException;
 import java.util.Collections;
 
@@ -50,10 +50,10 @@ public final class TerminalActivity extends UpdateActivity {
     private boolean legacySafeArea;
     private boolean pageHandlesBottom;
     private View cover;
-    private View connectionMarker;
+    private View connectionProgress;
     private TextView connectionTitle;
     private TextView connectionDetail;
-    private View connectionActions;
+    private Button retry;
     private boolean connectionFailed;
     private boolean automaticRetry;
     private boolean foreground;
@@ -81,75 +81,61 @@ public final class TerminalActivity extends UpdateActivity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private View connectionCover(int background, boolean dark) {
-        int ink = Color.parseColor(dark ? "#EFEDF2" : "#24242B");
-        int muted = Color.parseColor(dark ? "#B6B4BE" : "#555660");
-        FrameLayout cover = new FrameLayout(this);
-        cover.setBackgroundColor(background);
+    private View connectionCover(DesktopStyle style) {
+        ScrollView cover = new ScrollView(this);
+        cover.setFillViewport(true);
+        cover.setBackgroundColor(style.canvas);
         cover.setClickable(true);
         LinearLayout content = new LinearLayout(this);
         content.setGravity(Gravity.CENTER);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(24), dp(12), dp(24), dp(12));
-        cover.addView(content, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
-
-        FrameLayout marker = new FrameLayout(this);
-        GradientDrawable face = new GradientDrawable();
-        face.setColor(Color.parseColor(dark ? "#232329" : "#FFFFFF"));
-        face.setCornerRadius(dp(14));
-        marker.setBackground(face);
-        connectionMarker = marker;
-        content.addView(marker, new LinearLayout.LayoutParams(dp(46), dp(46)));
-        ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
-        progress.setIndeterminateTintList(ColorStateList.valueOf(muted));
-        progress.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        marker.addView(progress, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        cover.addView(content);
+        content.addView(style.emblem(), new LinearLayout.LayoutParams(dp(60), dp(60)));
 
         TextView title = connectionTitle = new TextView(this);
-        title.setText("Connecting to desktop");
-        title.setTextSize(16);
-        title.setTextColor(ink);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTextSize(17);
+        title.setTextColor(style.ink);
+        title.setTypeface(DesktopStyle.MEDIUM);
         title.setGravity(Gravity.CENTER);
+        title.setAccessibilityHeading(true);
         title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        title.setPadding(0, dp(12), 0, dp(2));
+        title.setPadding(0, dp(12), 0, dp(4));
         content.addView(title);
 
         TextView host = connectionDetail = new TextView(this);
-        host.setText(desktop.getHost());
-        host.setTextSize(13);
-        host.setTextColor(muted);
+        host.setTextSize(14);
+        host.setTextColor(style.muted);
         host.setGravity(Gravity.CENTER);
-        host.setMaxLines(2);
-        host.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        content.addView(host);
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.VERTICAL);
-        actions.setGravity(Gravity.CENTER);
-        actions.setPadding(0, dp(12), 0, 0);
-        Button retry = new Button(this);
-        retry.setText("Try again");
-        retry.setAllCaps(false);
-        retry.setOnClickListener(view -> reconnect());
-        actions.addView(retry);
-        Button back = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        back.setText("Back to desktops");
-        back.setAllCaps(false);
-        back.setOnClickListener(view -> finish());
-        actions.addView(back);
-        actions.setVisibility(View.GONE);
-        connectionActions = actions;
-        content.addView(actions);
+        host.setMaxWidth(dp(330));
+        host.setMinLines(2);
+        content.addView(host, new LinearLayout.LayoutParams(-2, -2));
+
+        FrameLayout action = new FrameLayout(this);
+        action.setPadding(0, dp(16), 0, dp(4));
+        retry = style.action("Try again", true, view -> reconnect());
+        action.addView(retry, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+        progress.setIndeterminateTintList(ColorStateList.valueOf(style.muted));
+        progress.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        connectionProgress = progress;
+        action.addView(progress, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        content.addView(action, new LinearLayout.LayoutParams(-2, -2));
+        content.addView(style.action("Back to desktops", false, view -> finish()),
+                new LinearLayout.LayoutParams(-2, -2));
         return cover;
     }
 
     private void showConnectionCover(boolean failed) {
         connectionTitle.setText(failed ? "Desktop unavailable" : "Connecting to desktop");
+        connectionDetail.setMaxLines(failed ? Integer.MAX_VALUE : 2);
+        connectionDetail.setEllipsize(failed ? null : android.text.TextUtils.TruncateAt.END);
         connectionDetail.setText(!failed ? desktop.getHost() : automaticRetry
                 ? "con will reconnect when the desktop is reachable."
                 : "Check that con is running on your desktop, then try again.");
-        connectionMarker.setVisibility(failed ? View.GONE : View.VISIBLE);
-        connectionActions.setVisibility(failed ? View.VISIBLE : View.GONE);
+        connectionProgress.setVisibility(!failed && ValueAnimator.areAnimatorsEnabled()
+                ? View.VISIBLE : View.INVISIBLE);
+        retry.setVisibility(failed ? View.VISIBLE : View.INVISIBLE);
         cover.setVisibility(View.VISIBLE);
         page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     }
@@ -207,7 +193,8 @@ public final class TerminalActivity extends UpdateActivity {
                 == Configuration.UI_MODE_NIGHT_YES;
         WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(!dark);
         WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightNavigationBars(!dark);
-        int background = Color.parseColor(dark ? "#15151A" : "#F3F2F5");
+        DesktopStyle style = new DesktopStyle(this);
+        int background = style.canvas;
         frame.setBackgroundColor(background);
         page.setBackgroundColor(background);
         PackageInfo provider = WebView.getCurrentWebViewPackage();
@@ -232,6 +219,7 @@ public final class TerminalActivity extends UpdateActivity {
             }
             if (!webKeyboard) bottom = Math.max(bottom, ime.bottom);
             v.setPadding(bars.left, bars.top, bars.right, bottom);
+            cover.setPadding(0, 0, 0, Math.max(0, Math.max(bars.bottom, ime.bottom) - bottom));
 
             // The native frame owns top and side space. Keep sending inset
             // updates to WebView, with those already applied edges zeroed.
@@ -248,9 +236,9 @@ public final class TerminalActivity extends UpdateActivity {
             return webInsets.build();
         });
         frame.addView(page);
-        cover = connectionCover(background, dark);
+        cover = connectionCover(style);
         frame.addView(cover, new FrameLayout.LayoutParams(-1, -1));
-        page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        showConnectionCover(false);
         setContentView(frame);
         WebSettings settings = page.getSettings();
         settings.setJavaScriptEnabled(true);

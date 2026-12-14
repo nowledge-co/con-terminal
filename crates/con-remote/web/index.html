@@ -60,14 +60,14 @@
           </div>
           <div class="view-tools">
             <button id="current-panes" class="icon-button" type="button" aria-label="Switch panes" aria-haspopup="dialog" hidden><span class="icon panes-icon" aria-hidden="true"></span></button>
-            <button id="toggle-keyboard" class="icon-button" type="button" aria-label="Open keyboard" title="Open keyboard" aria-controls="composer" aria-expanded="false" hidden>
-              <span class="icon keyboard-icon" aria-hidden="true"></span>
-            </button>
             <button id="terminal-return" class="icon-button" type="button" aria-label="Send Return to terminal" title="Send Return to terminal" hidden>
               <!-- Phosphor ArrowElbowDownLeft Bold, v2.1.1. -->
               <svg class="return-mark" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
                 <path d="M204,32V176a12,12,0,0,1-12,12H77l27.52,27.51a12,12,0,0,1-17,17l-48-48a12,12,0,0,1,0-17l48-48a12,12,0,1,1,17,17L77,164H180V32a12,12,0,0,1,24,0Z"/>
               </svg>
+            </button>
+            <button id="toggle-keyboard" class="icon-button" type="button" aria-label="Open keyboard" title="Open keyboard" aria-controls="composer" aria-expanded="false" hidden>
+              <span class="icon keyboard-icon" aria-hidden="true"></span>
             </button>
             <details id="view-options" hidden>
               <summary aria-label="Terminal options"><span class="icon more-icon" aria-hidden="true"></span></summary>
@@ -175,9 +175,9 @@
   <dialog id="create-sheet" class="settings-sheet" aria-labelledby="create-title">
     <header class="settings-heading">
       <div><h2 id="create-title" tabindex="-1" autofocus>New terminal</h2><p id="create-context"></p></div>
-      <form method="dialog"><button class="icon-button" aria-label="Close"><span class="icon remove-icon" aria-hidden="true"></span></button></form>
+      <form method="dialog"><button class="icon-button settings-dismiss" aria-label="Close"><span class="icon remove-icon" aria-hidden="true"></span></button></form>
     </header>
-    <div class="create-options">
+    <div class="create-options preference-group">
       <button type="button" data-create="tab"><span class="icon layout-tab" aria-hidden="true"></span>New tab</button>
       <button type="button" data-create="split_right"><span class="icon layout-right" aria-hidden="true"></span>Split right</button>
       <button type="button" data-create="split_down"><span class="icon layout-down" aria-hidden="true"></span>Split down</button>
@@ -191,7 +191,7 @@
         <p id="pane-switcher-context"></p>
       </div>
       <form method="dialog">
-        <button class="icon-button" aria-label="Close pane previews">
+        <button class="icon-button settings-dismiss" aria-label="Close pane previews">
           <span class="icon remove-icon" aria-hidden="true"></span>
         </button>
       </form>
@@ -221,7 +221,7 @@
         <span class="setting-symbol"><span class="icon compose-menu-icon" aria-hidden="true"></span></span>
         <div class="setting-copy">
           <label class="setting-name" for="keyboard-input-mode">Keyboard input</label>
-          <p id="keyboard-input-detail">Compose lets you review dictation before inserting it.</p>
+          <p id="keyboard-input-detail">Choose Compose to review text before inserting it.</p>
         </div>
         <span class="setting-picker">
           <select id="keyboard-input-mode" aria-describedby="keyboard-input-detail">
