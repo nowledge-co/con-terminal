@@ -1248,9 +1248,13 @@ screen.addEventListener("scroll", () => {
   current.scrollRow = row;
   current.repaint?.();
 }, { passive: true });
-let screenContentWidth;
+let screenContentWidth, screenContentHeight;
 const viewSize = new ResizeObserver(entries => {
-  const width = entries.find(entry => entry.target === screen)?.contentRect.width;
+  const { width, height } = entries.find(entry => entry.target === screen)?.contentRect ?? {};
+  if (height !== undefined && height !== screenContentHeight) {
+    screenContentHeight = height;
+    if (!screen.hasAttribute("data-fit")) session?.repaint?.();
+  }
   if (width !== undefined && width !== screenContentWidth) {
     screenContentWidth = width;
     if (tabletFit() && screen.hasAttribute("data-fit")) session?.repaint?.();
@@ -1372,6 +1376,8 @@ async function follow(current) {
     if (signal.aborted) throw new Error("Terminal closed");
     const mirror = await openCanvasTerminal(module, canvas, {
       cellWidth: 8, cellHeight: 17, baseline: 13, pixelRatio: devicePixelRatio,
+      displayHeight: () => document.body.hasAttribute("data-phone-terminal") &&
+        !tabletFit() && !screen.hasAttribute("data-fit") ? screenContentHeight : undefined,
       displayWidth: () => tabletFit() && screen.hasAttribute("data-fit") ? screenContentWidth : undefined,
       font: terminalFont,
     });

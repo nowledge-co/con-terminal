@@ -16,11 +16,11 @@ const { TerminalOutput } = await import("./terminal-output.mjs");
 const wasm = await WebAssembly.compile(await readFile(wasmPath));
 const snapshot = await readFile(checkpointPath);
 let mirror;
-let displayWidth;
+let displayWidth, displayHeight;
 const output = new TerminalOutput("810ac448-f356-40ec-a1ac-912dc0c89ce1", async () => {
   mirror = await openCanvasTerminal(wasm, canvas, {
     cellWidth: 8, cellHeight: 16, baseline: 12, pixelRatio: 2, font: "14px monospace",
-    displayWidth: () => displayWidth,
+    displayWidth: () => displayWidth, displayHeight: () => displayHeight,
   });
   return mirror;
 });
@@ -59,6 +59,25 @@ try {
   draws.length = 0;
   assert.equal(mirror.paint(), 0);
   assert.deepEqual(draws, []);
+  displayHeight = 733;
+  assert.equal(mirror.paint(), 36);
+  assert.deepEqual(canvas.style, { width: "800px", height: "733px" });
+  const bands = draws.filter(d => d[0] === "rect" && d[4] === 800);
+  assert.equal(bands.length, 36);
+  let bottom = 0;
+  for (const [, , , y, , height] of bands) {
+    assert.equal(y, bottom);
+    bottom += height;
+  }
+  assert.equal(bottom, 733);
+  assert.equal(mirror.paint(), 0);
+  displayHeight = 1400;
+  mirror.paint();
+  assert.equal(canvas.style.height, "748px", "cap leading for short splits");
+  displayHeight = 320;
+  mirror.paint();
+  assert.equal(canvas.style.height, "576px", "keyboard must not squash the grid");
+  displayHeight = undefined;
   displayWidth = 1200;
   assert.equal(mirror.paint(), 36, "enlarging the display redraws the grid at a sharper scale");
   assert.deepEqual([canvas.width, canvas.height], [2400, 1728]);

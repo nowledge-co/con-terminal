@@ -231,7 +231,11 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     const cols = uint16(render.COLS);
     const rows = uint16(render.ROWS);
     const width = Math.ceil(cols * cellWidth);
-    const height = Math.ceil(rows * cellHeight);
+    // Preserve host columns and glyph proportions. Add bounded leading on
+    // tall phones without stretching short splits into widely spaced lines.
+    const naturalHeight = Math.ceil(rows * cellHeight);
+    const height = Math.max(naturalHeight, Math.min(Math.floor(metrics.displayHeight?.() ?? 0),
+      Math.floor(naturalHeight * 1.3)));
     if (!cols || !rows || width > 8192 || height > 8192 || width * height > 16_777_216) {
       throw new RangeError("Terminal canvas exceeds its drawing budget");
     }
@@ -293,9 +297,12 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       if (all) check(api.ghostty_render_state_row_get(iterator, rowKinds.VIEWPORT_Y, scratch));
       const row = view().getUint16(scratch, true);
       if (row >= rows) continue;
-      const y = row * cellHeight;
+      // Share integer boundaries between adjacent dirty rows, even when
+      // the available space is not an exact multiple of the grid size.
+      const y = Math.round(row * height / rows);
+      const rowHeight = Math.round((row + 1) * height / rows) - y;
       fill(bg);
-      context.fillRect(0, y, width, cellHeight);
+      context.fillRect(0, y, width, rowHeight);
       const { ptr, count } = rowCells();
       const glyphs = [];
       const color = (kind, fallback) => {
@@ -325,7 +332,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
         if (has("inverse")) [ink, paper] = [paper, ink];
         if (paper !== bg) {
           fill(paper);
-          context.fillRect(x, y, cellWidth, cellHeight);
+          context.fillRect(x, y, cellWidth, rowHeight);
         }
         if (has("invisible")) continue;
         const value = cellText(low, kind);
@@ -338,7 +345,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       const drawsCursor = cursor?.y === row && cursor.x < cols;
       if (drawsCursor && cursor.style === cursorStyles.BLOCK) {
         fill(cursorColor);
-        context.fillRect(cursor.x * cellWidth, y, cellWidth, cellHeight);
+        context.fillRect(cursor.x * cellWidth, y, cellWidth, rowHeight);
       }
       for (const [x, value, color, fontIndex] of glyphs) {
         if (currentFont !== fontIndex) {
@@ -346,16 +353,16 @@ export async function openCanvasTerminal(module, canvas, metrics) {
           context.font = fonts[fontIndex];
         }
         fill(drawsCursor && cursor.style === cursorStyles.BLOCK && x === cursor.x * cellWidth ? bg : color);
-        context.fillText(value, x, y + baseline);
+        context.fillText(value, x, y + baseline + Math.floor((rowHeight - cellHeight) / 2));
       }
       if (drawsCursor && cursor.style !== cursorStyles.BLOCK) {
         const x = cursor.x * cellWidth;
         fill(cursorColor);
-        if (cursor.style === cursorStyles.UNDERLINE) context.fillRect(x, y + cellHeight - 2, cellWidth, 2);
+        if (cursor.style === cursorStyles.UNDERLINE) context.fillRect(x, y + rowHeight - 2, cellWidth, 2);
         else if (cursor.style === cursorStyles.BLOCK_HOLLOW) {
           context.strokeStyle = cssColor(cursorColor);
-          context.strokeRect(x + 0.5, y + 0.5, cellWidth - 1, cellHeight - 1);
-        } else context.fillRect(x, y, 2, cellHeight);
+          context.strokeRect(x + 0.5, y + 0.5, cellWidth - 1, rowHeight - 1);
+        } else context.fillRect(x, y, 2, rowHeight);
       }
       painted++;
     }

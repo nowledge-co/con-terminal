@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.230` - 2026-12-14
+
+### Fixed
+
+- **Mobile terminal.** On tall phones, the terminal now uses more of the space below the last row and adjusts again when the keyboard closes. The desktop grid and font proportions stay unchanged. Update the paired desktop to receive this fix. _(PR [#638](https://github.com/nowledge-co/con-terminal/pull/638) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.229` - 2026-12-14
 
 ### Changed
