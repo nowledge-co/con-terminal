@@ -2326,9 +2326,9 @@ impl ConWorkspace {
                             cx.notify();
                         }));
 
-                tab_el = tab_el.tooltip({
+                let build_details = {
                     let sidebar = self.sidebar.downgrade();
-                    move |window, cx| {
+                    move |window: &mut Window, cx: &mut App| {
                         if sidebar.upgrade().is_some() {
                             crate::sidebar::tab_details_tooltip(
                                 sidebar.clone(),
@@ -2340,7 +2340,12 @@ impl ConWorkspace {
                             Tooltip::new(label_detail.clone()).build(window, cx)
                         }
                     }
-                });
+                };
+                tab_el = if tab.pane_tree.pane_count() > 1 {
+                    tab_el.hoverable_tooltip(build_details)
+                } else {
+                    tab_el.tooltip(build_details)
+                };
 
                 // Keep navigation geometry independent of selection and hover paint.
                 let (capsule_bg, capsule_hover_bg) = if is_active {

@@ -39,6 +39,7 @@ try {
       return route.fulfill({ status, json: status === 202 ? { confirmation: "042273" } : { device_id: "paired-test-device" } });
     }
     if (pathname === "/api/workspace" && paired) return route.fulfill({ json: { windows: [] } });
+    if (pathname === "/api/workspace") return route.fulfill({ status: 401, json: { connection_error: "credential_missing" } });
     return route.fulfill({ status: 403, json: {} });
   });
   const code = "x".repeat(43);
@@ -102,6 +103,18 @@ try {
   paired = true;
   await page.locator("#pair-sessions").click();
   await visible("workspace");
+  // A zero-width first track must not swallow the terminal or its reopen button.
+  await page.setViewportSize({ width: 841, height: 701 });
+  const toggle = page.locator("#sessions-toggle");
+  await page.locator("body[data-docked-terminal]").waitFor();
+  const width = async () => (await page.locator("#terminal").boundingBox()).width;
+  const split = await width();
+  await toggle.click({ timeout: 3000 });
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  assert.ok(await width() > split, "hiding Sessions should widen the terminal");
+  await toggle.click({ timeout: 3000 });
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+  assert.equal(await width(), split);
   assert.deepEqual(errors, []);
   console.log(engine.name(), "pairing passed: consent, retry, comparison, focus, cancellation, expiry and existing session");
 } finally {

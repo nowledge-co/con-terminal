@@ -91,6 +91,9 @@ con is light-first (Flexoki Light default) but must excel in both themes.
 ### Multi-pane tab details
 
 Multi-pane tab hover cards separate the project header from an inset session region.
+Keep the card open as the pointer crosses from the tab into its rows. The whole
+row focuses its pane. Use a pointer cursor and a subtle hover fill, keeping
+the current focus visible until activation. Single-pane details stay passive.
 Show an identical shared directory once in the header; retain distinct directories
 on their own rows. Each multi-pane row includes a small schematic derived from
 real split geometry, highlighting the pane represented by that row. This makes
