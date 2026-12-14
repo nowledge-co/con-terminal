@@ -292,15 +292,16 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       context.fillStyle = cssColor(color);
     };
     context.textBaseline = "alphabetic";
+    // Snap in backing pixels, not CSS pixels. Tablet fit-to-width often
+    // uses a fractional scale, where two antialiased fills leave a seam.
+    const rowEdge = index => Math.round(index * pixelHeight / rows) * height / pixelHeight;
     while (all ? api.ghostty_render_state_row_iterator_next(iterator)
       : api.ghostty_render_state_row_iterator_next_dirty(iterator, scratch)) {
       if (all) check(api.ghostty_render_state_row_get(iterator, rowKinds.VIEWPORT_Y, scratch));
       const row = view().getUint16(scratch, true);
       if (row >= rows) continue;
-      // Share integer boundaries between adjacent dirty rows, even when
-      // the available space is not an exact multiple of the grid size.
-      const y = Math.round(row * height / rows);
-      const rowHeight = Math.round((row + 1) * height / rows) - y;
+      const y = rowEdge(row);
+      const rowHeight = rowEdge(row + 1) - y;
       fill(bg);
       context.fillRect(0, y, width, rowHeight);
       const { ptr, count } = rowCells();
@@ -353,7 +354,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
           context.font = fonts[fontIndex];
         }
         fill(drawsCursor && cursor.style === cursorStyles.BLOCK && x === cursor.x * cellWidth ? bg : color);
-        context.fillText(value, x, y + baseline + Math.floor((rowHeight - cellHeight) / 2));
+        context.fillText(value, x, y + baseline + Math.floor((Math.round(rowHeight) - cellHeight) / 2));
       }
       if (drawsCursor && cursor.style !== cursorStyles.BLOCK) {
         const x = cursor.x * cellWidth;
