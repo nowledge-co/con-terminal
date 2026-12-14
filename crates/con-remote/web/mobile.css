@@ -1122,6 +1122,11 @@ body[data-docked-terminal] .workspace[data-sidebar-hidden] {
   grid-template-columns: minmax(0, 1fr);
 }
 body[data-docked-terminal] .workspace[data-sidebar-hidden] .session-list { display: none; }
+/* Hidden navigation leaves either a zero-width track or no track at all.
+   Anchor to the last explicit track in both layouts, including foldables. */
+body[data-docked-terminal] .workspace[data-sidebar-hidden] > .terminal {
+  grid-column: -2 / -1;
+}
 /* Animate the same two grid tracks on tablets with no hinge. Keep the
    navigation's contents at their opened width while its column clips away. */
 @media (min-width: 720px) and (min-height: 540px) {
