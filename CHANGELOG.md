@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.231` - 2026-12-14
+
+### Fixed
+
+- **Tablets and unfolded phones.** The terminal edge now follows all four corners while scrolling or hiding Sessions. Faint lines between rows no longer appear when the terminal scales to fit. Update the paired desktop to see these changes. _(PR [#639](https://github.com/nowledge-co/con-terminal/pull/639) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.230` - 2026-12-14
 
 ### Fixed
