@@ -188,18 +188,23 @@ function openSettings() {
   settingsSheet.showModal();
 }
 ui["open-settings"].addEventListener("click", openSettings);
-let settingsBackdropPressed = false;
-const outsideSettings = event => {
-  if (event.target !== settingsSheet) return false;
-  const bounds = settingsSheet.getBoundingClientRect();
-  return event.clientX < bounds.left || event.clientX >= bounds.right ||
-    event.clientY < bounds.top || event.clientY >= bounds.bottom;
-};
-settingsSheet.addEventListener("pointerdown", event => { settingsBackdropPressed = outsideSettings(event); });
-settingsSheet.addEventListener("click", event => {
-  if (settingsBackdropPressed && outsideSettings(event)) settingsSheet.close();
-  settingsBackdropPressed = false;
-});
+// Require both ends of the gesture on the backdrop. Scrolling a sheet or
+// dragging out of a preview must leave the dialog open.
+for (const sheet of [settingsSheet, ui["pane-switcher"], ui["create-sheet"]]) {
+  let pressedOutside = false;
+  const outside = event => {
+    if (event.target !== sheet) return false;
+    const bounds = sheet.getBoundingClientRect();
+    return event.clientX < bounds.left || event.clientX >= bounds.right ||
+      event.clientY < bounds.top || event.clientY >= bounds.bottom;
+  };
+  sheet.addEventListener("pointerdown", event => { pressedOutside = outside(event); });
+  sheet.addEventListener("pointercancel", () => { pressedOutside = false; });
+  sheet.addEventListener("click", event => {
+    if (pressedOutside && outside(event) && !(sheet === ui["create-sheet"] && creating)) sheet.close();
+    pressedOutside = false;
+  });
+}
 settingsSheet.addEventListener("close", () => {
   const opener = ui["open-settings"];
   if (opener.getClientRects().length) opener.focus({ preventScroll: true });
@@ -536,7 +541,14 @@ ui["pane-switcher"].addEventListener("close", () => {
   if (ui["pane-switcher"].open) return;
   previewRequest?.abort();
   previewRequest = undefined;
-  ui["pane-previews"].replaceChildren();
+  // Retain the painted previews through the exit transition, including when
+  // reduced motion makes that transition instantaneous.
+  const sheet = ui["pane-switcher"];
+  const previews = ui["pane-previews"];
+  const first = previews.firstElementChild;
+  Promise.allSettled(sheet.getAnimations().map(animation => animation.finished)).then(() => {
+    if (!sheet.open && previews.firstElementChild === first) previews.replaceChildren();
+  });
   let opener = previewOpener;
   if (opener && !opener.isConnected && opener.dataset.previewSurface) {
     opener = ui.tree.querySelector(`[data-preview-surface="${CSS.escape(opener.dataset.previewSurface)}"]`);
@@ -593,7 +605,7 @@ function drawTree() {
         preview.dataset.previewSurface = tab.panes.find(pane => pane.surfaces.length)?.surfaces[0].id ?? "";
         preview.className = "quiet-button open-pane-previews";
         preview.textContent = tab.panes.length + " panes";
-        preview.setAttribute("aria-label", "Preview panes");
+        preview.setAttribute("aria-label", `Preview ${preview.textContent} in ${tabTitle.name}`);
         preview.setAttribute("aria-haspopup", "dialog");
         preview.addEventListener("click", () => showPanePreviews(tab, preview));
         tabGroup.append(preview);
@@ -631,9 +643,11 @@ function drawTree() {
     return group;
   });
   if (!groups.length) {
-    const message = document.createElement("p");
-    message.className = "notice";
-    message.textContent = "No shared terminals";
+    const message = document.createElement("div");
+    message.className = "empty-sessions";
+    const title = document.createElement("strong");
+    title.textContent = "No shared terminals";
+    message.append(title, "Open a terminal on your desktop, then refresh Sessions.");
     groups.push(message);
   }
   ui.tree.replaceChildren(...groups);
@@ -1678,7 +1692,14 @@ ui["create-sheet"].addEventListener("click", async event => {
   }
 });
 
-ui.refresh.addEventListener("click", () => void refreshWorkspace());
+ui.refresh.addEventListener("click", async () => {
+  ui.refresh.setAttribute("aria-busy", "true");
+  try {
+    await refreshWorkspace();
+  } finally {
+    ui.refresh.removeAttribute("aria-busy");
+  }
+});
 ui.tree.addEventListener("click", event => {
   const id = event.target.closest("[data-surface]")?.dataset.surface;
   if (!id) return;

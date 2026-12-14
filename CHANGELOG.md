@@ -4,6 +4,14 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.228` - 2026-12-14
+
+### Changed
+
+- **iOS and Android.** Choose a desktop, pair a device or retry a connection with clearer controls in light and dark mode. You can return to the desktop list while connecting. _(PR [#636](https://github.com/nowledge-co/con-terminal/pull/636) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile terminal.** Sessions, Settings and pane previews now share the same sheet controls. Previews stay visible as the sheet closes, and dragging out of a sheet no longer dismisses it by accident. _(PR [#636](https://github.com/nowledge-co/con-terminal/pull/636) by [@wey-gu](https://github.com/wey-gu))_
+- **README.** Find the terminal demo and mobile access instructions together. _(PR [#635](https://github.com/nowledge-co/con-terminal/pull/635) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.227` - 2026-12-12
 
 ### Fixed

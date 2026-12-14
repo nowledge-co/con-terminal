@@ -16,6 +16,11 @@ struct ConMobile: App {
 private struct DesktopView: View {
     @EnvironmentObject private var notifications: NotificationDelegate
     @AppStorage("desktopOrigin") private var desktop = ""
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var editingAddress: Bool
+    private var palette: DesktopPalette { DesktopPalette(scheme) }
+
     @State private var address = ""
     @State private var error: String?
     @State private var connection: Connection?
@@ -45,6 +50,7 @@ private struct DesktopView: View {
         parts.host = host.lowercased()
         if parts.port == 443 { parts.port = nil }
         parts.path = ""
+        editingAddress = false
         desktop = parts.string ?? ""
         address = ""
         error = nil
@@ -56,6 +62,7 @@ private struct DesktopView: View {
     }
 
     private func scan() {
+        editingAddress = false
         Task {
             if await AVCaptureDevice.requestAccess(for: .video) { scanning = true }
             else { error = "Camera access is off. Paste the link or enable the camera in Settings." }
@@ -65,14 +72,9 @@ private struct DesktopView: View {
     @ViewBuilder
     private func group<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(spacing: 0, content: content)
-            .background(Color(uiColor: .secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 16))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(.primary.opacity(0.07), lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .background(palette.paper)
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .shadow(color: .black.opacity(palette.dark ? 0.18 : 0.055), radius: 2, y: 1)
     }
 
     private var rowDivider: some View {
@@ -98,23 +100,23 @@ private struct DesktopView: View {
                     .accessibilityHidden(true)
             }
         }
-        .foregroundStyle(.primary)
+        .foregroundStyle(palette.ink)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .frame(minHeight: 48)
+        .frame(minHeight: 54)
         .contentShape(Rectangle())
     }
 
-    private var muted: Color { .primary.opacity(0.68) }
+    private var muted: Color { palette.ink.opacity(0.72) }
 
     private var hasAddress: Bool {
         !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var linkForm: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 9) {
             Text("Pairing link or desktop address")
-                .font(.footnote)
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(muted)
                 .accessibilityHidden(true)
             ViewThatFits(in: .horizontal) {
@@ -122,7 +124,7 @@ private struct DesktopView: View {
                 VStack(alignment: .trailing, spacing: 8) { linkField; connectButton }
             }
         }
-        .padding(12)
+        .padding(14)
     }
 
     private var linkField: some View {
@@ -130,26 +132,25 @@ private struct DesktopView: View {
                   prompt: Text("https://").foregroundStyle(muted))
             .accessibilityLabel("Pairing link or desktop address")
             .textInputAutocapitalization(.never).autocorrectionDisabled()
+            .focused($editingAddress)
+            .onChange(of: address) { error = nil }
             .keyboardType(.URL).privacySensitive().submitLabel(.go).onSubmit { connect(address) }
             .font(.subheadline)
             .padding(.horizontal, 10)
-            .frame(minHeight: 44)
-            .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+            .frame(minHeight: 46)
+            .background(palette.ink.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
+            .overlay {
+                RoundedRectangle(cornerRadius: 13)
+                    .strokeBorder(palette.accent.opacity(editingAddress ? 0.75 : 0), lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: editingAddress)
     }
 
     private var connectButton: some View {
-        Button { connect(address) } label: {
-            Text("Connect")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 10)
-                .frame(minHeight: 44)
-                .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!hasAddress)
-        .opacity(hasAddress ? 1 : 0.5)
+        Button("Connect") { connect(address) }
+            .buttonStyle(DesktopActionStyle())
+            .disabled(!hasAddress)
     }
 
     var body: some View {
@@ -182,6 +183,13 @@ private struct DesktopView: View {
                             .buttonStyle(.plain)
                         }
                     }
+                    HStack(spacing: 10) {
+                        TerminalEmblem().frame(width: 46, height: 46)
+                        Text(desktop.isEmpty ? "Pair a desktop" : "Pair another desktop")
+                            .font(.title3.weight(.semibold))
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    .padding(.top, 8)
                     group {
                         if canScan {
                             Button(action: scan) {
@@ -192,7 +200,7 @@ private struct DesktopView: View {
                         }
                         linkForm
                     }
-                    Text("On your desktop, open con and choose Pair a phone.")
+                    Text("On your desktop, open con and choose **Pair a phone**.")
                         .font(.footnote)
                         .foregroundStyle(muted)
                         .padding(.horizontal, 12)
@@ -203,13 +211,16 @@ private struct DesktopView: View {
                         Text(status).font(.footnote).foregroundStyle(muted).padding(.horizontal, 12)
                     }
                 }
+                .foregroundStyle(palette.ink)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: error)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: requestedChallenge)
                 .frame(maxWidth: 440)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+            .background(palette.canvas.ignoresSafeArea())
             .navigationTitle("Desktops")
             .navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Forget this desktop?", isPresented: $confirmForget, titleVisibility: .visible) {
@@ -234,6 +245,7 @@ private struct DesktopView: View {
                 notifications.destination = nil
             }
         }
+        .tint(palette.accent)
         .onOpenURL(perform: requestAlerts)
         .fullScreenCover(item: $connection) { session in
             TerminalScreen(url: session.url, close: { connection = nil }, requestAlerts: requestAlerts)

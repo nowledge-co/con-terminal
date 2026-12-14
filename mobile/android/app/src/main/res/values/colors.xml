@@ -1,0 +1,10 @@
+<resources>
+    <color name="canvas">#F3F2F5</color>
+    <color name="paper">#FFFFFF</color>
+    <color name="ink">#24242B</color>
+    <color name="muted">#555660</color>
+    <color name="accent">#315CAF</color>
+    <color name="error">#AA3542</color>
+    <color name="wash">#1024242B</color>
+    <color name="rule">#2224242B</color>
+</resources>
