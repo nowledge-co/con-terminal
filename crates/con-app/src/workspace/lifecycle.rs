@@ -550,6 +550,29 @@ impl ConWorkspace {
             }
         })
         .detach();
+        cx.subscribe_in(
+            &sidebar,
+            window,
+            |this, _, event: &crate::sidebar::SidebarFocusPane, window, cx| {
+                if this.is_modal_open(cx) {
+                    return;
+                }
+                let Some(index) = this.tab_index_for_summary_id(event.session_id) else {
+                    return;
+                };
+                if !this.tabs[index].pane_tree.contains_pane(event.pane_id) {
+                    return;
+                }
+                if index != this.active_tab {
+                    // Select before activation so the old pane never gets a deferred focus reassert.
+                    this.tabs[index].pane_tree.focus_pane(event.pane_id);
+                    this.activate_tab(index, window, cx);
+                } else {
+                    this.focus_selected_pane(event.pane_id, window, cx);
+                }
+            },
+        )
+        .detach();
         cx.subscribe_in(&sidebar, window, Self::on_sidebar_select)
             .detach();
         cx.subscribe_in(&sidebar, window, Self::on_sidebar_new_session)

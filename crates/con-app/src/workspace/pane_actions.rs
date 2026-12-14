@@ -461,6 +461,16 @@ impl ConWorkspace {
         let Some(target) = tree.neighbor(bounds, direction) else {
             return;
         };
+        self.focus_selected_pane(target, window, cx);
+    }
+
+    pub(super) fn focus_selected_pane(
+        &mut self,
+        target: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tree = &self.tabs[self.active_tab].pane_tree;
         if let Some(surface) = tree.active_surface_id_for_pane(target) {
             self.focus_surface_in_active_tab(surface, window, cx);
         } else {

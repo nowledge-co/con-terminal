@@ -438,6 +438,12 @@ pub struct SessionSidebar {
     tab_accent_inactive_hover_alpha: f32,
 }
 
+pub struct SidebarFocusPane {
+    pub session_id: u64,
+    pub pane_id: usize,
+}
+impl EventEmitter<SidebarFocusPane> for SessionSidebar {}
+
 pub struct SidebarSelect {
     pub index: usize,
 }
@@ -1649,7 +1655,7 @@ impl SessionSidebar {
         let min_top = self.leading_top_pad + RAIL_TOP_CONTROLS_HEIGHT + 8.0;
         let max_height = (window.viewport_size().height.as_f32() - min_top - 8.0).clamp(1.0, 240.0);
 
-        let card_inner = sidebar_hover_content(session, window, cx);
+        let card_inner = sidebar_hover_content(session, Some(cx.entity().downgrade()), window, cx);
         let theme = cx.theme();
 
         let card = div()
@@ -2211,9 +2217,16 @@ impl SessionSidebar {
                     }),
             )
             .text_color(crate::theme::navigation_ink(theme, is_active))
-            .tooltip({
+            .map(|row| {
                 let sidebar = cx.entity().downgrade();
-                move |window, cx| tab_details_tooltip(sidebar.clone(), session_id, window, cx)
+                let build = move |window: &mut Window, cx: &mut App| {
+                    tab_details_tooltip(sidebar.clone(), session_id, window, cx)
+                };
+                if session.pane_count > 1 {
+                    row.hoverable_tooltip(build)
+                } else {
+                    row.tooltip(build)
+                }
             })
             // Match horizontal tabs: a drag keeps the existing destination
             // visible; only a completed click activates the source tab.
@@ -2586,12 +2599,27 @@ impl Render for SidebarHoverDetails {
                 let width = self
                     .width
                     .min(hover_detail_width(&session, window, cx.theme()));
-                let content = sidebar_hover_content(&session, window, cx)
-                    .w(px(width))
-                    .id("live-tab-details")
-                    .max_h(px((window.viewport_size().height.as_f32() - 48.0).max(1.0)))
-                    .overflow_y_scroll();
-                let card = div().relative().child(content);
+                let content =
+                    sidebar_hover_content(&session, Some(self.sidebar.clone()), window, cx)
+                        .w(px(width))
+                        .id("live-tab-details")
+                        .max_h(px((window.viewport_size().height.as_f32() - 48.0).max(1.0)))
+                        .overflow_y_scroll();
+                let card = div()
+                    .id("pane-focus-card")
+                    .relative()
+                    .occlude()
+                    .on_hover({
+                        let sidebar = self.sidebar.clone();
+                        move |inside, _, cx| {
+                            let _ = sidebar.update(cx, |sidebar, cx| {
+                                if sidebar.peek_active() {
+                                    sidebar.set_navigation_hover(*inside, cx);
+                                }
+                            });
+                        }
+                    })
+                    .child(content);
                 #[cfg(target_os = "macos")]
                 let card = card.child(
                     crate::workspace::frame::surface_edge(
@@ -2677,7 +2705,12 @@ fn pane_layout_preview(
     map
 }
 
-fn multi_pane_hover_content(session: &SessionEntry, window: &mut Window, cx: &mut App) -> Div {
+fn multi_pane_hover_content(
+    session: &SessionEntry,
+    sidebar: Option<WeakEntity<SessionSidebar>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
     let theme = cx.theme().clone();
     let layer = window.use_keyed_state(
         gpui::ElementId::NamedInteger("pane-hover-activity".into(), session.id),
@@ -2781,6 +2814,29 @@ fn multi_pane_hover_content(session: &SessionEntry, window: &mut Window, cx: &mu
                     0.0
                 }))
                 .gap(px(9.0))
+                .when_some(sidebar.clone(), |row, sidebar| {
+                    let session_id = session.id;
+                    let pane_id = pane.id as usize;
+                    let hover =
+                        theme
+                            .foreground
+                            .opacity(if theme.is_dark() { 0.11 } else { 0.075 });
+                    row.role(gpui::Role::Button)
+                        .aria_label(format!("Focus {}", pane.title))
+                        .cursor_pointer()
+                        .hover(move |style| style.bg(hover))
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            let _ = sidebar.update(cx, |sidebar, cx| {
+                                sidebar.dismiss_navigation_peek();
+                                cx.emit(SidebarFocusPane {
+                                    session_id,
+                                    pane_id,
+                                });
+                                cx.notify();
+                            });
+                        })
+                })
                 .child(pane_layout_preview(session, pane, &theme))
                 .child(crate::assets::tab_identity_icon(
                     pane.icon,
@@ -2896,9 +2952,14 @@ fn hover_progress(percent: u8, theme: &gpui_component::Theme) -> Div {
         .child(format!("{percent}%"))
 }
 
-fn sidebar_hover_content(session: &SessionEntry, window: &mut Window, cx: &mut App) -> Div {
+fn sidebar_hover_content(
+    session: &SessionEntry,
+    sidebar: Option<WeakEntity<SessionSidebar>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
     if session.pane_count > 1 {
-        return multi_pane_hover_content(session, window, cx);
+        return multi_pane_hover_content(session, sidebar, window, cx);
     }
     let theme = cx.theme().clone();
     let theme = &theme;
@@ -4119,7 +4180,7 @@ mod tests {
             cx: &mut gpui::Context<Self>,
         ) -> impl gpui::IntoElement {
             use gpui::{InteractiveElement, Styled};
-            super::sidebar_hover_content(&self.session, window, cx)
+            super::sidebar_hover_content(&self.session, None, window, cx)
                 .debug_selector(|| "details-content".into())
                 .w(px(self.width))
         }
@@ -4539,6 +4600,53 @@ mod tests {
             assert!(cx.debug_bounds("pane-hover-title-0").is_some());
             assert!(cx.debug_bounds("pane-hover-title-1").is_some());
         }
+    }
+
+    #[gpui::test]
+    fn move_from_tab_into_card_and_click_second_pane(cx: &mut gpui::TestAppContext) {
+        use std::{cell::Cell, rc::Rc};
+        cx.update(gpui_component::init);
+        let (view, cx) = cx.add_window_view(|_, cx| {
+            let mut sidebar = SessionSidebar::new(cx);
+            let mut entry = session(None, None);
+            entry.id = 71;
+            entry.pane_count = 2;
+            entry.pane_details = [4, 9]
+                .map(|id| super::PaneHoverDetail {
+                    id,
+                    is_focused: id == 4,
+                    layout: None,
+                    icon: "phosphor/terminal.svg",
+                    title: format!("shell-{id}"),
+                    directory: None,
+                    status: None,
+                    status_label: "Idle".into(),
+                })
+                .to_vec();
+            sidebar.sessions = vec![entry];
+            sidebar.mode = super::PanelMode::Pinned;
+            sidebar.width_motion = crate::motion::SidebarMotion::new(1.0);
+            sidebar
+        });
+        let selected = Rc::new(Cell::new(None));
+        cx.update(|_, cx| {
+            let selected = selected.clone();
+            cx.subscribe(&view, move |_, event: &super::SidebarFocusPane, _| {
+                selected.set(Some((event.session_id, event.pane_id)));
+            })
+            .detach();
+        });
+        let origin = cx.debug_bounds("sidebar-session-row").unwrap().center();
+        cx.simulate_mouse_move(origin, None, gpui::Modifiers::default());
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        let target = cx.debug_bounds("pane-hover-row-9").unwrap().center();
+        cx.simulate_mouse_move(target, None, gpui::Modifiers::default());
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        assert!(cx.debug_bounds("pane-hover-row-9").is_some());
+        cx.simulate_click(target, gpui::Modifiers::default());
+        assert_eq!(selected.get(), Some((71, 9)));
     }
 
     #[gpui::test]
