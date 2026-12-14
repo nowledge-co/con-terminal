@@ -83,6 +83,17 @@ try {
   assert.deepEqual([canvas.width, canvas.height], [2400, 1728]);
   assert.deepEqual(canvas.style, { width: "800px", height: "576px" });
   assert.match(mirror.visibleText(), /你好/);
+  displayWidth = 1136;
+  draws.length = 0;
+  assert.equal(mirror.paint(), 36);
+  const scale = canvas.height / 576;
+  const stripes = draws.filter(d => d[0] === "rect" && d[4] === 800);
+  assert.equal(stripes.length, 36);
+  for (const [, , , y, , h] of stripes) {
+    for (const edge of [y, y + h]) {
+      assert.ok(Math.abs(edge * scale - Math.round(edge * scale)) < 1e-6);
+    }
+  }
   displayWidth = undefined;
   assert.equal(mirror.paint(), 36);
   assert.deepEqual([canvas.width, canvas.height], [1600, 1152]);

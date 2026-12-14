@@ -1833,11 +1833,31 @@ html:has(.workspace:not([hidden])), body:has(.workspace:not([hidden])) { overscr
   }
 }
 
-/* Tablets share one terminal edge in both navigation modes. */
-body:is([data-tablet-focus], [data-docked-terminal]) .terminal-viewport > .screen {
-  border-radius: var(--console-radius);
-  border: 0;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--terminal-ink) 12%, transparent);
+/* The transparent layout shell must not clip the viewport's bottom corners.
+   Keep the rim above the scrolling canvas and below the floating controls. */
+body:is([data-tablet-focus], [data-docked-terminal]) .workspace:not([data-navigating]) .terminal {
+  border-radius: 0;
+}
+body:is([data-tablet-focus], [data-docked-terminal]) .terminal-viewport {
+  border-radius: var(--panel-radius);
+  isolation: isolate;
+
+  > .screen {
+    border-radius: inherit;
+    border: 0;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    /* Let the top catch a little more light on dark surfaces. On paper
+       the lower edge carries the contrast, like the adjacent session tiles. */
+    border: 1px solid color-mix(in srgb, var(--ink) 11%, transparent);
+    border-top-color: light-dark(rgb(45 39 54 / .08), rgb(255 255 255 / .14));
+    border-bottom-color: light-dark(rgb(45 39 54 / .14), rgb(255 255 255 / .08));
+  }
 }
 
 /* A single terminal surface meets the device contour below the title rail. */
