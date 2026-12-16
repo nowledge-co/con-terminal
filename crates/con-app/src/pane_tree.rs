@@ -3175,7 +3175,7 @@ impl PaneTree {
                     focus_cb_middle(pane_id, window, cx);
                     middle_close_view.update(cx, |editor, cx| {
                         editor.focus_handle(cx).focus(window, cx);
-                        editor.close_tab(index, cx);
+                        editor.close_tab(index, window, cx);
                     });
                 });
 
@@ -3246,11 +3246,13 @@ impl PaneTree {
                 close
                     .on_click(move |_event, window, cx| {
                         cx.stop_propagation();
-                        close_run.arm(index, tab_count, &close_scroll, window);
+                        if !dirty {
+                            close_run.arm(index, tab_count, &close_scroll, window);
+                        }
                         focus_cb_close(pane_id, window, cx);
                         close_view.update(cx, |editor, cx| {
                             editor.focus_handle(cx).focus(window, cx);
-                            editor.close_tab(index, cx);
+                            editor.close_tab(index, window, cx);
                         });
                     })
                     .child(
@@ -5171,12 +5173,14 @@ mod tests {
         // Empty and populated panes share the same card; closing the last
         // file must not remove its frame or leave an old square background.
         for populated in [false, true, false] {
-            editor.update(cx, |editor, cx| {
-                if populated {
-                    editor.open_file("example.png".into(), cx);
-                } else if editor.tab_count() > 0 {
-                    editor.close_tab(0, cx);
-                }
+            cx.update(|window, cx| {
+                editor.update(cx, |editor, cx| {
+                    if populated {
+                        editor.open_file("example.png".into(), cx);
+                    } else if editor.tab_count() > 0 {
+                        editor.close_tab(0, window, cx);
+                    }
+                })
             });
             for depth in [0.0, 0.5, 1.0] {
                 root.update(cx, |root, cx| {
@@ -5388,6 +5392,57 @@ mod tests {
                 editor.active_path(),
                 Some(dir.path().join("image.png").as_path())
             );
+        });
+    }
+
+    #[gpui::test]
+    fn editor_file_close_prompts_for_the_clicked_dirty_file(cx: &mut gpui::TestAppContext) {
+        cx.update(gpui_component::init);
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("run.sh");
+        let second = dir.path().join("other/run.sh");
+        std::fs::create_dir(second.parent().unwrap()).unwrap();
+        let editor = cx.new(|cx| EditorView::new_with_font_size(14.0, cx));
+        for path in [&first, &second] {
+            std::fs::write(path, "original").unwrap();
+            editor.update(cx, |editor, cx| editor.open_file(path.clone(), cx));
+            cx.run_until_parked();
+            editor.update(cx, |editor, cx| editor.insert_text("edited ", cx));
+        }
+        let (_root, cx) = cx.add_window_view(|_, _| EditorBarTestView(editor.clone(), false));
+        // Draw after the active tab is revealed so the overflow scrollbar is
+        // visible when clicking the center of the first close button.
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+            assert!(editor.read(cx).file_tab_scroll_handle().offset().x < px(0.0));
+        });
+        let close = cx.debug_bounds("editor-file-close-0").unwrap().center();
+        cx.simulate_click(close, Modifiers::default());
+        assert_eq!(cx.pending_prompt().unwrap().1, first.to_string_lossy());
+        editor.read_with(cx, |editor, _| {
+            assert_eq!(editor.active_path(), Some(second.as_path()))
+        });
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+            let editor = editor.read(cx);
+            assert!(editor.focus_handle(cx).is_focused(window));
+            assert_eq!(editor.active_path(), Some(second.as_path()));
+            assert_eq!(editor.tab_count(), 2);
+            assert!(editor.tab_summaries().iter().all(|(_, dirty)| *dirty));
+        });
+        let close = cx.debug_bounds("editor-file-close-0").unwrap().center();
+        cx.simulate_click(close, Modifiers::default());
+        assert_eq!(cx.pending_prompt().unwrap().1, first.to_string_lossy());
+        cx.simulate_prompt_answer("Don't Save");
+        cx.run_until_parked();
+        assert_eq!(std::fs::read_to_string(&first).unwrap(), "original");
+        editor.read_with(cx, |editor, _| {
+            assert_eq!(editor.tab_count(), 1);
+            assert_eq!(editor.active_path(), Some(second.as_path()));
+            assert!(editor.tab_summaries()[0].1);
         });
     }
 

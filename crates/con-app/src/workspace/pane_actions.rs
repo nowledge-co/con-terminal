@@ -893,20 +893,11 @@ impl ConWorkspace {
 
         if let Some(editor_view) = pane_tree.editor_view_for_pane(pane_id) {
             let editor_pane_empty = editor_view.update(cx, |editor, cx| {
-                let editor_pane_empty = editor.close_active_tab();
-                if editor.active_path().is_some() {
-                    cx.emit(ActiveFileChanged);
-                }
-                cx.notify();
-                editor_pane_empty
+                editor.close_active_tab(tab_idx == self.active_tab, window, cx)
             });
 
             match editor_file_close_outcome(pane_count, editor_pane_empty) {
                 EditorFileCloseOutcome::KeepEditorPane => {
-                    if tab_idx == self.active_tab {
-                        let focus_handle = editor_view.read(cx).focus_handle(cx).clone();
-                        focus_handle.focus(window, cx);
-                    }
                     cx.notify();
                     return true;
                 }
