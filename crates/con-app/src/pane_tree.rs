@@ -6,7 +6,7 @@ use gpui_component::{
     button::{Button, ButtonCustomVariant, ButtonVariants},
     input::{Input, InputState},
     menu::{ContextMenuExt, PopupMenuItem},
-    scroll::ScrollableElement,
+    scroll::{ScrollableElement, Scrollbar},
     tooltip::Tooltip,
 };
 
@@ -3268,7 +3268,16 @@ impl PaneTree {
             // clamp the offset and move the surviving close buttons.
             tab_list = tab_list.child(div().w(layout.trailing_space).flex_shrink_0());
         }
-        bar = bar.child(tab_list.horizontal_scrollbar(editor.file_tab_scroll_handle()));
+        // The default 16px scrollbar track consumes mouse-downs at the center
+        // of a 24px header. Keep its hit area below the file close buttons.
+        let track = ui_space_px(theme, 4.0);
+        bar = bar.child(
+            tab_list.child(Scrollbar::horizontal(&scroll).styles(|styles| {
+                styles
+                    .track(|style| style.width(track))
+                    .thumb(|style| style.width(track * 0.75).inset(px(0.0)))
+            })),
+        );
 
         if let Some(button) = crate::editor_browser::render_button(pane_id, view, cx) {
             bar = bar.child(button);
