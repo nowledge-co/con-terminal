@@ -1,0 +1,7 @@
+.{
+    .name = .con_browser,
+    .version = "0.1.0",
+    .fingerprint = 0xdd8575301c108733,
+    .paths = .{""},
+    .dependencies = .{ .ghostty = .{ .path = "../ghostty-src" } },
+}

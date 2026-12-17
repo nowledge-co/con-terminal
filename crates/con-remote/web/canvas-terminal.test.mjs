@@ -1,17 +1,29 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { openCanvasTerminal } from "./canvas-terminal.mjs";
-import { CHECKPOINT, OUTPUT, VIEWPORT_CHECKPOINT, encodeRecord } from "./records.mjs";
+import { CHECKPOINT, OUTPUT, RESIZE, VIEWPORT_CHECKPOINT, encodeRecord } from "./records.mjs";
 
 const [wasmPath, checkpointPath, viewportPath] = process.argv.slice(2);
 const draws = [];
 const context = {
+  save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+  drawImage(tile, ...args) { draws.push(["image", tile.pixels, ...args]); },
   setTransform(...transform) { draws.push(["transform", ...transform]); },
   fillRect(...rect) { draws.push(["rect", this.fillStyle, ...rect]); },
   strokeRect(...rect) { draws.push(["outline", ...rect]); },
   fillText(...glyph) { draws.push(["glyph", this.fillStyle, ...glyph]); },
 };
 const canvas = { width: 0, height: 0, style: {}, getContext: () => context };
+canvas.ownerDocument = {
+  createElement() {
+    const tile = {};
+    tile.getContext = () => ({
+      createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+      putImageData: rgba => { tile.pixels = Array.from(rgba.data); },
+    });
+    return tile;
+  },
+};
 const { TerminalOutput } = await import("./terminal-output.mjs");
 const wasm = await WebAssembly.compile(await readFile(wasmPath));
 const snapshot = await readFile(checkpointPath);
@@ -186,6 +198,38 @@ try {
   assert.ok(draws.some(draw => draw[0] === "rect" && draw[1] === "#205ea6"));
   mirror.setFont('13.333px "OpenMono Nerd"');
   assert.equal(mirror.paint(), 36, "a late-loading face repaints existing output");
+  // Exercise the actual packaged parser. Unicode placements are encoded
+  // as private-use characters with image IDs in the color attributes.
+  assert.deepEqual(WebAssembly.Module.imports(wasm), []);
+  let sequence = last + 3n;
+  const write = text => {
+    draws.length = 0;
+    mirror.accept(encodeRecord(OUTPUT, ++sequence, Buffer.from(text)));
+    mirror.paint();
+  };
+  const size = new DataView(new ArrayBuffer(12));
+  size.setUint16(0, 100);
+  size.setUint16(2, 36);
+  size.setUint32(4, 8);
+  size.setUint32(8, 16);
+  mirror.accept(encodeRecord(RESIZE, ++sequence, new Uint8Array(size.buffer)));
+  write("\x1b[2;3H\x1b_Ga=T,f=24,i=7,s=1,v=1,c=3,r=2,q=2;/wAA\x1b\\");
+  const red = draws.find(d => d[0] === "image");
+  assert.deepEqual(red.slice(1), [[255, 0, 0, 255], 0, 0, 1, 1, 16, 16, 24, 32]);
+  draws.length = 0;
+  assert.equal(mirror.paint(), 0);
+  assert.deepEqual(draws, []);
+  write("\x1b[9;1H"); // Moving the cursor dirties its old row too.
+  write("typing");
+  assert.ok(draws.some(d => d[0] === "glyph"));
+  assert.ok(!draws.some(d => d[0] === "image"), "typing elsewhere leaves the image intact");
+  write("\x1b_Ga=T,t=d,f=24,i=1,p=1,s=1,v=2,U=1,c=2,r=1,q=2;////////\x1b\\" +
+    "\x1b[2;20H\x1b[38;5;1;58;5;1m\u{10EEEE}\u{10EEEE}\x1b[0m");
+  assert.ok(draws.some(d => d[0] === "image" && d[1].length === 8));
+  assert.ok(!mirror.visibleText().includes("\u{10EEEE}"));
+  write("\x1b_Ga=d,d=I,i=7,q=2\x1b\\");
+  assert.ok(!draws.some(d => d[0] === "image" && d[1].length === 4));
+  assert.ok(draws.some(d => d[0] === "rect"));
   console.log("Canvas adapter verified against native Ghostty checkpoint and WASM dirty rows");
 } finally {
   mirror?.dispose();

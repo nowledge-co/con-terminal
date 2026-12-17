@@ -17,6 +17,7 @@
 #![allow(unexpected_cfgs)]
 
 pub mod openmono;
+mod viewport_images;
 
 /// Whether the build can publish a terminal and accept input from a phone.
 pub const fn mobile_host_supported() -> bool {

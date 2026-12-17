@@ -200,7 +200,12 @@ impl SurfaceOutput for NativeCaptureOutput {
             if !(1..=snapshot.bytes.len()).contains(&length) {
                 return Err(SurfaceReadError);
             }
-            snapshot.bytes.truncate(length);
+            snapshot
+                .bytes
+                .truncate(crate::viewport_images::viewport_end(
+                    &snapshot.bytes,
+                    length,
+                ));
             Kind::ViewportCheckpoint
         } else {
             return Err(SurfaceReadError);
