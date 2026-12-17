@@ -1197,6 +1197,10 @@ impl EditorView {
         cx.notify();
     }
 
+    pub(crate) fn close_prompt_pending(&self) -> bool {
+        self.close_prompt_pending
+    }
+
     /// The workspace handles a synchronously emptied pane itself. A deferred
     /// close uses EditorEmptied, just like the file tab's close button.
     pub fn close_active_tab(

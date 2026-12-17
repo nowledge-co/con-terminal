@@ -135,7 +135,10 @@ rendering a "No file open" placeholder.
 Closing a modified file from its tab, middle-click, pane control or `Cmd+W`
 prompts for Save, Don't Save or Cancel. The prompt includes the path to
 distinguish files with the same name. The prompt owns keyboard focus until
-dismissed. Closing a background file leaves the active file and its scroll
+dismissed. While the prompt is open, a terminal notification may bring
+that window forward but cannot switch its tab or pane. Check pending
+editor prompts as well as GPUI overlays because native sheets are
+tracked separately. Closing a background file leaves the active file and its scroll
 position unchanged. A failed save keeps the buffer open.
 
 ## Markdown Preview

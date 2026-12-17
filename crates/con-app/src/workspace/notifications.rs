@@ -31,6 +31,19 @@ fn locate<'a>(
     })
 }
 
+// GPUI tracks its own prompts on Window, but a native Save sheet lives
+// outside that stack. Check every editor in the destination window only.
+fn prompt_owns_focus<'a>(
+    trees: impl Iterator<Item = &'a PaneTree>,
+    window: &Window,
+    cx: &App,
+) -> bool {
+    window.has_active_prompt()
+        || trees
+            .flat_map(PaneTree::editor_views)
+            .any(|editor| editor.read(cx).close_prompt_pending())
+}
+
 impl ConWorkspace {
     #[cfg(target_os = "macos")]
     pub(crate) fn listen_for_notifications(cx: &mut App) {
@@ -77,7 +90,9 @@ impl ConWorkspace {
                     crate::quick_terminal::reveal_existing(cx);
                 }
                 window.activate_window();
-                if ws.is_modal_open(cx) {
+                if ws.is_modal_open(cx)
+                    || prompt_owns_focus(ws.tabs.iter().map(|tab| &tab.pane_tree), window, cx)
+                {
                     return;
                 }
                 if ws.active_tab == tab {
@@ -228,6 +243,35 @@ fn flash_windows_taskbar(window: &Window) {
 mod tests {
     use super::*;
     use ::core::prelude::v1::test;
+
+    #[gpui::test]
+    fn editor_save_prompt_blocks_notification_focus_only_until_cancel(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(gpui_component::init);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("notes.txt");
+        std::fs::write(&file, "original").unwrap();
+        let (editor, cx) = cx.add_window_view(|_, cx| EditorView::new_with_font_size(14.0, cx));
+        let tree = PaneTree::new_editor(editor.clone());
+        editor.update(cx, |editor, cx| editor.open_file(file, cx));
+        cx.run_until_parked();
+        editor.update_in(cx, |editor, window, cx| {
+            editor.insert_text("draft", cx);
+            editor.close_tab(0, window, cx);
+        });
+        cx.update(|window, cx| {
+            assert!(!window.has_active_prompt());
+            assert!(prompt_owns_focus([&tree].into_iter(), window, cx));
+            assert!(!prompt_owns_focus(std::iter::empty(), window, cx));
+        });
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            assert!(!prompt_owns_focus([&tree].into_iter(), window, cx));
+            assert!(editor.read(cx).tab_summaries()[0].1);
+        });
+    }
 
     #[test]
     fn accepts_only_terminal_notification_identifiers() {
