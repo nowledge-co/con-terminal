@@ -309,7 +309,17 @@ mod tests {
         );
         cx.update(|cx| {
             let terminal = |cx: &mut App| {
-                TerminalPane::new(cx.new(|cx| GhosttyView::new(app.clone(), None, None, 14.0, cx)))
+                TerminalPane::new(cx.new(|cx| {
+                    GhosttyView::new(
+                        app.clone(),
+                        None,
+                        None,
+                        #[cfg(target_os = "linux")]
+                        None,
+                        14.0,
+                        cx,
+                    )
+                }))
             };
             let target = terminal(cx);
             let mut owner = PaneTree::new(target.clone());
