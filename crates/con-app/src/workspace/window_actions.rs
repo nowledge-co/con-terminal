@@ -423,28 +423,6 @@ impl ConWorkspace {
             || self.program_resume_review.is_some()
     }
 
-    pub(super) fn new_window(
-        &mut self,
-        _: &crate::NewWindow,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let cwd = self
-            .has_active_tab()
-            .then(|| {
-                self.try_active_terminal()
-                    .and_then(|terminal| terminal.current_dir(cx))
-            })
-            .flatten();
-        let Some(config) = crate::load_config_for_new_window(cx) else {
-            return;
-        };
-        let session = crate::fresh_window_session_with_history_for_cwd(
-            cwd.as_deref().map(std::path::PathBuf::from),
-        );
-        crate::open_con_window(config, session, false, cx);
-    }
-
     pub(super) fn new_tab(&mut self, _: &NewTab, window: &mut Window, cx: &mut Context<Self>) {
         self.create_tab(false, window, cx);
     }

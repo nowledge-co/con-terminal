@@ -2141,6 +2141,16 @@ mod tests {
     }
 
     #[test]
+    fn fresh_window_leaves_directory_selection_to_the_shell_backend() {
+        let mut saved = super::Session::default();
+        saved.tabs[0].cwd = Some("/project".into());
+        saved.tabs[0].panes[0].cwd = Some("/project/subdir".into());
+        let fresh = super::fresh_window_session_from_persisted(saved, Default::default(), None);
+        assert_eq!(fresh.tabs[0].cwd, None);
+        assert_eq!(fresh.tabs[0].panes[0].cwd, None);
+    }
+
+    #[test]
     fn fresh_window_keeps_legacy_visibility_defaults() {
         let session = super::fresh_window_session_from_persisted(
             super::Session::default(),

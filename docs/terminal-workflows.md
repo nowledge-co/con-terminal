@@ -46,7 +46,9 @@ default.
 ## Tabs and windows
 
 Use a new tab when the work belongs to the same window. Use a new window when
-you want a separate space, usually for another project or display.
+you want a separate space, usually for another project or display. New windows
+use the normal starting directory. New tabs follow the focused terminal’s
+directory when available. Opening a specific folder still starts there.
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |
