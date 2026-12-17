@@ -4,7 +4,7 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
-## `v0.1.0-beta.232` - 2026-12-17
+## `v0.1.0-beta.233` - 2026-12-17
 
 ### Changed
 
@@ -12,6 +12,7 @@ con is still pre-release, so entries may group related beta work while the produ
 
 ### Fixed
 
+- **Editor tabs.** Close buttons stay clickable in narrow panes. When a file has unsaved changes, the prompt shows its full path and lets you save, discard, or cancel. Closing a background file keeps your place in the current one. Terminal notifications leave the save prompt in focus. _(PR [#640](https://github.com/nowledge-co/con-terminal/pull/640) by [@adaiguoguo](https://github.com/adaiguoguo))_
 - **Terminal notifications.** Click a notification to return to the terminal that sent it, even if it moved to another window or sits behind another terminal in a pane. Notifications from closed terminals are ignored. _(PR [#641](https://github.com/nowledge-co/con-terminal/pull/641) by [@wey-gu](https://github.com/wey-gu))_
 - **New windows.** New Window uses your normal starting directory. New Tab still follows the focused terminal’s directory. _(PR [#641](https://github.com/nowledge-co/con-terminal/pull/641) by [@wey-gu](https://github.com/wey-gu))_
 
