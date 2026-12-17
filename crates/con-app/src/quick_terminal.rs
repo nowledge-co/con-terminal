@@ -136,6 +136,15 @@ pub fn toggle(cx: &mut App) {
     toggle_inner(pid, cx);
 }
 
+pub(crate) fn reveal_existing(cx: &mut App) {
+    if QUICK_TERMINAL_STATE.with(|state| {
+        let state = state.borrow();
+        state.raw_ptr.is_some() && !state.visible
+    }) {
+        toggle(cx);
+    }
+}
+
 fn toggle_inner(pre_captured_pid: Option<i32>, cx: &mut App) {
     let window_ptr = QUICK_TERMINAL_STATE.with(|state| state.borrow().raw_ptr);
 

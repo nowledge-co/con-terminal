@@ -1716,9 +1716,8 @@ impl ConWorkspace {
                                     .tabs
                                     .get(_workspace.active_tab)
                                     .is_some_and(|tab| {
-                                        tab.pane_tree.all_terminals().iter().any(|candidate| {
-                                            candidate.entity_id() == terminal_entity_id
-                                        })
+                                        tab.pane_tree.focused_terminal_entity_id()
+                                            == Some(terminal_entity_id)
                                     });
                                 if still_active_terminal {
                                     _workspace.sync_active_terminal_focus_states(cx);

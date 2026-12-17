@@ -152,6 +152,8 @@ mod mobile;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
 pub(crate) use mobile::validate_mobile_access_settings;
 mod native_sessions;
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+mod notifications;
 mod pane_actions;
 mod program_resume;
 mod render;

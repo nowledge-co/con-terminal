@@ -63,7 +63,7 @@ function colorHex(color) {
 function styleThemeSample(sample, theme) {
   for (const [role, color] of Object.entries({
     paper: theme.background, ink: theme.foreground, prompt: theme.ansi[2],
-    branch: theme.ansi[6], change: theme.ansi[3],
+    branch: theme.ansi[6], change: theme.ansi[1], path: theme.ansi[4],
   })) sample.style.setProperty(`--sample-${role}`, colorHex(color));
 }
 function renderThemeSample(sample, theme) {
@@ -71,16 +71,27 @@ function renderThemeSample(sample, theme) {
   sample.classList.toggle("theme-sample-desktop", !theme);
   if (theme) {
     styleThemeSample(sample, theme);
-    const command = document.createElement("span");
-    const prompt = document.createElement("b");
-    prompt.textContent = "❯ ";
-    command.append(prompt, "git status");
-    const result = document.createElement("span");
-    result.className = "theme-sample-result";
-    const changed = document.createElement("b");
-    changed.textContent = " M";
-    result.append("main", changed);
-    sample.append(command, result);
+    const line = (className, text) => {
+      const span = document.createElement("span");
+      span.className = className;
+      span.textContent = text;
+      return span;
+    };
+    const location = line("sample-location", "~/con");
+    location.append(line("sample-branch", "main"));
+    const command = line("sample-command", "");
+    command.append(line("sample-prompt", "❯"), "git diff");
+    const diff = line("sample-diff", "app.rs");
+    diff.append(line("sample-prompt", "+12"), line("sample-removed", "−3"));
+    // Match the desktop picker’s normal and bright ANSI colors in index order.
+    const palette = document.createElement("span");
+    palette.className = "sample-palette";
+    for (const color of theme.ansi) {
+      const chip = document.createElement("span");
+      chip.style.backgroundColor = colorHex(color);
+      palette.append(chip);
+    }
+    sample.append(location, command, diff, palette);
   } else {
     const symbol = document.createElement("span");
     symbol.className = "icon setting-appearance";
@@ -101,6 +112,9 @@ function addThemeCard(value, title, theme) {
   const name = document.createElement("span");
   name.className = "theme-name";
   name.textContent = title;
+  const choice = document.createElement("span");
+  choice.className = "theme-choice";
+  name.append(choice);
   label.append(radio, sample, name);
   ui.appearance.append(label);
   themeCards.set(value, { radio, sample });
@@ -121,7 +135,7 @@ ui.appearance.addEventListener("change", ({ target }) => {
   try { localStorage.setItem("con.remote.appearance", appearance); } catch { /* Optional. */ }
 });
 deviceScheme.addEventListener("change", () => {
-  styleThemeSample(themeCards.get("system").sample, deviceTheme());
+  renderThemeSample(themeCards.get("system").sample, deviceTheme());
   updateAppearance();
 });
 syncThemePicker();

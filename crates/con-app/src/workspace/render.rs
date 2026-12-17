@@ -1648,7 +1648,7 @@ impl Render for ConWorkspace {
             )
             .on_action(cx.listener(Self::open_updates))
             .on_action(cx.listener(Self::toggle_command_palette))
-            .on_action(cx.listener(Self::new_window))
+            // NewWindow belongs to the app, independent of the focused pane.
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::next_tab))
             .on_action(cx.listener(Self::previous_tab))

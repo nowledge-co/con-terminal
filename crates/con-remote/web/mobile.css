@@ -1651,44 +1651,56 @@ body:is([data-phone-terminal], [data-docked-terminal]) {
 .theme-current > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #theme-picker[open] .setting-caret { rotate: 180deg; }
 #appearance {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
-  min-inline-size: 0; padding: 0 10px 10px; border: 0; margin: 0;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+  gap: 12px 10px; min-inline-size: 0; padding: 2px 12px 14px; border: 0; margin: 0;
 }
 .theme-card {
-  position: relative; min-width: 0; display: grid; gap: 5px; padding: 4px;
-  border-radius: 12px; cursor: pointer;
-  background: var(--fill);
+  position: relative; min-width: 0; display: grid; align-content: start;
+  gap: 6px; border-radius: 14px; cursor: pointer;
 }
-.theme-card:has(:checked) { background: var(--session-selected); box-shadow: var(--current-edge); }
-.theme-card:has(:focus-visible) { outline: 2px solid currentColor; outline-offset: 1px; }
+.theme-card:has(:focus-visible) { outline: 2px solid currentColor; outline-offset: 2px; }
 .theme-card input {
   position: absolute; inline-size: 1px; block-size: 1px;
   margin: 0; opacity: 0; pointer-events: none;
 }
 .theme-sample {
-  display: grid; align-content: center; gap: 3px; min-height: 54px;
-  padding: 7px 8px; border-radius: 8px; overflow: hidden;
+  display: grid; align-content: center; gap: 2px; min-height: 86px;
+  padding: 10px 12px; border-radius: 14px; overflow: hidden;
   color: var(--sample-ink); background: var(--sample-paper);
-  font: 11px/1.2 "OpenMono Nerd", ui-monospace, monospace; white-space: nowrap;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent), 0 1px 2px var(--contact);
+  font: 12px/17px "OpenMono Nerd", ui-monospace, monospace; white-space: nowrap;
 }
-.theme-sample b { color: var(--sample-prompt); font-weight: 650; }
-.theme-sample-result { display: flex; gap: 8px; color: var(--sample-branch); }
-.theme-sample-result b { color: var(--sample-change); }
+.sample-palette {
+  display: grid; grid-template-columns: repeat(16, 1fr); height: 3px;
+  margin-top: 6px; border-radius: 1.5px; overflow: hidden;
+}
+.theme-sample > span:not(.sample-palette) { display: flex; align-items: center; gap: 7px; }
+.sample-location { color: var(--sample-path); }
+.sample-branch { color: var(--sample-branch); }
+.sample-prompt { color: var(--sample-prompt); }
+.sample-removed { color: var(--sample-change); }
 .theme-sample-desktop { place-items: center; background: var(--action-surface); color: var(--muted); }
 .theme-sample-desktop .icon { width: 21px; height: 21px; }
 .theme-name {
-  display: flex; align-items: center; min-height: 24px;
-  padding: 0 25px 0 4px; font-size: 12px; font-weight: 560; overflow-wrap: anywhere;
+  display: flex; align-items: center; min-height: 20px; gap: 5px;
+  padding-inline: 3px; font-size: 13px; line-height: 17px; font-weight: 500;
+  letter-spacing: -.015em; overflow-wrap: anywhere;
 }
-.theme-card:has(:checked)::after {
-  content: ""; position: absolute; bottom: 9px; inset-inline-end: 9px;
-  width: 14px; height: 14px; color: var(--ink);
-  background: currentColor; mask: url("/assets/check.svg") center / contain no-repeat;
+.theme-choice {
+  display: grid; place-items: center; flex: none; margin-inline-start: auto;
+  width: 17px; height: 17px; border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 19%, transparent);
 }
-.theme-card:has(:checked) { color: var(--current-ink); }
-.theme-card:has(:checked) .theme-sample::after {
-  content: ""; position: absolute; bottom: 6px; inset-inline-end: 6px;
-  width: 20px; height: 20px; border-radius: 50%; background: var(--current-surface); box-shadow: var(--current-edge);
+.theme-card:has(:checked) .theme-name { font-weight: 620; }
+.theme-card:has(:checked) .theme-choice { background: var(--ink); }
+.theme-card:has(:checked) .theme-choice::before {
+  content: "";
+  width: 13px; height: 13px; background: var(--paper);
+  mask: url("/assets/check.svg") center / contain no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .theme-sample { transition: scale 140ms var(--settle); }
+  .theme-card:active .theme-sample { scale: .975; }
 }
 #appearance-status { margin: 0 12px 10px; color: var(--muted); font-size: 12px; }
 @media (forced-colors: active) {

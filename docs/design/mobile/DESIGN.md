@@ -78,7 +78,7 @@ Apply the top and side system insets once in the native frame. Dispatch inset ch
 
 ## Appearance and Compose
 
-Use the renderer’s terminal palette for each theme preview. Show the current choice in the collapsed Appearance row, and use terminal samples and a check to distinguish choices when expanded. The device preview follows the OS; the desktop option represents a live host palette.
+Use the renderer’s terminal palette for each theme preview. Compare identical prompt, command and diff lines in OpenMono Nerd. Align a thin strip of all 16 ANSI colors with the sample text, in the same order as desktop. Keep the selection mark beside the name, centered even when it wraps, so it never tints or obscures the sample. Show the current choice in the collapsed Appearance row, and use terminal samples and a check to distinguish choices when expanded. The device preview follows the OS; the desktop option represents a live host palette.
 
 Give an editable draft the full width of its surface from the first line. Keep the mode and attachment controls on one stable row with Insert and Return at the trailing edge. The field grows to a bounded height and then scrolls independently. Keep dictation and IME revisions local until Insert. Keep Return separate so reviewing a draft cannot submit the terminal prompt.
 
