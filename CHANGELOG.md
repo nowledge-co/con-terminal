@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.234` - 2026-12-17
+
+### Fixed
+
+- **Mobile terminal images.** Paired phones and tablets can now display Kitty graphics, including inline PNG previews in terminal apps. Update the paired desktop to enable image rendering. Large images may still be missing after reconnecting if they exceed the snapshot budget. _(PR [#642](https://github.com/nowledge-co/con-terminal/pull/642) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.233` - 2026-12-17
 
 ### Changed
