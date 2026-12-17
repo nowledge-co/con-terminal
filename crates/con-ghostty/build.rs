@@ -546,18 +546,37 @@ fn build_mobile_engine(
 ) {
     let prefix =
         PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR missing")).join("mobile-engine");
-    let wasm_args = [
-        "build".into(),
-        "-Demit-lib-vt=true".into(),
-        "-Dtarget=wasm32-freestanding".into(),
-        "-Doptimize=ReleaseSmall".into(),
-        "--prefix".into(),
-        prefix
-            .to_str()
-            .expect("non-UTF-8 mobile engine path")
-            .into(),
-    ];
-    let status = run_zig_command_status(zig_bin, ghostty_dir, zig_global_cache_dir, &wasm_args)
+    println!("cargo:rerun-if-changed=mobile");
+    fs::create_dir_all(&prefix).expect("create mobile engine directory");
+    for name in ["build.zig", "mobile.zig"] {
+        fs::copy(Path::new("mobile").join(name), prefix.join(name)).expect("stage mobile engine");
+    }
+    // Zig package paths must be relative. A caller-supplied checkout can
+    // be outside OUT_DIR, so use an isolated source copy in that case.
+    let source = if ghostty_dir.parent() == prefix.parent() {
+        format!("../{}", ghostty_dir.file_name().unwrap().to_str().unwrap())
+    } else {
+        let staged = prefix.join("ghostty");
+        if staged.exists() {
+            fs::remove_dir_all(&staged).expect("replace staged Ghostty source");
+        }
+        copy_dir_filtered(ghostty_dir, &staged).expect("stage external Ghostty source");
+        "ghostty".to_owned()
+    };
+    fs::write(
+        prefix.join("build.zig.zon"),
+        include_str!("mobile/build.zig.zon").replace("../ghostty-src", &source),
+    )
+    .expect("stage mobile engine manifest");
+    let mut cmd = Command::new(zig_bin);
+    configure_zig_command(&mut cmd, zig_global_cache_dir);
+    let status = cmd
+        .current_dir(&prefix)
+        .env("ZIG_LOCAL_PKG_DIR", zig_local_package_dir(ghostty_dir))
+        .arg("build")
+        .arg("--prefix")
+        .arg(&prefix)
+        .status()
         .expect("failed to run zig build for the mobile Ghostty engine");
     assert!(
         status.success(),

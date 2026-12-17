@@ -32,10 +32,15 @@ as that terminal's shell.
   local state. Snapshot version negotiation is independent of library ABI.
   A full checkpoint includes scrollback within the transport budget. If it
   would exceed the budget, the host sends the validated renderable prefix
-  through Ghostty's READY marker. This preserves the active grid, cursor and
+  through Ghostty's READY marker plus complete visible image records that fit. This preserves the active grid, cursor and
   unfinished parser state. In that case, the phone can scroll through new
-  output and older scrollback stays on the desktop. Large Kitty assets and
-  user attachments have their own limits and scheduling.
+  output and older scrollback stays on the desktop. The browser reuses Ghostty's Kitty
+  placements for direct images and Unicode placeholders. Images beyond
+  the 4 MiB checkpoint can be missing after reconnect. Live transfers use
+  a 10 MB per-screen image limit and a 2.5 megapixel visible texture budget.
+  The browser entry point targets wasm32-wasi for graphics support and
+  provides PNG decoding with the pinned Wuffs module. It requires zero
+  host imports and never reads desktop paths from terminal output.
 - The cover screen favors one surface. iPad or a wide inner display keeps
   the session list beside the selected terminal. Where the browser reports
   viewport segments, book posture places the list and terminal on opposite

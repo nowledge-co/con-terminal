@@ -427,7 +427,9 @@ impl SurfaceOutput for RemoteVtOutput {
             .journal
             .get_or_insert_with(|| Journal::new(512 * 1024));
         let checkpoint = if let Some(prefix) = prefix {
-            capture.bytes.truncate(prefix);
+            capture
+                .bytes
+                .truncate(crate::viewport_images::viewport_end(&capture.bytes, prefix));
             // Keep the allocation bounded by the payload once shared with clients.
             journal.viewport_checkpoint(capture.bytes)
         } else {

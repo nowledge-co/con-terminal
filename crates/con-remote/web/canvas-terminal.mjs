@@ -26,6 +26,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
   }
   const instance = await WebAssembly.instantiate(module);
   const api = instance.exports;
+  api.con_init_images?.();
   const decoder = new TextDecoder();
   let memoryView = new DataView(api.memory.buffer);
   const view = () => {
@@ -149,7 +150,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     // UTF-8 round trip for cells containing an actual grapheme cluster.
     if (kind === contentTags.CODEPOINT) {
       const scalar = (low >>> codepointShift) & codepointMask;
-      return scalar ? String.fromCodePoint(scalar) : "";
+      return scalar && scalar !== 0x10eeee ? String.fromCodePoint(scalar) : "";
     }
     if (kind !== contentTags.CODEPOINT_GRAPHEME) return "";
     view().setUint32(scratch + textLayout.fields.ptr.offset, text, true);
@@ -158,7 +159,108 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     if (rc === results.OUT_OF_SPACE) return "";
     check(rc);
     const len = view().getUint32(scratch + textLayout.fields.len.offset, true);
-    return decoder.decode(bytes(text, len));
+    const value = decoder.decode(bytes(text, len));
+    return value.codePointAt(0) === 0x10eeee ? "" : value;
+  }
+
+  // Ghostty resolves fixed, relative and Unicode placements. Cache only the
+  // visible pixel generations, never raw pointers into growable WASM memory.
+  const placements = api.con_init_images
+    ? receive(out => api.ghostty_render_state_image_iterator_new(0, out)) : 0;
+  const layers = types.GhosttyImageLayer.values;
+  let generation, sprites = new Map(), pictures = [];
+  function resetPictures() {
+    generation = undefined;
+    pictures = [];
+    sprites.clear();
+  }
+  function sprite(graphics, id, budget) {
+    const image = api.ghostty_kitty_graphics_image(graphics, id);
+    if (!image) return;
+    const fields = types.GhosttyKittyGraphicsImageData.values;
+    const get = field => {
+      check(api.ghostty_kitty_graphics_image_get(image, field, scratch));
+      return view().getUint32(scratch, true);
+    };
+    const w = get(fields.WIDTH), h = get(fields.HEIGHT);
+    const format = get(fields.FORMAT), formats = types.GhosttyKittyImageFormat.values;
+    const channels = format === formats.RGBA ? 4 : format === formats.RGB ? 3
+      : format === formats.GRAY_ALPHA ? 2 : format === formats.GRAY ? 1 : 0;
+    if (!channels || !w || !h || w > 8192 || h > 8192 || w * h > budget) return;
+    if (api.ghostty_kitty_graphics_image_get(image, fields.PIXELS, scratch) !== results.SUCCESS) return;
+    const { ptr, len } = types.GhosttyString.fields;
+    if (view().getUint32(scratch + len.offset, true) !== w * h * channels) return;
+    const src = bytes(view().getUint32(scratch + ptr.offset, true), w * h * channels);
+    const tile = canvas.ownerDocument.createElement("canvas");
+    tile.width = w;
+    tile.height = h;
+    const ctx = tile.getContext("2d");
+    if (!ctx) return;
+    const rgba = ctx.createImageData(w, h);
+    if (channels === 4) rgba.data.set(src);
+    else for (let i = 0, j = 0; i < src.length; i += channels, j += 4) {
+      rgba.data[j] = src[i];
+      rgba.data[j + 1] = channels === 3 ? src[i + 1] : src[i];
+      rgba.data[j + 2] = channels === 3 ? src[i + 2] : src[i];
+      rgba.data[j + 3] = channels === 2 ? src[i + 1] : 255;
+    }
+    ctx.putImageData(rgba, 0, 0);
+    return tile;
+  }
+
+  function updatePictures(cols, rows) {
+    if (!placements) return;
+    check(api.ghostty_render_state_get(state, render.IMAGE_PLACEMENTS_GENERATION, scratch));
+    const next = view().getBigUint64(scratch, true);
+    if (generation === next && !fullPaint) return;
+    generation = next;
+    if (pictures.length) fullPaint = true;
+    pictures = [];
+    view().setUint32(scratch, placements, true);
+    check(api.ghostty_render_state_get(state, render.IMAGE_ITERATOR, scratch));
+    if (!api.ghostty_render_state_image_iterator_next(placements)) {
+      sprites.clear();
+      return;
+    }
+    const read = field => {
+      check(api.ghostty_terminal_get(terminal, field, scratch));
+      return view().getUint32(scratch, true);
+    };
+    const graphics = read(terminalData.KITTY_GRAPHICS);
+    const cw = read(terminalData.WIDTH_PX) / cols, ch = read(terminalData.HEIGHT_PX) / rows;
+    if (!graphics || !cw || !ch) return;
+    const visible = new Map();
+    const f = types.GhosttyRenderStateImageData.values;
+    const get = field => {
+      check(api.ghostty_render_state_image_get(placements, field, scratch));
+      if (field === f.IMAGE_GENERATION) return view().getBigUint64(scratch, true);
+      return field === f.VIEWPORT_COL || field === f.VIEWPORT_ROW
+        ? view().getInt32(scratch, true) : view().getUint32(scratch, true);
+    };
+    let budget = 2_500_000, count = 0;
+    do {
+      if (++count > 4096) break;
+      const id = get(f.IMAGE_ID);
+      const key = id + ":" + get(f.IMAGE_GENERATION);
+      if (!visible.has(key)) {
+        const tile = sprites.get(key) ?? sprite(graphics, id, budget);
+        if (tile && tile.width * tile.height <= budget) {
+          budget -= tile.width * tile.height;
+          visible.set(key, tile);
+        } else visible.set(key, null);
+      }
+      const tile = visible.get(key);
+      if (!tile) continue;
+      pictures.push({
+        layer: get(f.LAYER), tile,
+        source: [get(f.SOURCE_X), get(f.SOURCE_Y), get(f.SOURCE_WIDTH), get(f.SOURCE_HEIGHT)],
+        x: get(f.VIEWPORT_COL) + get(f.CELL_OFFSET_X) / cw,
+        y: get(f.VIEWPORT_ROW) + get(f.CELL_OFFSET_Y) / ch,
+        w: get(f.PIXEL_WIDTH) / cw, h: get(f.PIXEL_HEIGHT) / ch,
+      });
+    } while (api.ghostty_render_state_image_iterator_next(placements));
+    sprites = visible;
+    if (pictures.length) fullPaint = true;
   }
 
   const stream = new SurfaceStream(
@@ -170,8 +272,31 @@ export async function openCanvasTerminal(module, canvas, metrics) {
           check(api.ghostty_snapshot_decoder_set(
             reader, types.GhosttySnapshotDecoderOption.values.MAX_CONTINUATION_BYTES, scratch,
           ));
+          if (placements) {
+            view().setBigUint64(scratch, 10_000_000n, true);
+            check(api.ghostty_snapshot_decoder_set(
+              reader, types.GhosttySnapshotDecoderOption.values.KITTY_IMAGE_STORAGE_LIMIT, scratch,
+            ));
+          }
           const decode = viewportOnly ? api.ghostty_snapshot_decoder_ready : api.ghostty_snapshot_decoder_decode;
-          return receive(out => decode(reader, out));
+          const restored = receive(out => decode(reader, out));
+          // A bounded viewport may end after READY or after complete image
+          // records. Let Ghostty validate and attach those pixels, never
+          // interpret a partial tail as terminal output.
+          if (viewportOnly && placements) {
+            try {
+              const offset = types.GhosttySnapshotDecoderData.values.SOURCE_OFFSET;
+              for (;;) {
+                check(api.ghostty_snapshot_decoder_get(reader, offset, scratch));
+                if (view().getUint32(scratch, true) >= len) break;
+                check(api.ghostty_snapshot_decoder_next(reader));
+              }
+            } catch (error) {
+              api.ghostty_terminal_free(restored);
+              throw error;
+            }
+          }
+          return restored;
         } finally {
           api.ghostty_snapshot_decoder_free(reader);
         }
@@ -185,6 +310,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       }
       if (state) api.ghostty_render_state_free(state);
       if (terminal) api.ghostty_terminal_free(terminal);
+      resetPictures();
       appliedTheme = undefined;
       terminal = next;
       state = fresh;
@@ -194,7 +320,10 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       paintedGrid = undefined;
     },
     payload => withBytes(payload, (ptr, len) => api.ghostty_terminal_vt_write(terminal, ptr, len)),
-    (...dimensions) => check(api.ghostty_terminal_resize(terminal, ...dimensions)),
+    (...dimensions) => {
+      check(api.ghostty_terminal_resize(terminal, ...dimensions));
+      generation = undefined;
+    },
   );
 
   let appliedTheme;
@@ -279,6 +408,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     cursorColumn = cursor?.x ?? null;
     paintedGrid = { columns: cols, rows };
     const cursorStyles = types.GhosttyCursorStyle.values;
+    updatePictures(cols, rows);
     const all = resized || fullPaint;
     view().setUint32(scratch, iterator, true);
     check(api.ghostty_render_state_get(state, render.ROW_ITERATOR, scratch));
@@ -304,6 +434,21 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       const rowHeight = rowEdge(row + 1) - y;
       fill(bg);
       context.fillRect(0, y, width, rowHeight);
+      // Clip each layer to the dirty row so alpha never accumulates on
+      // untouched rows, including when the viewport starts mid-image.
+      const drawLayer = layer => {
+        for (const pic of pictures) {
+          if (pic.layer !== layer || pic.y >= row + 1 || pic.y + pic.h <= row) continue;
+          context.save();
+          context.beginPath();
+          context.rect(0, y, width, rowHeight);
+          context.clip();
+          context.drawImage(pic.tile, ...pic.source, pic.x * cellWidth, pic.y * height / rows,
+            pic.w * cellWidth, pic.h * height / rows);
+          context.restore();
+        }
+      };
+      if (pictures.length) drawLayer(layers.BELOW_BACKGROUND);
       const { ptr, count } = rowCells();
       const glyphs = [];
       const color = (kind, fallback) => {
@@ -331,7 +476,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
         let ink = theme?.ansi[inkIndex] ?? color(cellKinds.FG_COLOR, fg);
         let paper = theme?.ansi[paperIndex] ?? color(cellKinds.BG_COLOR, bg);
         if (has("inverse")) [ink, paper] = [paper, ink];
-        if (paper !== bg) {
+        if (paper !== bg || (pictures.length && paperIndex >= 0)) {
           fill(paper);
           context.fillRect(x, y, cellWidth, rowHeight);
         }
@@ -343,6 +488,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       }
       // Draw glyphs after the backgrounds, so a wide character is never
       // overwritten by its trailing cell's background.
+      if (pictures.length) drawLayer(layers.BELOW_TEXT);
       const drawsCursor = cursor?.y === row && cursor.x < cols;
       if (drawsCursor && cursor.style === cursorStyles.BLOCK) {
         fill(cursorColor);
@@ -365,6 +511,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
           context.strokeRect(x + 0.5, y + 0.5, cellWidth - 1, rowHeight - 1);
         } else context.fillRect(x, y, 2, rowHeight);
       }
+      if (pictures.length) drawLayer(layers.ABOVE_TEXT);
       painted++;
     }
     check(api.ghostty_render_state_clean(state));
@@ -472,6 +619,8 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      resetPictures();
+      if (placements) api.ghostty_render_state_image_iterator_free(placements);
       if (state) api.ghostty_render_state_free(state);
       if (terminal) api.ghostty_terminal_free(terminal);
       api.ghostty_render_state_row_cells_free(cells);
