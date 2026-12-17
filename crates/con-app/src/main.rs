@@ -2906,6 +2906,10 @@ fn main() {
 
         // Initialize gpui-component subsystems (theme, input, dialog, etc.)
         gpui_component::init(cx);
+        // GPUI owns the notification delegate. Attach terminal routing only
+        // after component initialization, preserving its other responses.
+        #[cfg(target_os = "macos")]
+        ConWorkspace::listen_for_notifications(cx);
         reduced_motion::init(cx);
         input_bar::InputBar::init(cx);
 

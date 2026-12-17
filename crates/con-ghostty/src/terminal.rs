@@ -579,6 +579,7 @@ pub enum GhosttySurfaceEvent {
 /// Terminal state received via ghostty action callbacks.
 /// Each GhosttyTerminal has its own instance, stored as surface userdata.
 pub struct TerminalState {
+    notification_source: uuid::Uuid,
     pub title: Option<String>,
     pub pwd: Option<String>,
     pub needs_render: bool,
@@ -628,6 +629,7 @@ const MAX_COMMAND_HISTORY: usize = 20;
 impl Default for TerminalState {
     fn default() -> Self {
         Self {
+            notification_source: uuid::Uuid::new_v4(),
             title: None,
             pwd: None,
             needs_render: false,
@@ -1273,6 +1275,10 @@ pub struct GhosttyTerminal {
 }
 
 impl GhosttyTerminal {
+    pub fn notification_source(&self) -> uuid::Uuid {
+        self.state.lock().notification_source
+    }
+
     pub const SUPPORTS_FOREGROUND_PROCESS_GROUP_ID: bool = true;
     pub const SUPPORTS_TTY_NAME: bool = true;
 
@@ -2327,7 +2333,12 @@ unsafe fn handle_surface_action(
             }
             ffi::ghostty_action_tag_e::GHOSTTY_ACTION_DESKTOP_NOTIFICATION => {
                 let notification = action.action.desktop_notification;
-                con_ghostty_show_desktop_notification(notification.title, notification.body)
+                let source = state.lock().notification_source;
+                con_ghostty_show_desktop_notification(
+                    notification.title,
+                    notification.body,
+                    source.as_bytes().as_ptr(),
+                )
             }
             ffi::ghostty_action_tag_e::GHOSTTY_ACTION_NEW_SPLIT => {
                 let direction = match action.action.new_split {
@@ -2524,10 +2535,31 @@ unsafe fn handle_surface_action(
     }
 }
 
+static ACTIVATIONS: OnceLock<tokio::sync::mpsc::UnboundedSender<uuid::Uuid>> = OnceLock::new();
+
+// UNUserNotificationCenter can respond off the main thread. Copy the UUID
+// before returning and let GPUI resolve ownership on its own thread.
+unsafe extern "C" fn notification_activated(bytes: *const [u8; 16]) {
+    if let Some(sender) = ACTIVATIONS.get() {
+        let _ = sender.send(uuid::Uuid::from_bytes(unsafe { *bytes }));
+    }
+}
+
+/// Install once after GPUI initializes its system notification delegate.
+pub fn notification_activations() -> tokio::sync::mpsc::UnboundedReceiver<uuid::Uuid> {
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    if ACTIVATIONS.set(sender).is_ok() {
+        unsafe { con_ghostty_install_notification_handler(notification_activated) };
+    }
+    receiver
+}
+
 unsafe extern "C" {
+    fn con_ghostty_install_notification_handler(handler: unsafe extern "C" fn(*const [u8; 16]));
     fn con_ghostty_show_desktop_notification(
         title: *const std::os::raw::c_char,
         body: *const std::os::raw::c_char,
+        source: *const u8,
     ) -> bool;
 }
 
