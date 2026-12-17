@@ -32,8 +32,7 @@ source text and line numbers remain monospace. A neutral tab fill identifies
 the active file without a theme-dependent accent, and temporary titles stay
 italic. File and pane controls use component buttons that stop title-drag
 propagation and restore editor focus. The status row separates the truncatable
-path (full path on hover) from cursor/image details; an unsaved-close warning
-takes priority over those details at narrow widths.
+path (full path on hover) from cursor/image details.
 
 File tabs, ordinary terminal titles and pane-local surface tabs share one
 24-point header metric at the default UI size. Increase it with UI density and
@@ -132,6 +131,15 @@ click selects the word under the cursor.
 Closing follows the pane model: `Cmd+W` closes editor files one by one. When the
 last editor file in an editor pane closes, the pane is closed instead of
 rendering a "No file open" placeholder.
+
+Closing a modified file from its tab, middle-click, pane control or `Cmd+W`
+prompts for Save, Don't Save or Cancel. The prompt includes the path to
+distinguish files with the same name. The prompt owns keyboard focus until
+dismissed. While the prompt is open, a terminal notification may bring
+that window forward but cannot switch its tab or pane. Check pending
+editor prompts as well as GPUI overlays because native sheets are
+tracked separately. Closing a background file leaves the active file and its scroll
+position unchanged. A failed save keeps the buffer open.
 
 ## Markdown Preview
 

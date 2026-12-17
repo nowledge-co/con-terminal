@@ -14,9 +14,10 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Bounds, Context, CursorStyle, EventEmitter, ExternalPaths, FocusHandle, Focusable,
     FontWeight, Hsla, InteractiveElement, IntoElement, ListHorizontalSizingBehavior, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement, Pixels, Point, Render,
-    ScrollHandle, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, StyledImage,
-    StyledText, Task, UniformListScrollHandle, Window, div, img, px, uniform_list,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement, Pixels, Point,
+    PromptLevel, Render, ScrollHandle, ScrollStrategy, SharedString, StatefulInteractiveElement,
+    Styled, StyledImage, StyledText, Task, UniformListScrollHandle, Window, div, img, px,
+    uniform_list,
 };
 use gpui_component::{
     ActiveTheme, Theme,
@@ -535,7 +536,7 @@ pub struct EditorView {
     _lsp_event_pump: Task<()>,
     lsp_change_generations: HashMap<PathBuf, u64>,
     lsp_change_debounce_tasks: HashMap<PathBuf, Task<()>>,
-    dirty_close_blocked_tab: Option<usize>,
+    close_prompt_pending: bool,
     view_id: u64,
     preview_scroll_handle: ScrollHandle,
     file_tab_scroll_handle: ScrollHandle,
@@ -607,7 +608,7 @@ impl EditorView {
             _lsp_event_pump: lsp_event_pump,
             lsp_change_generations: HashMap::new(),
             lsp_change_debounce_tasks: HashMap::new(),
-            dirty_close_blocked_tab: None,
+            close_prompt_pending: false,
             view_id: NEXT_EDITOR_VIEW_ID.fetch_add(1, Ordering::Relaxed),
             preview_scroll_handle: ScrollHandle::new(),
             file_tab_scroll_handle: ScrollHandle::new(),
@@ -669,7 +670,6 @@ impl EditorView {
             }
             self.active_tab = index;
             self.file_tab_reveal_pending = true;
-            self.dirty_close_blocked_tab = None;
             self.scroll_handle = UniformListScrollHandle::new();
             self.reveal_source_position(position);
             cx.emit(ActiveFileChanged);
@@ -786,7 +786,6 @@ impl EditorView {
         );
         if apply.activated {
             self.file_tab_reveal_pending = true;
-            self.dirty_close_blocked_tab = None;
             self.scroll_handle = UniformListScrollHandle::new();
         }
         apply
@@ -809,7 +808,6 @@ impl EditorView {
         );
         if apply.activated {
             self.file_tab_reveal_pending = true;
-            self.dirty_close_blocked_tab = None;
             self.scroll_handle = UniformListScrollHandle::new();
         }
         apply
@@ -832,7 +830,6 @@ impl EditorView {
         );
         if apply.activated {
             self.file_tab_reveal_pending = true;
-            self.dirty_close_blocked_tab = None;
             self.scroll_handle = UniformListScrollHandle::new();
         }
         apply
@@ -860,7 +857,6 @@ impl EditorView {
         }
         if apply.activated {
             self.file_tab_reveal_pending = true;
-            self.dirty_close_blocked_tab = None;
             self.scroll_handle = UniformListScrollHandle::new();
             self.preview_scroll_handle = ScrollHandle::new();
             self.selection_anchor = None;
@@ -1029,7 +1025,6 @@ impl EditorView {
             }
             self.active_tab = index;
             self.file_tab_reveal_pending = true;
-            self.dirty_close_blocked_tab = None;
             self.scroll_handle = UniformListScrollHandle::new();
             self.preview_scroll_handle = ScrollHandle::new();
             if let Some(path) = self.active_path().map(Path::to_path_buf) {
@@ -1202,44 +1197,129 @@ impl EditorView {
         cx.notify();
     }
 
-    /// Close the active file tab. Returns true when the editor pane should be
-    /// closed because there are no file tabs left.
-    pub fn close_active_tab(&mut self) -> bool {
-        if self.tabs.is_empty() {
-            return true;
+    pub(crate) fn close_prompt_pending(&self) -> bool {
+        self.close_prompt_pending
+    }
+
+    /// The workspace handles a synchronously emptied pane itself. A deferred
+    /// close uses EditorEmptied, just like the file tab's close button.
+    pub fn close_active_tab(
+        &mut self,
+        restore_focus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let empty = self.tabs.is_empty() || self.request_close_tab(self.active_tab, window, cx);
+        // The prompt owns keyboard focus until it restores the prior target.
+        if restore_focus && !empty && !self.close_prompt_pending && !window.has_active_prompt() {
+            self.focus_handle.focus(window, cx);
         }
-        if self.tabs[self.active_tab].buffer.is_dirty() {
-            self.dirty_close_blocked_tab = Some(self.active_tab);
+        empty
+    }
+
+    pub fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.request_close_tab(index, window, cx) {
+            cx.emit(EditorEmptied);
+        }
+    }
+
+    fn request_close_tab(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(tab) = self.tabs.get(index) else {
+            return false;
+        };
+        if self.close_prompt_pending || window.has_active_prompt() {
             return false;
         }
-        self.dirty_close_blocked_tab = None;
+        if !tab.buffer.is_dirty() {
+            return self.remove_tab(index, cx);
+        }
+
+        let path = tab.path.clone();
+        let revision = tab.buffer.revision();
+        let generation = self.open_generation;
+        let name = path
+            .file_name()
+            .unwrap_or(path.as_os_str())
+            .to_string_lossy();
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            &format!("Save changes to “{name}” before closing?"),
+            Some(&path.to_string_lossy()),
+            &["Save", "Don't Save", "Cancel"],
+            cx,
+        );
+        self.close_prompt_pending = true;
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = answer.await.ok();
+            let result = this.update(cx, |editor, cx| -> std::io::Result<()> {
+                editor.close_prompt_pending = false;
+                // A late answer must never affect another tab or a newer edit.
+                if editor.open_generation != generation
+                    || !editor.tabs.get(index).is_some_and(|tab| {
+                        tab.path == path
+                            && tab.buffer.revision() == revision
+                            && tab.buffer.is_dirty()
+                    })
+                {
+                    return Ok(());
+                }
+                match answer {
+                    Some(0) => {
+                        if editor.save_tab(index)?.is_none() {
+                            return Ok(());
+                        }
+                    }
+                    Some(1) => {}
+                    _ => return Ok(()),
+                }
+                if editor.remove_tab(index, cx) {
+                    cx.emit(EditorEmptied);
+                }
+                Ok(())
+            });
+            if let Ok(Err(error)) = result {
+                let _ = cx.update(|window, cx| {
+                    drop(window.prompt(
+                        PromptLevel::Critical,
+                        "Could not save file",
+                        Some(&format!("{}\n{error}", path.display())),
+                        &["OK"],
+                        cx,
+                    ));
+                });
+            }
+        })
+        .detach();
+        false
+    }
+
+    fn remove_tab(&mut self, index: usize, cx: &mut Context<Self>) -> bool {
+        cx.notify();
         self.open_generation = self.open_generation.wrapping_add(1);
-        let closed_path = self.tabs[self.active_tab].path.clone();
-        self.tabs.remove(self.active_tab);
+        let closed_path = self.tabs.remove(index).path;
         self.forget_file(&closed_path);
+        // Removing a background tab only shifts the active file's index.
+        if index != self.active_tab {
+            if index < self.active_tab {
+                self.active_tab -= 1;
+            }
+            return false;
+        }
+        self.scroll_handle = UniformListScrollHandle::new();
+        self.preview_scroll_handle = ScrollHandle::new();
         if self.tabs.is_empty() {
             self.active_tab = 0;
-            self.scroll_handle = UniformListScrollHandle::new();
             return true;
         }
         self.active_tab = self.active_tab.min(self.tabs.len() - 1);
         self.file_tab_reveal_pending = true;
-        self.scroll_handle = UniformListScrollHandle::new();
+        cx.emit(ActiveFileChanged);
         false
-    }
-
-    pub fn close_tab(&mut self, index: usize, cx: &mut Context<Self>) {
-        if index >= self.tabs.len() {
-            return;
-        }
-        self.active_tab = index;
-        let emptied = self.close_active_tab();
-        if self.active_path().is_some() {
-            cx.emit(ActiveFileChanged);
-        } else if emptied {
-            cx.emit(EditorEmptied);
-        }
-        cx.notify();
     }
 
     #[cfg(test)]
@@ -1839,26 +1919,26 @@ impl EditorView {
     }
 
     pub fn save_active(&mut self) -> std::io::Result<Option<PathBuf>> {
-        let saved_path = {
-            let Some(tab) = self.active_tab_mut() else {
-                return Ok(None);
-            };
-            if tab.kind == EditorTabKind::Image {
-                // Image tabs are read-only and persist nothing.
-                return Ok(None);
-            }
-            if !tab.save_enabled {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    format!("cannot save {}; file failed to load", tab.path.display()),
-                ));
-            }
-            tab.buffer.save_to(&tab.path)?;
-            tab.temporary = false;
-            tab.path.clone()
+        self.save_tab(self.active_tab)
+    }
+
+    fn save_tab(&mut self, index: usize) -> std::io::Result<Option<PathBuf>> {
+        let Some(tab) = self.tabs.get_mut(index) else {
+            return Ok(None);
         };
-        self.dirty_close_blocked_tab = None;
-        Ok(Some(saved_path))
+        if tab.kind == EditorTabKind::Image {
+            // Image tabs are read-only and persist nothing.
+            return Ok(None);
+        }
+        if !tab.save_enabled {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("cannot save {}; file failed to load", tab.path.display()),
+            ));
+        }
+        tab.buffer.save_to(&tab.path)?;
+        tab.temporary = false;
+        Ok(Some(tab.path.clone()))
     }
 
     pub fn cut_selection(&mut self, cx: &mut Context<Self>) -> Option<String> {
@@ -2057,8 +2137,7 @@ impl Render for EditorView {
         };
         let status_path: SharedString = active.path.display().to_string().into();
         let path_tooltip = status_path.clone();
-        let dirty_close_blocked = self.dirty_close_blocked_tab == Some(active_index);
-        let mut status_bar = div()
+        let status_bar = div()
             .h((crate::ui_scale::ui_px(&theme, 14.0) + px(8.0)).max(px(22.0)))
             .not_italic()
             .font_weight(FontWeight::NORMAL)
@@ -2078,41 +2157,26 @@ impl Render for EditorView {
                     bar.bg(theme.muted.opacity(0.05))
                 }
             })
-            .when(!dirty_close_blocked, |bar| {
-                bar.child(
-                    div()
-                        .id(("editor-file-location", self.view_id))
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_size(crate::ui_scale::ui_px(&theme, 10.5))
-                        .text_color(theme.muted_foreground)
-                        .font_family(ui_font.clone())
-                        .tooltip(move |window, cx| {
-                            Tooltip::new(path_tooltip.clone()).build(window, cx)
-                        })
-                        .child(status_path),
-                )
-                .child(
-                    div()
-                        .flex_shrink_0()
-                        .text_size(crate::ui_scale::ui_px(&theme, 10.5))
-                        .text_color(theme.muted_foreground)
-                        .font_family(ui_font.clone())
-                        .child(status_detail),
-                )
-            });
-        if dirty_close_blocked {
-            status_bar = status_bar.child(
+            .child(
                 div()
+                    .id(("editor-file-location", self.view_id))
+                    .flex_1()
                     .min_w_0()
                     .truncate()
                     .text_size(crate::ui_scale::ui_px(&theme, 10.5))
-                    .text_color(theme.warning_foreground)
+                    .text_color(theme.muted_foreground)
                     .font_family(ui_font.clone())
-                    .child("Unsaved changes - save before closing"),
+                    .tooltip(move |window, cx| Tooltip::new(path_tooltip.clone()).build(window, cx))
+                    .child(status_path),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(crate::ui_scale::ui_px(&theme, 10.5))
+                    .text_color(theme.muted_foreground)
+                    .font_family(ui_font.clone())
+                    .child(status_detail),
             );
-        }
 
         let mono_font_list = mono_font.clone();
         let list_theme = theme.clone();
@@ -2545,8 +2609,10 @@ mod tests {
 
     #[gpui::test]
     fn temporary_tabs_replace_in_place_and_kept_tabs_survive(cx: &mut gpui::TestAppContext) {
-        let view = cx.new(|cx| EditorView::new_with_font_size(EDITOR_FONT_SIZE, cx));
-        view.update(cx, |view, cx| {
+        cx.update(gpui_component::init);
+        let (view, cx) =
+            cx.add_window_view(|_, cx| EditorView::new_with_font_size(EDITOR_FONT_SIZE, cx));
+        view.update_in(cx, |view, window, cx| {
             view.open_temporary_tab(EditorTab::new(
                 "first.txt".into(),
                 EditorBuffer::from_text("first"),
@@ -2575,7 +2641,7 @@ mod tests {
             assert_eq!(view.tabs[0].path, PathBuf::from("second.txt"));
             assert!(!view.is_temporary_tab(0));
             assert!(view.is_temporary_tab(2));
-            view.close_tab(2, cx);
+            view.close_tab(2, window, cx);
             view.open_temporary_tab(EditorTab::new(
                 "fourth.txt".into(),
                 EditorBuffer::from_text("fourth"),
@@ -2746,8 +2812,10 @@ mod tests {
 
     #[gpui::test]
     fn tab_summaries_follow_buffer_dirty_state_and_tab_lifecycle(cx: &mut gpui::TestAppContext) {
-        let view = cx.new(|cx| EditorView::new_with_font_size(EDITOR_FONT_SIZE, cx));
-        view.update(cx, |view, cx| {
+        cx.update(gpui_component::init);
+        let (view, cx) =
+            cx.add_window_view(|_, cx| EditorView::new_with_font_size(EDITOR_FONT_SIZE, cx));
+        view.update_in(cx, |view, window, cx| {
             view.tabs = vec![
                 EditorTab::new(
                     PathBuf::from("src/main.rs"),
@@ -2770,16 +2838,142 @@ mod tests {
                 vec![("main.rs".into(), false), ("notes.md".into(), true)]
             );
 
-            // Closing a dirty tab keeps its dot and exposes the existing save prompt.
-            view.close_tab(1, cx);
-            assert_eq!(view.tabs.len(), 2);
-            assert_eq!(view.dirty_close_blocked_tab, Some(1));
             view.tabs[1].buffer.undo();
             assert!(!view.tab_summaries()[1].1);
-            view.close_tab(1, cx);
+            view.close_tab(1, window, cx);
             assert_eq!(view.active_tab_index(), 0);
             assert_eq!(view.tab_summaries(), vec![("main.rs".into(), false)]);
         });
+    }
+
+    #[gpui::test]
+    fn dirty_close_keeps_keyboard_focus_in_the_fallback_prompt(cx: &mut gpui::TestAppContext) {
+        cx.update(gpui_component::init);
+        cx.update(|cx| cx.set_prompt_builder(gpui::fallback_prompt_renderer));
+        let (editor, cx) = cx.add_window_view(|window, cx| {
+            let mut view = EditorView::new_with_font_size(EDITOR_FONT_SIZE, cx);
+            view.open_file_from_content_with_activation("focus.txt".into(), String::new(), true);
+            view.insert_text("draft", cx);
+            view.focus_handle.focus(window, cx);
+            view
+        });
+        editor.update_in(cx, |view, window, cx| {
+            assert!(!view.close_active_tab(true, window, cx));
+            assert!(window.has_active_prompt());
+            assert!(!view.focus_handle.is_focused(window));
+        });
+        cx.refresh().unwrap();
+        cx.simulate_input("x");
+        editor.read_with(cx, |view, _| {
+            assert_eq!(view.tabs[0].buffer.text(), "draft")
+        });
+    }
+
+    #[gpui::test]
+    fn dirty_background_close_preserves_active_file_and_scroll(cx: &mut gpui::TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let background = dir.path().join("run.sh");
+        let active = dir.path().join("long.txt");
+        std::fs::write(&background, "original").unwrap();
+        cx.update(gpui_component::init);
+        let (editor, cx) = cx.add_window_view(|_, cx| {
+            let mut view = EditorView::new_with_font_size(EDITOR_FONT_SIZE, cx);
+            view.open_file_from_content_with_activation(
+                background.clone(),
+                "original".into(),
+                true,
+            );
+            view.insert_text("edited ", cx);
+            view.open_file_from_content_with_activation(active.clone(), "line\n".repeat(300), true);
+            view.reveal_source_position(Some((200, 1)));
+            view
+        });
+        cx.refresh().unwrap();
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        let offset = editor.read_with(cx, |view, _| view.scroll_handle.offset());
+        assert!(offset.y < px(0.0));
+        for answer in ["Cancel", "Save"] {
+            editor.update_in(cx, |view, window, cx| view.close_tab(0, window, cx));
+            assert_eq!(cx.pending_prompt().unwrap().1, background.to_string_lossy());
+            cx.simulate_prompt_answer(answer);
+            cx.run_until_parked();
+            editor.read_with(cx, |view, _| {
+                assert_eq!(view.active_path(), Some(active.as_path()));
+                assert_eq!(view.scroll_handle.offset(), offset);
+            });
+        }
+        editor.read_with(cx, |view, _| assert_eq!(view.tab_count(), 1));
+        assert_eq!(
+            std::fs::read_to_string(background).unwrap(),
+            "edited original"
+        );
+        assert!(!active.exists());
+    }
+
+    #[gpui::test]
+    fn dirty_close_saves_before_signalling_an_empty_editor(cx: &mut gpui::TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("run.sh");
+        std::fs::write(&path, "original").unwrap();
+        cx.update(gpui_component::init);
+        let (editor, cx) =
+            cx.add_window_view(|_, cx| EditorView::new_with_font_size(EDITOR_FONT_SIZE, cx));
+        let emptied = std::rc::Rc::new(std::cell::Cell::new(0));
+        cx.update(|_, cx| {
+            let count = emptied.clone();
+            cx.subscribe(&editor, move |_, _: &EditorEmptied, _| {
+                count.set(count.get() + 1)
+            })
+            .detach();
+        });
+        editor.update_in(cx, |view, window, cx| {
+            view.open_file_from_content_with_activation(path.clone(), "original".into(), true);
+            view.insert_text("edited ", cx);
+            assert!(!view.close_active_tab(true, window, cx));
+            assert!(!view.close_active_tab(true, window, cx));
+        });
+        assert_eq!(emptied.get(), 0);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "original");
+        cx.simulate_prompt_answer("Save");
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "edited original");
+        assert_eq!(emptied.get(), 1);
+        editor.read_with(cx, |view, _| assert_eq!(view.tab_count(), 0));
+    }
+
+    #[gpui::test]
+    fn dirty_close_keeps_new_edits_and_failed_saves(cx: &mut gpui::TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("missing/run.sh");
+        cx.update(gpui_component::init);
+        let (editor, cx) =
+            cx.add_window_view(|_, cx| EditorView::new_with_font_size(EDITOR_FONT_SIZE, cx));
+        editor.update_in(cx, |view, window, cx| {
+            view.open_file_from_content_with_activation(path.clone(), String::new(), true);
+            view.insert_text("first", cx);
+            view.close_tab(0, window, cx);
+            view.insert_text(" second", cx);
+        });
+        cx.simulate_prompt_answer("Don't Save");
+        cx.run_until_parked();
+        editor.update_in(cx, |view, window, cx| {
+            assert_eq!(view.tab_count(), 1);
+            view.close_tab(0, window, cx);
+        });
+        cx.simulate_prompt_answer("Save");
+        cx.run_until_parked();
+        assert!(cx.pending_prompt().unwrap().1.contains("run.sh"));
+        cx.simulate_prompt_answer("OK");
+        editor.read_with(cx, |view, _| {
+            assert_eq!(view.tabs[0].buffer.text(), "first second");
+            assert!(view.tabs[0].buffer.is_dirty());
+        });
+        editor.update_in(cx, |view, window, cx| view.close_tab(0, window, cx));
+        cx.simulate_prompt_answer("Don't Save");
+        cx.run_until_parked();
+        editor.read_with(cx, |view, _| assert_eq!(view.tab_count(), 0));
+        assert!(!path.exists());
     }
 
     #[gpui::test]
