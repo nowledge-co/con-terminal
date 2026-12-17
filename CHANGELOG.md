@@ -4,6 +4,17 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.232` - 2026-12-17
+
+### Changed
+
+- **Mobile themes.** Compare terminal text and all 16 ANSI colors side by side in Settings → Appearance. Update your paired desktop to get the new previews. _(PR [#641](https://github.com/nowledge-co/con-terminal/pull/641) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Terminal notifications.** Click a notification to return to the terminal that sent it, even if it moved to another window or sits behind another terminal in a pane. Notifications from closed terminals are ignored. _(PR [#641](https://github.com/nowledge-co/con-terminal/pull/641) by [@wey-gu](https://github.com/wey-gu))_
+- **New windows.** New Window uses your normal starting directory. New Tab still follows the focused terminal’s directory. _(PR [#641](https://github.com/nowledge-co/con-terminal/pull/641) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.231` - 2026-12-14
 
 ### Fixed
