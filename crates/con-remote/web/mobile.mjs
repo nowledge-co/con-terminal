@@ -180,7 +180,7 @@ function loadDesktopThemes() {
 const settingsKey = "con.remote.terminal-keys";
 const keyboardVisibility = ui["keyboard-visibility"];
 try {
-  if (localStorage.getItem(settingsKey) === "always") keyboardVisibility.value = "always";
+  if (localStorage.getItem(settingsKey) === "typing") keyboardVisibility.value = "typing";
 } catch { /* The setting still applies for this visit. */ }
 keyboardVisibility.addEventListener("change", () => {
   if (ui.composer.hasAttribute("data-input-open")) setTerminalKeys(keyboardVisibility.value === "always");
@@ -697,17 +697,23 @@ function updateKeyboardToggle(open) {
 }
 
 function toggleDraft(open) {
-  if (open) terminalInput.clearControl();
   ui["editable-draft"].hidden = !open;
-  ui["terminal-return"].hidden = open || !ui.composer.hasAttribute("data-input-open");
+  syncTerminalKeys();
   ui["write-draft"].setAttribute("aria-expanded", String(open));
-  const label = open ? "Live terminal keys" : "Compose";
-  ui["write-draft"].firstElementChild.textContent = label;
+  updateDraftButton();
+}
+function updateDraftButton() {
+  const open = !ui["editable-draft"].hidden;
+  const saved = !open && Boolean(draftEditor.value);
+  const label = open ? "Back to direct typing" : saved ? "Resume draft" : "Compose or dictate";
+  ui["write-draft"].toggleAttribute("data-saved", saved);
+  ui["write-draft"].title = label;
   ui["write-draft"].setAttribute("aria-label", label);
 }
 const draftEditor = ui["draft-editor"];
 let draftComposing = false;
 function updateDraftComposer() {
+  updateDraftButton();
   const hasDraft = Boolean(draftEditor.value);
   const ready = session?.controlled && session.live && !draftComposing;
   ui["insert-draft"].hidden = !hasDraft;
@@ -729,8 +735,7 @@ draftEditor.addEventListener("blur", () => {
 
 ui["write-draft"].addEventListener("click", () => {
   const open = ui["editable-draft"].hidden;
-  toggleDraft(open);
-  (open ? ui["draft-editor"] : ui.input).focus({ preventScroll: true });
+  openTerminalInput({ compose: open });
 });
 document.getElementById("recover-draft").addEventListener("click", () => {
   if (!session?.controlled) return;
@@ -1081,12 +1086,15 @@ function jumpToLive(current) {
 }
 
 let suppressTapUntil = 0;
+// WebKit can deliver a synthesized MouseEvent without pointerType.
+let touchPointer = false;
+screen.addEventListener("pointerdown", event => { touchPointer = event.pointerType === "touch"; });
 screen.addEventListener("click", event => {
   const current = session;
   if (!current?.live || event.button !== 0 || !event.detail ||
       (performance.now() < suppressTapUntil && event.sourceCapabilities?.firesTouchEvents !== false)) return;
   if (current.canControl && current.followTail &&
-      current.renderer?.isInputPoint(event.clientX, event.clientY)) {
+      current.renderer?.isInputPoint(event.clientX, event.clientY, touchPointer)) {
     openTerminalInput();
     return;
   }
@@ -1881,6 +1889,13 @@ function openTerminalInput({ compose, keys } = {}) {
 }
 function setTerminalKeys(visible) {
   ui.composer.toggleAttribute("data-show-terminal-keys", visible);
+  syncTerminalKeys();
+}
+function syncTerminalKeys() {
+  const direct = ui.composer.hasAttribute("data-input-open") && ui["editable-draft"].hidden;
+  const visible = direct && ui.composer.hasAttribute("data-show-terminal-keys");
+  if (!visible) terminalInput.clearControl();
+  ui["terminal-return"].hidden = !direct || visible;
   ui["show-terminal-keys"].setAttribute("aria-pressed", String(visible));
 }
 
@@ -1889,7 +1904,7 @@ ui["compose-text"].addEventListener("click", () => {
   openTerminalInput({ compose: true });
 });
 ui["show-terminal-keys"].addEventListener("click", () => {
-  const show = !ui.composer.hasAttribute("data-show-terminal-keys");
+  const show = ui["show-terminal-keys"].getAttribute("aria-pressed") !== "true";
   viewOptions.open = false;
   openTerminalInput({ compose: false, keys: show });
 });
@@ -1911,7 +1926,8 @@ ui.input.addEventListener("compositionstart", () => {
   ui.input.toggleAttribute("data-composing", true);
 });
 ui.input.addEventListener("compositionend", () => ui.input.removeAttribute("data-composing"));
-ui.composer.addEventListener("pointerdown", event => {
+// Keep textarea focus without suppressing WebKit’s synthesized touch clicks.
+ui.composer.addEventListener("mousedown", event => {
   if (event.target.closest("[data-key], [data-modifier], #write-draft, #choose-image, #insert-draft")) event.preventDefault();
 });
 ui.composer.addEventListener("click", event => {

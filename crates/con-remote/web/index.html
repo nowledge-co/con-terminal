@@ -63,7 +63,7 @@
             <button id="terminal-return" class="icon-button" type="button" aria-label="Send Return to terminal" title="Send Return to terminal" hidden>
               <!-- Phosphor ArrowElbowDownLeft Bold, v2.1.1. -->
               <svg class="return-mark" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
-                <path d="M204,32V176a12,12,0,0,1-12,12H77l27.52,27.51a12,12,0,0,1-17,17l-48-48a12,12,0,0,1,0-17l48-48a12,12,0,1,1,17,17L77,164H180V32a12,12,0,0,1,24,0Z"/>
+                <path id="return-glyph" d="M204,32V176a12,12,0,0,1-12,12H77l27.52,27.51a12,12,0,0,1-17,17l-48-48a12,12,0,0,1,0-17l48-48a12,12,0,1,1,17,17L77,164H180V32a12,12,0,0,1,24,0Z"/>
               </svg>
             </button>
             <button id="toggle-keyboard" class="icon-button" type="button" aria-label="Open keyboard" title="Open keyboard" aria-controls="composer" aria-expanded="false" hidden>
@@ -130,10 +130,12 @@
                 <button class="key direction-key" data-key="ArrowLeft" aria-label="Left"><span class="icon" aria-hidden="true"></span></button>
                 <button class="key direction-key" data-key="ArrowRight" aria-label="Right"><span class="icon" aria-hidden="true"></span></button>
               </div>
-              <button class="key enter" data-key="Enter">Return</button>
+              <button class="key enter" data-key="Enter" aria-label="Send Return to terminal">
+                <svg class="return-mark" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><use href="#return-glyph"/></svg>
+              </button>
             </div>
             <div class="compose-row">
-              <button id="write-draft" class="quiet-button" type="button" aria-expanded="false" aria-controls="editable-draft"><span class="draft-mode-label">Draft</span><span class="icon terminal-icon" aria-hidden="true"></span></button>
+              <button id="write-draft" class="quiet-button" type="button" aria-expanded="false" aria-controls="editable-draft"><span class="icon compose-menu-icon" aria-hidden="true"></span></button>
               <textarea id="input" aria-label="Terminal input" enterkeyhint="enter" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Type in terminal"></textarea>
               <button id="choose-image" class="icon-button" type="button" aria-label="Attach image" hidden>
                 <span class="icon image-icon" aria-hidden="true"></span>
@@ -235,12 +237,12 @@
         <span class="setting-symbol"><span class="icon keyboard-icon" aria-hidden="true"></span></span>
         <div class="setting-copy">
           <label class="setting-name" for="keyboard-visibility">Terminal keys</label>
-          <p id="terminal-keys-detail">Esc, Ctrl and arrows</p>
+          <p id="terminal-keys-detail">Ctrl, Esc, Tab, arrows and Return</p>
         </div>
         <span class="setting-picker">
           <select id="keyboard-visibility" aria-describedby="terminal-keys-detail">
-            <option value="typing">On demand</option>
             <option value="always">While typing</option>
+            <option value="typing">On demand</option>
           </select>
           <span class="icon setting-caret" aria-hidden="true"></span>
         </span>

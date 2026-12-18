@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.236` - 2026-12-18
+
+### Changed
+
+- **Mobile terminal input.** Tap near the cursor or in the empty space after it to start typing. Ctrl, Esc, Tab, arrows and Return now appear above the keyboard by default. Tap the pencil to compose or dictate, then switch back without losing your draft. Update the paired desktop to get these changes. _(PR [#644](https://github.com/nowledge-co/con-terminal/pull/644) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.235` - 2026-12-18
 
 ### Fixed
