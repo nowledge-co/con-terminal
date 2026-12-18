@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.235` - 2026-12-18
+
+### Fixed
+
+- **Agent tabs.** Antigravity and other agents keep their icons while working, waiting for input, paused or reporting an error. A compact indicator shows the current status. _(PR [#643](https://github.com/nowledge-co/con-terminal/pull/643) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.234` - 2026-12-17
 
 ### Fixed
