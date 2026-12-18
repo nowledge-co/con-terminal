@@ -90,19 +90,23 @@ phones with two side-by-side segments, the same icon shows or hides the sidebar.
 The split-pane icon opens previews. The selected pane
 fills the available width by default. Terminal options let you switch back to
 actual size. The desktop can take control back through terminal
-input. For longer text or dictation, open **Terminal options → Compose or dictate**,
-then tap **Insert** to paste it once. The keyboard’s Return key sends Return
-in direct typing and adds a newline in **Compose or dictate**. While typing, tap **↵** in the toolbar to send Return without dismissing the
-keyboard. **Compose or dictate** and **Terminal keys** also offer a Return button. Tap
-**Ctrl** on the strip before the next key to send a Control combination. On
-narrow screens, scroll the strip to reach more keys. **Sessions → Mobile
-settings** can show terminal keys whenever the keyboard opens.
+input.
+
+While typing, the row above the keyboard has **Ctrl**, **Esc**, **Tab**,
+arrows and **↵**. Tap **Ctrl** once before the next key, or tap it again to
+cancel. On narrow screens, swipe the keys sideways. To hide the row by default,
+choose **Settings → Terminal keys → On demand**. Return then moves to the toolbar.
+
+Tap the pencil for **Compose or dictate**. Edits stay on your device until
+you tap **Insert**. Return in the editor adds a newline. Tap the keyboard
+inside the editor to resume direct typing. A dot on the pencil marks an
+unfinished draft. You can also open Compose from **Terminal options**.
 
 If you dictate often, select **Settings → Keyboard input → Compose**. Tapping
 the terminal input line or keyboard button then opens the editable composer.
 Start your keyboard’s dictation there. Review or edit the whole draft, then tap **Insert** once the text is ready. To submit the inserted text, tap **↵** separately.
 
-Paste or choose an image to preview it. **Insert path** uploads the image and
+Paste an image or choose one in Compose to preview it. **Insert path** uploads the image and
 pastes its quoted path into the active terminal. Press Return yourself when the
 command or prompt is ready.
 

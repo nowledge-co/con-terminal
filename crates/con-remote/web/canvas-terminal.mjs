@@ -89,6 +89,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
   let cursorRow = null;
   let cursorColumn = null;
   let paintedGrid;
+  let promptEnd = 0;
   const iterator = receive(out => api.ghostty_render_state_row_iterator_new(0, out));
   const cells = receive(out => api.ghostty_render_state_row_cells_new(0, out));
   const scratchSize = Math.max(
@@ -490,6 +491,12 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       // overwritten by its trailing cell's background.
       if (pictures.length) drawLayer(layers.BELOW_TEXT);
       const drawsCursor = cursor?.y === row && cursor.x < cols;
+      if (drawsCursor) {
+        // Allow a touch anywhere in the empty run after the caret, stopping
+        // before other TUI controls. Reuse shaped positions from this paint.
+        const next = glyphs.find(([x]) => x > cursor.x * cellWidth);
+        promptEnd = next ? Math.round(next[0] / cellWidth) : cols;
+      }
       if (drawsCursor && cursor.style === cursorStyles.BLOCK) {
         fill(cursorColor);
         context.fillRect(cursor.x * cellWidth, y, cellWidth, rowHeight);
@@ -608,13 +615,17 @@ export async function openCanvasTerminal(module, canvas, metrics) {
         y: top + cursorRow / paintedGrid.rows * height,
       };
     },
-    isInputPoint(clientX, clientY) {
+    isInputPoint(clientX, clientY, touch = false) {
       if (!paintedGrid || cursorRow === null) return false;
       const { left, top, width, height } = canvas.getBoundingClientRect();
       if (!width || !height || clientX < left || clientX >= left + width) return false;
       const row = Math.floor((clientY - top) / height * paintedGrid.rows);
       const column = Math.floor((clientX - left) / width * paintedGrid.columns);
-      return row === cursorRow && (!hitGrid || Math.abs(column - cursorColumn) <= 1);
+      if (row !== cursorRow) return false;
+      if (!hitGrid || Math.abs(column - cursorColumn) <= 1) return true;
+      if (!touch) return false;
+      const distance = Math.abs(clientX - left - (cursorColumn + 0.5) * width / paintedGrid.columns);
+      return distance <= 22 || (column > cursorColumn && column < promptEnd);
     },
     dispose() {
       if (disposed) return;

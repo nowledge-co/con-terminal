@@ -301,6 +301,7 @@ body:has(.text-selection:not([hidden])) :is(
 ) { display: none; }
 .control-bar { flex: none; padding: 6px 0 0; }
 .primary-button { background: var(--accent); color: var(--on-accent); font-weight: 610; padding: 0 16px; }
+.composer button { touch-action: manipulation; }
 .composer { display: flex; flex-direction: column; gap: 5px; }
 .key-row { display: flex; width: max-content; max-width: 100%; gap: 2px; padding: 2px 1px; border-radius: var(--console-radius); background: var(--fill); }
 .key-scroll {
@@ -322,7 +323,8 @@ body:has(.text-selection:not([hidden])) :is(
 input, textarea { width: 100%; border-radius: 11px; border: 0; background: var(--fill); padding: 11px 12px; }
 textarea { resize: none; }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
-#write-draft .icon { display: none; }
+#write-draft .icon { width: 18px; height: 18px; }
+#write-draft[aria-expanded="true"] .icon { --symbol: url("/assets/keyboard.svg"); }
 .composer textarea { height: 46px; font-size: 16px; line-height: 23px; caret-color: var(--accent); }
 .notice { flex: none; padding: 5px 8px 0; font-size: 13px; color: var(--muted); }
 .notice textarea { display: block; margin-top: 6px; font-family: ui-monospace, monospace; }
@@ -632,8 +634,6 @@ body[data-phone-terminal] .compose-row textarea:not([data-composing]) {
   padding: 0;
   opacity: 0;
 }
-body[data-phone-terminal] .composer:has([data-composing]) .compose-row,
-body[data-phone-terminal] .composer:has([data-composing]) .key-row,
 #editable-draft, .composer > .image-preview { grid-column: 1 / -1; }
 .composer:has(#editable-draft:not([hidden])) :is(.key-row, #input) { display: none; }
 /* Keep the field's width stable as text wraps and actions become available. */
@@ -999,8 +999,6 @@ body[data-phone-terminal] {
   .terminal-actions:has(:is(#draft-editor, #input[data-composing]):focus-visible) {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, var(--paper)), var(--floating-edge);
   }
-  .composer:has(#input[data-composing]) .key-row { display: none; }
-  .composer:has(#input[data-composing]) .compose-row { grid-column: 1 / -1; }
 }
 
 @media (max-width: 349px) {
@@ -1325,9 +1323,6 @@ body[data-phone-terminal] .terminal .composer:has(#editable-draft:not([hidden]))
 body[data-phone-terminal] .terminal .composer:has(#editable-draft:not([hidden])) :is(#write-draft, #choose-image):is(:hover, :active) {
   background: var(--fill);
 }
-body[data-phone-terminal] .composer[data-input-open] .key { border-radius: 10px; background: var(--tool-glass); box-shadow: var(--current-edge); }
-body[data-phone-terminal] .composer[data-input-open] .key[aria-pressed="true"],
-body[data-phone-terminal] .terminal .composer[data-input-open] .key.enter { background: var(--current-surface); color: var(--current-ink); }
 body[data-phone-terminal] .composer[data-input-open] { column-gap: 4px; }
 #drafts { padding: 8px 12px; border-radius: 14px; color: var(--ink); background: var(--paper); }
 #drafts summary { padding-block: 5px; font-weight: 550; }
@@ -1519,11 +1514,6 @@ body:is([data-phone-terminal], [data-docked-terminal]) {
   .composer:has(#editable-draft:not([hidden])) #write-draft {
     width: 44px; padding: 0; display: grid; place-items: center; color: var(--muted);
   }
-  #write-draft[aria-expanded="true"] .draft-mode-label { display: none; }
-  #write-draft[aria-expanded="true"] .icon {
-    display: block; width: 17px; height: 17px;
-    --symbol: url("/assets/keyboard.svg");
-  }
   .draft-actions #draft-return { border: 0; border-radius: 10px; }
   .draft-actions #insert-draft:not([hidden]) {
     background: var(--tool-key); color: var(--current-ink); box-shadow: var(--tool-relief);
@@ -1552,6 +1542,41 @@ body:is([data-phone-terminal], [data-docked-terminal]) {
 )) .control-bar {
   margin: 0;
   padding: 0;
+}
+/* Direct input shares one accessory across the docked and full-width layouts.
+   The middle scrolls on compact displays. Return and Compose stay anchored. */
+body .terminal .terminal-actions:has(.composer[data-show-terminal-keys] #editable-draft[hidden]) {
+  align-self: center;
+  width: min(540px, calc(100% - 2 * max(6px, env(safe-area-inset-left), env(safe-area-inset-right))));
+  margin-top: 5px;
+  padding: 2px;
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: var(--tool-relief);
+  .control-bar { padding: 0; margin: 0; }
+}
+.terminal .composer[data-show-terminal-keys]:has(#editable-draft[hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 0;
+  .compose-row { display: contents; }
+  #choose-image { display: none; }
+  .key-row { width: 100%; min-width: 0; padding: 0; gap: 0; background: transparent; }
+  .key-scroll { scrollbar-width: none; scroll-snap-type: x proximity; }
+  .key, #write-draft {
+    display: grid; place-items: center; min-width: 36px; margin: 0; padding: 0;
+    color: var(--ink); background: transparent; box-shadow: none; border-radius: 14px;
+    font-size: 13px; font-weight: 550;
+  }
+  .key-scroll .key { flex: 1 0 36px; scroll-snap-align: start; }
+  .key.enter { width: 44px; }
+  #write-draft { position: relative; background: var(--fill); }
+  #write-draft[data-saved]::after {
+    content: ""; position: absolute; top: 7px; right: 7px;
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+  }
+  :is(.key, #write-draft):active { background: var(--selected); }
+  .key[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 }
 .composer:not([data-show-terminal-keys]) .key-row { display: none; }
 .composer:not([data-show-terminal-keys]):has(#editable-draft[hidden]) .compose-row {

@@ -177,10 +177,16 @@ try {
   // The phone anchors its short viewport to the painted cursor. A hidden
   // native cursor must not act as a scroll target.
   const last = viewportPath ? 8n : 6n;
-  assert.equal(await receive(encodeRecord(OUTPUT, last + 1n, Buffer.from("\x1b[?25h\x1b[30;1H")),
+  assert.equal(await receive(encodeRecord(OUTPUT, last + 1n, Buffer.from("\x1b[?25h\x1b[?1000h\x1b[30;1H\x1b[2K\x1b[30;60H[Help]\x1b[30;1H")),
     String(last)), "disconnected");
   mirror.paint();
   assert.equal(mirror.cursorRow, 29);
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 360 });
+  assert.ok(mirror.mouseTracking);
+  assert.equal(mirror.isInputPoint(160, 295), false, "retain precise mouse routing");
+  assert.ok(mirror.isInputPoint(160, 295, true), "touch in an empty prompt");
+  assert.equal(mirror.isInputPoint(240, 295, true), false, "same-row TUI action");
+  assert.equal(mirror.isInputPoint(160, 285, true), false, "adjacent row");
   assert.equal(await receive(encodeRecord(OUTPUT, last + 2n, Buffer.from("\x1b[?25l")),
     String(last + 1n)), "disconnected");
   mirror.paint();
