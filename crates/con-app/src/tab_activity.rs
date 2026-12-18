@@ -295,7 +295,14 @@ impl TabActivity {
             .flex_shrink_0()
             .w(if compact { slot_size } else { group_width })
             .h(if compact { slot_size } else { group_height });
-        if !active
+        // Agent status can remain blocked or busy for the entire session.
+        // Both raw and normalized icons reach this shared presentation path.
+        let branded = icons.iter().any(|icon| {
+            icon.starts_with("agents/")
+                || *icon == crate::assets::tab_identity_asset("agents/antigravity.svg")
+        });
+        if branded
+            || !active
             || (compact
                 && matches!(
                     visual,
@@ -322,6 +329,42 @@ impl TabActivity {
                 }
                 ActivityVisual::None => unreachable!(),
             };
+            if branded && (visual.glyph().is_some() || !compact) {
+                let marker = match visual {
+                    ActivityVisual::NeedsInput => div()
+                        .debug_selector(|| "tab-status-glyph".into())
+                        .rounded_full()
+                        .size(px(6.0))
+                        .bg(activity_color)
+                        .into_any_element(),
+                    ActivityVisual::Error | ActivityVisual::Paused => svg()
+                        .debug_selector(|| "tab-status-glyph".into())
+                        .path(visual.glyph().unwrap())
+                        .size(px(9.0))
+                        .text_color(activity_color)
+                        .into_any_element(),
+                    _ => self
+                        .register(activity_color, visual)
+                        .size(px(8.0))
+                        .into_any_element(),
+                };
+                let inset = if compact { px(1.0) } else { px(-2.0) };
+                return slot
+                    .child(
+                        div()
+                            .absolute()
+                            .right(inset)
+                            .bottom(inset)
+                            .size(px(10.0))
+                            .rounded_full()
+                            .bg(theme.background)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(marker),
+                    )
+                    .into_any_element();
+            }
             if let Some(glyph) = visual.glyph() {
                 return slot
                     .child(
@@ -705,6 +748,56 @@ mod tests {
             Some("Unread activity")
         );
         assert_eq!(notification_label(None, true, true), None);
+    }
+
+    #[gpui::test]
+    fn agent_identity_survives_program_status(cx: &mut gpui::TestAppContext) {
+        struct Fixture(bool, Activity);
+        impl Render for Fixture {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let icon = crate::assets::agent_cli_icon(Some("antigravity")).unwrap();
+                let icon = if self.0 {
+                    icon
+                } else {
+                    crate::assets::tab_identity_asset(icon)
+                };
+                TabActivity::default().icon_group(
+                    &[icon],
+                    px(16.0),
+                    cx.theme().foreground,
+                    Some(status(self.1, None)),
+                    cx.theme(),
+                    self.0,
+                )
+            }
+        }
+        cx.update(gpui_component::init);
+        let (view, cx) = cx.add_window_view(|_, _| Fixture(false, Activity::Idle));
+        for compact in [false, true] {
+            for activity in [
+                Activity::Idle,
+                Activity::NeedsInput,
+                Activity::Busy,
+                Activity::Error,
+                Activity::Paused,
+            ] {
+                view.update(cx, |view, cx| {
+                    *view = Fixture(compact, activity);
+                    cx.notify();
+                });
+                assert_eq!(
+                    cx.debug_bounds("tab-status-brand").unwrap().size.width,
+                    px(16.0)
+                );
+                assert_eq!(
+                    cx.debug_bounds("tab-status-glyph").is_some(),
+                    matches!(
+                        activity,
+                        Activity::NeedsInput | Activity::Error | Activity::Paused
+                    )
+                );
+            }
+        }
     }
 
     #[gpui::test]
