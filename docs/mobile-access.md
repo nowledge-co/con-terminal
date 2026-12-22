@@ -102,6 +102,10 @@ you tap **Insert**. Return in the editor adds a newline. Tap the keyboard
 inside the editor to resume direct typing. A dot on the pencil marks an
 unfinished draft. You can also open Compose from **Terminal options**.
 
+If con retains unsent text, a dot appears on **Terminal options**. Open
+**Saved input** to review it. **Edit in Compose** adds it to your local
+draft without sending it to the terminal.
+
 If you dictate often, select **Settings → Keyboard input → Compose**. Tapping
 the terminal input line or keyboard button then opens the editable composer.
 Start your keyboard’s dictation there. Review or edit the whole draft, then tap **Insert** once the text is ready. To submit the inserted text, tap **↵** separately.

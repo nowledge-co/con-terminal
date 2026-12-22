@@ -73,6 +73,7 @@
               <summary aria-label="Terminal options"><span class="icon more-icon" aria-hidden="true"></span></summary>
               <div id="view-options-list">
                 <button id="compose-text" class="quiet-button" type="button" hidden><span class="icon compose-menu-icon" aria-hidden="true"></span>Compose or dictate</button>
+                <button id="drafts" class="quiet-button" type="button" aria-haspopup="dialog" aria-controls="saved-sheet" hidden><span class="icon saved-icon" aria-hidden="true"></span>Saved input</button>
                 <button id="show-terminal-keys" class="quiet-button" type="button" aria-pressed="false" hidden><span class="icon keyboard-icon" aria-hidden="true"></span>Terminal keys</button>
                 <button id="select-text" class="quiet-button" type="button" aria-controls="text-selection" aria-expanded="false" hidden><span class="icon selection-icon" aria-hidden="true"></span>Select text</button>
                 <button id="fit" class="quiet-button" type="button" aria-pressed="false" hidden><span class="icon fit-icon" aria-hidden="true"></span>Fit terminal width</button>
@@ -136,7 +137,7 @@
             </div>
             <div class="compose-row">
               <button id="write-draft" class="quiet-button" type="button" aria-expanded="false" aria-controls="editable-draft"><span class="icon compose-menu-icon" aria-hidden="true"></span></button>
-              <textarea id="input" aria-label="Terminal input" enterkeyhint="enter" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Type in terminal"></textarea>
+              <textarea id="input" wrap="off" aria-label="Terminal input" enterkeyhint="enter" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
               <button id="choose-image" class="icon-button" type="button" aria-label="Attach image" hidden>
                 <span class="icon image-icon" aria-hidden="true"></span>
               </button>
@@ -166,14 +167,17 @@
           <span id="input-notice" role="status"></span>
           <button id="retry-input" class="quiet-button" type="button" hidden>Retry input</button>
         </div>
-        <details id="drafts" class="notice" hidden>
-          <summary>Saved input</summary>
-          <textarea id="draft-text" aria-label="Saved input" rows="2" readonly></textarea>
-          <button id="recover-draft" class="quiet-button" type="button" hidden>Edit in composer</button>
-        </details>
       </div>
     </section>
   </main>
+  <dialog id="saved-sheet" class="settings-sheet" aria-labelledby="saved-title">
+    <header class="settings-heading">
+      <h2 id="saved-title" tabindex="-1" autofocus>Saved input</h2>
+      <form method="dialog"><button class="icon-button settings-dismiss" aria-label="Close"><span class="icon remove-icon" aria-hidden="true"></span></button></form>
+    </header>
+    <textarea id="draft-text" aria-label="Saved input" rows="3" readonly></textarea>
+    <button id="recover-draft" class="quiet-button" type="button" hidden><span class="icon compose-menu-icon" aria-hidden="true"></span>Edit in Compose</button>
+  </dialog>
   <dialog id="create-sheet" class="settings-sheet" aria-labelledby="create-title">
     <header class="settings-heading">
       <div><h2 id="create-title" tabindex="-1" autofocus>New terminal</h2><p id="create-context"></p></div>

@@ -407,7 +407,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       : null;
     cursorRow = cursor?.y ?? null;
     cursorColumn = cursor?.x ?? null;
-    paintedGrid = { columns: cols, rows };
+    paintedGrid = { columns: cols, rows, ink: cssColor(fg) };
     const cursorStyles = types.GhosttyCursorStyle.values;
     updatePictures(cols, rows);
     const all = resized || fullPaint;
@@ -611,6 +611,8 @@ export async function openCanvasTerminal(module, canvas, metrics) {
       if (!paintedGrid || cursorRow === null) return null;
       const { left, top, width, height } = canvas.getBoundingClientRect();
       return {
+        ink: paintedGrid.ink,
+        rowHeight: height / paintedGrid.rows,
         x: left + cursorColumn / paintedGrid.columns * width,
         y: top + cursorRow / paintedGrid.rows * height,
       };
