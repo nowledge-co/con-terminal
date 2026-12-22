@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.237` - 2026-12-22
+
+### Fixed
+
+- **Mobile terminal input.** Text being composed with an IME now follows the terminal colors and stays within the viewport. The Compose button has more breathing room. A dot on Terminal options indicates saved input you can review without taking up another row above the keyboard. Update the paired desktop to get these changes. _(PR [#645](https://github.com/nowledge-co/con-terminal/pull/645) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.236` - 2026-12-18
 
 ### Changed

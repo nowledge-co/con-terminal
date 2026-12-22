@@ -326,8 +326,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 #write-draft .icon { width: 18px; height: 18px; }
 #write-draft[aria-expanded="true"] .icon { --symbol: url("/assets/keyboard.svg"); }
 .composer textarea { height: 46px; font-size: 16px; line-height: 23px; caret-color: var(--accent); }
-.notice { flex: none; padding: 5px 8px 0; font-size: 13px; color: var(--muted); }
-.notice textarea { display: block; margin-top: 6px; font-family: ui-monospace, monospace; }
 /* Keep the status and its optional action together at any viewport width. */
 .input-feedback {
   display: flex; flex: none; flex-wrap: wrap; align-items: center;
@@ -996,7 +994,7 @@ body[data-phone-terminal] {
   .composer :is(#draft-editor, #input[data-composing]):focus-visible {
     outline: none; background: transparent; box-shadow: none;
   }
-  .terminal-actions:has(:is(#draft-editor, #input[data-composing]):focus-visible) {
+  .terminal-actions:has(#draft-editor:focus-visible) {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, var(--paper)), var(--floating-edge);
   }
 }
@@ -1309,7 +1307,6 @@ body .workspace .terminal .text-selection #selection-copy:not(:disabled) {
   padding-inline: 14px; border-radius: 15px; color: var(--current-ink);
   background: var(--tool-key); box-shadow: var(--tool-relief);
 }
-#recover-draft { color: var(--accent); }
 body[data-phone-terminal] .terminal-actions:has(.composer[data-input-open]) { padding: 4px; border-radius: 20px; }
 body[data-phone-terminal] .terminal .composer[data-input-open] #write-draft,
 body[data-phone-terminal] .terminal .composer[data-input-open] #choose-image {
@@ -1324,9 +1321,6 @@ body[data-phone-terminal] .terminal .composer:has(#editable-draft:not([hidden]))
   background: var(--fill);
 }
 body[data-phone-terminal] .composer[data-input-open] { column-gap: 4px; }
-#drafts { padding: 8px 12px; border-radius: 14px; color: var(--ink); background: var(--paper); }
-#drafts summary { padding-block: 5px; font-weight: 550; }
-#draft-text { width: 100%; margin: 4px 0; background: var(--base); border: 0; border-radius: 8px; }
 body[data-phone-terminal] .workspace-tab.single-surface {
   border-radius: 18px; padding: 5px;
   background: var(--paper); box-shadow: var(--card-edge);
@@ -1527,7 +1521,7 @@ body:is([data-phone-terminal], [data-docked-terminal]) {
 /* Direct typing needs a focus target for the OS keyboard and IME. Only an
    explicit editor, special-key strip, or image attachment uses layout space. */
 .terminal-actions:has(.composer[data-input-open]):not(:has(
-  #editable-draft:not([hidden]), [data-show-terminal-keys], #image-preview:not([hidden]), #drafts:not([hidden]),
+  #editable-draft:not([hidden]), [data-show-terminal-keys], #image-preview:not([hidden]),
   #input-feedback:not([hidden])
 )) {
   flex: none;
@@ -1549,8 +1543,8 @@ body .terminal .terminal-actions:has(.composer[data-show-terminal-keys] #editabl
   align-self: center;
   width: min(540px, calc(100% - 2 * max(6px, env(safe-area-inset-left), env(safe-area-inset-right))));
   margin-top: 5px;
-  padding: 2px;
-  border-radius: 18px;
+  padding: 4px;
+  border-radius: 19px;
   background: var(--paper);
   box-shadow: var(--tool-relief);
   .control-bar { padding: 0; margin: 0; }
@@ -1570,12 +1564,17 @@ body .terminal .terminal-actions:has(.composer[data-show-terminal-keys] #editabl
   }
   .key-scroll .key { flex: 1 0 36px; scroll-snap-align: start; }
   .key.enter { width: 44px; }
-  #write-draft { position: relative; background: var(--fill); }
+  #write-draft { position: relative; isolation: isolate; }
+  #write-draft::before {
+    content: ""; position: absolute; inset: 2px; border-radius: 13px;
+    z-index: -1; background: var(--fill);
+  }
+  #write-draft:active::before { background: var(--selected); }
   #write-draft[data-saved]::after {
     content: ""; position: absolute; top: 7px; right: 7px;
     width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
   }
-  :is(.key, #write-draft):active { background: var(--selected); }
+  .key:active { background: var(--selected); }
   .key[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 }
 .composer:not([data-show-terminal-keys]) .key-row { display: none; }
@@ -1597,13 +1596,20 @@ body .terminal .terminal-actions:has(.composer[data-show-terminal-keys] #editabl
   pointer-events: none;
 }
 .composer:has(#editable-draft[hidden]) #input[data-composing] {
-  width: min(14ch, calc(100vw - var(--terminal-input-x, 12px) - 12px));
-  min-width: 2ch;
-  height: 1.5em;
-  padding-inline: 3px;
+  width: var(--preedit-width);
+  height: var(--preedit-height);
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  overflow: hidden;
+  white-space: pre;
+  font: 400 16px/var(--preedit-height) "OpenMono Nerd", ui-monospace, monospace;
   opacity: 1;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--live-terminal-background, var(--paper));
+  color: var(--preedit-ink);
+  caret-color: currentColor;
 }
 
 
@@ -1920,7 +1926,7 @@ body:is([data-tablet-focus], [data-docked-terminal]) .terminal-viewport {
      Direct typing leaves the invisible IME target out of the layout. */
   body[data-phone-terminal]:not([data-tablet-focus]) .terminal:has(
     .text-selection:not([hidden]), #editable-draft:not([hidden]), [data-show-terminal-keys],
-    #image-preview:not([hidden]), #drafts:not([hidden]), #input-feedback:not([hidden])
+    #image-preview:not([hidden]), #input-feedback:not([hidden])
   ) {
     padding-bottom: var(--safe-bottom);
     .terminal-viewport > .screen { padding-bottom: 8px; }
@@ -2007,4 +2013,24 @@ body[data-phone-terminal]:not([data-tablet-focus]) :is(#mobile-settings, #create
 @media (prefers-reduced-motion: no-preference) {
   .workspace[data-returning] .terminal-view { animation: terminal-return 140ms ease-out; }
   @keyframes terminal-return { from { opacity: .78; } to { opacity: 1; } }
+}
+
+/* Recovery belongs to the surface, not to every keyboard session. */
+.saved-icon { --symbol: url("/assets/list.svg"); }
+#view-options:has(#drafts:not([hidden])) > summary::after {
+  content: ""; position: absolute; right: 7px; top: 7px;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+#saved-sheet { padding: 14px 16px 16px; border-radius: 24px; }
+#saved-sheet .settings-heading { margin: 0 0 10px 4px; }
+#draft-text {
+  display: block; padding: 12px; border-radius: 14px; background: var(--paper);
+  font: 400 16px/1.45 "OpenMono Nerd", ui-monospace, monospace;
+  max-height: 28dvh; overflow-wrap: anywhere;
+}
+#recover-draft {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  margin-top: 12px; width: 100%; background: var(--tool-key);
+  box-shadow: var(--tool-relief); border-radius: 14px; color: var(--ink);
 }

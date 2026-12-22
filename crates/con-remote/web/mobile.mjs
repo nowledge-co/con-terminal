@@ -14,7 +14,7 @@ const ui = Object.fromEntries([
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "screen-message-text", "startup-title", "startup-detail", "startup-progress", "terminal-canvas", "control-bar", "composer",
   "appearance", "editable-draft", "draft-editor", "write-draft", "insert-draft", "draft-return",
-  "input", "toggle-keyboard", "terminal-return", "keyboard-control", "input-feedback", "input-notice", "retry-input", "drafts", "draft-text", "pair-form",
+  "input", "toggle-keyboard", "terminal-return", "keyboard-control", "input-feedback", "input-notice", "retry-input", "drafts", "saved-sheet", "draft-text", "pair-form",
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
   "pair-confirmation", "pair-number", "pair-cancel", "pair-entry", "pair-host", "pair-spoken", "pair-sessions", "pair-another",
   "choose-image", "image-file",
@@ -204,7 +204,7 @@ function openSettings() {
 ui["open-settings"].addEventListener("click", openSettings);
 // Require both ends of the gesture on the backdrop. Scrolling a sheet or
 // dragging out of a preview must leave the dialog open.
-for (const sheet of [settingsSheet, ui["pane-switcher"], ui["create-sheet"]]) {
+for (const sheet of [settingsSheet, ui["saved-sheet"], ui["pane-switcher"], ui["create-sheet"]]) {
   let pressedOutside = false;
   const outside = event => {
     if (event.target !== sheet) return false;
@@ -678,6 +678,8 @@ function setDrafts(id, pending) {
   if (session?.id === id) {
     ui["draft-text"].value = retainedDrafts.get(id) ?? "";
     ui.drafts.hidden = !ui["draft-text"].value;
+    ui["view-options"].firstElementChild.setAttribute("aria-label",
+      ui.drafts.hidden ? "Terminal options" : "Terminal options, saved input available");
     if (pending?.uncertain?.length) notice("Some input may have reached the terminal.");
     else if (pending?.ambiguous) notice("The last input may have reached the terminal.");
   }
@@ -737,10 +739,17 @@ ui["write-draft"].addEventListener("click", () => {
   const open = ui["editable-draft"].hidden;
   openTerminalInput({ compose: open });
 });
+ui.drafts.addEventListener("click", () => {
+  viewOptions.open = false;
+  closeTerminalInput();
+  viewOptions.firstElementChild.focus({ preventScroll: true });
+  ui["saved-sheet"].showModal();
+});
 document.getElementById("recover-draft").addEventListener("click", () => {
   if (!session?.controlled) return;
   const saved = retainedDrafts.get(session.id);
-  if (!saved) return;
+  if (!saved || !session.live || !session.canControl) return;
+  ui["saved-sheet"].close();
   ui["draft-editor"].value += saved;
   updateDraftComposer();
   retainedDrafts.delete(session.id);
@@ -1325,7 +1334,10 @@ function clearSession() {
   updateAppearance();
   ui.input.value = "";
   ui.fit.hidden = true;
+  ui["saved-sheet"].close();
+  ui["draft-text"].value = "";
   ui.drafts.hidden = true;
+  ui["view-options"].firstElementChild.setAttribute("aria-label", "Terminal options");
   ui["retry-input"].hidden = true;
   notice("");
   setControl(false, false);
@@ -1734,7 +1746,7 @@ ui.tree.addEventListener("click", event => {
   chooseSurface(id);
 });
 document.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || ui["create-sheet"].open || ui["mobile-settings"].open || ui["pane-switcher"].open) return;
+  if (event.key !== "Escape" || ui["saved-sheet"].open || ui["create-sheet"].open || ui["mobile-settings"].open || ui["pane-switcher"].open) return;
   if (ui.workspace.hasAttribute("data-navigating")) navigate(false, true);
   else closeSelection(true);
 });
@@ -1861,10 +1873,22 @@ async function claimControl(current, { forScroll = false } = {}) {
 
 function positionInput(current) {
   const point = current.renderer?.inputAnchor();
-  if (!point) return;
   const bounds = screen.getBoundingClientRect();
-  ui.input.style.setProperty("--terminal-input-x", `${Math.max(bounds.left, Math.min(point.x, bounds.right - 24))}px`);
-  ui.input.style.setProperty("--terminal-input-y", `${Math.max(bounds.top, Math.min(point.y, bounds.bottom - 24))}px`);
+  // Cover the block cursor with an opaque, square-edged preedit run.
+  // Keep the native textarea and selection intact, including on WebKit.
+  const height = Math.max(22, Math.ceil(point?.rowHeight ?? 0) + 1);
+  // Only measure the short marked run. A long composition scrolls inside
+  // the native field rather than wrapping onto the next terminal line.
+  const width = Math.min(Math.max(28, ui.input.value.slice(0, 32)
+    .replace(/[^\x00-\x7f]/g, "xx").length * 10 + 8), 280, Math.max(1, bounds.width));
+  const x = Math.max(bounds.left, Math.min(point?.x ?? bounds.left + 8, bounds.right - width));
+  const y = Math.max(bounds.top, Math.min(point ? point.y + (point.rowHeight - height) / 2 : bounds.bottom - height - 8, bounds.bottom - height));
+  const style = ui.input.style;
+  style.setProperty("--terminal-input-x", `${Math.floor(x)}px`);
+  style.setProperty("--terminal-input-y", `${Math.floor(y)}px`);
+  style.setProperty("--preedit-width", `${width}px`);
+  style.setProperty("--preedit-height", `${height}px`);
+  style.setProperty("--preedit-ink", point?.ink ?? "var(--ink)");
 }
 
 function openTerminalInput({ compose, keys } = {}) {
@@ -1924,6 +1948,9 @@ ui["terminal-return"].addEventListener("click", () => {
 ui.input.addEventListener("compositionstart", () => {
   if (session) positionInput(session);
   ui.input.toggleAttribute("data-composing", true);
+});
+ui.input.addEventListener("input", () => {
+  if (session && ui.input.hasAttribute("data-composing")) positionInput(session);
 });
 ui.input.addEventListener("compositionend", () => ui.input.removeAttribute("data-composing"));
 // Keep textarea focus without suppressing WebKit’s synthesized touch clicks.
