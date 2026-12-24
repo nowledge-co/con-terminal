@@ -9,6 +9,17 @@ agent, opening a split, or focusing a worker.
 
 Spread two fingers over a terminal to enlarge its text. Pinch to reduce it. Each terminal keeps its own text size. Two-finger scrolling still scrolls the terminal, including inside full-screen terminal applications.
 
+## Keep terminal notifications visible on macOS
+
+Open **Settings → General → Notifications** in con. If prompted by the card,
+choose **Allow Notifications**. Select **System Settings**, enable **Desktop**
+and choose **Persistent**. If macOS opens the notifications list, select the
+copy of con you use. Return to con to see the updated style.
+
+Persistent alerts stay until dismissed. Click an alert to return to the
+terminal that sent it. Choose **Temporary** to have macOS hide alerts
+automatically. macOS controls the timeout.
+
 ## The workspace model
 
 con uses a few names consistently:
