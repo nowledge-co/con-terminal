@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.238` - 2026-12-24
+
+### Added
+
+- **macOS notifications.** Open Settings → General → Notifications to see your current alert style. Choose System Settings, then Persistent to keep terminal alerts visible until you dismiss them. If you haven’t set up notifications yet, you can request permission here. _(PR [#646](https://github.com/nowledge-co/con-terminal/pull/646) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.237` - 2026-12-22
 
 ### Fixed
