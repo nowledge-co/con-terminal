@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.239` - 2026-12-24
+
+### Fixed
+
+- **macOS Codex recovery.** When you reopen several panes, con gives the focused pane a head start and staggers Codex launches across windows. If workspace discovery times out during startup, con retries the same conversation once when safe. If the network stays unavailable, choose Resume Agent Session from the terminal menu after reconnecting. _(PR [#647](https://github.com/nowledge-co/con-terminal/pull/647) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.238` - 2026-12-24
 
 ### Added

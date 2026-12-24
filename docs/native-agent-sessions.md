@@ -109,12 +109,26 @@ con-cli --json surfaces list --tab 1
 con-cli --json surfaces resume-agent --tab 1 --surface-id EXACT_SURFACE_ID
 ```
 
-On restart, con resumes each valid linked surface once, including inactive tabs
+On restart, con queues each valid linked surface once, including inactive tabs
 and stacked surfaces. It waits for a proven local shell prompt and launches the
 native CLI visibly in the recorded directory and native store. It selects the
 exact saved conversation, never `--last`, and prevents concurrent automatic
 resume of the same native identity. It sends no prompt and replays no tool call.
 The agent retains its normal permission and trust flow.
+
+On macOS, the focused Codex surface gets a head start. Across windows, con
+normally allows two Codex sessions to start at a time. A slot is released
+when Codex holds the saved thread’s writer lock, exits, or reaches 22 seconds.
+An unavailable cache disables this scheduling limit. After 26 seconds waiting
+for a slot, the helper stops and offers manual recovery.
+
+If Codex exits during startup with only its known workspace routing timeout,
+con waits two seconds and tries the same UUID once more in that terminal.
+This requires a foreground terminal with no readable input and no observed
+writer for the saved conversation. Authentication failures, unsent drafts,
+lock errors and unknown diagnostics are left for you to review. If the
+connection stays down, reconnect and choose **Resume Agent Session** from
+the terminal menu. You don’t need to restart con.
 
 On macOS, native session reports reach the terminal that launched the agent,
 including terminals in a second con window and terminals moved between windows.
