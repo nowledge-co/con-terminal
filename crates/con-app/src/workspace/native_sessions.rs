@@ -322,8 +322,20 @@ impl ConWorkspace {
         terminal.notify_native_agent(cx);
         let handle = self.workspace_handle.clone();
         let window_handle = self.window_handle;
+        // Give the visible Codex pane first access to the shared startup
+        // slots. Still verify shell readiness and identity after this delay.
+        let background = automatic
+            && reference.agent == "codex"
+            && self
+                .tabs
+                .get(self.active_tab)
+                .and_then(|tab| tab.pane_tree.focused_terminal_entity_id())
+                != Some(terminal.entity_id());
         let started = std::time::Instant::now();
         cx.spawn(async move |_, cx| {
+            if background {
+                cx.background_executor().timer(Duration::from_millis(450)).await;
+            }
             loop {
                 let result = window_handle.update(cx, |_, window, cx| {
                     handle.update(cx, |workspace, cx| {

@@ -477,6 +477,14 @@ fn main() -> Result<()> {
     let socket_path = cli.socket.clone().unwrap_or_else(control_socket_path);
 
     match cli.command {
+        Command::NativeSession {
+            command: command @ native_session::NativeSessionCommand::Resume { .. },
+        } => {
+            if let Err(error) = native_session::run(command, &socket_path, cli.json) {
+                eprintln!("con: {error:#}");
+                std::process::exit(1);
+            }
+        }
         Command::NativeSession { command } => native_session::run(command, &socket_path, cli.json)?,
         Command::Identify => {
             let result = send_command(&socket_path, ControlCommand::SystemIdentify)?;

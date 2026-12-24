@@ -11,6 +11,8 @@ use std::{
     process::{Command, Stdio},
 };
 
+#[cfg(target_os = "macos")]
+mod codex_restore;
 mod install;
 mod launch;
 mod shell_history;
@@ -529,12 +531,17 @@ fn resume(reference: &NativeAgentSession, started: impl FnOnce() -> Result<()>) 
     );
     let mut command = Command::new(&argv[0]);
     configure_resume_store(&mut command, reference, &store)?;
-    let mut child = command
+    command
         .args(&argv[1..])
         .current_dir(&reference.cwd)
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
+        .stderr(Stdio::inherit());
+    #[cfg(target_os = "macos")]
+    if reference.agent == "codex" {
+        return codex_restore::run(command, reference, &store, started);
+    }
+    let mut child = command
         .spawn()
         .context("The native agent could not start")?;
     // Starting a process is not native session confirmation. Codex may defer

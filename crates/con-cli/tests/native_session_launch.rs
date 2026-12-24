@@ -875,3 +875,83 @@ printf 'arg=%s\n' "$@"
     let (ok, output) = run("claude", &default_store, &[], None);
     assert!(!ok && !output.contains("arg="), "{output}");
 }
+
+#[test]
+fn codex_restore_retries_only_a_clean_routing_timeout_in_the_same_pty() {
+    let fixture = Fixture::new();
+    let id = uuid::Uuid::new_v4().to_string();
+    let origin = uuid::Uuid::new_v4().to_string();
+    let executable = fixture.native_bin.join("codex");
+    fs::write(&executable, r#"#!/bin/sh
+test -t 0 && test -t 1 || exit 9
+printf 'attempt %s %s %s\n' "$1" "$2" "$3"
+if [ "$CASE" = transient ] && [ -e "$HOME/first" ]; then exit 0; fi
+: > "$HOME/first"
+if [ "$CASE" = auth ]; then
+    echo 'Error: account/read failed: workspace routing discovery unauthorized (401)' >&2
+else
+    echo 'Error: account/read failed: account/read failed: workspace routing discovery timed out (code -32603)' >&2
+fi
+if [ "$CASE" = draft ]; then echo 'Unsent draft: keep me' >&2; fi
+exit 1
+"#).unwrap();
+    fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+    for (case, attempts, expected) in [
+        ("transient", 2, "Retrying once"),
+        ("persistent", 2, "Check your network"),
+        ("auth", 1, "unauthorized (401)"),
+        ("draft", 1, "Unsent draft: keep me"),
+    ] {
+        let pair = native_pty_system().openpty(PtySize::default()).unwrap();
+        let mut cmd = CommandBuilder::new(env!("CARGO_BIN_EXE_con-cli"));
+        cmd.arg("--socket");
+        cmd.arg(fixture.root.join("unused.sock"));
+        cmd.args([
+            "native-session",
+            "resume",
+            "--origin",
+            &origin,
+            "--agent",
+            "codex",
+            "--session-id",
+            &id,
+            "--cwd",
+        ]);
+        cmd.arg(&fixture.home);
+        cmd.arg("--config-dir");
+        cmd.arg(&fixture.profile);
+        cmd.env("HOME", &fixture.home);
+        cmd.env("PATH", &fixture.native_bin);
+        cmd.env("CON_TERMINAL_CONTEXT", &origin);
+        cmd.env("RUST_BACKTRACE", "full");
+        cmd.env("CASE", case);
+        let mut child = pair.slave.spawn_command(cmd).unwrap();
+        drop(pair.slave);
+        let mut output = String::new();
+        let _ = pair
+            .master
+            .try_clone_reader()
+            .unwrap()
+            .read_to_string(&mut output);
+        assert_eq!(
+            child.wait().unwrap().success(),
+            case == "transient",
+            "{output}"
+        );
+        assert_eq!(
+            output
+                .matches(&format!("attempt --no-daemon resume {id}"))
+                .count(),
+            attempts,
+            "{output}"
+        );
+        assert!(
+            output.contains(expected) && !output.contains("Stack backtrace"),
+            "{output}"
+        );
+        if attempts == 2 {
+            assert!(!output.contains("account/read failed"), "{output}");
+        }
+    }
+    fs::remove_dir_all(fixture.root).unwrap();
+}
