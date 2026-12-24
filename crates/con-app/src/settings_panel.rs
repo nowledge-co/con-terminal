@@ -35,6 +35,8 @@ use url::Url;
 mod configuration;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
 mod mobile_access;
+#[cfg(target_os = "macos")]
+mod notifications;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
 pub(crate) use mobile_access::{open_android_download, open_ios_download};
 mod model_test;
@@ -272,6 +274,8 @@ pub struct SettingsPanel {
     active_section: SettingsSection,
     content_scroll_handle: ScrollHandle,
     update_preference_error: Option<String>,
+    #[cfg(target_os = "macos")]
+    alerts: notifications::Alerts,
     rendered_section: SettingsSection,
     navigation_motion: [MotionValue; ALL_SECTIONS.len()],
     section_motion: MotionValue,
@@ -1362,6 +1366,13 @@ impl SettingsPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        #[cfg(target_os = "macos")]
+        cx.observe_window_activation(window, |this, window, cx| {
+            if this.visible && window.is_window_active() {
+                this.refresh_alerts(false, cx);
+            }
+        })
+        .detach();
         cx.observe_global::<ConfigurationImportStatus>(|_, cx| cx.notify())
             .detach();
         let mut config = config.clone();
@@ -1903,6 +1914,8 @@ impl SettingsPanel {
             active_section: SettingsSection::General,
             content_scroll_handle: ScrollHandle::new(),
             update_preference_error: None,
+            #[cfg(target_os = "macos")]
+            alerts: Default::default(),
             rendered_section: SettingsSection::General,
             navigation_motion: std::array::from_fn(|index| {
                 MotionValue::new(if index == 0 { 1.0 } else { 0.0 })
@@ -2001,6 +2014,8 @@ impl SettingsPanel {
             self.preview_snapshot = Some(self.config.clone());
             self.close_confirmation_visible = false;
             self.visible = true;
+            #[cfg(target_os = "macos")]
+            self.refresh_alerts(false, cx);
             self.overlay_motion
                 .set_target(1.0, std::time::Duration::from_millis(180));
             self.refresh_controls_from_config(window, cx);
@@ -2011,6 +2026,8 @@ impl SettingsPanel {
     pub fn open_standalone(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.standalone = true;
         self.visible = true;
+        #[cfg(target_os = "macos")]
+        self.refresh_alerts(false, cx);
         self.adopt_saved_app_icon();
         self.preview_snapshot = Some(self.config.clone());
         self.close_confirmation_visible = false;
@@ -3746,6 +3763,9 @@ impl SettingsPanel {
                 container = container.child(content.px(rems(1.0)).pb(px(8.0)));
             }
         }
+
+        #[cfg(target_os = "macos")]
+        let container = container.child(self.notification_card(mobile, cx));
 
         container
         .child(

@@ -2554,7 +2554,60 @@ pub fn notification_activations() -> tokio::sync::mpsc::UnboundedReceiver<uuid::
     receiver
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AlertStyle {
+    #[default]
+    Unknown,
+    NotRequested,
+    Denied,
+    DesktopOff,
+    Temporary,
+    Persistent,
+}
+
+/// The system owns alert duration. Querying the current style never prompts.
+pub async fn alert_style(request_permission: bool) -> AlertStyle {
+    use tokio::sync::oneshot;
+    unsafe extern "C" fn complete(context: *mut c_void, style: i32) {
+        // The Objective-C bridge invokes this once even for unbundled builds.
+        let sender = unsafe { Box::from_raw(context.cast::<oneshot::Sender<AlertStyle>>()) };
+        let _ = sender.send(match style {
+            1 => AlertStyle::NotRequested,
+            2 => AlertStyle::Denied,
+            3 => AlertStyle::DesktopOff,
+            4 => AlertStyle::Temporary,
+            5 => AlertStyle::Persistent,
+            _ => AlertStyle::Unknown,
+        });
+    }
+    let (tx, rx) = oneshot::channel::<AlertStyle>();
+    unsafe {
+        con_read_alert_style(
+            request_permission,
+            Box::into_raw(Box::new(tx)).cast(),
+            complete,
+        )
+    };
+    rx.await.unwrap_or_default()
+}
+
+pub fn notification_preferences_url() -> String {
+    let mut buffer = [0; 512];
+    if unsafe { con_notification_preferences_url(buffer.as_mut_ptr(), buffer.len()) } {
+        return unsafe { std::ffi::CStr::from_ptr(buffer.as_ptr()) }
+            .to_string_lossy()
+            .into_owned();
+    }
+    "x-apple.systempreferences:com.apple.Notifications-Settings.extension".into()
+}
+
 unsafe extern "C" {
+    fn con_read_alert_style(
+        request: bool,
+        context: *mut c_void,
+        finish: unsafe extern "C" fn(*mut c_void, i32),
+    );
+    fn con_notification_preferences_url(buffer: *mut std::os::raw::c_char, length: usize) -> bool;
     fn con_ghostty_install_notification_handler(handler: unsafe extern "C" fn(*const [u8; 16]));
     fn con_ghostty_show_desktop_notification(
         title: *const std::os::raw::c_char,

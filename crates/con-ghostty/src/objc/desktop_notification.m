@@ -95,3 +95,43 @@ bool con_ghostty_show_desktop_notification(const char *title, const char *body, 
 
     return true;
 }
+
+// Read-only unless the user explicitly requests permission from Settings.
+// The completion owns context and must consume it exactly once, on any queue.
+typedef void (*ConAlertCompletion)(void *, int);
+void con_read_alert_style(bool request, void *context, ConAlertCompletion finish) {
+    if (!NSBundle.mainBundle.bundleIdentifier.length) {
+        finish(context, 0);
+        return;
+    }
+    UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+    void (^readStyle)(void) = ^{
+        [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+            int style = 0;
+            if (settings.authorizationStatus == UNAuthorizationStatusNotDetermined) style = 1;
+            else if (settings.authorizationStatus == UNAuthorizationStatusDenied) style = 2;
+            else if (settings.alertSetting == UNNotificationSettingDisabled ||
+                     settings.alertStyle == UNAlertStyleNone) style = 3;
+            else if (settings.alertStyle == UNAlertStyleBanner) style = 4;
+            else if (settings.alertStyle == UNAlertStyleAlert) style = 5;
+            finish(context, style);
+        }];
+    };
+    if (!request) {
+        readStyle();
+        return;
+    }
+    [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound
+                         completionHandler:^(BOOL __unused granted, NSError *error) {
+        if (error) finish(context, 0);
+        else readStyle();
+    }];
+}
+
+// Bundle IDs differ between channels. Unbundled builds open the notification list.
+bool con_notification_preferences_url(char *buffer, size_t length) {
+    NSString *url = @"x-apple.systempreferences:com.apple.Notifications-Settings.extension";
+    NSString *identifier = NSBundle.mainBundle.bundleIdentifier;
+    if (identifier.length) url = [url stringByAppendingFormat:@"?id=%@", identifier];
+    return [url getCString:buffer maxLength:length encoding:NSUTF8StringEncoding];
+}
