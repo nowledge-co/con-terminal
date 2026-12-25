@@ -2217,7 +2217,9 @@ impl SessionSidebar {
                     }),
             )
             .text_color(crate::theme::navigation_ink(theme, is_active))
-            .map(|row| {
+            // A temporary expansion already previews the tab. Only layer a
+            // card over it when the card also offers pane navigation.
+            .when(!layout.preview || session.pane_count > 1, |row| {
                 let sidebar = cx.entity().downgrade();
                 let build = move |window: &mut Window, cx: &mut App| {
                     tab_details_tooltip(sidebar.clone(), session_id, window, cx)
@@ -4066,6 +4068,42 @@ mod tests {
         let mode = cx.debug_bounds("tab-sidebar-rail-expand-icon").unwrap();
         assert_eq!(reduced.top(), mode.top());
         assert!(sidebar.read_with(cx, |s, _| s.peek_pin_layout_motion.is_none()));
+    }
+
+    #[gpui::test]
+    fn single_pane_preview_does_not_stack_a_tooltip(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext;
+        cx.update(gpui_component::init);
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let sidebar = cx.new(|cx| {
+            let mut sidebar = SessionSidebar::new(cx);
+            sidebar.sessions = vec![session(None, None)];
+            sidebar
+        });
+        let (_, cx) = cx.add_window_view(|_, cx| {
+            cx.observe(&sidebar, |_, _, cx| cx.notify()).detach();
+            NavigationPeekTestView(sidebar.clone())
+        });
+        sidebar.update(cx, |s, cx| s.set_navigation_hover(true, cx));
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(200));
+        cx.run_until_parked();
+        for pinned in [false, true] {
+            if pinned {
+                let terminal = cx.debug_bounds("peek-test-terminal").unwrap().center();
+                cx.simulate_mouse_move(terminal, None, gpui::Modifiers::default());
+                sidebar.update(cx, |s, cx| s.set_pinned(true, cx));
+            }
+            let row = cx.debug_bounds("sidebar-session-row").unwrap();
+            cx.simulate_mouse_move(row.center(), None, gpui::Modifiers::default());
+            cx.executor().advance_clock(Duration::from_secs(1));
+            cx.run_until_parked();
+            assert_eq!(
+                cx.debug_bounds("sidebar-navigation-peek").is_some(),
+                !pinned
+            );
+            assert_eq!(cx.debug_bounds("tab-hover-summary").is_some(), pinned);
+        }
     }
 
     #[gpui::test]

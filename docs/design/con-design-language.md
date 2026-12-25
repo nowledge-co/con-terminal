@@ -316,6 +316,8 @@ It should feel like the best place to do terminal-native work in the AI era.
   and preserves the width from the start of that gesture for the next expansion.
   Files/Search and horizontal-navigation drawers never fold through this gesture.
   Preview actions with visible text do not repeat their label in a tooltip.
+  During this temporary expansion, only multi-pane tabs open a detail card
+  so users can switch panes. Pinned and horizontal tabs keep their details.
   Navigation hover/press feedback uses quiet foreground-derived fills, never
   elevation. Icon-only navigation and close hints remain borderless and shadowless.
   The preview continues the caption surface down to the window bottom. Keep its
