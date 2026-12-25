@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.240` - 2026-12-25
+
+### Changed
+
+- **Compact vertical tabs.** Hovering over a single-pane tab now expands the sidebar without opening a second popover. Tabs with multiple panes still show a card where you can switch panes. Pinned and horizontal tabs keep their usual previews. _(PR [#648](https://github.com/nowledge-co/con-terminal/pull/648) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.239` - 2026-12-24
 
 ### Fixed
