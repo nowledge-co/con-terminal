@@ -6,6 +6,63 @@
     <description>Most recent changes</description>
     <language>en</language>
     <item>
+      <title>Version 0.1.0-beta.240</title>
+      <pubDate />
+      <sparkle:version>222</sparkle:version>
+      <sparkle:shortVersionString>0.1.0-beta.240</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/nowledge-co/con-terminal/releases/download/v0.1.0-beta.240/con-0.1.0-beta.240-windows-x86_64.zip" length="75690047" type="application/octet-stream" sparkle:edSignature="SsIgLwPUe99ILW60Sk7RipE264LmfnBUmtMF9GQ38MNOJTJPXorDqkB/44pcZqMXItoqR6QR4wOcm/ewqME9Cw==" />
+      <description>&lt;!doctype html&gt;
+&lt;html lang="en"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;
+&lt;meta name="viewport" content="width=device-width, initial-scale=1"&gt;
+&lt;meta name="color-scheme" content="light dark"&gt;
+&lt;meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"&gt;
+&lt;title&gt;con 0.1.0-beta.240 — What’s new&lt;/title&gt;
+&lt;style&gt;
+:root { color-scheme: light dark; --ground: #fffcf0; --ink: #100f0f;
+  --muted: #6f6e69; --link: #205ea6; --wash: rgba(16,15,15,.055); }
+@media (prefers-color-scheme: dark) {
+  :root { --ground: #100f0f; --ink: #cecdc3; --muted: #9f9d96;
+    --link: #66a0c8; --wash: rgba(206,205,195,.08); }
+}
+* { box-sizing: border-box; }
+html { background: var(--ground); color: var(--ink); }
+body { margin: 0; padding: 20px 22px 24px;
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  overflow-wrap: anywhere; }
+article { max-width: 66ch; margin: 0 auto; }
+header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; }
+h1 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 650; }
+.version { margin: 0; color: var(--muted); font-size: 12px; }
+h2 { margin: 20px 0 8px; font-size: 15px; line-height: 1.4; font-weight: 650; }
+h3 { margin: 10px 0 6px; font-size: 13px; line-height: 1.4; font-weight: 650; }
+p { margin: 8px 0; }
+ul { padding-left: 18px; margin: 6px 0 16px; }
+li { padding-left: 2px; }
+li + li { margin-top: 12px; }
+li::marker { color: var(--muted); }
+a { color: var(--link); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 2px; }
+code { font: .9em ui-monospace, Menlo, Consolas, monospace;
+  background: var(--wash); border-radius: 3px; padding: 1px 3px; }
+.credit { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }
+.credit a { color: inherit; }
+footer { margin-top: 26px; font-size: 12px; }
+::selection { background: var(--link); color: var(--ground); }
+@media (max-width: 380px) { body { padding: 16px; } h1 { font-size: 18px; } }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;article&gt;
+&lt;header&gt;&lt;h1&gt;What’s new&lt;/h1&gt;&lt;p class="version"&gt;con 0.1.0-beta.240 · 2026-12-25&lt;/p&gt;&lt;/header&gt;
+&lt;h2&gt;Changed&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Compact vertical tabs.&lt;/strong&gt; Hovering over a single-pane tab now expands the sidebar without opening a second popover. Tabs with multiple panes still show a card where you can switch panes. Pinned and horizontal tabs keep their usual previews.&lt;span class="credit"&gt;PR &lt;a href="https://github.com/nowledge-co/con-terminal/pull/648"&gt;#648&lt;/a&gt; by &lt;a href="https://github.com/wey-gu"&gt;@wey-gu&lt;/a&gt;&lt;/span&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;footer&gt;&lt;a href="https://con.nowledge.co/changelog/"&gt;Read the full changelog&lt;/a&gt;&lt;/footer&gt;
+&lt;/article&gt;&lt;/body&gt;&lt;/html&gt;
+</description>
+      <sparkle:fullReleaseNotesLink>https://con.nowledge.co/changelog/</sparkle:fullReleaseNotesLink>
+    </item>
+    <item>
       <title>Version 0.1.0-beta.239</title>
       <pubDate />
       <sparkle:version>221</sparkle:version>
@@ -1114,68 +1171,6 @@ footer { margin-top: 26px; font-size: 12px; }
 &lt;ul&gt;
 &lt;li&gt;&lt;strong&gt;Mobile pairing.&lt;/strong&gt; Regular use renews device approval. iOS can restore its local credential when the web cookie is missing, and a temporary connection or sign-in problem no longer automatically sends you to pairing.&lt;span class="credit"&gt;PR &lt;a href="https://github.com/nowledge-co/con-terminal/pull/627"&gt;#627&lt;/a&gt; by &lt;a href="https://github.com/wey-gu"&gt;@wey-gu&lt;/a&gt;&lt;/span&gt;&lt;/li&gt;
 &lt;li&gt;&lt;strong&gt;Mobile terminal.&lt;/strong&gt; A quick one-finger swipe covers more ground, shell history glides briefly, and the terminal keeps the page in place at its edges. Terminal options share aligned icons and a neutral focus treatment.&lt;span class="credit"&gt;PR &lt;a href="https://github.com/nowledge-co/con-terminal/pull/627"&gt;#627&lt;/a&gt; by &lt;a href="https://github.com/wey-gu"&gt;@wey-gu&lt;/a&gt;&lt;/span&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;footer&gt;&lt;a href="https://con.nowledge.co/changelog/"&gt;Read the full changelog&lt;/a&gt;&lt;/footer&gt;
-&lt;/article&gt;&lt;/body&gt;&lt;/html&gt;
-</description>
-      <sparkle:fullReleaseNotesLink>https://con.nowledge.co/changelog/</sparkle:fullReleaseNotesLink>
-    </item>
-    <item>
-      <title>Version 0.1.0-beta.219</title>
-      <pubDate />
-      <sparkle:version>201</sparkle:version>
-      <sparkle:shortVersionString>0.1.0-beta.219</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>10.0.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/nowledge-co/con-terminal/releases/download/v0.1.0-beta.219/con-0.1.0-beta.219-windows-x86_64.zip" length="75631989" type="application/octet-stream" sparkle:edSignature="2+xc2TczDuUv6v9MBC3suHiZXKub2OVSaVGtUNWFc31Y7llUbtZroaToZZRkf+PmLm0aBO3Co+zcKy9E6oREDQ==" />
-      <description>&lt;!doctype html&gt;
-&lt;html lang="en"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;
-&lt;meta name="viewport" content="width=device-width, initial-scale=1"&gt;
-&lt;meta name="color-scheme" content="light dark"&gt;
-&lt;meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"&gt;
-&lt;title&gt;con 0.1.0-beta.219 — What’s new&lt;/title&gt;
-&lt;style&gt;
-:root { color-scheme: light dark; --ground: #fffcf0; --ink: #100f0f;
-  --muted: #6f6e69; --link: #205ea6; --wash: rgba(16,15,15,.055); }
-@media (prefers-color-scheme: dark) {
-  :root { --ground: #100f0f; --ink: #cecdc3; --muted: #9f9d96;
-    --link: #66a0c8; --wash: rgba(206,205,195,.08); }
-}
-* { box-sizing: border-box; }
-html { background: var(--ground); color: var(--ink); }
-body { margin: 0; padding: 20px 22px 24px;
-  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  overflow-wrap: anywhere; }
-article { max-width: 66ch; margin: 0 auto; }
-header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; }
-h1 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 650; }
-.version { margin: 0; color: var(--muted); font-size: 12px; }
-h2 { margin: 20px 0 8px; font-size: 15px; line-height: 1.4; font-weight: 650; }
-h3 { margin: 10px 0 6px; font-size: 13px; line-height: 1.4; font-weight: 650; }
-p { margin: 8px 0; }
-ul { padding-left: 18px; margin: 6px 0 16px; }
-li { padding-left: 2px; }
-li + li { margin-top: 12px; }
-li::marker { color: var(--muted); }
-a { color: var(--link); text-underline-offset: 3px; text-decoration-thickness: 1px; }
-a:hover { text-decoration-thickness: 2px; }
-a:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 2px; }
-code { font: .9em ui-monospace, Menlo, Consolas, monospace;
-  background: var(--wash); border-radius: 3px; padding: 1px 3px; }
-.credit { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }
-.credit a { color: inherit; }
-footer { margin-top: 26px; font-size: 12px; }
-::selection { background: var(--link); color: var(--ground); }
-@media (max-width: 380px) { body { padding: 16px; } h1 { font-size: 18px; } }
-&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;article&gt;
-&lt;header&gt;&lt;h1&gt;What’s new&lt;/h1&gt;&lt;p class="version"&gt;con 0.1.0-beta.219 · 2026-12-09&lt;/p&gt;&lt;/header&gt;
-&lt;h2&gt;Fixed&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;Mobile terminal gestures.&lt;/strong&gt; Scroll with one or two fingers without opening the keyboard. A slim, draggable thumb shows shell history and fades after use. Tap the live input line to type, and use the centered Return control to send a newline.&lt;span class="credit"&gt;PR &lt;a href="https://github.com/nowledge-co/con-terminal/pull/626"&gt;#626&lt;/a&gt; by &lt;a href="https://github.com/wey-gu"&gt;@wey-gu&lt;/a&gt;&lt;/span&gt;&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;Mobile connection.&lt;/strong&gt; First connection shows a centered status and a retry when needed. Reconnecting to an open terminal keeps the last frame in view.&lt;span class="credit"&gt;PR &lt;a href="https://github.com/nowledge-co/con-terminal/pull/626"&gt;#626&lt;/a&gt; by &lt;a href="https://github.com/wey-gu"&gt;@wey-gu&lt;/a&gt;&lt;/span&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2&gt;Changed&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;Mobile Desktops and Android updates.&lt;/strong&gt; The desktop picker has a compact layout on both platforms. Android shows new updates when you return to the app, with manual checks in Settings and Desktops. These changes first shipped in mobile build 218.&lt;span class="credit"&gt;PR &lt;a href="https://github.com/nowledge-co/con-terminal/pull/625"&gt;#625&lt;/a&gt; by &lt;a href="https://github.com/wey-gu"&gt;@wey-gu&lt;/a&gt;&lt;/span&gt;&lt;/li&gt;
 &lt;/ul&gt;
 &lt;footer&gt;&lt;a href="https://con.nowledge.co/changelog/"&gt;Read the full changelog&lt;/a&gt;&lt;/footer&gt;
 &lt;/article&gt;&lt;/body&gt;&lt;/html&gt;
