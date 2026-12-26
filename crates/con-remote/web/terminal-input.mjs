@@ -11,6 +11,13 @@ const virtualKeys = new Map([
 const encoder = new TextEncoder();
 const printable = value => !/[\p{Cc}\p{Cs}]/u.test(value);
 
+// Dictation can arrive as ordinary insertText, with no recording boundary.
+// Decide before the first character and keep that choice for the edit.
+export function inlineEditing(mode, appleTouch, icon) {
+  return mode === "inline" || (mode === "auto" && appleTouch &&
+    /^(amp|antigravity|claude|cline|codex|cursor|dim|droid|gemini|goose|grok|herdr|hermes|kilo|kimi|kiro|mimo|opencode|pi|qoder|qwen)\.svg$/.test(icon?.asset));
+}
+
 export function terminalKey(event) {
   const { key, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta } = event;
   if (!key || event.isComposing || event.keyCode === 229 || meta) return null;
@@ -31,11 +38,13 @@ export function terminalKey(event) {
  * staged-upload workflow. It never inserts a path or submits a key.
  */
 export function bindTerminalInput(textarea, {
-  onInput, onImage, onRejected, onControlChanged,
+  onInput, onImage, onRejected, onControlChanged, onPreedit,
   schedule = callback => requestAnimationFrame(callback),
   cancel = handle => cancelAnimationFrame(handle),
 }) {
   let composing = false;
+  let inline = false;
+  let editing = false;
   let control = false;
   let pending = null;
   let pendingKind = "text";
@@ -61,22 +70,24 @@ export function bindTerminalInput(textarea, {
     const valid = kind === "paste" ? printable(text.replace(/[\t\r\n]/g, "")) : printable(text);
     if (!valid || encoder.encode(text).byteLength > 40 * 1024) {
       onRejected?.(text);
-      return;
+      return false;
     }
-    onInput({ kind, text });
+    return onInput({ kind, text }) !== false;
   }
   function flush() {
     pending = null;
-    if (composing) return;
+    if (composing) return false;
     const text = textarea.value;
+    editing = false;
+    onPreedit?.(false);
     textarea.value = "";
     const kind = pendingKind;
     pendingKind = "text";
     if (control && kind === "text" && /^[a-z]$/i.test(text)) {
       emitKey({ kind: "key", key: text.toLowerCase() });
-    } else {
-      if (text) setControl(false);
-      emitText(kind, text);
+    } else if (text) {
+      setControl(false);
+      return emitText(kind, text);
     }
   }
   function queue(kind = "text") {
@@ -85,60 +96,76 @@ export function bindTerminalInput(textarea, {
   }
   function flushBeforeOperation() {
     if (pending !== null) cancel(pending);
-    flush();
+    return flush();
+  }
+  function dispatchKey(operation) {
+    if (flushBeforeOperation() !== false) emitKey(operation);
   }
 
   listen("compositionstart", () => {
     setControl(false);
     composing = true;
+    onPreedit?.(true);
   });
   listen("compositionend", () => {
     composing = false;
     // Safari and Chromium place the final committed input on different sides
     // of compositionend. Read the textarea once after the event batch.
-    queue();
+    onPreedit?.(inline && Boolean(textarea.value));
+    if (inline) editing = true;
+    else queue();
   });
   listen("input", event => {
-    if (!event.isComposing && !composing) {
-      // Some software keyboards apply Return before delivering a usable event.
-      if (virtualKeys.get(event.inputType) === "Enter") {
-        const offset = (textarea.selectionStart ?? textarea.value.length) - 1;
-        if (textarea.value[offset] === "\n") {
-          textarea.value = textarea.value.slice(0, offset) + textarea.value.slice(offset + 1);
-        }
-        flushBeforeOperation();
-        emitKey({ kind: "key", key: "Enter" });
-        return;
+    if (event.isComposing || composing) return onPreedit?.(true);
+    // Some software keyboards apply Return before delivering a usable event.
+    if (virtualKeys.get(event.inputType) === "Enter") {
+      const offset = (textarea.selectionStart ?? textarea.value.length) - 1;
+      if (textarea.value[offset] === "\n") {
+        textarea.value = textarea.value.slice(0, offset) + textarea.value.slice(offset + 1);
       }
-      if (event.inputType !== "insertText") setControl(false);
-      if (event.inputType === "insertText" && pending === null) {
-        flush();
-        return;
-      }
-      queue(["insertFromPaste", "insertFromDrop"].includes(event.inputType) ? "paste" : "text");
+      dispatchKey({ kind: "key", key: "Enter" });
+      return;
     }
+    if (inline && !control) {
+      if (["insertFromDrop", "insertFromPaste"].includes(event.inputType)) pendingKind = "paste";
+      // Let the keyboard own selection, deletions and replacement ranges.
+      // Even an empty intermediate result can be part of a rewrite.
+      editing = true;
+      onPreedit?.(Boolean(textarea.value));
+      return;
+    }
+    if (event.inputType !== "insertText") setControl(false);
+    if (event.inputType === "insertText" && pending === null) {
+      flush();
+      return;
+    }
+    queue(["insertFromPaste", "insertFromDrop"].includes(event.inputType) ? "paste" : "text");
   });
   listen("keydown", event => {
     if (composing || event.defaultPrevented) return;
     const operation = terminalKey(event);
     if (!operation) return;
+    if (inline && editing && ["Backspace", "Delete", "ArrowLeft", "ArrowRight", "Home", "End"]
+      .includes(operation.key)) return;
     event.preventDefault();
-    flushBeforeOperation();
-    emitKey(operation);
+    dispatchKey(operation);
   });
   listen("beforeinput", event => {
     if (composing || event.isComposing || event.defaultPrevented || !event.cancelable) return;
     const key = virtualKeys.get(event.inputType);
-    if (!key) return;
+    if (!key || (inline && editing && key !== "Enter")) return;
     event.preventDefault();
-    flushBeforeOperation();
-    emitKey({ kind: "key", key });
+    dispatchKey({ kind: "key", key });
   });
   listen("paste", event => {
     if (composing || event.defaultPrevented || !event.clipboardData) return;
     const file = Array.from(event.clipboardData.files ?? []).find(item => item.type.startsWith("image/"));
     const text = event.clipboardData.getData("text/plain");
     if (!file && !text) return;
+    if (!file && inline && !control) {
+      pendingKind = "paste";
+      return;
+    }
     event.preventDefault();
     flushBeforeOperation();
     setControl(false);
@@ -151,13 +178,26 @@ export function bindTerminalInput(textarea, {
   }
   detach.sendKey = key => {
     if (composing) return;
-    flushBeforeOperation();
-    emitKey({ kind: "key", key });
+    dispatchKey({ kind: "key", key });
   };
   detach.toggleControl = () => {
-    if (composing) return;
-    flushBeforeOperation();
+    if (composing || flushBeforeOperation() === false) return;
     setControl(!control);
+  };
+  detach.setInline = enabled => {
+    if (!textarea.value && !composing && pending === null) {
+      inline = enabled;
+      editing = false;
+    }
+  };
+  detach.reset = () => {
+    if (pending !== null) cancel(pending);
+    pending = null;
+    pendingKind = "text";
+    composing = editing = inline = false;
+    textarea.value = "";
+    onPreedit?.(false);
+    setControl(false);
   };
   detach.clearControl = () => setControl(false);
   return detach;

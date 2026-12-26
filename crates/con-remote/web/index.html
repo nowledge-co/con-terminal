@@ -227,10 +227,12 @@
         <span class="setting-symbol"><span class="icon compose-menu-icon" aria-hidden="true"></span></span>
         <div class="setting-copy">
           <label class="setting-name" for="keyboard-input-mode">Keyboard input</label>
-          <p id="keyboard-input-detail">Choose Compose to review text before inserting it.</p>
+          <p id="keyboard-input-detail">Auto uses Inline for agents on iPhone and iPad. Edit at the cursor until Return, or choose Live keys for immediate input.</p>
         </div>
         <span class="setting-picker">
           <select id="keyboard-input-mode" aria-describedby="keyboard-input-detail">
+            <option value="auto">Auto</option>
+            <option value="inline">Inline</option>
             <option value="live">Live keys</option>
             <option value="compose">Compose</option>
           </select>
