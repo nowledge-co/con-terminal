@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.241` - 2026-12-26
+
+### Fixed
+
+- **Mobile terminal paths.** The subtitle now follows the selected terminal’s working directory. Switching panes updates the path, and long paths keep the project name visible. Sessions and pane previews use the same labels. Update desktop con and reopen the mobile session to see the change. _(PR [#649](https://github.com/nowledge-co/con-terminal/pull/649) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.240` - 2026-12-25
 
 ### Changed
