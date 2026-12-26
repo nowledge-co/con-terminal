@@ -101,6 +101,15 @@ arrows and **↵**. Tap **Ctrl** once before the next key, or tap it again to
 cancel. On narrow screens, swipe the keys sideways. To hide the row by default,
 choose **Settings → Terminal keys → On demand**. Return then moves to the toolbar.
 
+**Settings → Keyboard input** defaults to **Auto**. On iPhone and iPad,
+recognized agent sessions such as Claude Code and Codex use **Inline**.
+Dictate directly at the terminal cursor. Your keyboard can revise earlier
+words locally until you press Return. Return sends the text followed by Enter.
+Terminal shortcuts also commit pending text before sending the key.
+Use **Live keys** for immediate keystrokes, including interactive menus or
+slash-command completion. Shells use live keys by default. Select **Inline**
+to enable local editing on other devices or when an agent isn't recognized.
+
 Tap the pencil for **Compose or dictate**. Edits stay on your device until
 you tap **Insert**. Return in the editor adds a newline. Tap the keyboard
 inside the editor to resume direct typing. A dot on the pencil marks an

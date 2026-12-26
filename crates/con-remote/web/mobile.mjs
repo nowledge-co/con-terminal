@@ -1,6 +1,6 @@
 import { defaultTerminalThemes, openCanvasTerminal } from "./canvas-terminal.mjs";
 import { TerminalControl } from "./terminal-control.mjs";
-import { bindTerminalInput } from "./terminal-input.mjs";
+import { bindTerminalInput, inlineEditing } from "./terminal-input.mjs";
 import { TerminalOutput, followVisibleOutput } from "./terminal-output.mjs";
 import { bindNotifications } from "./notifications.mjs";
 import { CHECKPOINT, VIEWPORT_CHECKPOINT, decodeRecord, readRecords } from "./records.mjs";
@@ -189,7 +189,8 @@ keyboardVisibility.addEventListener("change", () => {
 const keyboardInputMode = document.getElementById("keyboard-input-mode");
 const keyboardInputKey = "con.remote.keyboard-input";
 try {
-  if (localStorage.getItem(keyboardInputKey) === "compose") keyboardInputMode.value = "compose";
+  const saved = localStorage.getItem(keyboardInputKey);
+  if (["auto", "live", "inline", "compose"].includes(saved)) keyboardInputMode.value = saved;
 } catch { /* Storage is optional. */ }
 keyboardInputMode.addEventListener("change", () => {
   try { localStorage.setItem(keyboardInputKey, keyboardInputMode.value); } catch { /* Storage is optional. */ }
@@ -695,6 +696,12 @@ function updateKeyboardToggle(open) {
 }
 
 function toggleDraft(open) {
+  if (open && ui.input.value) {
+    const previous = draftEditor.value;
+    draftEditor.value = previous + (previous ? "\n" : "") + ui.input.value;
+    terminalInput.reset();
+    updateDraftComposer();
+  }
   ui["editable-draft"].hidden = !open;
   syncTerminalKeys();
   ui["write-draft"].setAttribute("aria-expanded", String(open));
@@ -891,10 +898,10 @@ async function send(current) {
 
 function enqueue(input) {
   const current = session;
-  if (!current) return;
+  if (!current) return false;
   if (current.live && current.takingControl && current.beforeLease.length < 32) {
     current.beforeLease.push(input);
-    return;
+    return true;
   }
   if (!current.live || !current.controlled || !current.control.enqueue(input)) {
     if (input.text) {
@@ -903,10 +910,11 @@ function enqueue(input) {
     } else if (input.kind !== "scroll") {
       notice(current.live ? "Input is on hold." : "Key ignored while reconnecting.");
     }
-    return;
+    return false;
   }
   if (input.kind !== "tap" && input.kind !== "scroll" && !current.followTail) jumpToLive(current);
   void send(current);
+  return true;
 }
 
 let selectionRevision = 0;
@@ -1305,7 +1313,7 @@ function clearSession() {
   clearImage();
   if (session) {
     setDrafts(session.id, { unsent: session.beforeLease });
-    const draft = ui.input.value + ui["draft-editor"].value;
+    const draft = [draftEditor.value, ui.input.value].filter(Boolean).join("\n");
     if (draft) setDrafts(session.id, { unsent: [{ text: draft }] });
     setDrafts(session.id, session.control.retire());
     session.abort.abort();
@@ -1328,7 +1336,7 @@ function clearSession() {
   ui.terminal.style.removeProperty("--live-terminal-background");
   terminalBackground = undefined;
   updateAppearance();
-  ui.input.value = "";
+  terminalInput.reset();
   ui.fit.hidden = true;
   ui["saved-sheet"].close();
   ui["draft-text"].value = "";
@@ -1453,9 +1461,9 @@ async function follow(current) {
       screenMessage("Connecting to terminal", { connectionHint: true });
     }
     const wasControlling = current.controlled || current.takingControl;
-    if (replaced && ui.input.value) {
-      setDrafts(current.id, { unsent: [{ text: ui.input.value }] });
-      ui.input.value = "";
+    if (replaced) {
+      if (ui.input.value) setDrafts(current.id, { unsent: [{ text: ui.input.value }] });
+      terminalInput.reset();
     }
     const drafts = current.control.retire();
     current.epoch = epoch;
@@ -1903,7 +1911,12 @@ function openTerminalInput({ compose, keys } = {}) {
   setControl(current.canControl, current.controlled);
   // Focus in the tap handler so iOS can open its keyboard before the network reply.
   toggleDraft(compose);
-  if (!compose) positionInput(current);
+  if (!compose) {
+    const icon = findSurface(snapshot, current.id)?.surface.icon;
+    terminalInput.setInline(inlineEditing(keyboardInputMode.value,
+      tablet || /iPhone|iPod/.test(navigator.userAgent), icon));
+    positionInput(current);
+  }
   (compose ? draftEditor : ui.input).focus({ preventScroll: true });
 }
 function setTerminalKeys(visible) {
@@ -1940,14 +1953,6 @@ ui["terminal-return"].addEventListener("click", () => {
   ui.input.focus({ preventScroll: true });
   terminalInput.sendKey("Enter");
 });
-ui.input.addEventListener("compositionstart", () => {
-  if (session) positionInput(session);
-  ui.input.toggleAttribute("data-composing", true);
-});
-ui.input.addEventListener("input", () => {
-  if (session && ui.input.hasAttribute("data-composing")) positionInput(session);
-});
-ui.input.addEventListener("compositionend", () => ui.input.removeAttribute("data-composing"));
 // Keep textarea focus without suppressing WebKit’s synthesized touch clicks.
 ui.composer.addEventListener("mousedown", event => {
   if (event.target.closest("[data-key], [data-modifier], #write-draft, #choose-image, #insert-draft")) event.preventDefault();
@@ -1962,6 +1967,10 @@ ui["keyboard-control"].addEventListener("click", () => {
 });
 const terminalInput = bindTerminalInput(ui.input, {
   onInput: enqueue,
+  onPreedit: visible => {
+    ui.input.toggleAttribute("data-composing", visible);
+    if (visible && session) positionInput(session);
+  },
   onControlChanged: active => ui["keyboard-control"].setAttribute("aria-pressed", String(active)),
   onRejected: text => {
     if (session) setDrafts(session.id, { unsent: [{ text }] });
