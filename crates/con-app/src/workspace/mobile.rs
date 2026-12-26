@@ -275,6 +275,7 @@ fn native_input_error(
 }
 
 struct LocalSurface {
+    directory: Option<String>,
     icon: Option<SurfaceIcon>,
     entity: EntityId,
     identity: Rc<Cell<Uuid>>,
@@ -300,7 +301,7 @@ struct LocalPane {
 
 struct LocalTab {
     id: Uuid,
-    title: String,
+    title: Option<String>,
     panes: Vec<LocalPane>,
 }
 
@@ -343,6 +344,9 @@ fn snapshot(cx: &App) -> Vec<LocalWindow> {
                             .expect("current pane")
                             .surfaces
                             .push(LocalSurface {
+                                directory: super::tab_presentation::cwd_subtitle(
+                                    term.current_dir(cx).as_deref(),
+                                ),
                                 icon: mobile_surface_icon(term.presentation_icon()),
                                 entity: term.entity_id(),
                                 identity: Rc::clone(&term.mobile_id),
@@ -359,7 +363,8 @@ fn snapshot(cx: &App) -> Vec<LocalWindow> {
                     }
                     LocalTab {
                         id: *tab.remote_id.get_or_init(Uuid::new_v4),
-                        title: tab.user_label.clone().unwrap_or_else(|| tab.title.clone()),
+                        // Generated tab titles can contain shell commands from a different pane.
+                        title: tab.user_label.clone(),
                         panes,
                     }
                 })
@@ -489,7 +494,7 @@ impl DesktopRemote {
                             .into_iter()
                             .map(|tab| WorkspaceTab {
                                 id: tab.id,
-                                title: Some(tab.title),
+                                title: tab.title,
                                 panes: tab
                                     .panes
                                     .into_iter()
@@ -507,6 +512,7 @@ impl DesktopRemote {
                                                     surface.terminal,
                                                 ),
                                                 title: surface.title,
+                                                directory: surface.directory,
                                             })
                                             .collect(),
                                     })
@@ -890,7 +896,7 @@ mod tests {
             entity: EntityId::from(window_id),
             tabs: vec![LocalTab {
                 id: tab_id,
-                title: "Project".into(),
+                title: Some("Project".into()),
                 panes: vec![LocalPane {
                     id: pane_id,
                     surfaces: vec![LocalSurface {
@@ -899,6 +905,7 @@ mod tests {
                         identity,
                         terminal: None,
                         title: "Terminal".into(),
+                        directory: None,
                     }],
                 }],
             }],

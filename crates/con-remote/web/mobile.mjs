@@ -4,7 +4,7 @@ import { bindTerminalInput } from "./terminal-input.mjs";
 import { TerminalOutput, followVisibleOutput } from "./terminal-output.mjs";
 import { bindNotifications } from "./notifications.mjs";
 import { CHECKPOINT, VIEWPORT_CHECKPOINT, decodeRecord, readRecords } from "./records.mjs";
-import { findSurface, readWorkspace, sessionTitle } from "./workspace.mjs";
+import { findSurface, readWorkspace, sessionTitle, surfaceCaption } from "./workspace.mjs";
 
 const ui = Object.fromEntries([
   "new-terminal", "create-sheet", "create-context", "create-status", "workspace", "setup", "retry-connection", "pair-panel", "access-gate", "access-draft", "access-draft-text", "connection", "sessions-toggle", "session-list", "refresh",
@@ -494,12 +494,7 @@ function showPanePreviews(tab, opener) {
     title.className = "pane-caption";
     const label = document.createElement("span");
     label.className = "pane-caption-label";
-    const caption = sessionTitle(surface.title);
-    label.textContent = caption.name;
-    if (caption.path) {
-      label.title = caption.path;
-      button.setAttribute("aria-label", caption.path);
-    }
+    renderSessionTitle(label, surfaceCaption(surface));
     title.append(surfaceGlyph(surface), label);
     if (surface.id === selectedId) {
       const mark = document.createElement("span");
@@ -519,13 +514,10 @@ function showPanePreviews(tab, opener) {
       const stackEntry = document.createElement("button");
       stackEntry.type = "button";
       stackEntry.className = "quiet-button pane-preview-sibling";
-      const caption = sessionTitle(sibling.title);
-      stackEntry.textContent = caption.name;
-      if (caption.path) {
-        stackEntry.title = caption.path;
-        stackEntry.setAttribute("aria-label", caption.path);
-      }
-      stackEntry.prepend(surfaceGlyph(sibling));
+      const siblingLabel = document.createElement("span");
+      siblingLabel.className = "session-copy";
+      renderSessionTitle(siblingLabel, surfaceCaption(sibling));
+      stackEntry.append(surfaceGlyph(sibling), siblingLabel);
       stackEntry.addEventListener("click", () => {
         previewOpener = undefined;
         dialog.close();
@@ -571,6 +563,17 @@ ui["pane-switcher"].addEventListener("close", () => {
   previewOpener = undefined;
 });
 
+// Clip the beginning visually, preserving the original reading order for
+// assistive technology, text selection and mixed-script paths.
+function renderDirectory(element, location) {
+  element.replaceChildren();
+  if (!location) return;
+  const path = document.createElement("bdi");
+  path.dir = "ltr";
+  path.textContent = location;
+  element.append(path);
+}
+
 function renderSessionTitle(element, { name, location, path }) {
   const label = document.createElement("span");
   label.className = "session-name";
@@ -578,11 +581,11 @@ function renderSessionTitle(element, { name, location, path }) {
   element.append(label);
   if (!path) return;
   element.title = path;
-  element.setAttribute("aria-label", path);
+
   if (location) {
     const parent = document.createElement("small");
     parent.className = "session-path";
-    parent.textContent = location;
+    renderDirectory(parent, location);
     element.append(parent);
   }
 }
@@ -606,8 +609,7 @@ function drawTree() {
         ? tab.panes[0].surfaces[0] : null;
       if (single) tabGroup.classList.add("single-surface");
       const tabTitle = sessionTitle(tab.title);
-      let terminalsInDirectory = 0;
-      if (tab.title && (!single || tab.title !== single.title)) {
+      if (tab.title && (!single || tabTitle.name !== surfaceCaption(single).name)) {
         const heading = document.createElement("h4");
         heading.className = "tab-label";
         renderSessionTitle(heading, tabTitle);
@@ -640,13 +642,7 @@ function drawTree() {
           if (surface.id === selectedId) button.setAttribute("aria-current", "true");
           const title = document.createElement("span");
           title.className = "session-copy";
-          const label = sessionTitle(surface.title);
-          if (!single && tabTitle.path && label.path === tabTitle.path) {
-            label.name = `Terminal ${++terminalsInDirectory}`;
-            label.location = undefined;
-            button.setAttribute("aria-label", `${label.name}, ${label.path}`);
-          } else if (label.path) button.setAttribute("aria-label", label.path);
-          renderSessionTitle(title, label);
+          renderSessionTitle(title, surfaceCaption(surface));
           button.append(surfaceGlyph(surface), title);
           stack.append(button);
         }
@@ -1534,12 +1530,11 @@ function showSurface(entry) {
     screenMessage(selectedId ? "This session is unavailable." : "No shared terminals");
     return;
   }
-  const { surface, window, tab } = entry;
-  const title = sessionTitle(surface.title);
+  const { surface } = entry;
+  const title = surfaceCaption(surface);
   ui["terminal-title"].textContent = title.name;
   ui["terminal-title"].title = title.path ?? "";
-  ui["terminal-location"].textContent = [window.title, tab.title]
-    .filter(label => label && label !== surface.title).map(label => sessionTitle(label).name).join(" / ");
+  renderDirectory(ui["terminal-location"], title.location);
   if (session?.id === surface.id) {
     session.canControl = surface.can_control;
     session.canAttachImage = surface.can_attach_image;
@@ -1690,8 +1685,8 @@ ui["new-terminal"].addEventListener("click", () => {
   const entry = findSurface(snapshot, selectedId);
   if (!entry || !snapshot.can_create || creating) return;
   createAnchor = entry.surface.id;
-  ui["create-context"].textContent = [entry.window.title, entry.tab.title, entry.surface.title]
-    .filter((name, i, names) => name && names.indexOf(name) === i).join(" / ");
+  const { name, location } = surfaceCaption(entry.surface);
+  ui["create-context"].textContent = [name, location].filter(Boolean).join(" — ");
   ui["create-status"].textContent = "";
   ui["create-sheet"].showModal();
 });
