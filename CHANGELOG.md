@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.242` - 2026-12-27
+
+### Fixed
+
+- **Mobile dictation.** In recognized agent sessions on iPhone and iPad, Auto now lets your keyboard correct words at the terminal cursor before Return sends the final text. Terminal shortcuts also commit pending text. For immediate keystrokes and slash suggestions, choose Settings → Keyboard input → Live keys. Update desktop con and reopen the mobile session. _(PR [#650](https://github.com/nowledge-co/con-terminal/pull/650) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.241` - 2026-12-26
 
 ### Fixed
