@@ -47,6 +47,7 @@ pub enum SurfaceIcon {
 }
 
 pub struct WorkspaceSurface {
+    pub directory: Option<String>,
     pub icon: Option<SurfaceIcon>,
     pub id: Uuid,
     pub title: String,
@@ -77,6 +78,19 @@ impl WorkspaceLayout {
                     for surface in &mut pane.surfaces {
                         reserve(&mut remaining, &mut surfaces, surface.id)?;
                         surface.title = label(&surface.title);
+                        surface.directory = surface.directory.take().and_then(|dir| {
+                            if dir.trim().is_empty() || dir.contains(char::is_control) {
+                                return None;
+                            }
+                            // Keep the distinguishing tail even for deeply nested checkouts.
+                            if let Some((offset, _)) =
+                                dir.char_indices().rev().nth(MAX_LABEL_CHARS - 2)
+                                && dir.chars().count() > MAX_LABEL_CHARS
+                            {
+                                return Some(format!("…{}", &dir[offset..]));
+                            }
+                            Some(dir)
+                        });
                     }
                 }
             }
@@ -149,6 +163,8 @@ struct VisiblePane {
 
 #[derive(Serialize)]
 struct VisibleSurface {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    directory: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     icon: Option<SurfaceIcon>,
     id: Uuid,
@@ -226,6 +242,7 @@ pub(super) async fn list_workspace(
                                 now,
                             );
                         Some(VisibleSurface {
+                            directory: entry.directory.clone(),
                             icon: entry.icon,
                             id: entry.id,
                             title: entry.title.clone(),

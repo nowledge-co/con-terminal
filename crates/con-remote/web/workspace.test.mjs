@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findSurface, readWorkspace, sessionTitle } from "./workspace.mjs";
+import { findSurface, readWorkspace, sessionTitle, surfaceCaption } from "./workspace.mjs";
 
 const first = { id: "first", title: "Review", can_control: false };
 const second = { id: "second", title: "Codex", can_control: true };
@@ -60,4 +60,25 @@ test("path-only session titles retain the project name and directory context", (
   });
   assert.deepEqual(sessionTitle("claude / review"), { name: "claude / review" });
   assert.deepEqual(sessionTitle("/"), { name: "/" });
+});
+
+test("surface captions keep task names separate from shell commands and follow cwd changes", () => {
+  const surface = { title: "Ducter 个人 AI 系统设计", directory: "~/dev/ducter" };
+  const tab = { title: "ducter: '/Applications/con Beta.app/Contents/MacOS/con-cli'" };
+  const entry = { surface, tab };
+  assert.deepEqual(surfaceCaption(entry.surface), {
+    name: surface.title, location: "~/dev/ducter", path: "~/dev/ducter",
+  });
+  surface.directory = "~/dev/ducter/.worktrees/修复";
+  assert.equal(surfaceCaption(surface).location, surface.directory);
+  surface.directory = "~/dev/ducter/.worktrees/feature/mobile/通知";
+  assert.equal(surfaceCaption(surface).location, "…/feature/mobile/通知");
+  delete surface.directory;
+  assert.deepEqual(surfaceCaption(surface), { name: surface.title });
+});
+
+test("directory-only shells use the current project once, including Windows paths", () => {
+  assert.deepEqual(surfaceCaption({ title: "~/old", directory: "~/dev/new" }),
+    { name: "new", location: "~/dev", path: "~/dev/new" });
+  assert.equal(surfaceCaption({ title: "Terminal", directory: "C:\\src\\应用" }).name, "应用");
 });

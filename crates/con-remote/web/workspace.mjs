@@ -55,3 +55,15 @@ export function sessionTitle(title, fallback = "Terminal") {
     : (title.startsWith("/") ? "/" : title.startsWith("\\\\") ? "//" : "") + parents.join("/");
   return { name, location, path: title };
 }
+
+// Titles describe tasks. Only the selected terminal can supply its working directory.
+export function surfaceCaption(surface) {
+  const title = sessionTitle(surface.title);
+  const path = surface.directory;
+  if (!path) return { name: title.name };
+  const directory = sessionTitle(path);
+  const name = title.path || title.name === "Terminal" ? directory.name : title.name;
+  const location = name === directory.name ? directory.location
+    : path.length > 32 && directory.location ? directory.location + "/" + directory.name : path;
+  return { name, location, path };
+}

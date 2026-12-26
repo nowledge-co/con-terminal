@@ -677,11 +677,13 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
                             WorkspaceSurface {
                                 icon: None,
                                 id: second,
+                                directory: None,
                                 title: "Other session".into(),
                             },
                             WorkspaceSurface {
                                 icon: None,
                                 id: unready,
+                                directory: Some("~/private".into()),
                                 title: "Preparing".into(),
                             },
                         ],
@@ -694,6 +696,7 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
                         id: moved_pane,
                         surfaces: vec![WorkspaceSurface {
                             icon: Some(con_remote::http::SurfaceIcon::Asset("claude.svg")),
+                            directory: Some("~/dev/ducter".into()),
                             id: if duplicate { second } else { shared },
                             title: "\u{1b}运行中".into(),
                         }],
@@ -949,7 +952,7 @@ async fn workspace_listing_filters_by_grant_and_keeps_surface_identity_after_mov
             "title": null,
             "panes": [{
                 "id": moved_pane,
-                "surfaces": [{ "id": shared, "title": "运行中", "icon": {"asset":"claude.svg"}, "can_control": false }]
+                "surfaces": [{ "id": shared, "directory": "~/dev/ducter", "title": "运行中", "icon": {"asset":"claude.svg"}, "can_control": false }]
             }]
         }]
     }] })

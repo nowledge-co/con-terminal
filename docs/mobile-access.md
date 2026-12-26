@@ -66,6 +66,10 @@ signed account identity as well. Existing configured installations keep this che
 ## Work from your phone
 
 Open **Sessions** to find terminals grouped by their desktop window and tab.
+The second line shows the directory reported by that terminal when available.
+Long paths keep the project end visible. A shell named after its directory
+shows the parent path beneath it. Custom tab names label groups in Sessions.
+
 For a tab with multiple panes, choose **Preview panes** to see a snapshot of
 each pane and open a terminal. Other terminals stacked in the same pane are
 listed below its preview.
