@@ -3732,7 +3732,7 @@ impl SettingsPanel {
                             )
                             .child(toggle_row(
                                 "Automatically Check for Updates",
-                                "Check for new releases in the background. Changes apply immediately.",
+                                "Check for new releases in the background.",
                                 Switch::new("automatic-update-checks").small()
                                     .checked(crate::updater::automatic_checks_enabled().unwrap_or(false))
                                     .disabled(crate::updater::automatic_checks_enabled().is_none())
@@ -7167,7 +7167,7 @@ fn update_summary_and_detail(
         ),
         CheckState::Downloading { version, received, total } => (
             format!("Downloading {version}"),
-            format!("{:.1} / {:.1} MB — you can keep using con.", *received as f64 / 1_000_000.0, *total as f64 / 1_000_000.0),
+            format!("{:.1} / {:.1} MB", *received as f64 / 1_000_000.0, *total as f64 / 1_000_000.0),
         ),
         CheckState::Ready { version } => (
             format!("{version} is ready"),
@@ -7184,7 +7184,7 @@ fn update_summary_and_detail(
         CheckState::UpToDate => (
             "Up to date".to_string(),
             format!(
-                "Running {} — latest published build.",
+                "Running {}",
                 crate::app_display_version()
             ),
         ),

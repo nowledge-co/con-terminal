@@ -149,6 +149,7 @@ mod input_events;
 mod lifecycle;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
 mod mobile;
+pub(crate) mod pane_geometry;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
 pub(crate) use mobile::validate_mobile_access_settings;
 mod native_sessions;

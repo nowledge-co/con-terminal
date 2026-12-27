@@ -298,3 +298,17 @@ This visual change is not a resolution of the intermittent native presentation
 seam. Retain the display/power-state acceptance matrix in
 [Sidebar Motion](sidebar-motion.md), including the internal-display/battery
 reproduction. External-display checks alone cannot close that regression.
+
+### Portable split panes
+
+All backends share the pane geometry constants, leading application identity
+and centered resize grip. A split reserves one point for the divider and two
+on either side, matching the five-point outer clearance. The hit area spans
+seven points. Clip the entire portable stack visually with a final corner
+cover so image tiles, glyphs, selections and editor backgrounds end on the
+same curve. Never stretch a retained terminal texture to fit the new size.
+macOS keeps its native clipping and presentation timing. A plain single
+terminal on Windows or Linux needs no additional inset or cover.
+
+Drag offsets come from the painted pane viewport. Nested split ratios use
+the local available extent, excluding the divider.

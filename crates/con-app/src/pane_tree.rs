@@ -86,7 +86,52 @@ fn pane_tab_close_button(id: ElementId, label: &'static str, cx: &App) -> Button
         })
 }
 
-#[cfg(target_os = "macos")]
+// GPUI overflow masks are rectangular. Cover only the four outside
+// wedges after painting the entire stack, including selections and images.
+// The overlay has no pointer handlers and never scales the terminal.
+#[cfg(not(target_os = "macos"))]
+fn portable_card(content: impl IntoElement, split: bool, surround: Hsla) -> AnyElement {
+    if !split {
+        return content.into_any_element();
+    }
+    let (inset, radius) = crate::workspace::pane_geometry::pane_card_geometry(split, 1.0);
+    let mask = canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let r = radius
+                .min(bounds.size.width.as_f32() * 0.5)
+                .min(bounds.size.height.as_f32() * 0.5);
+            if r <= 0.0 {
+                return;
+            }
+            let mut path = PathBuilder::fill();
+            for (x, y, sx, sy) in [
+                (bounds.left(), bounds.top(), 1., 1.),
+                (bounds.right(), bounds.top(), -1., 1.),
+                (bounds.right(), bounds.bottom(), -1., -1.),
+                (bounds.left(), bounds.bottom(), 1., -1.),
+            ] {
+                let at = |u: f32, v: f32| point(x + px(sx * u), y + px(sy * v));
+                path.move_to(at(0., 0.));
+                path.line_to(at(r, 0.));
+                path.arc_to(point(px(r), px(r)), px(0.), false, sx * sy < 0., at(0., r));
+                path.close();
+            }
+            if let Ok(path) = path.build() {
+                window.paint_path(path, surround);
+            }
+        },
+    )
+    .absolute()
+    .inset_0();
+    div()
+        .size_full()
+        .p(px(inset))
+        .bg(surround)
+        .child(div().relative().size_full().child(content).child(mask))
+        .into_any_element()
+}
+
 fn pane_resize_handle(
     id: SplitId,
     direction: SplitDirection,
@@ -120,19 +165,19 @@ fn pane_resize_handle(
         SplitDirection::Horizontal => handle
             .top_0()
             .bottom_0()
-            .left(px(
-                (1.0 - crate::workspace::frame::PANE_RESIZE_HIT_WIDTH) * 0.5
-            ))
-            .w(px(crate::workspace::frame::PANE_RESIZE_HIT_WIDTH))
+            .left(px((1.0
+                - crate::workspace::pane_geometry::PANE_RESIZE_HIT_WIDTH)
+                * 0.5))
+            .w(px(crate::workspace::pane_geometry::PANE_RESIZE_HIT_WIDTH))
             .cursor_col_resize()
             .child(grip.w(px(2.0)).h(px(28.0)).max_h(relative(0.35))),
         SplitDirection::Vertical => handle
             .left_0()
             .right_0()
-            .top(px(
-                (1.0 - crate::workspace::frame::PANE_RESIZE_HIT_WIDTH) * 0.5
-            ))
-            .h(px(crate::workspace::frame::PANE_RESIZE_HIT_WIDTH))
+            .top(px((1.0
+                - crate::workspace::pane_geometry::PANE_RESIZE_HIT_WIDTH)
+                * 0.5))
+            .h(px(crate::workspace::pane_geometry::PANE_RESIZE_HIT_WIDTH))
             .cursor_row_resize()
             .child(grip.h(px(2.0)).w(px(28.0)).max_w(relative(0.35))),
     }
@@ -1523,6 +1568,41 @@ impl PaneTree {
             Some(d) => d.clone(),
             None => return false,
         };
+        // Nested parallel splits only span a fraction of the workspace.
+        // Perpendicular ancestors leave the drag axis unchanged.
+        fn extent(
+            node: &PaneNode,
+            target: SplitId,
+            axis: SplitDirection,
+            size: f32,
+        ) -> Option<f32> {
+            let PaneNode::Split {
+                split_id,
+                direction,
+                first,
+                second,
+                ratio,
+            } = node
+            else {
+                return None;
+            };
+            let available = size - 1.0;
+            if *split_id == target {
+                return Some(available);
+            }
+            let (a, b) = if *direction == axis {
+                (available * ratio, available * (1.0 - ratio))
+            } else {
+                (size, size)
+            };
+            extent(first, target, axis, a).or_else(|| extent(second, target, axis, b))
+        }
+        let Some(total_size) = self
+            .dragging_direction()
+            .and_then(|axis| extent(&self.root, drag.split_id, axis, total_size))
+        else {
+            return false;
+        };
         if total_size <= 0.0 {
             return false;
         }
@@ -2526,7 +2606,6 @@ impl PaneTree {
                 let is_active_drag_divider = active_drag_split_id == Some(sid);
                 let divider = match dir {
                     SplitDirection::Horizontal => {
-                        #[cfg(target_os = "macos")]
                         let handle = pane_resize_handle(
                             sid,
                             dir,
@@ -2534,19 +2613,6 @@ impl PaneTree {
                             cx.theme().foreground,
                             cx.theme().is_dark(),
                         );
-                        #[cfg(not(target_os = "macos"))]
-                        let handle = div()
-                            .absolute()
-                            .top_0()
-                            .bottom_0()
-                            .left(px(-2.0))
-                            .w(px(5.0))
-                            .cursor_col_resize()
-                            .bg(if is_active_drag_divider && !cfg!(target_os = "macos") {
-                                _resize_cover_color
-                            } else {
-                                gpui::transparent_black()
-                            });
                         div()
                             .id(divider_id)
                             .relative()
@@ -2564,7 +2630,6 @@ impl PaneTree {
                             ))
                     }
                     SplitDirection::Vertical => {
-                        #[cfg(target_os = "macos")]
                         let handle = pane_resize_handle(
                             sid,
                             dir,
@@ -2572,19 +2637,6 @@ impl PaneTree {
                             cx.theme().foreground,
                             cx.theme().is_dark(),
                         );
-                        #[cfg(not(target_os = "macos"))]
-                        let handle = div()
-                            .absolute()
-                            .left_0()
-                            .right_0()
-                            .top(px(-2.0))
-                            .h(px(5.0))
-                            .cursor_row_resize()
-                            .bg(if is_active_drag_divider && !cfg!(target_os = "macos") {
-                                _resize_cover_color
-                            } else {
-                                gpui::transparent_black()
-                            });
                         div()
                             .id(divider_id)
                             .relative()
@@ -2737,20 +2789,15 @@ impl PaneTree {
     ) -> Hsla {
         // Keep pane chrome opaque. Text rendered over translucent blurred/native
         // backing picks up rough glyph edges on macOS.
-        #[cfg(target_os = "macos")]
-        {
-            theme
+        Hsla {
+            a: 1.0,
+            ..theme
                 .background
                 .blend(
                     theme
                         .foreground
                         .opacity(if _is_focused { 0.012 } else { 0.004 }),
                 )
-                .opacity(1.0)
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            theme.title_bar.opacity(1.0)
         }
     }
 
@@ -2868,30 +2915,23 @@ impl PaneTree {
             .w_full()
             .min_w_0()
             .map(|label| {
-                #[cfg(target_os = "macos")]
-                {
-                    label
-                        .pl(px(10.0))
-                        .pr(title_inset)
-                        .flex()
-                        .items_center()
-                        .gap(px(6.0))
-                        .child(
-                            div()
-                                .debug_selector(|| "pane-identity-icon".into())
-                                .size(ui_icon_px(theme, 12.0))
-                                .flex_shrink_0()
-                                .child(crate::assets::tab_identity_icon(
-                                    crate::assets::tab_identity_asset(_identity_icon),
-                                    ui_icon_px(theme, 12.0),
-                                    title_color,
-                                )),
-                        )
-                }
-                #[cfg(not(target_os = "macos"))]
-                {
-                    label.px(title_inset).text_center()
-                }
+                label
+                    .pl(px(10.0))
+                    .pr(title_inset)
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .debug_selector(|| "pane-identity-icon".into())
+                            .size(ui_icon_px(theme, 12.0))
+                            .flex_shrink_0()
+                            .child(crate::assets::tab_identity_icon(
+                                crate::assets::tab_identity_asset(_identity_icon),
+                                ui_icon_px(theme, 12.0),
+                                title_color,
+                            )),
+                    )
             })
             .truncate()
             .text_size(ui_px(theme, 11.5))
@@ -2918,12 +2958,6 @@ impl PaneTree {
         // rendered by Workspace, centred at the live cursor position.
         #[cfg(not(target_os = "macos"))]
         let bar_bg = Self::pane_chrome_bg(theme, is_focused, _tab_accent_inactive_alpha);
-        #[cfg(not(target_os = "macos"))]
-        let bar_bg = if is_focused && !cfg!(target_os = "macos") {
-            bar_bg.blend(theme.foreground.opacity(0.025))
-        } else {
-            bar_bg
-        };
         let bar = div()
             .id(ElementId::Name(format!("pane-title-bar-{pane_id}").into()))
             .debug_selector(move || format!("pane-title-bar-{pane_id}"))
@@ -3493,7 +3527,7 @@ impl PaneTree {
                     .into_any_element();
             }
             #[cfg(not(target_os = "macos"))]
-            return col.into_any_element();
+            return portable_card(col, tree_has_splits, _surround_color);
         }
 
         // ── Terminal pane (existing logic) ────────────────────────────────
@@ -3965,7 +3999,7 @@ impl PaneTree {
         }
         #[cfg(not(target_os = "macos"))]
         {
-            col.into_any_element()
+            portable_card(col, tree_has_splits, _surround_color)
         }
     }
 
@@ -4756,7 +4790,6 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "macos")]
     #[gpui::test]
     fn resize_grip_is_centered_and_keeps_the_full_gutter_clickable(cx: &mut gpui::TestAppContext) {
         struct GripView {
@@ -5050,6 +5083,9 @@ mod tests {
             cx.simulate_mouse_move(bar.center(), MouseButton::Left, Modifiers::default());
             cx.run_until_parked();
             let label = cx.debug_bounds("pane-title-label-0").unwrap();
+            let identity = cx.debug_bounds("pane-identity-icon").unwrap();
+            assert_eq!(identity.left() - bar.left(), px(10.0));
+            assert_eq!(identity.center().y, bar.center().y);
             let zoom = cx.debug_bounds("pane-zoom-action-0").unwrap();
             let close = cx.debug_bounds("pane-close-action-0").unwrap();
             assert_eq!(bar.size.height, px(24.0));
@@ -5817,6 +5853,25 @@ mod tests {
             next_split_id: 1,
             dragging: None,
         }
+    }
+
+    #[::core::prelude::v1::test]
+    fn nested_grip_tracks_pointer_in_local_pixels() {
+        let mut tree = simple_two_pane_tree();
+        if let PaneNode::Split { second, .. } = &mut tree.root {
+            **second = PaneNode::Split {
+                split_id: 1,
+                direction: SplitDirection::Horizontal,
+                ratio: 0.5,
+                first: Box::new(empty_leaf(1)),
+                second: Box::new(empty_leaf(2)),
+            };
+        }
+        let bounds = Bounds::new(point(px(0.), px(0.)), size(px(603.), px(401.)));
+        let x = tree.pane_bounds(bounds)[2].1.left();
+        tree.begin_drag(1, x.as_f32());
+        assert!(tree.update_drag(x.as_f32() + 45., 603.));
+        assert_eq!(tree.pane_bounds(bounds)[2].1.left(), x + px(45.));
     }
 
     #[::core::prelude::v1::test]

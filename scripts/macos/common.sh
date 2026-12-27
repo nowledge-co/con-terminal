@@ -19,6 +19,18 @@ require_cmd() {
   command -v "$cmd" >/dev/null 2>&1 || fail "missing required command: $cmd"
 }
 
+# Check the actual shipping image, including after attachment on a case-insensitive volume.
+verify_packaged_app() (
+  local image="$1" source="$2" mount_dir packaged
+  mount_dir="$(mktemp -d)"
+  trap 'rmdir "$mount_dir"' EXIT
+  hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount_dir" "$image"
+  trap 'hdiutil detach "$mount_dir" && rmdir "$mount_dir"' EXIT
+  packaged="$mount_dir/$(basename "$source")"
+  cmp "$source/Contents/MacOS/con" "$packaged/Contents/MacOS/con"
+  codesign --verify --deep --strict --verbose=2 "$packaged"
+)
+
 verify_native_binary_architecture() {
   local binary="$1" expected="$2" actual
   [[ -x "$binary" ]] || fail "missing native executable: $binary"
@@ -256,24 +268,26 @@ notarytool_submit() {
     return
   fi
 
+  local -a auth
   if [[ -n "${APPLE_NOTARY_KEY_ID:-}" && -n "${APPLE_NOTARY_ISSUER_ID:-}" ]]; then
     local key_path
     key_path="$(prepare_notary_key_if_needed)"
-    log "Submitting $artifact for notarization with App Store Connect API key"
-    xcrun notarytool submit "$artifact" \
-      --key "$key_path" \
-      --key-id "$APPLE_NOTARY_KEY_ID" \
-      --issuer "$APPLE_NOTARY_ISSUER_ID" \
-      --wait
-    return
+    auth=(--key "$key_path" --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER_ID")
+  else
+    auth=(--apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID")
   fi
 
-  log "Submitting $artifact for notarization with Apple ID credentials"
-  xcrun notarytool submit "$artifact" \
-    --apple-id "$APPLE_ID" \
-    --password "$APPLE_APP_SPECIFIC_PASSWORD" \
-    --team-id "$APPLE_TEAM_ID" \
-    --wait
+  # notarytool can exit successfully with an Invalid submission.
+  local result status submission
+  log "Submitting $artifact for notarization"
+  result="$(xcrun notarytool submit "$artifact" "${auth[@]}" --wait --output-format json)" || return 1
+  submission="$(plutil -extract id raw -o - - <<<"$result")" || return 1
+  status="$(plutil -extract status raw -o - - <<<"$result")" || return 1
+  log "Notarization $submission: $status"
+  if [[ "$status" != Accepted ]]; then
+    xcrun notarytool log "$submission" "${auth[@]}" | plutil -extract issues json -o - - || true
+    return 1
+  fi
 }
 
 generate_info_plist() {

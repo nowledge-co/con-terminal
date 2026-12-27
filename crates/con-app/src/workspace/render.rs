@@ -193,7 +193,6 @@ impl ConWorkspace {
             0.0
         };
         let leading_panel_w = self.leading_panel_width_for_pane_resize(cx);
-        #[cfg(target_os = "macos")]
         let rendered_bounds = self
             .pane_content_bounds
             .lock()
@@ -206,7 +205,6 @@ impl ConWorkspace {
         }
 
         let (current_pos, total_size) = if let Some(dir) = pane_tree.dragging_direction() {
-            #[cfg(target_os = "macos")]
             if let Some(bounds) = rendered_bounds {
                 let (position, extent) = match dir {
                     SplitDirection::Horizontal => {
@@ -606,11 +604,16 @@ impl Render for ConWorkspace {
         };
         #[cfg(not(target_os = "macos"))]
         let input_bar_surface_color = top_bar_surface_color;
-        let pane_divider_color = if cfg!(target_os = "macos") {
-            top_bar_surface_color
-        } else {
-            terminal_separator_over_backdrop(terminal_surface_color, theme)
+        #[cfg(target_os = "macos")]
+        let pane_divider_color = top_bar_surface_color;
+        #[cfg(not(target_os = "macos"))]
+        let pane_divider_color = Hsla {
+            a: 1.0,
+            ..top_bar_surface_color
         };
+        #[cfg(not(target_os = "macos"))]
+        let portable_split =
+            self.has_active_tab() && self.tabs[self.active_tab].pane_tree.pane_count() > 1;
         // Auxiliary chrome shares the titlebar's material. These quiet inner
         // edges are decoration, not the native transition/drag seam covers.
         // A slight material step makes the panel's header readable even
@@ -681,7 +684,6 @@ impl Render for ConWorkspace {
                                 }
                                 _ => 0.0,
                             };
-                            #[cfg(target_os = "macos")]
                             let offset = workspace
                                 .pane_content_bounds
                                 .lock()
@@ -888,14 +890,8 @@ impl Render for ConWorkspace {
                     split_preview_local_rect(regions.incoming, content_bounds);
                 let (seam_left, seam_top, seam_width, seam_height) =
                     split_preview_local_rect(regions.seam, content_bounds);
-                #[cfg(target_os = "macos")]
-                let preview_inset = frame::PANE_INSET;
-                #[cfg(not(target_os = "macos"))]
-                let preview_inset = 0.0;
-                #[cfg(target_os = "macos")]
-                let preview_radius = frame::PANE_RADIUS;
-                #[cfg(not(target_os = "macos"))]
-                let preview_radius = 0.0;
+                let preview_inset = super::pane_geometry::PANE_INSET;
+                let preview_radius = super::pane_geometry::PANE_RADIUS;
                 pane_content = pane_content
                     .child(
                         div()
@@ -963,6 +959,10 @@ impl Render for ConWorkspace {
                         tab_strip_progress,
                         caption.header,
                     )));
+                #[cfg(not(target_os = "macos"))]
+                let area = area.when(portable_split, |area| {
+                    area.m(px(super::pane_geometry::CANVAS_INSET))
+                });
                 area
             })
             .child(pane_content);
@@ -1554,61 +1554,7 @@ impl Render for ConWorkspace {
             // even when cursor is over terminal views (which capture mouse events).
             .on_mouse_move({
                 cx.listener(move |this, event: &MouseMoveEvent, win, cx| {
-                    if this.handle_active_resize_mouse_move(event, win, cx) {
-                        return;
-                    }
-
-                    if this.active_tab >= this.tabs.len() {
-                        return;
-                    }
-
-                    let top_bar_height = this.current_top_bar_height();
-                    let input_bar_height = this.input_bar.read(cx).rendered_height(cx).as_f32()
-                        * this.input_bar_motion.current();
-
-                    // Compute layout-dependent inputs *before* re-borrowing
-                    // `this` mutably for the pane tree, otherwise we
-                    // collide with the immutable borrow needed by
-                    // `left_panel_open` state.
-                    let win_w = f32::from(win.bounds().size.width);
-                    let win_h = f32::from(win.bounds().size.height);
-                    let effective_agent_panel_width =
-                        this.agent_panel_width.min(max_agent_panel_width(win_w));
-                    let agent_panel_drag_width = if this.agent_panel_open {
-                        effective_agent_panel_width + 7.0
-                    } else {
-                        0.0
-                    };
-                    let leading_panel_w = this.leading_panel_width_for_pane_resize(cx);
-
-                    let pane_tree = &mut this.tabs[this.active_tab].pane_tree;
-
-                    if !pane_tree.is_dragging() {
-                        return;
-                    }
-
-                    // Estimate terminal area from window bounds minus fixed chrome
-                    // (tab bar ~38px, input bar ~40px, agent panel if open,
-                    // file tree panel on the leading edge if enabled).
-                    let (current_pos, total_size) =
-                        if let Some(dir) = pane_tree.dragging_direction() {
-                            match dir {
-                                SplitDirection::Horizontal => (
-                                    f32::from(event.position.x) - leading_panel_w,
-                                    win_w - agent_panel_drag_width - leading_panel_w,
-                                ),
-                                SplitDirection::Vertical => (
-                                    f32::from(event.position.y),
-                                    win_h - top_bar_height - input_bar_height,
-                                ),
-                            }
-                        } else {
-                            return;
-                        };
-
-                    if pane_tree.update_drag(current_pos, total_size) {
-                        cx.notify();
-                    }
+                    this.handle_active_resize_mouse_move(event, win, cx);
                 })
             })
             .on_mouse_up(
