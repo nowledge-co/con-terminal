@@ -1143,12 +1143,36 @@ fn quote_path_for_command(path: &Path) -> String {
     quote_command_arg(&path.display().to_string())
 }
 
+/// Quote one argv element for CreateProcessW and the Microsoft CRT. A slash
+/// run is doubled only before a literal quote or the closing delimiter.
 fn quote_command_arg(arg: &str) -> String {
-    if arg.chars().any(|ch| matches!(ch, ' ' | '\t' | '"')) {
-        format!("\"{}\"", arg.replace('"', "\\\""))
-    } else {
-        arg.to_string()
+    if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
+        return arg.to_owned();
     }
+    let mut out = String::from("\"");
+    let mut slashes = 0;
+    for ch in arg.chars() {
+        if ch == '\\' {
+            slashes += 1;
+            continue;
+        }
+        let count = if ch == '"' { slashes * 2 + 1 } else { slashes };
+        out.extend(std::iter::repeat_n('\\', count));
+        out.push(ch);
+        slashes = 0;
+    }
+    out.extend(std::iter::repeat_n('\\', slashes * 2));
+    out.push('"');
+    out
+}
+
+pub fn profile_command(program: &str, args: &[&str]) -> String {
+    let line = std::iter::once(program)
+        .chain(args.iter().copied())
+        .map(quote_command_arg)
+        .collect::<Vec<_>>()
+        .join(" ");
+    with_shell_integration(line)
 }
 
 fn expand_percent_env_vars(input: &str) -> String {
@@ -1333,6 +1357,14 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn profile_arguments_keep_quotes_and_trailing_slashes() {
+        assert_eq!(
+            profile_command(r"C:\My Tools\shell.exe", &["", r"two words\", r#"a"b"#]),
+            r#""C:\My Tools\shell.exe" "" "two words\\" "a\"b""#
+        );
+    }
 
     #[test]
     fn configured_shell_command_wins_without_changing_non_powershell_commands() {

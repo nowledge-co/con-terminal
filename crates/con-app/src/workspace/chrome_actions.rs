@@ -363,6 +363,7 @@ impl ConWorkspace {
                         None,
                         font_size,
                         handoff_menu_entry_enabled,
+                        self.config.profiles.active(),
                         self.config.terminal.shell.as_deref(),
                         window,
                         cx,

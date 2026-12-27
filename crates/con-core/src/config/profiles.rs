@@ -158,27 +158,36 @@ impl ProfilesConfig {
             .iter()
             .find(|p| p.id == id)
             .ok_or_else(|| anyhow::anyhow!("unknown terminal profile `{id}`"))?;
+        ensure!(
+            windows || profile.kind != TerminalProfileKind::Wsl,
+            "WSL profiles require Windows"
+        );
+        Ok(Some(profile.launch(cwd)))
+    }
+}
+
+impl TerminalProfileConfig {
+    pub fn launch<'a>(&'a self, cwd: Option<&'a str>) -> ProfileLaunch<'a> {
         let mut launch = ProfileLaunch {
-            id: &profile.id,
-            program: profile.program.as_deref(),
+            id: &self.id,
+            program: self.program.as_deref(),
             args: Vec::new(),
-            host_directory: cwd.or(profile.starting_directory.as_deref()),
+            host_directory: cwd.or(self.starting_directory.as_deref()),
         };
-        if profile.kind == TerminalProfileKind::Wsl {
-            ensure!(windows, "WSL profiles require Windows");
+        if self.kind == TerminalProfileKind::Wsl {
             launch.program = Some("wsl.exe");
-            if let Some(distro) = &profile.distribution {
+            if let Some(distro) = &self.distribution {
                 launch.args.extend(["--distribution", distro]);
             }
             // Linux paths belong to the guest, never to CreateProcessW.
             let directory = launch.host_directory.take().unwrap_or("~");
             launch.args.extend(["--cd", directory]);
-            if let Some(program) = &profile.program {
+            if let Some(program) = &self.program {
                 launch.args.extend(["--exec", program.as_str()]);
             }
         }
-        launch.args.extend(profile.args.iter().map(String::as_str));
-        Ok(Some(launch))
+        launch.args.extend(self.args.iter().map(String::as_str));
+        launch
     }
 }
 

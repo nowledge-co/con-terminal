@@ -297,9 +297,19 @@ export before sharing it.
 ## Terminal launch profiles
 
 The configuration contract builds on [#275 by @Eric-Song-Nop](https://github.com/nowledge-co/con-terminal/pull/275).
-This stage supports storage, validation and launch planning in con-core. The
-desktop still uses `command` and platform shell discovery. Saving a profile
-does not change new tabs, run `startup_command` or apply a theme.
+On Windows and Linux, open **Settings → General → Terminal → Default Profile**.
+Choose **Automatic** for the existing `command` and system fallback. Selecting
+a discovered profile saves a private snapshot. Existing shells keep running.
+Search **Profiles** or a shell name in the command palette for **New Tab**,
+**Split Right** or **Split Down** without changing the default.
+
+Discovery runs once per process on first use. Restart after installing a shell.
+Windows looks for PowerShell, Windows PowerShell, Git Bash, Command Prompt,
+Nushell and registered WSL distributions. Linux checks for Bash, Zsh, Fish
+and Nushell. Add other programs or custom arguments in your user configuration.
+On macOS the native Ghostty `command` setting remains authoritative.
+The optional `startup_command` and `theme` fields are stored only. A one-time
+choice is not persisted in the session. Reopening uses the current default.
 
 ```ini
 con.profiles.default = ubuntu
@@ -323,7 +333,10 @@ Outer quotes preserve whitespace. Backslashes are literal. The legacy
 
 The resolver prefers an explicit ID, then the configured default. Without
 either it returns no override. Unknown IDs fail, including stale defaults.
-An explicit working directory wins over the profile directory. A Windows
+An explicit working directory wins over the profile directory. For new tabs
+and splits, a profile directory takes precedence over the inherited directory.
+WSL starts in the guest home by default. An explicit Linux command overrides
+the entire profile. A Windows
 WSL plan passes that directory to `wsl.exe --cd` (default `~`) and uses
 `--exec` only with a guest program. No guest directory becomes a Windows
 process directory. Selecting WSL on another OS fails without preventing

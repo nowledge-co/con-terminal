@@ -1575,6 +1575,7 @@ dependencies = [
  "toml 0.8.23",
  "uuid",
  "windows 0.61.3",
+ "windows-registry 0.6.1",
 ]
 
 [[package]]
