@@ -144,6 +144,7 @@ fn parse_scalar(raw: &str, kind: ScalarKind, key: &str) -> Result<Value> {
 
 fn complete_schema() -> Result<Value> {
     let mut schema = serde_json::to_value(Config::default())?;
+    insert(&mut schema, "profiles.default", Value::Null, false);
     let providers = [
         "anthropic",
         "openai",
@@ -225,11 +226,64 @@ fn insert(root: &mut Value, path: &str, value: Value, list: bool) {
     }
 }
 
+// Profiles are ordered by the first occurrence of each id, not by map order.
+// Keep arguments as repeated scalar values, including explicitly quoted "".
+#[derive(Default)]
+struct ProfileLines {
+    indices: std::collections::HashMap<String, usize>,
+    entries: Vec<Value>,
+}
+
+impl ProfileLines {
+    fn push(&mut self, key: &str, raw: &str, line: usize) -> Result<()> {
+        let (id, field) = key["con.profiles.".len()..]
+            .rsplit_once('.')
+            .ok_or_else(|| anyhow!("expected con.profiles.<id>.<field> at line {line}"))?;
+        if field == "id" || raw.is_empty() && field != "args" {
+            bail!("invalid profile setting `{key}` at line {line}");
+        }
+        let index = self.indices.entry(id.into()).or_insert_with(|| {
+            self.entries.push(serde_json::json!({"id": id}));
+            self.entries.len() - 1
+        });
+        let entry = &mut self.entries[*index];
+        if field == "args" && raw.is_empty() {
+            insert(entry, field, Value::Array(vec![]), false);
+        } else {
+            if field != "args" && entry.get(field).is_some() {
+                bail!("duplicate profile setting `{key}` at line {line}");
+            }
+            insert(
+                entry,
+                field,
+                Value::String(decode_string(raw, key)?),
+                field == "args",
+            );
+        }
+        Ok(())
+    }
+
+    fn finish(self) -> Result<Vec<super::TerminalProfileConfig>> {
+        self.entries
+            .into_iter()
+            .map(|entry| {
+                let id = entry["id"].as_str().unwrap_or_default();
+                serde_json::from_value(entry.clone()).map_err(|e| anyhow!("profile `{id}`: {e}"))
+            })
+            .collect()
+    }
+}
+
+fn is_profile_key(key: &str) -> bool {
+    key.starts_with("con.profiles.") && key != "con.profiles.default"
+}
+
 pub(crate) fn parse(source: &str, path: Option<PathBuf>) -> Result<Config> {
     let defaults = complete_schema()?;
     let mut document = serde_json::to_value(Config::default())?;
     let mut native = Vec::new();
     let mut fonts = Vec::new();
+    let mut profiles = ProfileLines::default();
     let mut seen_lists = std::collections::HashSet::new();
     for (index, line) in source.lines().enumerate() {
         let Some((key, raw)) = parse_line(line) else {
@@ -241,6 +295,10 @@ pub(crate) fn parse(source: &str, path: Option<PathBuf>) -> Result<Config> {
         };
         if key.is_empty() {
             bail!("malformed Con setting at line {}", index + 1);
+        }
+        if is_profile_key(key) {
+            profiles.push(key, raw, index + 1)?;
+            continue;
         }
         if key == "con.version" {
             if raw.parse::<u32>().ok() != Some(SCHEMA_VERSION) {
@@ -370,6 +428,8 @@ pub(crate) fn parse(source: &str, path: Option<PathBuf>) -> Result<Config> {
     }
     let mut config: Config = serde_json::from_value(document)
         .map_err(|_| anyhow!("invalid Con configuration value type"))?;
+    config.profiles.list = profiles.finish()?;
+    config.profiles.validate()?;
     let has_key = |expected| {
         source
             .lines()
@@ -450,6 +510,7 @@ fn changes(current: &Value, baseline: &Value) -> Vec<(String, Value)> {
 }
 
 pub(crate) fn render(config: &Config) -> Result<String> {
+    config.profiles.validate()?;
     let current = serde_json::to_value(config)?;
     let source = config.source.lock().expect("config source mutex poisoned");
     let baseline = source.authored.as_ref().unwrap_or(&Value::Null);
@@ -475,7 +536,10 @@ pub(crate) fn render(config: &Config) -> Result<String> {
     }
     let mut out = String::new();
     for line in source.source.lines() {
-        if parse_line(line).is_some_and(|(k, _)| changed_keys.contains(k)) {
+        if parse_line(line).is_some_and(|(k, _)| {
+            changed_keys.contains(k)
+                || (is_profile_key(k) && changed_keys.contains("con.profiles.list"))
+        }) {
             continue;
         }
         out.push_str(line);
@@ -485,6 +549,25 @@ pub(crate) fn render(config: &Config) -> Result<String> {
         out.push_str("# Con configuration\ncon.version = 1\n");
     }
     for (path, value) in changed {
+        if path == "profiles.list" {
+            for profile in &config.profiles.list {
+                let fields = serde_json::to_value(profile)?;
+                for (field, value) in fields.as_object().expect("profile object") {
+                    if field == "id" {
+                        continue;
+                    }
+                    let key = format!("con.profiles.{}.{field}", profile.id);
+                    let values = value
+                        .as_array()
+                        .map(Vec::as_slice)
+                        .unwrap_or_else(|| std::slice::from_ref(value));
+                    for value in values {
+                        out.push_str(&format!("{key} = {}\n", scalar_text(value, &key)?));
+                    }
+                }
+            }
+            continue;
+        }
         let key = key_for_path(&path);
         if path == "terminal.font_family" || path == "terminal.font_fallback" {
             continue;
