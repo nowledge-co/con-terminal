@@ -74,3 +74,15 @@ mid-run resize. The test reads back every frame and does not measure
 presentation latency or verify visible swap-chain delivery. It shares
 one texture between regions. Independent PTYs, cross-monitor moves,
 device loss and comparative frame timings remain separate rollout checks.
+
+## Independent renderer check, 2026-12-28
+
+The updated probe feeds two separate VT screens into independent D3D11
+renderers. On AMD Radeon Graphics at 150% scale, the 240-frame run kept
+the blue and green tiles distinct across renderer recreation at frames
+80 and 160 and window resize at frame 120. The red foreground quad and
+rounded corner tests passed. This exercises producer replacement while
+the consumer remains alive. It does not simulate driver removal, an
+adapter change or a real cross-display move. Keep the strip renderer
+enabled in shipping builds until those checks and latency comparisons
+pass on representative hardware.

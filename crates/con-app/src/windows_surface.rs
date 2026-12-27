@@ -221,6 +221,7 @@ fn gpu_window_probe() {
         WindowBounds, WindowOptions, canvas, div, point, px, size,
     };
     struct Pair {
+        second: Option<gpui::D3d11Surface>,
         frame: Option<gpui::D3d11Surface>,
     }
     impl Render for Pair {
@@ -246,7 +247,7 @@ fn gpu_window_probe() {
                 .flex()
                 .bg(gpui::rgb(0x202020))
                 .child(tile(self.frame.clone()))
-                .child(tile(self.frame.clone()))
+                .child(tile(self.second.clone()))
                 .child(
                     div()
                         .absolute()
@@ -269,7 +270,12 @@ fn gpu_window_probe() {
             ..Default::default()
         };
         let handle = cx
-            .open_window(options, |_, cx| cx.new(|_| Pair { frame: None }))
+            .open_window(options, |_, cx| {
+                cx.new(|_| Pair {
+                    frame: None,
+                    second: None,
+                })
+            })
             .unwrap();
         cx.update_window(handle.into(), |_, window, _| {
             window.resize(size(px(780.), px(320.)))
@@ -289,8 +295,20 @@ fn gpu_window_probe() {
             let (cols, rows) = renderer.grid_for_dimensions(&cfg);
             let vt = VtScreen::new(cols, rows, None).unwrap();
             vt.feed(b"\x1b[48;2;0;0;255m\x1b[2J");
+            let other_cfg = RendererConfig {
+                initial_width: 320,
+                initial_height: 180,
+                clear_color: [0., 1., 0., 1.],
+                ..Default::default()
+            };
+            let mut other = Renderer::new(&other_cfg).unwrap();
+            let right = VtScreen::new(cols, rows, None).unwrap();
+            right.feed(b"\x1b[48;2;0;255;0m\x1b[2J");
             let mut initial_size = None;
             for n in 0..240 {
+                if n == 80 || n == 160 {
+                    other = Renderer::new(&other_cfg).unwrap();
+                }
                 if n == 120 {
                     cx.update_window(handle.into(), |_, window, _| {
                         window.resize(size(px(760.), px(360.)))
@@ -318,6 +336,19 @@ fn gpu_window_probe() {
                                 .unwrap(),
                             RenderOutcome::Surface
                         ));
+                        right.feed(if n % 2 == 0 { b"\rC" } else { b"\rD" });
+                        let outcome = other
+                            .render_with_surface(
+                                &right.snapshot(),
+                                &other_cfg,
+                                false,
+                                Some(&mut |h| {
+                                    view.second = import(&device, h);
+                                    view.second.is_some()
+                                }),
+                            )
+                            .unwrap();
+                        assert!(matches!(outcome, RenderOutcome::Surface));
                         cx.notify();
                     })
                     .unwrap();
@@ -329,11 +360,10 @@ fn gpu_window_probe() {
                     } else if n == 120 {
                         assert_ne!(Some(image.dimensions()), initial_size);
                     }
-                    if n % 60 == 0 || n == 239 {
+                    if n % 40 == 0 || n == 239 {
                         assert_eq!(&image.get_pixel(120, 70).0[..3], &[255, 0, 0]);
-                        for x in [200, 520] {
-                            assert_eq!(image.get_pixel(x, 120).0[2], 255);
-                        }
+                        assert_eq!(&image.get_pixel(520, 120).0[..3], &[0, 255, 0]);
+                        assert_eq!(image.get_pixel(200, 120).0[2], 255);
                         assert!(image.get_pixel(0, 0).0[2] < 128);
                     }
                 })
