@@ -4,6 +4,16 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.246` - 2026-12-28
+
+### Changed
+
+- **Linux.** The terminal reuses glyph positions when repainting plain text. Underlines and strikethroughs keep their existing layout. _(PR [#658](https://github.com/nowledge-co/con-terminal/pull/658) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Windows and Linux.** Input methods can now read the text being composed. Cancelling composition clears the preview, and Windows locates the candidate window without waiting for a fresh terminal snapshot. _(PR [#658](https://github.com/nowledge-co/con-terminal/pull/658) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.245` - 2026-12-27
 
 ### Added
