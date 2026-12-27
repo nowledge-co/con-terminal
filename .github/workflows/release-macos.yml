@@ -31,6 +31,7 @@ jobs:
         shell: bash
         run: |
           bash scripts/macos/test-stapler-retry.sh
+          bash scripts/macos/test-notary-status.sh
           bash scripts/macos/test-prebuilt-app.sh
           bash scripts/macos/test-dependencies.sh
 
@@ -142,6 +143,7 @@ jobs:
       - name: Test ticket-service retry policy
         run: |
           bash scripts/macos/test-stapler-retry.sh
+          bash scripts/macos/test-notary-status.sh
           bash scripts/macos/test-prebuilt-app.sh
 
       - name: Import Developer ID certificate

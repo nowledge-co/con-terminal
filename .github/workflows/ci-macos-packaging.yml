@@ -36,6 +36,7 @@ jobs:
             bash -n "$script"
           done
           bash scripts/macos/test-stapler-retry.sh
+          bash scripts/macos/test-notary-status.sh
           bash scripts/macos/test-prebuilt-app.sh
           bash scripts/macos/test-dependencies.sh
       - name: Validate generated Homebrew casks

@@ -11,7 +11,7 @@ setup_release_env
 require_cmd codesign
 require_cmd ditto
 require_cmd hdiutil
-require_cmd rsync
+require_cmd cmp
 require_cmd shasum
 
 "$SCRIPT_DIR/prepare-app.sh"
@@ -120,7 +120,7 @@ package_dmg() {
   local staging_dir
   staging_dir="$(mktemp -d "$CON_DIST_ROOT/dmg.XXXXXX")"
 
-  rsync -a "$CON_APP_BUNDLE_PATH" "$staging_dir/"
+  ditto "$CON_APP_BUNDLE_PATH" "$staging_dir/$(basename "$CON_APP_BUNDLE_PATH")"
   ln -s /Applications "$staging_dir/Applications"
 
   rm -f "$CON_DMG_PATH"
@@ -150,6 +150,7 @@ fi
 
 package_dmg
 sign_container "$CON_DMG_PATH"
+verify_packaged_app "$CON_DMG_PATH" "$CON_APP_BUNDLE_PATH"
 notarytool_submit "$CON_DMG_PATH"
 
 if [[ "${CON_SKIP_NOTARIZATION:-0}" != "1" ]] && have_notary_credentials; then
