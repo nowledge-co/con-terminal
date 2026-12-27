@@ -9,11 +9,9 @@
 //! Paint model:
 //! - No child HWND. The renderer draws into an offscreen D3D11 texture
 //!   and hands back BGRA bytes each dirty frame.
-//! - Full redraws transfer the readback allocation directly. Partial
-//!   redraws use the last published image as their base and publish one
-//!   `Arc<RenderImage>`. We do not layer translucent row-strip images
-//!   over an old base image because alpha blending cannot erase stale
-//!   glyph pixels. The terminal pane lives inside GPUI's
+//! - Dirty readbacks replace disjoint strips of the cached frame, so
+//!   a single-row update does not re-upload the entire pane. Translucent
+//!   pixels replace old pixels. The terminal pane lives inside GPUI's
 //!   DirectComposition tree so modals (settings, command palette) and
 //!   newly-opened panes compose correctly — no z-order flashes, no
 //!   "modal is 100% transparent over the pane".
@@ -28,7 +26,7 @@
 //!    (Renderer + VT + ConPTY) sized to those physical pixels.
 //! 3. Each subsequent prepaint: resize on geometry change, update DPI
 //!    on scale-factor change, pump one `render_frame()`. When the
-//!    frame is fresh we rebuild `cached_image` and `cx.notify()` so
+//!    frame is fresh we rebuild `cached_images` and `cx.notify()` so
 //!    the next `render()` picks it up. Local user input marks the next
 //!    render latency-critical so the freshest frame wins when the
 //!    staging ring is otherwise clear, while resize/backlog frames stay
@@ -41,6 +39,9 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+#[path = "windows_bands.rs"]
+mod bands;
 
 use crate::terminal_find::{TerminalFind, TerminalFindDismissed, TerminalFindUpdated};
 use con_ghostty::cursor::CursorBlink;
@@ -165,14 +166,10 @@ pub struct GhosttyView {
     /// Current geometry synchronization failure, retained so a retry loop
     /// reports each failing stage once instead of warning every prepaint.
     geometry_sync_failure: Option<GeometrySyncFailure>,
-    /// The most recently rendered frame, wrapped as a GPUI image.
-    cached_image: Option<Arc<RenderImage>>,
-    /// CPU-side copy of the current BGRA frame. Dirty-row readbacks
-    /// replace byte ranges in this backing store before we publish a new
-    /// full `RenderImage`. Keeping the replacement semantics here is
-    /// required while the terminal background is translucent: GPUI image
-    /// children alpha-composite, so row-strip overlays would blend with
-    /// stale text instead of erasing it.
+    /// Untouched ranges share the last full readback. Each override is
+    /// painted instead of (never on top of) that range of the base.
+    cached_base: Option<Arc<RenderImage>>,
+    cached_images: Vec<Option<Arc<RenderImage>>>,
     cached_image_size: Option<(u32, u32)>,
     /// `GHOSTTY_TERMINAL_DATA_SCROLLBAR` is an expensive VT query.
     /// Cache it by VT generation so render can draw the scrollbar
@@ -297,7 +294,8 @@ impl GhosttyView {
             last_physical_size: None,
             last_dpi: 0,
             geometry_sync_failure: None,
-            cached_image: None,
+            cached_base: None,
+            cached_images: Vec::new(),
             cached_image_size: None,
             scrollbar_cache: None,
             images_to_drop: Vec::new(),
@@ -422,7 +420,8 @@ impl GhosttyView {
         // Release our own Arcs. The sprite-atlas tiles will stay until
         // the window closes; no way to reach `Window::drop_image` from
         // here. A per-pane ~2×framebytes residue is acceptable.
-        self.cached_image = None;
+        self.cached_base = None;
+        self.cached_images.clear();
         self.cached_image_size = None;
         self.scrollbar_cache = None;
         self.scrollbar_drag = None;
@@ -875,21 +874,60 @@ impl GhosttyView {
 
     fn cache_rendered_frame(&mut self, frame: FrameBgra) -> bool {
         let size = (frame.width, frame.height);
-        let previous = self
-            .cached_image
-            .as_ref()
-            .filter(|_| self.cached_image_size == Some(size))
-            .and_then(|image| image.as_bytes(0));
-        let Some(image) = frame
-            .into_pixels(previous)
-            .and_then(|bytes| bgra_frame_to_image(bytes, size.0, size.1))
+        if frame.patches.len() == 1 && frame.patches[0].height == frame.height {
+            let Some(image) = frame
+                .into_pixels(None)
+                .and_then(|pixels| bgra_frame_to_image(pixels, size.0, size.1))
+            else {
+                return false;
+            };
+            self.images_to_drop.extend(self.cached_base.replace(image));
+            self.images_to_drop
+                .extend(self.cached_images.drain(..).flatten());
+            self.cached_images
+                .resize(size.1.div_ceil(bands::HEIGHT) as usize, None);
+            self.cached_image_size = Some(size);
+            return true;
+        }
+        if self.cached_image_size != Some(size) {
+            return false;
+        }
+        let Some(changes) = bands::replacements(
+            frame.width,
+            frame.height,
+            frame
+                .patches
+                .iter()
+                .map(|p| (p.y, p.height, p.bytes.as_slice())),
+            |i| match self.cached_images.get(i)? {
+                Some(image) => image.as_bytes(0),
+                None => self
+                    .cached_base
+                    .as_ref()?
+                    .as_bytes(0)?
+                    .chunks(frame.width as usize * 4 * bands::HEIGHT as usize)
+                    .nth(i),
+            },
+        ) else {
+            return false;
+        };
+        let Some(images) = changes
+            .into_iter()
+            .map(|(index, bytes)| {
+                let height = (frame.height - index as u32 * bands::HEIGHT).min(bands::HEIGHT);
+                bgra_frame_to_image(bytes, frame.width, height).map(|image| (index, image))
+            })
+            .collect::<Option<Vec<_>>>()
         else {
             return false;
         };
-        if let Some(old) = self.cached_image.replace(image) {
-            self.images_to_drop.push(old);
+        for (index, image) in images {
+            self.images_to_drop
+                .extend(self.cached_images[index].replace(image));
         }
-        self.cached_image_size = Some(size);
+        if self.cached_images.iter().all(Option::is_some) {
+            self.images_to_drop.extend(self.cached_base.take());
+        }
         true
     }
 
@@ -898,43 +936,57 @@ impl GhosttyView {
     }
 
     fn image_children(&self, gap_background: Option<Hsla>) -> Vec<AnyElement> {
-        let mut children = Vec::with_capacity(usize::from(self.cached_image.is_some()) + 2);
-        if let Some(img_arc) = self.cached_image.clone() {
-            // Keep stale D3D readback frames at their original logical
-            // size while pane layout is changing. Stretching the old
-            // texture to the new pane bounds makes terminal text appear
-            // zoomed for a frame when closing/splitting panes; the
-            // clipped parent background is a safer placeholder until the
-            // resized renderer publishes the next frame.
-            let image = img(ImageSource::Render(img_arc)).object_fit(ObjectFit::Fill);
-            let image = if let Some((frame_width, frame_height)) = self.cached_image_size {
-                let scale_factor = self.scale_factor.max(f32::EPSILON);
-                let image_width = frame_width as f32 / scale_factor;
-                let image_height = frame_height as f32 / scale_factor;
-                children.push(
-                    crate::terminal_geometry::retained_frame_gaps(
-                        size(px(image_width), px(image_height)),
-                        gap_background,
-                    )
-                    .absolute()
-                    .size_full()
-                    .into_any_element(),
-                );
-                image.w(px(image_width)).h(px(image_height))
-            } else {
-                // `ObjectFit::Fill` keeps each image quad exactly equal
-                // to its logical bounds. The default `Contain` applies
-                // aspect-ratio letterboxing using float math, which
-                // produces a quad a fraction of a pixel smaller than our
-                // source texture; the LINEAR sprite sampler then blends
-                // neighbouring texels and terminal cells show faint
-                // speckles below the glyph baseline.
-                image.size_full()
-            };
-            children.push(image.into_any_element());
-        }
-
-        children
+        let Some((width, height)) = self.cached_image_size else {
+            return Vec::new();
+        };
+        let scale = self.scale_factor.max(f32::EPSILON);
+        let logical = size(px(width as f32 / scale), px(height as f32 / scale));
+        let images = self.cached_images.clone();
+        let base = self.cached_base.clone();
+        // Derive both edges from the same physical coordinates. Never
+        // accumulate fractional DIP heights or stretch stale resize frames.
+        let grid = canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                let edge = |y: u32| bounds.origin.y + px(y as f32 / scale);
+                let full = Bounds::new(bounds.origin, logical);
+                for (first, end) in bands::ranges(&images) {
+                    let dest = Bounds::from_corners(
+                        point(bounds.origin.x, edge(first as u32 * bands::HEIGHT)),
+                        point(
+                            bounds.origin.x + logical.width,
+                            edge((end as u32).saturating_mul(bands::HEIGHT).min(height)),
+                        ),
+                    );
+                    let (image, source) = match &images[first] {
+                        Some(image) => (image, dest),
+                        None => (
+                            base.as_ref().expect("untouched strips retain their base"),
+                            full,
+                        ),
+                    };
+                    if let Err(error) = window.paint_image(
+                        dest,
+                        source,
+                        Default::default(),
+                        image.clone(),
+                        0,
+                        false,
+                    ) {
+                        log::warn!("terminal strip paint failed: {error}");
+                    }
+                }
+            },
+        )
+        .absolute()
+        .size_full();
+        vec![
+            crate::terminal_geometry::retained_frame_gaps(logical, gap_background)
+                .absolute()
+                .size_full()
+                .into_any_element(),
+            grid.into_any_element(),
+        ]
     }
 
     /// Convert a window-coordinate mouse position into a 0-based
@@ -1997,7 +2049,7 @@ impl Render for GhosttyView {
         }
 
         let terminal_background = self.placeholder_background();
-        let background = if self.cached_image.is_none() {
+        let background = if self.cached_images.is_empty() {
             terminal_background
         } else {
             None

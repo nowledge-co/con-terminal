@@ -2396,10 +2396,8 @@ impl Render for GhosttyView {
             px(line_height_px),
         );
 
-        let mut rows: Vec<AnyElement> = Vec::with_capacity(
-            usize::from(self.snapshot.as_ref().map_or(0, |snapshot| snapshot.rows))
-                + if status_message.is_some() { 1 } else { 0 },
-        );
+        let mut rows = Vec::with_capacity(2);
+        let mut grid = Vec::with_capacity(self.row_cache.len());
         let mut cell_backgrounds = split_terminal_rows.then(Vec::new);
         let mut overlay_backgrounds = split_terminal_rows.then(Vec::new);
         let status_row_offset = usize::from(status_message.is_some());
@@ -2423,66 +2421,40 @@ impl Render for GhosttyView {
                     .copied()
                     .flatten()
                     .map(|range| (usize::from(range.start), usize::from(range.end)));
-                if let Some(selection_cols) = selection_cols {
-                    let row_start = row_idx * usize::from(snapshot.cols);
-                    let row_end = row_start + usize::from(snapshot.cols);
-                    if let Some(cells) = snapshot.cells.get(row_start..row_end) {
-                        let cursor_for_row = cursor_col_for_row(self.display_cursor, row_idx);
-                        let row = build_terminal_row(
-                            cells,
-                            foreground,
-                            theme.background,
-                            &mono_font,
-                            cursor_for_row,
-                            Some(selection_cols),
-                            selection_bg,
-                        );
-                        if let (Some(backgrounds), Some(overlays)) =
-                            (cell_backgrounds.as_mut(), overlay_backgrounds.as_mut())
-                        {
-                            append_terminal_backgrounds(
-                                &row,
-                                row_idx + status_row_offset,
-                                backgrounds,
-                                overlays,
-                            );
-                            rows.push(render_terminal_foreground_row(
-                                &row,
-                                px(font_size_px),
-                                px(line_height_px),
-                            ));
-                        } else {
-                            rows.push(render_cached_terminal_row(
-                                &row,
-                                px(font_size_px),
-                                px(line_height_px),
-                            ));
-                        }
-                    }
-                } else if let Some(row) = self.row_cache.get(row_idx) {
-                    if let (Some(backgrounds), Some(overlays)) =
-                        (cell_backgrounds.as_mut(), overlay_backgrounds.as_mut())
-                    {
-                        append_terminal_backgrounds(
-                            row,
-                            row_idx + status_row_offset,
-                            backgrounds,
-                            overlays,
-                        );
-                        rows.push(render_terminal_foreground_row(
-                            row,
-                            px(font_size_px),
-                            px(line_height_px),
-                        ));
-                    } else {
-                        rows.push(render_cached_terminal_row(
-                            row,
-                            px(font_size_px),
-                            px(line_height_px),
-                        ));
-                    }
+                let row = if let Some(selection_cols) = selection_cols {
+                    let start = row_idx * usize::from(snapshot.cols);
+                    build_terminal_row(
+                        &snapshot.cells[start..start + usize::from(snapshot.cols)],
+                        foreground,
+                        theme.background,
+                        &mono_font,
+                        cursor_col_for_row(self.display_cursor, row_idx),
+                        Some(selection_cols),
+                        selection_bg,
+                    )
+                } else {
+                    self.row_cache[row_idx].clone()
+                };
+                if let (Some(backgrounds), Some(overlays)) =
+                    (cell_backgrounds.as_mut(), overlay_backgrounds.as_mut())
+                {
+                    append_terminal_backgrounds(
+                        &row,
+                        row_idx + status_row_offset,
+                        backgrounds,
+                        overlays,
+                    );
                 }
+                grid.push(row);
             }
+        }
+        if !grid.is_empty() {
+            rows.push(render_terminal_grid(
+                grid,
+                px(font_size_px),
+                px(line_height_px),
+                !split_terminal_rows,
+            ));
         }
 
         if rows.is_empty() {
@@ -3276,7 +3248,7 @@ struct CachedTerminalRow {
     spans: Arc<[TerminalTextSpan]>,
     // RowCacheStyleKey invalidates the row when font metrics change.
     shaped: Arc<OnceLock<Vec<(usize, usize, ShapedLine)>>>,
-    backgrounds: Vec<TerminalBackgroundRun>,
+    backgrounds: Arc<[TerminalBackgroundRun]>,
 }
 
 // Most viewport updates are stationary or scroll by a handful of lines.
@@ -3441,21 +3413,13 @@ fn rows_needing_refresh(
     rows
 }
 
-fn render_cached_terminal_row(
-    row: &CachedTerminalRow,
-    font_size: Pixels,
-    line_height: Pixels,
-) -> AnyElement {
-    render_terminal_row_canvas(row, font_size, line_height, true)
-}
-
 fn append_terminal_backgrounds(
     row: &CachedTerminalRow,
     display_row: usize,
     backgrounds: &mut Vec<TerminalBackgroundQuad>,
     overlays: &mut Vec<TerminalBackgroundQuad>,
 ) {
-    for run in &row.backgrounds {
+    for run in row.backgrounds.iter() {
         let quad = TerminalBackgroundQuad {
             row: display_row,
             start_col: run.start_col,
@@ -3497,67 +3461,73 @@ fn render_terminal_background_layer(
     .into_any_element()
 }
 
-fn render_terminal_foreground_row(
-    row: &CachedTerminalRow,
-    font_size: Pixels,
-    line_height: Pixels,
-) -> AnyElement {
-    render_terminal_row_canvas(row, font_size, line_height, false)
-}
-
-fn render_terminal_row_canvas(
-    row: &CachedTerminalRow,
+// One layout node per grid. Spans, shaped lines and background runs stay
+// shared with the row cache. Kitty's negative layers still split the passes.
+fn render_terminal_grid(
+    rows: Vec<CachedTerminalRow>,
     font_size: Pixels,
     line_height: Pixels,
     paint_backgrounds: bool,
 ) -> AnyElement {
-    let spans = row.spans.clone();
-    let shaped = row.shaped.clone();
-    let backgrounds = if paint_backgrounds {
-        row.backgrounds.clone()
-    } else {
-        Vec::new()
-    };
+    let height = line_height * rows.len() as f32;
     let cell_width = px(cell_width_px(f32::from(font_size)));
     canvas(
         move |_, window, _| {
-            shaped.get_or_init(|| shape_terminal_spans(&spans, font_size, cell_width, window));
-            shaped
+            for row in &rows {
+                row.shaped.get_or_init(|| {
+                    shape_terminal_spans(&row.spans, font_size, cell_width, window)
+                });
+            }
+            rows
         },
-        move |bounds, shaped, window, cx| {
-            window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                for background in &backgrounds {
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            point(
-                                bounds.origin.x + cell_width * background.start_col as f32,
-                                bounds.origin.y,
+        move |grid, rows, window, cx| {
+            for (index, row) in rows.iter().enumerate() {
+                let edge = |i: usize| grid.origin.y + line_height * i as f32;
+                let bounds = Bounds::from_corners(
+                    point(grid.origin.x, edge(index)),
+                    point(grid.right(), edge(index + 1)),
+                );
+                window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                    let backgrounds = if paint_backgrounds {
+                        row.backgrounds.as_ref()
+                    } else {
+                        &[]
+                    };
+                    for background in backgrounds {
+                        window.paint_quad(fill(
+                            Bounds::new(
+                                point(
+                                    bounds.origin.x + cell_width * background.start_col as f32,
+                                    bounds.origin.y,
+                                ),
+                                size(cell_width * background.len as f32, bounds.size.height),
                             ),
-                            size(cell_width * background.len as f32, line_height),
-                        ),
-                        background.color,
-                    ));
-                }
-                for (column, columns, line) in shaped.get().expect("row shaped in prepaint") {
-                    let origin = point(
-                        bounds.origin.x + cell_width * *column as f32,
-                        bounds.origin.y,
-                    );
-                    let clip = Bounds::new(origin, size(cell_width * *columns as f32, line_height));
-                    window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
-                        if let Err(error) =
-                            line.paint(origin, line_height, TextAlign::Left, None, window, cx)
-                        {
-                            log::warn!("terminal text paint failed: {error}");
-                        }
-                    });
-                }
-            });
+                            background.color,
+                        ));
+                    }
+                    for (column, columns, line) in row.shaped.get().expect("row shaped in prepaint")
+                    {
+                        let origin = point(
+                            bounds.origin.x + cell_width * *column as f32,
+                            bounds.origin.y,
+                        );
+                        let clip =
+                            Bounds::new(origin, size(cell_width * *columns as f32, line_height));
+                        window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+                            if let Err(error) =
+                                line.paint(origin, line_height, TextAlign::Left, None, window, cx)
+                            {
+                                log::warn!("terminal text paint failed: {error}");
+                            }
+                        });
+                    }
+                });
+            }
         },
     )
     .w_full()
-    .h(line_height)
-    .min_h(line_height)
+    .h(height)
+    .min_h(height)
     .into_any_element()
 }
 
@@ -3854,7 +3824,7 @@ fn build_terminal_row(
     CachedTerminalRow {
         spans: spans.into(),
         shaped: Arc::new(OnceLock::new()),
-        backgrounds,
+        backgrounds: backgrounds.into(),
     }
 }
 
@@ -4719,6 +4689,59 @@ mod tests {
             render_image.as_bytes(0),
             Some(&[0x33, 0x22, 0x11, 0x44][..])
         );
+    }
+
+    #[gpui::test]
+    fn grid_backgrounds_share_edges_at_fractional_scale(cx: &mut gpui::TestAppContext) {
+        use gpui::{IntoElement, Render, px};
+        struct Grid(bool);
+        impl Render for Grid {
+            fn render(
+                &mut self,
+                _: &mut gpui::Window,
+                _: &mut gpui::Context<Self>,
+            ) -> impl IntoElement {
+                let rows = (0..8)
+                    .map(|_| {
+                        build_terminal_row(
+                            &[make_cell(' ', 0, 0, 0x994422FF)],
+                            fg(),
+                            bg(),
+                            &base_font(),
+                            None,
+                            None,
+                            bg(),
+                        )
+                    })
+                    .collect();
+                super::render_terminal_grid(rows, px(14.), px(17.25), self.0)
+            }
+        }
+        let (view, cx) = cx.add_window_view(|_, _| Grid(true));
+        for scale in [1., 1.25, 1.5, 2.] {
+            cx.simulate_scale_factor_change(scale);
+            cx.update(|window, cx| {
+                let _ = window.draw(cx);
+                let mut quads = window.painted_quads();
+                // GPUI batches non-overlapping primitives in scene order.
+                quads.sort_by(|a, b| a.bounds.top().partial_cmp(&b.bounds.top()).unwrap());
+                assert_eq!(quads.len(), 8);
+                for pair in quads.windows(2) {
+                    assert_eq!(pair[0].bounds.bottom(), pair[1].bounds.top());
+                }
+            });
+        }
+        view.update(cx, |view, cx| {
+            view.0 = false;
+            cx.notify();
+        });
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+            assert!(
+                window.painted_quads().is_empty(),
+                "negative Kitty layers paint their own backgrounds"
+            );
+        });
     }
 
     #[test]

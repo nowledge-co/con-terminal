@@ -71,7 +71,8 @@ What that gives you:
 - Unix-domain control socket at `/tmp/con.sock`
 - `con-cli` and all portable crates working
 - a real Linux terminal pane backed by Unix PTY + `libghostty-vt` and
-  rendered through one GPUI canvas per VT row. ASCII cells are batched;
+  rendered through one GPUI text canvas per grid. Shaped spans and color
+  runs remain cached per row. ASCII cells are batched;
   non-ASCII native cells are shaped independently with complete graphemes
   and positioned using Ghostty's cell widths. SGR colors, bold (`FontWeight::BOLD`), italic
   (`FontStyle::Italic`), underline, strikethrough, inverse, and a
