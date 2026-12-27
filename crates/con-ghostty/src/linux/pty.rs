@@ -872,6 +872,14 @@ impl LinuxPtySession {
         snapshot
     }
 
+    pub(crate) fn refresh_frame(&self, frame: &mut crate::vt::RenderFrame) -> bool {
+        let ready = self.shared.screen.refresh_frame(frame).is_some();
+        if !ready {
+            self.mark_needs_render();
+        }
+        ready
+    }
+
     pub fn acknowledge_snapshot(&self, generation: u64) {
         self.shared.screen.acknowledge_snapshot(generation);
     }

@@ -188,6 +188,51 @@ pub struct FrameBgra {
     pub patches: Vec<FramePatchBgra>,
 }
 
+impl FrameBgra {
+    /// Reuse a full readback allocation. For partial damage, copy each
+    /// unchanged span from the immutable last image only once. Never blend
+    /// replacement pixels over the old glyph, even for translucent backgrounds.
+    pub fn into_pixels(self, previous: Option<&[u8]>) -> Option<Vec<u8>> {
+        let stride = (self.width as usize).checked_mul(4)?;
+        let len = stride.checked_mul(self.height as usize)?;
+        if len == 0 || self.patches.is_empty() {
+            return None;
+        }
+        let mut output = Vec::new();
+        let mut base = previous.filter(|bytes| bytes.len() == len);
+        for patch in self.patches {
+            if patch.height == 0
+                || patch.y.checked_add(patch.height)? > self.height
+                || patch.bytes.len() != stride * patch.height as usize
+            {
+                return None;
+            }
+            if patch.height == self.height {
+                output = patch.bytes;
+                base = None;
+                continue;
+            }
+            let start = patch.y as usize * stride;
+            let end = start + patch.bytes.len();
+            if output.len() < start {
+                output.reserve_exact(len - output.len());
+                output.extend_from_slice(&base?[output.len()..start]);
+            }
+            // Handle overlapping patches in submission order as well.
+            let overlap = output.len().min(end) - start;
+            output[start..start + overlap].copy_from_slice(&patch.bytes[..overlap]);
+            if end > output.len() {
+                output.reserve_exact(len - output.len());
+                output.extend_from_slice(&patch.bytes[overlap..]);
+            }
+        }
+        if output.len() < len {
+            output.extend_from_slice(&base?[output.len()..]);
+        }
+        Some(output)
+    }
+}
+
 /// Result of [`Renderer::render`].
 pub enum RenderOutcome {
     /// No change since the previous call — reuse the prior image.
@@ -1981,5 +2026,171 @@ mod tests {
         let metrics = renderer.metrics();
         assert!(metrics.cell_width_px > 0);
         assert!(metrics.cell_height_px > 0);
+    }
+}
+
+#[cfg(test)]
+mod transfer_tests {
+    use super::*;
+
+    fn patch(y: u32, height: u32, byte: u8) -> FramePatchBgra {
+        FramePatchBgra {
+            bytes: vec![byte; height as usize * 8],
+            y,
+            height,
+        }
+    }
+
+    fn frame(patches: Vec<FramePatchBgra>) -> FrameBgra {
+        FrameBgra {
+            width: 2,
+            height: 4,
+            patches,
+        }
+    }
+
+    #[test]
+    fn full_transfer_keeps_allocation_and_damage_replaces_alpha() {
+        let full = patch(0, 4, 255);
+        let ptr = full.bytes.as_ptr();
+        let original = frame(vec![full]).into_pixels(None).unwrap();
+        assert_eq!(ptr, original.as_ptr());
+        let composed = frame(vec![patch(2, 1, 0), patch(1, 1, 10), patch(1, 1, 20)])
+            .into_pixels(Some(&original))
+            .unwrap();
+        assert_eq!(composed, [[255; 8], [20; 8], [0; 8], [255; 8]].concat());
+        assert_eq!(original, [255; 32]);
+    }
+
+    #[test]
+    fn stale_or_incomplete_transfers_are_never_published() {
+        assert!(frame(vec![patch(0, 1, 9)]).into_pixels(None).is_none());
+        assert!(
+            frame(vec![patch(1, 1, 9)])
+                .into_pixels(Some(&[7; 16]))
+                .is_none()
+        );
+        let mut short = patch(1, 1, 0);
+        short.bytes.pop();
+        for bad in [short, patch(u32::MAX, 1, 0), patch(3, 2, 0)] {
+            assert!(frame(vec![bad]).into_pixels(Some(&[255; 32])).is_none());
+        }
+    }
+
+    /// Exercise the actual DirectWrite / D3D / staging path, up to the
+    /// immutable image handed to GPUI. This excludes display presentation.
+    #[test]
+    #[ignore = "manual Windows renderer latency probe"]
+    fn rendered_frame_latency() -> Result<()> {
+        let config = RendererConfig {
+            initial_width: 1280,
+            initial_height: 720,
+            ..RendererConfig::default()
+        };
+        let renderer = Renderer::new(&config)?;
+        let (cols, rows) = renderer.grid_for_dimensions(&config);
+        let screen = crate::vt::VtScreen::new(cols, rows, None)?;
+        let mut cache = crate::vt::RenderFrame::default();
+        let mut pixels: Option<Vec<u8>> = None;
+        let mut samples = Vec::new();
+        let mut partial = 0;
+        screen.feed("中文 e\u{301} 👩‍💻\r\n".repeat(rows as usize).as_bytes());
+        for n in 0..320 {
+            let start = std::time::Instant::now();
+            screen.feed(if n % 2 == 0 { b"\rA" } else { b"\rB" });
+            let snapshot = screen.refresh_frame(&mut cache).expect("complete snapshot");
+            loop {
+                match renderer.render(snapshot, &config, true)? {
+                    RenderOutcome::Rendered {
+                        frame,
+                        needs_followup_prepaint,
+                    } => {
+                        let is_partial = frame.patches.iter().all(|p| p.height < frame.height);
+                        let current = frame.into_pixels(pixels.as_deref()).expect("valid damage");
+                        if !needs_followup_prepaint && n >= 20 {
+                            samples.push(start.elapsed().as_micros());
+                            assert!(pixels.as_ref() != Some(&current), "missing glyph update");
+                            partial += usize::from(is_partial);
+                        }
+                        pixels = Some(current);
+                        if !needs_followup_prepaint {
+                            break;
+                        }
+                    }
+                    RenderOutcome::Pending => std::thread::yield_now(),
+                    RenderOutcome::Unchanged => anyhow::bail!("lost changed frame"),
+                }
+                anyhow::ensure!(start.elapsed().as_secs() < 5, "staging did not drain");
+            }
+            screen.acknowledge_snapshot(snapshot.generation);
+        }
+        samples.sort_unstable();
+        eprintln!(
+            "1280x720 feed_to_bgra_us p50={} p95={} p99={} partial={partial}/300",
+            samples[149], samples[284], samples[296]
+        );
+        Ok(())
+    }
+
+    /// Exercise the D3D boundary independently of GPUI. No HWND, display,
+    /// desktop capture or presentation. Read back only to verify the copy.
+    #[test]
+    #[ignore = "manual Windows composition capability probe"]
+    fn composition_backbuffer() -> Result<()> {
+        use windows::Win32::Graphics::Dxgi::{Common::*, *};
+        let (device, context) = create_device()?;
+        let factory: IDXGIFactory2 = unsafe { CreateDXGIFactory1()? };
+        for (width, height) in [(640, 480), (1733, 901)] {
+            let (source, view) = create_rt_texture(&device, width, height)?;
+            let desc = DXGI_SWAP_CHAIN_DESC1 {
+                Width: width,
+                Height: height,
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                BufferCount: 2,
+                Scaling: DXGI_SCALING_STRETCH,
+                SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
+                ..Default::default()
+            };
+            let check = create_staging_texture(&device, width, height)?;
+            // All resources belong to one device and share size and format.
+            unsafe {
+                let chain = factory.CreateSwapChainForComposition(&device, &desc, None);
+                let back: ID3D11Texture2D = match &chain {
+                    Ok(chain) => {
+                        eprintln!("{width}x{height} DXGI composition backbuffer");
+                        chain.GetBuffer(0)?
+                    }
+                    Err(err) if err.code() == DXGI_ERROR_NOT_CURRENTLY_AVAILABLE => {
+                        eprintln!(
+                            "{width}x{height} composition unavailable in this session, verifying offscreen texture only"
+                        );
+                        create_rt_texture(&device, width, height)?.0
+                    }
+                    Err(err) => return Err(err.clone().into()),
+                };
+                context.ClearRenderTargetView(&view, &[1., 0., 0., 1.]);
+                context.CopyResource(&back, &source);
+                context.CopyResource(&check, &back);
+                let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+                context.Map(&check, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
+                let offset =
+                    (height - 1) as usize * mapped.RowPitch as usize + (width - 1) as usize * 4;
+                let last = mapped
+                    .pData
+                    .cast::<u8>()
+                    .add(offset)
+                    .cast::<[u8; 4]>()
+                    .read_unaligned();
+                context.Unmap(&check, 0);
+                assert_eq!(last, [0, 0, 255, 255]);
+            }
+        }
+        Ok(())
     }
 }

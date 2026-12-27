@@ -421,6 +421,13 @@ impl LinuxGhosttyTerminal {
             .and_then(LinuxPtySession::snapshot)
     }
 
+    pub fn refresh_frame(&self, frame: &mut crate::vt::RenderFrame) -> bool {
+        self.inner
+            .lock()
+            .as_ref()
+            .is_some_and(|session| session.refresh_frame(frame))
+    }
+
     pub fn acknowledge_snapshot(&self, generation: u64) {
         if let Some(session) = self.inner.lock().as_ref() {
             session.acknowledge_snapshot(generation);

@@ -515,10 +515,15 @@ mod tests {
     fn search_counts_navigates_wraps_and_closes_without_stale_highlights() {
         let screen = VtScreen::new(24, 4, None).unwrap();
         screen.feed(b"first Foo\r\nsecond fOO\r\nthird foo");
+        let mut frame = crate::vt::RenderFrame::default();
         let before = screen.snapshot();
+        screen.refresh_frame(&mut frame).unwrap();
         screen.search("foo").unwrap();
         assert_eq!(complete(&screen).total, 3);
-        assert_ne!(screen.snapshot().cells, before.cells);
+        let highlighted = screen.refresh_frame(&mut frame).unwrap();
+        assert_ne!(highlighted.cells, before.cells);
+        assert_eq!(highlighted.cells, screen.snapshot().cells);
+        screen.acknowledge_snapshot(highlighted.generation);
         assert!(screen.navigate_search(false).unwrap());
         assert_eq!(complete(&screen).selected, Some(0));
         assert!(screen.navigate_search(true).unwrap());
@@ -534,6 +539,10 @@ mod tests {
         screen.search("").unwrap();
         assert!(screen.search_step().unwrap().is_none());
         assert_eq!(screen.snapshot().cells, before.cells);
+        assert_eq!(
+            screen.refresh_frame(&mut frame).unwrap().cells,
+            before.cells
+        );
         screen.search("absent").unwrap();
         assert_eq!(complete(&screen).total, 0);
         assert!(!screen.navigate_search(false).unwrap());

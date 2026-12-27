@@ -450,7 +450,7 @@ pub struct GhosttyView {
     last_cwd: Option<String>,
     last_progress: Option<TerminalProgress>,
     pending_write: Option<Vec<u8>>,
-    snapshot: Option<ScreenSnapshot>,
+    snapshot: con_ghostty::vt::RenderFrame,
     row_cache: Vec<CachedTerminalRow>,
     row_cache_generation: Option<u64>,
     row_cache_cursor: Option<VtCursor>,
@@ -573,7 +573,7 @@ impl GhosttyView {
             last_cwd: None,
             last_progress: None,
             pending_write: None,
-            snapshot: None,
+            snapshot: Default::default(),
             row_cache: Vec::new(),
             row_cache_generation: None,
             row_cache_cursor: None,
@@ -734,7 +734,7 @@ impl GhosttyView {
         self.process_exit_emitted = false;
         self.terminal_title = Default::default();
         self.pending_write = None;
-        self.snapshot = None;
+        self.snapshot = Default::default();
         self.row_cache.clear();
         self.row_cache_generation = None;
         self.row_cache_cursor = None;
@@ -1030,21 +1030,14 @@ impl GhosttyView {
         let Some(terminal) = self.terminal.as_ref().cloned() else {
             return false;
         };
-        let Some(snapshot) = terminal.snapshot() else {
+        let previous = self.snapshot.as_ref().map(|s| s.generation);
+        if !terminal.refresh_frame(&mut self.snapshot) {
+            return false;
+        }
+        let Some(snapshot) = self.snapshot.as_ref() else {
             return false;
         };
-        // Generation alone is enough: libghostty-vt bumps the screen
-        // generation on every parser feed that changed grid state.
-        // The previous code also did a `prev.cells == snapshot.cells`
-        // deep-compare on every refresh — that was a 50–200 KB Vec
-        // compare per frame on busy panes and never short-circuited
-        // (callers only invoke this when `take_needs_render()`
-        // already returned true), so it was pure cost.
-        if self
-            .snapshot
-            .as_ref()
-            .is_some_and(|prev| prev.generation == snapshot.generation)
-        {
+        if previous == Some(snapshot.generation) {
             return false;
         }
         // Latch once the parser has handed us any visible terminal output.
@@ -1063,7 +1056,6 @@ impl GhosttyView {
         {
             self.seen_any_output = true;
         }
-        self.snapshot = Some(snapshot);
         self.scrollbar = self
             .terminal
             .as_ref()
@@ -2137,11 +2129,13 @@ impl GhosttyView {
         let mut rows_to_refresh = if force_full_rebuild {
             rows_needing_refresh(snapshot, self.row_cache_cursor, true)
         } else if self.row_cache_generation != Some(snapshot.generation) {
-            // Linux caches terminal rows, so stale rows remain visible if the VT dirty-row set
-            // misses rows that became blank during alternate-screen restore.
-            // Checking all visible rows keeps TUI exits correct; unchanged
-            // spans retain their shaped layouts below.
-            (0..usize::from(snapshot.rows)).collect()
+            // The VT reader explicitly rebuilds on screen transitions. The
+            // renderer acknowledges damage only after committing these rows.
+            rows_needing_refresh(
+                snapshot,
+                self.row_cache_cursor,
+                !self.snapshot.follows(self.row_cache_generation),
+            )
         } else if self.row_cache_cursor != Some(cursor) {
             // The cached snapshot retains its original damage; blink-only
             // frames must not rebuild those unrelated rows again.

@@ -47,6 +47,7 @@ use super::render::CellMetrics;
 /// feed input, query state, and pull the latest rendered frame.
 pub struct RenderSession {
     renderer: Mutex<Renderer>,
+    frame: Mutex<crate::vt::RenderFrame>,
     vt: Arc<VtScreen>,
     transcript: Arc<Mutex<TranscriptBuffer>>,
     conpty: Arc<ConPty>,
@@ -259,6 +260,7 @@ impl RenderSession {
 
         Ok(Self {
             renderer: Mutex::new(renderer),
+            frame: Mutex::default(),
             vt,
             transcript,
             conpty,
@@ -281,7 +283,8 @@ impl RenderSession {
         let renderer = self.renderer.lock();
         let config = self.config.lock().clone();
         let snapshot_started = perf_trace_enabled().then(Instant::now);
-        let Some(mut snapshot) = self.vt.try_snapshot() else {
+        let mut frame = self.frame.lock();
+        let Some(snapshot) = self.vt.refresh_frame(&mut frame) else {
             return Ok(RenderOutcome::Pending);
         };
         // Blink changes do not mutate VT generation. Include the cursor row
@@ -300,7 +303,7 @@ impl RenderSession {
         let burst_active = self.burst_low_latency_active();
         let prefer_latest = immediate || generation_ready || burst_active;
         let render_started = perf_trace_enabled().then(Instant::now);
-        let outcome = renderer.render(&snapshot, &config, prefer_latest)?;
+        let outcome = renderer.render(snapshot, &config, prefer_latest)?;
         self.vt.acknowledge_snapshot(snapshot.generation);
         let render_ms = render_started
             .map(|started| started.elapsed().as_secs_f64() * 1000.0)
