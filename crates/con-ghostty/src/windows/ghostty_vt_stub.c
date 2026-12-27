@@ -180,6 +180,14 @@ GhosttyResult ghostty_grid_ref_cell(const struct GhosttyGridRef* ref, uint64_t* 
     return -2;
 }
 
+GhosttyResult ghostty_grid_ref_hyperlink_uri(
+    const struct GhosttyGridRef* ref, uint8_t* buf, size_t buf_len, size_t* out_len
+) {
+    (void)ref; (void)buf; (void)buf_len;
+    if (out_len) { *out_len = 0; }
+    return -2;
+}
+
 /* Search is deliberately unsupported, not a successful empty search. */
 GhosttyResult ghostty_search_new(const void* allocator, void** out, GhosttyTerminal terminal) {
     (void)allocator; (void)terminal;

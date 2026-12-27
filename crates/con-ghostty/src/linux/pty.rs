@@ -350,8 +350,7 @@ impl SessionShared {
     }
 
     fn push_output(&self, chunk: &[u8]) {
-        let text = String::from_utf8_lossy(chunk);
-        self.transcript.lock().push(text.as_ref());
+        self.transcript.lock().push(chunk);
         self.screen.feed(chunk);
         self.needs_render.store(true, Ordering::Release);
         self.wake();
@@ -899,11 +898,13 @@ impl LinuxPtySession {
     }
 
     pub fn read_recent_lines(&self, max_lines: usize) -> Vec<String> {
-        self.shared.transcript.lock().recent_lines(max_lines)
+        let snapshot = self.shared.transcript.lock().snapshot();
+        snapshot.recent_lines(max_lines)
     }
 
     pub fn search_text(&self, pattern: &str, limit: usize) -> Vec<(usize, String)> {
-        self.shared.transcript.lock().search(pattern, limit)
+        let snapshot = self.shared.transcript.lock().snapshot();
+        snapshot.search(pattern, limit)
     }
 
     pub fn is_decckm(&self) -> bool {
@@ -1144,10 +1145,8 @@ fn spawn_local(
         options.wake_generation,
         options.wake_callback,
     ));
-    if let Some(output) = options.initial_output.as_deref()
-        && let Ok(text) = std::str::from_utf8(output)
-    {
-        shared.transcript.lock().push(text);
+    if let Some(output) = options.initial_output.as_deref() {
+        shared.transcript.lock().push(output);
     }
     let started_at = Instant::now();
     spawn_reader_thread(
@@ -1480,10 +1479,8 @@ fn spawn_host_bridge(
         options.wake_generation,
         options.wake_callback,
     ));
-    if let Some(output) = options.initial_output.as_deref()
-        && let Ok(text) = std::str::from_utf8(output)
-    {
-        shared.transcript.lock().push(text);
+    if let Some(output) = options.initial_output.as_deref() {
+        shared.transcript.lock().push(output);
     }
     let started_at = Instant::now();
     spawn_bridge_reader_thread(stream_reader, shared.clone(), started_at);
@@ -2157,8 +2154,9 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(*shared.last_exit_code.lock(), Some(0));
+        let snapshot = shared.transcript.lock().snapshot();
         assert_eq!(
-            shared.transcript.lock().search("marker", 1),
+            snapshot.search("marker", 1),
             vec![(0, "marker".to_string())]
         );
     }
@@ -2636,10 +2634,10 @@ time.sleep(5)
     #[test]
     fn transcript_buffer_returns_recent_lines_in_order() {
         let mut transcript = TranscriptBuffer::default();
-        transcript.push("one\ntwo\nthree\nfour\n");
+        transcript.push(b"one\ntwo\nthree\nfour\n");
 
         assert_eq!(
-            transcript.recent_lines(2),
+            transcript.snapshot().recent_lines(2),
             vec!["three".to_string(), "four".to_string()]
         );
     }
@@ -2647,10 +2645,10 @@ time.sleep(5)
     #[test]
     fn transcript_buffer_search_is_bounded() {
         let mut transcript = TranscriptBuffer::default();
-        transcript.push("alpha\nbeta\nalphabet\n");
+        transcript.push(b"alpha\nbeta\nalphabet\n");
 
         assert_eq!(
-            transcript.search("alpha", 1),
+            transcript.snapshot().search("alpha", 1),
             vec![(0, "alpha".to_string())]
         );
     }

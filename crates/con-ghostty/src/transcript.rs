@@ -4,30 +4,52 @@ use crate::vt::ScreenSnapshot;
 
 #[derive(Default)]
 pub(crate) struct TranscriptBuffer {
-    text: String,
+    bytes: std::collections::VecDeque<u8>,
+    truncated: bool,
 }
 
-impl TranscriptBuffer {
-    pub(crate) fn push(&mut self, chunk: &str) {
-        self.text.push_str(chunk);
-        if self.text.len() <= MAX_TRANSCRIPT_BYTES {
-            return;
-        }
+/// Own the query bytes so decoding, escape processing and matching never
+/// hold the PTY writer lock.
+pub(crate) struct TranscriptSnapshot(Vec<u8>);
 
-        let mut keep_from = self.text.len().saturating_sub(MAX_TRANSCRIPT_BYTES);
-        while keep_from < self.text.len() && !self.text.is_char_boundary(keep_from) {
-            keep_from += 1;
+impl TranscriptBuffer {
+    pub(crate) fn push(&mut self, chunk: &[u8]) {
+        let excess = chunk.len().saturating_sub(MAX_TRANSCRIPT_BYTES);
+        let tail = &chunk[excess..];
+        let discard = (self.bytes.len() + tail.len()).saturating_sub(MAX_TRANSCRIPT_BYTES);
+        self.truncated |= discard != 0 || excess != 0;
+        self.bytes.drain(..discard);
+        self.bytes.extend(tail);
+    }
+
+    pub(crate) fn snapshot(&self) -> TranscriptSnapshot {
+        let (a, b) = self.bytes.as_slices();
+        let mut bytes = Vec::with_capacity(self.bytes.len());
+        bytes.extend_from_slice(a);
+        bytes.extend_from_slice(b);
+        if self.truncated {
+            // The byte budget may cut through a UTF-8 scalar at the head.
+            let cut = bytes
+                .iter()
+                .take(3)
+                .take_while(|&&v| v & 0xc0 == 0x80)
+                .count();
+            bytes.drain(..cut);
         }
-        if keep_from > 0 {
-            self.text.drain(..keep_from);
-        }
+        TranscriptSnapshot(bytes)
+    }
+}
+
+impl TranscriptSnapshot {
+    fn sanitized(&self) -> String {
+        sanitize_terminal_output(&String::from_utf8_lossy(&self.0))
     }
 
     pub(crate) fn recent_lines(&self, max_lines: usize) -> Vec<String> {
         if max_lines == 0 {
             return Vec::new();
         }
-        let sanitized = sanitize_terminal_output(&self.text);
+        let sanitized = self.sanitized();
         let mut lines: Vec<String> = sanitized
             .lines()
             .rev()
@@ -42,7 +64,7 @@ impl TranscriptBuffer {
         if pattern.is_empty() || limit == 0 {
             return Vec::new();
         }
-        sanitize_terminal_output(&self.text)
+        self.sanitized()
             .lines()
             .enumerate()
             .filter(|(_, line)| line.contains(pattern))
@@ -223,12 +245,30 @@ mod tests {
     use super::{TranscriptBuffer, sanitize_terminal_output, snapshot_to_lines};
 
     #[test]
+    fn wrap_and_split_utf8_survive_concurrent_queries() {
+        let mut buffer = TranscriptBuffer::default();
+        buffer.push(&vec![b'x'; super::MAX_TRANSCRIPT_BYTES - 1]);
+        for byte in "\n中👩‍💻\n".as_bytes() {
+            buffer.push(std::slice::from_ref(byte));
+        }
+        let before = buffer.snapshot();
+        buffer.push("新".repeat(super::MAX_TRANSCRIPT_BYTES).as_bytes());
+        assert_eq!(before.recent_lines(1), ["中👩‍💻"]);
+        assert_eq!(before.search("👩", 1), [(1, "中👩‍💻".to_owned())]);
+        assert_eq!(buffer.bytes.len(), super::MAX_TRANSCRIPT_BYTES);
+        assert_eq!(
+            buffer.snapshot().sanitized(),
+            "新".repeat(super::MAX_TRANSCRIPT_BYTES / 3)
+        );
+    }
+
+    #[test]
     fn transcript_buffer_returns_recent_lines_in_order() {
         let mut transcript = TranscriptBuffer::default();
-        transcript.push("one\ntwo\nthree\nfour\n");
+        transcript.push(b"one\ntwo\nthree\nfour\n");
 
         assert_eq!(
-            transcript.recent_lines(2),
+            transcript.snapshot().recent_lines(2),
             vec!["three".to_string(), "four".to_string()]
         );
     }
@@ -236,10 +276,10 @@ mod tests {
     #[test]
     fn transcript_buffer_search_is_bounded() {
         let mut transcript = TranscriptBuffer::default();
-        transcript.push("alpha\nbeta\nalphabet\n");
+        transcript.push(b"alpha\nbeta\nalphabet\n");
 
         assert_eq!(
-            transcript.search("alpha", 1),
+            transcript.snapshot().search("alpha", 1),
             vec![(0, "alpha".to_string())]
         );
     }
