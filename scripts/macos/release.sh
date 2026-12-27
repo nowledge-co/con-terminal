@@ -116,25 +116,6 @@ sign_app_bundle() {
   sign_code "$app_path"
 }
 
-package_dmg() {
-  local staging_dir
-  staging_dir="$(mktemp -d "$CON_DIST_ROOT/dmg.XXXXXX")"
-
-  ditto "$CON_APP_BUNDLE_PATH" "$staging_dir/$(basename "$CON_APP_BUNDLE_PATH")"
-  ln -s /Applications "$staging_dir/Applications"
-
-  rm -f "$CON_DMG_PATH"
-  hdiutil create \
-    -volname "$CON_APP_NAME" \
-    -srcfolder "$staging_dir" \
-    -fs HFS+ \
-    -format UDZO \
-    -ov \
-    "$CON_DMG_PATH"
-
-  rm -rf "$staging_dir"
-}
-
 mkdir -p "$CON_DIST_ROOT"
 rm -f "$CON_APP_ZIP_PATH" "$CON_DMG_PATH" "$CON_CHECKSUM_PATH"
 

@@ -363,3 +363,23 @@ $(printf '%b' "$sparkle_keys")
 </plist>
 EOF
 }
+
+package_dmg() {
+  local staging_dir
+  staging_dir="$(mktemp -d "$CON_DIST_ROOT/dmg.XXXXXX")"
+
+  ditto "$CON_APP_BUNDLE_PATH" "$staging_dir/$(basename "$CON_APP_BUNDLE_PATH")"
+  ln -s /Applications "$staging_dir/Applications"
+
+  rm -f "$CON_DMG_PATH"
+  # HFS+ decomposes signed Unicode resource names and invalidates CodeResources.
+  hdiutil create \
+    -volname "$CON_APP_NAME" \
+    -srcfolder "$staging_dir" \
+    -fs APFS \
+    -format UDZO \
+    -ov \
+    "$CON_DMG_PATH"
+
+  rm -rf "$staging_dir"
+}

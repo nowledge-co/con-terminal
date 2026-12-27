@@ -4,18 +4,7 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
-## `v0.1.0-beta.244` - 2026-12-27
-
-### Changed
-
-- **Windows and Linux.** Split panes now have rounded corners, matching gaps and a session icon beside each title. The resize grip appears on hover or drag. _(PR [#656](https://github.com/nowledge-co/con-terminal/pull/656) by [@wey-gu](https://github.com/wey-gu))_
-- **Settings.** Downloads show the version and progress in MB. _(PR [#656](https://github.com/nowledge-co/con-terminal/pull/656) by [@wey-gu](https://github.com/wey-gu))_
-
-### Fixed
-
-- **Panes.** Nested dividers now follow the pointer over the full drag distance. _(PR [#656](https://github.com/nowledge-co/con-terminal/pull/656) by [@wey-gu](https://github.com/wey-gu))_
-
-## `v0.1.0-beta.243` - 2026-12-27
+## `v0.1.0-beta.245` - 2026-12-27
 
 ### Added
 
@@ -24,14 +13,18 @@ con is still pre-release, so entries may group related beta work while the produ
 
 ### Changed
 
+- **Windows and Linux.** Split panes now have rounded corners, matching gaps and a session icon beside each title. The resize grip appears on hover or drag. _(PR [#656](https://github.com/nowledge-co/con-terminal/pull/656) by [@wey-gu](https://github.com/wey-gu))_
+- **Settings.** Downloads show the version and progress in MB. _(PR [#656](https://github.com/nowledge-co/con-terminal/pull/656) by [@wey-gu](https://github.com/wey-gu))_
 - **Terminal rendering.** Linux reuses matching text layouts as rows scroll. Windows keeps wide glyphs and the cursor in drawing order without sorting the entire grid each frame. _(PR [#651](https://github.com/nowledge-co/con-terminal/pull/651) by [@wey-gu](https://github.com/wey-gu))_
 - **Windows and Linux.** Ghostty VT 1.1.0 reuses unchanged rows while you type, scroll, or follow live output. _(PR [#652](https://github.com/nowledge-co/con-terminal/pull/652) by [@wey-gu](https://github.com/wey-gu))_
 - **Drawing.** Windows updates smaller regions for local edits. Linux draws the terminal grid in one canvas to reduce layout work. _(PR [#653](https://github.com/nowledge-co/con-terminal/pull/653) by [@wey-gu](https://github.com/wey-gu))_
 
 ### Fixed
 
+- **Panes.** Nested dividers now follow the pointer over the full drag distance. _(PR [#656](https://github.com/nowledge-co/con-terminal/pull/656) by [@wey-gu](https://github.com/wey-gu))_
 - **Scrollbars.** Windows keeps tracking a drag across pane edges. Linux and Windows share the same scrollbar behavior. _(PR [#654](https://github.com/nowledge-co/con-terminal/pull/654) by [@wey-gu](https://github.com/wey-gu))_
 - **Recent output.** Windows and Linux keep Chinese text and emoji intact across split reads and avoid copying the entire recent-output buffer on every write. _(PR [#655](https://github.com/nowledge-co/con-terminal/pull/655) by [@wey-gu](https://github.com/wey-gu))_
+- **macOS.** Disk images preserve accented theme names so the installed app passes signature verification. _(PR [#657](https://github.com/nowledge-co/con-terminal/pull/657) by [@wey-gu](https://github.com/wey-gu))_
 
 ## `v0.1.0-beta.242` - 2026-12-27
 
