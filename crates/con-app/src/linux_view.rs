@@ -1,9 +1,9 @@
 //! Linux terminal view backed by con's local Unix PTY + libghostty-vt
-//! parser. Each row is one GPUI canvas with cached, fixed-grid text spans.
+//! parser. One GPUI canvas paints cached, fixed-grid glyphs.
 //! ASCII cells batch together; non-ASCII native cells shape independently
 //! so host shaping cannot recombine cells across terminal boundaries.
-//! GPUI still owns glyph rasterization; this is not a dedicated terminal
-//! atlas. Colors, decorations, selection, and cursor geometry use the same
+//! GPUI owns the glyph atlas and resolves physical pixels at paint time.
+//! Colors, decorations, selection, and cursor geometry use the same
 //! native grid, including wide-cell tails and concealed graphemes.
 
 use std::collections::{HashMap, HashSet};
@@ -1834,20 +1834,9 @@ impl GhosttyView {
             }
         }
 
-        // XKB compose and IME completion can arrive as a normal keydown
-        // while GPUI still owns marked text. Its InputHandler must commit
-        // the text and clear that state; encoding here would leave the
-        // preedit overlay stale even though the character reached the PTY.
-        if self.ime_marked_text.is_some()
-            && keystroke
-                .key_char
-                .as_deref()
-                .is_some_and(|text| !text.is_empty())
-        {
-            return false;
-        }
-
-        let Some(vt_event) = crate::terminal_keys::vt_key_down_event(event) else {
+        let Some(vt_event) =
+            crate::terminal_keys::vt_key_down_event(event, self.ime_marked_text.is_some())
+        else {
             return false;
         };
         match self.send_vt_key(&keystroke.key, &vt_event) {
@@ -3247,7 +3236,7 @@ fn render_kitty_image_layer(
 struct CachedTerminalRow {
     spans: Arc<[TerminalTextSpan]>,
     // RowCacheStyleKey invalidates the row when font metrics change.
-    shaped: Arc<OnceLock<Vec<(usize, usize, ShapedLine)>>>,
+    shaped: Arc<OnceLock<Vec<(usize, usize, GridInk)>>>,
     backgrounds: Arc<[TerminalBackgroundRun]>,
 }
 
@@ -3514,9 +3503,7 @@ fn render_terminal_grid(
                         let clip =
                             Bounds::new(origin, size(cell_width * *columns as f32, line_height));
                         window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
-                            if let Err(error) =
-                                line.paint(origin, line_height, TextAlign::Left, None, window, cx)
-                            {
+                            if let Err(error) = line.paint(clip, window, cx) {
                                 log::warn!("terminal text paint failed: {error}");
                             }
                         });
@@ -3531,12 +3518,99 @@ fn render_terminal_grid(
     .into_any_element()
 }
 
+// Keep positions logical. GPUI resolves the atlas tile using the live scale,
+// subpixel origin and text rendering mode. Never retain device-local tiles.
+struct GridGlyph {
+    position: Point<Pixels>,
+    font: FontId,
+    id: GlyphId,
+    emoji: bool,
+}
+
+enum GridInk {
+    Glyphs {
+        glyphs: Box<[GridGlyph]>,
+        color: Hsla,
+        size: Pixels,
+        ascent: Pixels,
+        descent: Pixels,
+    },
+    Decorated(Box<ShapedLine>),
+}
+
+impl GridInk {
+    fn new(line: ShapedLine, runs: &[TextRun]) -> Self {
+        let [style] = runs else {
+            return Self::Decorated(Box::new(line));
+        };
+        if style.underline.is_some() || style.strikethrough.is_some() {
+            return Self::Decorated(Box::new(line));
+        }
+        let glyphs = line
+            .runs
+            .iter()
+            .flat_map(|run| {
+                run.glyphs.iter().map(move |glyph| GridGlyph {
+                    position: glyph.position,
+                    font: run.font_id,
+                    id: glyph.id,
+                    emoji: glyph.is_emoji,
+                })
+            })
+            .collect();
+        Self::Glyphs {
+            glyphs,
+            color: style.color,
+            size: line.font_size,
+            ascent: line.ascent,
+            descent: line.descent,
+        }
+    }
+
+    fn paint(&self, clip: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> gpui::Result<()> {
+        match self {
+            Self::Decorated(line) => line.paint(
+                clip.origin,
+                clip.size.height,
+                TextAlign::Left,
+                None,
+                window,
+                cx,
+            ),
+            Self::Glyphs {
+                glyphs,
+                color,
+                size,
+                ascent,
+                descent,
+            } => {
+                let baseline = clip.origin
+                    + point(
+                        px(0.),
+                        (clip.size.height - *ascent - *descent) / 2. + *ascent,
+                    );
+                window.paint_layer(clip, |window| {
+                    for glyph in glyphs {
+                        let pos = baseline + glyph.position;
+                        if glyph.emoji {
+                            window.paint_emoji(pos, glyph.font, glyph.id, *size)?;
+                        } else {
+                            window.paint_glyph(pos, glyph.font, glyph.id, *size, *color)?;
+                        }
+                    }
+                    Ok(())
+                })
+            }
+        }
+    }
+}
+
 fn shape_terminal_spans(
     spans: &[TerminalTextSpan],
     font_size: Pixels,
     cell_width: Pixels,
     window: &Window,
-) -> Vec<(usize, usize, ShapedLine)> {
+) -> Vec<(usize, usize, GridInk)> {
     let mut shaped = Vec::with_capacity(spans.len());
     for span in spans {
         let mut runs = span.runs.clone();
@@ -3564,13 +3638,16 @@ fn shape_terminal_spans(
                         len: 1,
                         ..run.clone()
                     };
-                    let line = window
-                        .text_system()
-                        .shape_line(text, font_size, &[run], None);
+                    let line = window.text_system().shape_line(
+                        text,
+                        font_size,
+                        std::slice::from_ref(&run),
+                        None,
+                    );
                     shaped.push((
                         span.start_col + byte,
                         1,
-                        terminal_grid_layout(line, cell_width, false),
+                        GridInk::new(terminal_grid_layout(line, cell_width, false), &[run]),
                     ));
                     byte += 1;
                 }
@@ -3578,7 +3655,7 @@ fn shape_terminal_spans(
             continue;
         }
         line = terminal_grid_layout(line, cell_width * span.columns as f32, ascii);
-        shaped.push((span.start_col, span.columns, line));
+        shaped.push((span.start_col, span.columns, GridInk::new(line, &runs)));
     }
     shaped
 }
@@ -4692,6 +4769,28 @@ mod tests {
     }
 
     #[gpui::test]
+    fn atlas_keeps_fixed_columns_and_preserves_decorated_lines(cx: &mut gpui::TestAppContext) {
+        use super::{GridInk, shape_terminal_spans};
+        let (_view, cx) = cx.add_window_view(|_, _| gpui::Empty);
+        cx.update(|window, _| {
+            for attrs in [0, super::ATTR_STRIKE, super::ATTR_UNDERLINE] {
+                let cells = [make_cell('A', attrs, 0, 0), make_cell('Z', attrs, 0, 0)];
+                let row = build_terminal_row(&cells, fg(), bg(), &base_font(), None, None, bg());
+                let ink = shape_terminal_spans(&row.spans, gpui::px(14.), gpui::px(8.25), window);
+                assert_eq!(ink.len(), 1);
+                match &ink[0].2 {
+                    GridInk::Glyphs { glyphs, .. } => {
+                        assert_eq!(attrs, 0);
+                        assert_eq!(glyphs.len(), 2);
+                        assert_eq!(glyphs[1].position.x, gpui::px(8.25));
+                    }
+                    GridInk::Decorated(_) => assert_ne!(attrs, 0),
+                }
+            }
+        });
+    }
+
+    #[gpui::test]
     fn grid_backgrounds_share_edges_at_fractional_scale(cx: &mut gpui::TestAppContext) {
         use gpui::{IntoElement, Render, px};
         struct Grid(bool);
@@ -4704,7 +4803,7 @@ mod tests {
                 let rows = (0..8)
                     .map(|_| {
                         build_terminal_row(
-                            &[make_cell(' ', 0, 0, 0x994422FF)],
+                            &[make_cell('a', 0, 0, 0x994422FF)],
                             fg(),
                             bg(),
                             &base_font(),

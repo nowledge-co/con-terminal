@@ -2,7 +2,7 @@
 
 con ships on macOS, has a working Windows beta, and now has a real
 Linux preview built around Unix PTY + `libghostty-vt` + a GPUI-owned
-cached text-span canvas paint path. The same `con` binary that runs on
+cached glyph grid. The same `con` binary that runs on
 macOS now opens on Linux with client-side decorations (no native WM
 titlebar stacked on top of the GPUI shell), a transparent ARGB
 window with rounded corners, the same caption cluster Windows
@@ -12,9 +12,7 @@ This document is the Linux single-source-of-truth equivalent of
 `docs/impl/windows-port.md`: it captures the upstream constraints,
 the recommended architecture, and the staged path from today's
 preview pane to a fully shippable Linux terminal backend (the
-remaining work is the long-term GPUI-owned glyph-atlas grid
-renderer matching the D3D11/DirectWrite path Windows uses, plus
-packaging).
+remaining work includes desktop input validation and packaging).
 
 This is a planning document, not an implementation log. The live issue
 tracker is GitHub issue #18. The deeper architecture notes live in
@@ -30,7 +28,7 @@ Current platform state:
 |:-------|:---------:|:-------------:|:--------------:|:----------------------:|
 | macOS  | ✅ real   | ✅ libghostty + Metal | `/tmp/con.sock` | ✅ |
 | Windows | ✅ real  | ✅ libghostty-vt + ConPTY + D3D11/DirectWrite | `\\.\pipe\con` | ✅ |
-| Linux  | ✅ real   | ✅ Unix PTY + `libghostty-vt` + GPUI cached text spans on a fixed cell grid (preview — dedicated glyph-atlas renderer pending) | `/tmp/con.sock` | ✅ |
+| Linux  | ✅ real   | ✅ Unix PTY + `libghostty-vt` + GPUI atlas glyphs on a fixed cell grid | `/tmp/con.sock` | ✅ |
 
 On Linux today:
 
@@ -131,9 +129,6 @@ What that gives you:
 
 What it still does **not** give you:
 
-- a dedicated terminal glyph-atlas renderer (the canvas positions cached
-  GPUI-shaped spans on a fixed grid, but still delegates glyph rasterization
-  and painting to GPUI instead of owning a terminal-specific atlas)
 - native packaging artifacts (`.deb`, AppImage, Flatpak, …); the
   current release pipeline already ships a tarball, one-line installer,
   `co.nowledge.con.desktop` launcher identity, icon install, appcast,
@@ -353,25 +348,19 @@ can ship.
 | 2c | Architecture decision | pick Linux backend lane | one recommended implementation path, no split-brain plan | ✅ landed |
 | 3 | Linux backend scaffold | `con-ghostty/src/linux/` plus `con-app/src/linux_view.rs` (or equivalent) with real lifecycle types | Linux no longer routes through the generic stub path conceptually | ✅ landed |
 | 4 | First real terminal surface | PTY spawn, resize, exit, `libghostty-vt` state, GPUI-owned pane paint, real product chrome (no native WM titlebar), embedded mono font, transparent + rounded window | VT-backed Linux pane compiles and displays live shell state with SGR colors / bold / italic / underline / strikethrough / inverse, cursor block, theme palette synced from settings, IoskeleyMono shaping, client-side titlebar with min/max/close caption cluster, transparent ARGB window with rounded corners and per-pane / per-surface opacity, fast paint pipeline (16 ms keystroke-echo round-trip), no placeholder flash on alt-screen TUIs | ✅ landed (preview) |
-| 5 | Input + selection + glyph-atlas grid renderer | keyboard, mouse, clipboard, bracketed paste, DECCKM, CJK IME text/preedit input, selection, plus the long-term GPUI-owned glyph-atlas grid renderer matching the D3D11/DirectWrite path Windows uses | vim/tmux/fzf/less usable on Linux at full speed | 🚧 in progress (DECCKM, bracketed paste, CJK IME text/preedit input, terminal-local Tab / Shift+Tab capture, mouse reporting, basic left-drag text selection, scrollback wheel, Shift+PgUp/PgDn and the scrollbar are wired; desktop IME validation matrix and the glyph-atlas renderer remain) |
+| 5 | Input + selection + glyph-atlas grid renderer | keyboard, mouse, clipboard, bracketed paste, DECCKM, CJK IME text/preedit input, selection, plus the long-term GPUI-owned glyph-atlas grid renderer matching the D3D11/DirectWrite path Windows uses | vim/tmux/fzf/less usable on Linux at full speed | 🚧 in progress (DECCKM, bracketed paste, CJK IME text/preedit input, terminal-local Tab / Shift+Tab capture, mouse reporting, basic left-drag text selection, scrollback wheel, Shift+PgUp/PgDn and the scrollbar are wired; desktop IME validation remains) |
 | 6 | Packaging | one-line installer, tarball release, desktop entry, icon integration, appcast / notify-only updater, plus native artifact strategy (`.deb`, AppImage, Flatpak, etc.) | tarball installer exists; runtime Linux app id, desktop-file basename, and `StartupWMClass` are aligned as `co.nowledge.con`; native package format decision remains | 🚧 partially landed |
 
 ## Immediate next work
 
 With phase 4 landed (preview), the remaining Linux tasks are:
 
-1. Replace the per-row cached text-span paint path with the long-term
-   GPUI-owned glyph-atlas grid renderer that paints background runs
-   under the text and pre-rasterizes per-cell glyphs, matching the
-   D3D11/DirectWrite path used on Windows. Today's view already
-   honors fg / bg / bold / italic / underline / strikethrough /
-   inverse and draws a block cursor. Native cell boundaries survive
-   shaping, and unchanged row spans retain cached layouts. The remaining
-   cost is structural: non-ASCII cells still need independent GPUI text
-   layouts, and the shared `libghostty-vt` snapshot contract clones the full cell
-   buffer each changed frame. That limits how dense the renderer can
-   stay on huge panes (the gap shows up first on `top -d 0.1`-class
-   workloads and large command-start redraws).
+1. Measure glyph submission under full-screen scroll and mixed-script
+   redraws. The grid caches logical glyph positions, identifiers, font
+   and baseline metrics for single-style spans. GPUI owns device-specific
+   atlas entries. Decorated and mixed runs retain the full text painter.
+   Keep cell boundaries intact even when adjacent codepoints could shape
+   together. Validate both paths at fractional scale.
 2. Finish Linux input correctness: drag-to-scroll selection polish, and a real
    desktop/IME validation matrix across Wayland and X11. DECCKM,
    bracketed paste, basic left-drag text selection, and CJK IME
