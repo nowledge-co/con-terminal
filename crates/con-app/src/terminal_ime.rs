@@ -218,3 +218,67 @@ mod tests {
         assert_eq!(prefix_cell_width(text, 3), 4);
     }
 }
+#[cfg(test)]
+mod qa {
+    use super::*;
+    use ::core::prelude::v1::test;
+    #[derive(Default)]
+    struct Probe {
+        mark: Option<String>,
+        selected: Option<Range<usize>>,
+        sent: Vec<String>,
+    }
+    impl TerminalImeView for Probe {
+        fn ime_marked_text(&self) -> Option<&str> {
+            self.mark.as_deref()
+        }
+        fn ime_selected_range(&self) -> Option<Range<usize>> {
+            self.selected.clone()
+        }
+        fn set_ime_state(&mut self, m: Option<String>, s: Option<Range<usize>>) {
+            self.mark = m;
+            self.selected = s;
+        }
+        fn clear_ime_state(&mut self) {
+            self.mark = None;
+            self.selected = None;
+        }
+        fn send_ime_text(&mut self, t: &str, _: &mut Context<Self>) {
+            self.sent.push(t.into());
+        }
+        fn ime_cursor_bounds(&self) -> Option<Bounds<Pixels>> {
+            Some(Bounds::new(point(px(10.), px(5.)), size(px(8.), px(16.))))
+        }
+    }
+    #[gpui::test]
+    fn repeated_preedit_commit_and_cancel(cx: &mut TestAppContext) {
+        let view = cx.new(|_| Probe::default());
+        let w = cx.add_window(|_, _| Empty);
+        cx.update_window(w.into(), |_, win, cx| {
+            let mut h = TerminalImeInputHandler::new(view.downgrade());
+            for n in 0..500 {
+                for t in ["n", "ni", "你", "你好", "你😀", "你好世界"] {
+                    h.replace_and_mark_text_in_range(None, t, None, win, cx);
+                    assert_eq!(
+                        h.marked_text_range(win, cx),
+                        Some(0..t.encode_utf16().count())
+                    );
+                    assert_eq!(
+                        h.text_for_range(0..usize::MAX, &mut None, win, cx)
+                            .as_deref(),
+                        Some(t)
+                    );
+                }
+                assert_eq!(h.bounds_for_range(2..2, win, cx).unwrap().origin.x, px(42.));
+                assert_eq!(view.read(cx).sent.len(), n);
+                h.replace_text_in_range(None, "你好世界", win, cx);
+                h.replace_and_mark_text_in_range(None, "cancel", None, win, cx);
+                h.replace_text_in_range(None, "", win, cx);
+                assert!(h.marked_text_range(win, cx).is_none());
+                assert_eq!(view.read(cx).sent.len(), n + 1);
+                assert_eq!(view.read(cx).sent[n], "你好世界");
+            }
+        })
+        .unwrap();
+    }
+}
