@@ -1564,7 +1564,13 @@ body .terminal .terminal-actions:has(.composer[data-show-terminal-keys] #editabl
     font-size: 13px; font-weight: 550;
   }
   .key-scroll .key { flex: 1 0 36px; scroll-snap-align: start; }
-  .key.enter { width: 44px; }
+  #terminal-paste, .key.enter { width: 44px; flex: none; }
+  #terminal-paste svg { display: block; }
+  #terminal-paste:disabled { opacity: .45; }
+  @media (max-width: 419px) {
+    .key-scroll .direction-key { flex-basis: 32px; min-width: 32px; }
+    #terminal-paste, .key.enter { width: 40px; }
+  }
   #write-draft { position: relative; isolation: isolate; }
   #write-draft::before {
     content: ""; position: absolute; inset: 2px; border-radius: 13px;

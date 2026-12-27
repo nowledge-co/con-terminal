@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bindTerminalInput, inlineEditing, terminalKey } from "./terminal-input.mjs";
+import { bindTerminalInput, inlineEditing, terminalKey, pasteRoute, readPaste } from "./terminal-input.mjs";
 
 function fixture() {
   const field = new EventTarget();
@@ -219,4 +219,46 @@ test("live input still forwards each key while inline shortcuts commit text firs
   f.send("input", { inputType: "insertText" });
   f.stop.sendKey("Tab");
   assert.deepEqual(f.ops, [{ kind: "text", text: "x" }, { kind: "text", text: "修正" }, { kind: "key", key: "Tab" }]);
+});
+
+test("shortcut reads a single clipboard representation and stages an image only on demand", async () => {
+  const image = new Blob(["pixels"], { type: "image/png" });
+  const item = { types: ["image/png"], getType: async () => image };
+  const text = { types: ["text/plain"], getType: async () => new Blob(["你好"]) };
+  assert.deepEqual(await readPaste({ read: async () => [item, text] }), { text: "你好" });
+  assert.equal((await readPaste({ read: async () => [item] })).image, image);
+  assert.deepEqual(await readPaste({ readText: async () => "legacy" }), { text: "legacy" });
+  await assert.rejects(readPaste({ readText: async () => { throw Error("denied"); } }));
+});
+
+test("Paste never submits Return or treats clipboard contents as a Ctrl chord", () => {
+  const f = fixture();
+  f.stop.toggleControl();
+  assert.equal(f.stop.paste("c"), true);
+  for (const [text, route] of [["", "empty"], ["a\nb", "review"], ["run\r", "review"],
+    ["a\tb", "review"], ["\x1b[201~", "unsafe"], ["中".repeat(14000), "large"]]) {
+    assert.equal(pasteRoute(text), route);
+    assert.equal(f.stop.paste(text), false);
+  }
+  f.send("compositionstart");
+  assert.equal(f.stop.paste("ignored"), false);
+  assert.deepEqual(f.ops, [{ kind: "paste", text: "c" }]);
+  f.stop();
+});
+
+test("inline dictation keeps the local edit and inserts at the selection", () => {
+  const f = fixture();
+  f.stop.setInline(true);
+  f.field.value = "中x文";
+  f.field.selectionStart = 1;
+  f.field.selectionEnd = 2;
+  f.field.setRangeText = (text, a, b) => {
+    f.field.value = f.field.value.slice(0, a) + text + f.field.value.slice(b);
+  };
+  assert.equal(f.stop.paste("间"), true);
+  assert.equal(f.field.value, "中间文");
+  assert.deepEqual(f.ops, []);
+  f.stop.sendKey("ArrowUp");
+  assert.deepEqual(f.ops[0], { kind: "paste", text: "中间文" });
+  f.stop();
 });

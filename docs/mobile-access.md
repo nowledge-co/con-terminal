@@ -96,10 +96,17 @@ fills the available width by default. Terminal options let you switch back to
 actual size. The desktop can take control back through terminal
 input.
 
-While typing, the row above the keyboard has **Ctrl**, **Esc**, **Tab**,
+While typing, the row above the keyboard has **Paste**, **Ctrl**, **Esc**, **Tab**,
 arrows and **↵**. Tap **Ctrl** once before the next key, or tap it again to
 cancel. On narrow screens, swipe the keys sideways. To hide the row by default,
 choose **Settings → Terminal keys → On demand**. Return then moves to the toolbar.
+
+Tap the clipboard at the left of the key row to paste without pressing Return.
+In Inline mode, pasted text stays editable at the cursor. In Live keys mode,
+a single line goes straight to the terminal. Text containing tabs or line
+breaks opens in Compose for review. Images open in the attachment preview.
+If your browser blocks clipboard access, touch and hold in Compose and
+choose **Paste**. The shortcut reads the clipboard only when tapped.
 
 **Settings → Keyboard input** defaults to **Auto**. On iPhone and iPad,
 recognized agent sessions such as Claude Code and Codex use **Inline**.
