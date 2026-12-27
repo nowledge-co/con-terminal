@@ -5,6 +5,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub mod ghostty;
+mod profiles;
+pub use profiles::{ProfileLaunch, ProfilesConfig, TerminalProfileConfig, TerminalProfileKind};
 pub mod transfer;
 
 pub const MIN_UI_FONT_SIZE: f32 = 12.0;
@@ -1112,6 +1114,8 @@ impl MobileAccessConfig {
 #[serde(default)]
 pub struct Config {
     pub terminal: TerminalConfig,
+    #[serde(skip_serializing_if = "ProfilesConfig::is_empty")]
+    pub profiles: ProfilesConfig,
     pub appearance: AppearanceConfig,
     pub agent: AgentConfig,
     pub keybindings: KeybindingConfig,
@@ -1128,6 +1132,7 @@ impl Clone for Config {
     fn clone(&self) -> Self {
         Self {
             terminal: self.terminal.clone(),
+            profiles: self.profiles.clone(),
             appearance: self.appearance.clone(),
             agent: self.agent.clone(),
             keybindings: self.keybindings.clone(),

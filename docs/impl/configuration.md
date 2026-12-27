@@ -294,6 +294,45 @@ Export removes Con fields and comments. Native values are otherwise retained and
 contain credentials, tokens, hostnames, paths, or other secrets, so review the entire
 export before sharing it.
 
+## Terminal launch profiles
+
+The configuration contract builds on [#275 by @Eric-Song-Nop](https://github.com/nowledge-co/con-terminal/pull/275).
+This stage supports storage, validation and launch planning in con-core. The
+desktop still uses `command` and platform shell discovery. Saving a profile
+does not change new tabs, run `startup_command` or apply a theme.
+
+```ini
+con.profiles.default = ubuntu
+con.profiles.pwsh.name = PowerShell
+con.profiles.pwsh.program = C:\Program Files\PowerShell\7\pwsh.exe
+con.profiles.pwsh.args = -NoLogo
+con.profiles.ubuntu.name = Ubuntu 24.04
+con.profiles.ubuntu.kind = wsl
+con.profiles.ubuntu.distribution = Ubuntu-24.04
+con.profiles.ubuntu.starting_directory = /home/me
+con.profiles.ubuntu.program = /bin/zsh
+con.profiles.ubuntu.args = -l
+```
+
+The first occurrence of each ID sets its position. IDs are case sensitive and
+may contain letters, numbers, dots, underscores, colons and hyphens. A display
+name is required. The default kind is `shell`. Repeat `args` once per argument.
+An empty assignment resets the list, while `""` adds an empty argument.
+Outer quotes preserve whitespace. Backslashes are literal. The legacy
+`[[profiles.list]]` form is accepted only during TOML migration.
+
+The resolver prefers an explicit ID, then the configured default. Without
+either it returns no override. Unknown IDs fail, including stale defaults.
+An explicit working directory wins over the profile directory. A Windows
+WSL plan passes that directory to `wsl.exe --cd` (default `~`) and uses
+`--exec` only with a guest program. No guest directory becomes a Windows
+process directory. Selecting WSL on another OS fails without preventing
+the user from storing that profile. Planning never evaluates shell syntax,
+expands environment variables or starts a distribution.
+
+These settings stay in the user's con configuration. Native Ghostty export
+and shareable workspace layouts do not carry launch profiles.
+
 ## Workspace layout profiles
 
 Project layouts use `.con/workspace.ghostty`, a separate format identified by:
