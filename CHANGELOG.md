@@ -4,6 +4,17 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.244` - 2026-12-27
+
+### Changed
+
+- **Windows and Linux.** Split panes now have rounded corners, matching gaps and a session icon beside each title. The resize grip appears on hover or drag. _(PR [#656](https://github.com/nowledge-co/con-terminal/pull/656) by [@wey-gu](https://github.com/wey-gu))_
+- **Settings.** Downloads show the version and progress in MB. _(PR [#656](https://github.com/nowledge-co/con-terminal/pull/656) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Panes.** Nested dividers now follow the pointer over the full drag distance. _(PR [#656](https://github.com/nowledge-co/con-terminal/pull/656) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.243` - 2026-12-27
 
 ### Added
