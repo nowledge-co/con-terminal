@@ -125,3 +125,17 @@ per sample, warms up for 20 frames and measures 300 replacements. At
 8,294,400. At 3840×2160 it built 2,228,224 instead of 33,177,600.
 These are CPU image payload sizes. The probe excludes atlas allocation,
 GPU transfer, presentation and full-screen redraws.
+
+## Portable text input and drawing
+
+For Windows IME positioning, read the last extracted frame and metrics
+in renderer-then-frame order using nonblocking locks. Never extract a
+fresh VT snapshot to answer an input method query. On both platforms
+the only editable surrounding text is the active preedit. UTF-16 ranges
+must not split a surrogate pair. AltGr and composition text belong to
+the platform input handler, while navigation repeats use the VT encoder.
+
+Linux caches glyph positions in logical pixels and resolves atlas tiles
+at paint time. This avoids retaining device-specific coordinates across
+DPI changes. Preserve GPUI decoration painting for underlines, strike and
+multi-style runs. Test both paths with the same fractional row geometry.

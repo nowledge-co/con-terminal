@@ -1701,20 +1701,9 @@ impl GhosttyView {
             }
         }
 
-        // A dead-key/IME composition may complete as an ordinary keydown
-        // while GPUI still owns marked text. Let its InputHandler commit the
-        // text and clear that state instead of bypassing it through the VT
-        // encoder and leaving a stale preedit overlay behind.
-        if self.ime_marked_text.is_some()
-            && keystroke
-                .key_char
-                .as_deref()
-                .is_some_and(|text| !text.is_empty())
-        {
-            return false;
-        }
-
-        let Some(vt_event) = crate::terminal_keys::vt_key_down_event(event) else {
+        let Some(vt_event) =
+            crate::terminal_keys::vt_key_down_event(event, self.ime_marked_text.is_some())
+        else {
             return false;
         };
         match self.send_vt_key(&keystroke.key, &vt_event) {
@@ -1888,10 +1877,9 @@ impl GhosttyView {
         let bounds = self.pane_bounds?;
         let terminal = self.terminal.as_ref()?;
         let inner = terminal.inner();
-        let guard = inner.lock();
+        let guard = inner.try_lock()?;
         let session = guard.as_ref()?;
-        let snapshot = session.vt().snapshot();
-        let metrics = session.metrics();
+        let (col, row, metrics) = session.frame_cursor_cell()?;
         if metrics.cell_width_px == 0 || metrics.cell_height_px == 0 {
             return None;
         }
@@ -1899,8 +1887,8 @@ impl GhosttyView {
         let scale = self.scale_factor.max(f32::EPSILON);
         let cell_width = metrics.cell_width_px as f32 / scale;
         let cell_height = metrics.cell_height_px as f32 / scale;
-        let col = snapshot.cursor.col.min(snapshot.cols.saturating_sub(1)) as f32;
-        let row = snapshot.cursor.row.min(snapshot.rows.saturating_sub(1)) as f32;
+        let col = f32::from(col);
+        let row = f32::from(row);
 
         Some(Bounds::new(
             point(

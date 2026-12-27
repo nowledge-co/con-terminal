@@ -23,6 +23,29 @@ impl<V> TerminalImeInputHandler<V> {
     }
 }
 
+// Only the preedit belongs to the IME. Never expose terminal history or
+// interpret a replacement range as permission to erase committed PTY input.
+fn marked_slice(text: &str, range: Range<usize>) -> (&str, Range<usize>) {
+    let mut units = 0;
+    let mut start = (0, 0);
+    let mut end = (0, 0);
+    for (byte, ch) in text.char_indices() {
+        let next = units + ch.len_utf16();
+        if next <= range.start {
+            start = (byte + ch.len_utf8(), next);
+        }
+        if units >= range.end {
+            break;
+        }
+        end = (byte + ch.len_utf8(), next);
+        units = next;
+    }
+    if range.is_empty() {
+        end = start;
+    }
+    (&text[start.0..end.0], start.1..end.1)
+}
+
 fn selected_range_for_text(
     selected_range: Option<Range<usize>>,
     text: &str,
@@ -82,13 +105,19 @@ impl<V: TerminalImeView> InputHandler for TerminalImeInputHandler<V> {
 
     fn text_for_range(
         &mut self,
-        _range_utf16: Range<usize>,
+        range_utf16: Range<usize>,
         adjusted_range: &mut Option<Range<usize>>,
         _window: &mut Window,
-        _cx: &mut App,
+        cx: &mut App,
     ) -> Option<String> {
-        *adjusted_range = Some(0..0);
-        Some(String::new())
+        self.view
+            .read_with(cx, |view, _| {
+                let (text, range) =
+                    marked_slice(view.ime_marked_text().unwrap_or_default(), range_utf16);
+                *adjusted_range = Some(range);
+                text.to_owned()
+            })
+            .ok()
     }
 
     fn replace_text_in_range(
@@ -99,9 +128,12 @@ impl<V: TerminalImeView> InputHandler for TerminalImeInputHandler<V> {
         cx: &mut App,
     ) {
         let _ = self.view.update(cx, |view, cx| {
+            let had_preedit = view.ime_marked_text().is_some();
             view.clear_ime_state();
             if !text.is_empty() {
                 view.send_ime_text(text, cx);
+            }
+            if had_preedit || !text.is_empty() {
                 cx.notify();
             }
         });
@@ -167,5 +199,22 @@ impl<V: TerminalImeView> InputHandler for TerminalImeInputHandler<V> {
 
     fn prefers_ime_for_printable_keys(&mut self, _window: &mut Window, _cx: &mut App) -> bool {
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[::core::prelude::v1::test]
+    fn marked_ranges_bound_surrogate_pairs_and_never_read_past_preedit() {
+        let text = "你😀ab";
+        assert_eq!(marked_slice(text, 2..3), ("😀", 1..3));
+        assert_eq!(marked_slice(text, 1..2), ("😀", 1..3));
+        assert_eq!(marked_slice(text, 2..2), ("", 1..1));
+        assert_eq!(marked_slice(text, 3..usize::MAX), ("ab", 3..5));
+        assert_eq!(marked_slice(text, 9..10), ("", 5..5));
+        assert_eq!(marked_slice("", 0..usize::MAX), ("", 0..0));
+        assert_eq!(prefix_cell_width(text, 3), 4);
     }
 }

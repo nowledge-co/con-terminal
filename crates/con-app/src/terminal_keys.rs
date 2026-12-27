@@ -57,7 +57,7 @@ impl TrackedVtKey {
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux"))]
-pub fn vt_key_down_event(event: &KeyDownEvent) -> Option<VtKeyEvent<'_>> {
+pub fn vt_key_down_event(event: &KeyDownEvent, composing: bool) -> Option<VtKeyEvent<'_>> {
     let keystroke = &event.keystroke;
     let functional = is_supported_functional_key(&keystroke.key);
 
@@ -65,7 +65,13 @@ pub fn vt_key_down_event(event: &KeyDownEvent) -> Option<VtKeyEvent<'_>> {
     // Windows AltGr. Let the InputHandler deliver the committed text so
     // the encoder cannot turn Ctrl+Alt into a terminal chord or duplicate
     // an IME/dead-key commit.
-    if event.prefer_character_input && !functional {
+    if (composing
+        && keystroke
+            .key_char
+            .as_deref()
+            .is_some_and(|text| !text.is_empty()))
+        || (event.prefer_character_input && !functional)
+    {
         return None;
     }
 
@@ -294,5 +300,28 @@ mod vt_tests {
         let event = vt_key_event(&shifted_non_ascii, VtKeyAction::Press);
         assert_eq!(event.text, "Ä");
         assert_eq!(event.unshifted_codepoint, Some('ä'));
+    }
+}
+
+#[cfg(all(test, any(target_os = "windows", target_os = "linux")))]
+mod input_tests {
+    use super::*;
+    #[test]
+    fn compose_and_altgr_commit_once_but_navigation_repeats() {
+        let mut event = KeyDownEvent {
+            keystroke: Keystroke::parse("a").unwrap(),
+            is_held: false,
+            prefer_character_input: false,
+        };
+        event.keystroke.key_char = Some("ä".into());
+        assert!(vt_key_down_event(&event, true).is_none());
+        event.prefer_character_input = true;
+        assert!(vt_key_down_event(&event, false).is_none());
+        event.keystroke = Keystroke::parse("left").unwrap();
+        event.is_held = true;
+        assert!(matches!(
+            vt_key_down_event(&event, false).unwrap().action,
+            VtKeyAction::Repeat
+        ));
     }
 }

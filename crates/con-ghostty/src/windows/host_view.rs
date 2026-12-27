@@ -837,6 +837,19 @@ impl RenderSession {
         self.vt.scrollbar()
     }
 
+    /// IME queries must follow the displayed grid without extracting VT cells
+    /// or waiting behind the renderer. Before first paint there is no anchor.
+    pub fn frame_cursor_cell(&self) -> Option<(u16, u16, CellMetrics)> {
+        let renderer = self.renderer.try_lock()?;
+        let frame = self.frame.try_lock()?;
+        let snapshot = frame.as_ref()?;
+        Some((
+            snapshot.cursor.col.min(snapshot.cols.checked_sub(1)?),
+            snapshot.cursor.row.min(snapshot.rows.checked_sub(1)?),
+            renderer.metrics(),
+        ))
+    }
+
     pub fn snapshot_scrollbar(&self) -> Option<(u64, Option<GhosttyScrollbar>)> {
         self.vt.snapshot_scrollbar()
     }
