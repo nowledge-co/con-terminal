@@ -4,6 +4,17 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.243` (Unreleased)
+
+### Added
+
+- **Terminal profiles.** Save named shells and WSL distributions with separate arguments and starting directories in your private con configuration. Thank you to Eric for the profile design and compatibility tests. _(PR [#275](https://github.com/nowledge-co/con-terminal/pull/275) by [@Eric-Song-Nop](https://github.com/Eric-Song-Nop))_
+- **Shell selection on Windows and Linux.** Choose a default in Settings → General → Terminal, or search Profiles in the command palette to open a single tab or split with a different shell. _(PR [#651](https://github.com/nowledge-co/con-terminal/pull/651) by [@wey-gu](https://github.com/wey-gu))_
+
+### Changed
+
+- **Terminal rendering.** Linux reuses matching text layouts as rows scroll. Windows keeps wide glyphs and the cursor in drawing order without sorting the entire grid each frame. _(PR [#651](https://github.com/nowledge-co/con-terminal/pull/651) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.242` - 2026-12-27
 
 ### Fixed
