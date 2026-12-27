@@ -423,3 +423,13 @@ this list in chronological order:
 - GPUI Linux backend: `3pp/zed/crates/gpui_linux/`
 - Ghostty embedded runtime: `3pp/ghostty/src/apprt/embedded.zig`
 - Ghostty GTK runtime: `3pp/ghostty/src/apprt/gtk/`
+
+### Measuring scroll layout reuse
+
+With `CON_GHOSTTY_PROFILE=1`, compare `vt_snapshot` and `linux_row_cache`
+on the same workload. The latter reports refreshed rows, layout matches,
+full invalidations and elapsed microseconds, excluding actual GPU submission.
+A row may reuse a nearby layout only when its full spans, style runs and
+columns match. New backgrounds and overlays still come from the current
+snapshot. Changes to font metrics, colors or grid size invalidate reuse.
+Test scroll in both directions, cursor blink and exiting an alternate screen.

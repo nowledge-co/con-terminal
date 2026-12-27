@@ -307,6 +307,8 @@ pub struct SettingsPanel {
     provider_model_status_error: bool,
 
     terminal_font_select: Entity<SelectState<SearchableVec<String>>>,
+    profile_select: Entity<SelectState<Vec<String>>>,
+    profile_choices: Vec<(con_core::config::TerminalProfileConfig, String)>,
     shell_input: Entity<InputState>,
     terminal_fallback_select: Entity<SelectState<SearchableVec<String>>>,
     terminal_font_families: Vec<String>,
@@ -491,6 +493,30 @@ impl SettingsPanel {
 
     fn background_image_opacity_value(&self) -> f32 {
         Self::clamp_background_image_opacity(self.config.appearance.background_image_opacity)
+    }
+
+    fn profile_control(
+        config: &Config,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (
+        Vec<(con_core::config::TerminalProfileConfig, String)>,
+        Entity<SelectState<Vec<String>>>,
+    ) {
+        let choices = if cfg!(any(windows, target_os = "linux", test)) {
+            config.profiles.named_choices()
+        } else {
+            vec![]
+        };
+        let mut labels = vec!["Automatic".to_owned()];
+        labels.extend(choices.iter().map(|(_, name)| name.clone()));
+        let index = choices
+            .iter()
+            .position(|(p, _)| Some(&p.id) == config.profiles.default.as_ref())
+            .map_or(0, |i| i + 1);
+        let control =
+            cx.new(|cx| SelectState::new(labels, Some(IndexPath::new(index)), window, cx));
+        (choices, control)
     }
 
     fn make_string_select(
@@ -1545,6 +1571,10 @@ impl SettingsPanel {
             window,
             cx,
         );
+        // Workspaces construct Settings even when it is never opened.
+        // Defer PATH and WSL discovery to refresh_controls_from_config.
+        let profile_choices = Vec::new();
+        let profile_select = Self::make_string_select(&["Automatic"], "Automatic", window, cx);
         let shell_input = cx.new(|cx| {
             let mut s = InputState::new(window, cx);
             s.set_placeholder(
@@ -1946,6 +1976,8 @@ impl SettingsPanel {
             provider_model_status: None,
             provider_model_status_error: false,
             terminal_font_select,
+            profile_select,
+            profile_choices,
             shell_input,
             terminal_fallback_select,
             terminal_font_families,
@@ -2124,6 +2156,8 @@ impl SettingsPanel {
                 cx,
             );
         });
+        (self.profile_choices, self.profile_select) =
+            Self::profile_control(&self.config, window, cx);
         self.shell_input.update(cx, |s, cx| {
             s.set_value(
                 self.config.terminal.shell.clone().unwrap_or_default(),
@@ -2820,6 +2854,27 @@ impl SettingsPanel {
             .cloned()
             .unwrap_or_default();
         let font_size_text = self.font_size_input.read(cx).value().to_string();
+        if !self.profile_choices.is_empty() {
+            if let Some(selected) = self.profile_select.read(cx).selected_value() {
+                let profiles = &mut self.config.profiles;
+                if let Some((profile, _)) = self
+                    .profile_choices
+                    .iter()
+                    .find(|(_, name)| name == selected)
+                {
+                    if !profiles.list.iter().any(|p| p.id == profile.id) {
+                        profiles.list.push(profile.clone());
+                    }
+                    profiles.default = Some(profile.id.clone());
+                } else if self
+                    .profile_choices
+                    .iter()
+                    .any(|(p, _)| Some(&p.id) == profiles.default.as_ref())
+                {
+                    profiles.default = None;
+                }
+            }
+        }
         let shell_text = self.shell_input.read(cx).value().trim().to_string();
         let ui_font_size_text = self.ui_font_size_input.read(cx).value().trim().to_string();
 
@@ -3774,12 +3829,29 @@ impl SettingsPanel {
                 .flex_col()
                 .gap(px(8.0))
                 .child(group_label("Terminal", theme))
-                .child(card(theme, card_opacity).child(row_input_with_hint(
-                    "Default Shell",
-                    "Command used by new panes after restarting con. Leave blank for automatic detection.",
-                    &self.shell_input,
-                    theme,
-                mobile))),
+                .child(
+                    card(theme, card_opacity)
+                        .when(!self.profile_choices.is_empty(), |card| {
+                            card.child(select_row(
+                                "Default Profile",
+                                "For a single tab or split, search Profiles in the command palette.",
+                                &self.profile_select,
+                                theme,
+                                mobile,
+                            ).px(rems(1.0))).child(row_separator(theme))
+                        })
+                        .child(row_input_with_hint(
+                            if self.profile_choices.is_empty() { "Default Shell" } else { "Automatic Shell" },
+                            if self.profile_choices.is_empty() {
+                                "Command used by new panes after restarting con. Leave blank for automatic detection."
+                            } else {
+                                "Used with Automatic. Leave blank for system detection. Restart to apply shell changes."
+                            },
+                            &self.shell_input,
+                            theme,
+                            mobile,
+                        )),
+                ),
         )
         // Continuity
         .child(
@@ -7946,6 +8018,57 @@ mod tests {
         ProviderKind, ProviderOAuthState, ResponsiveMode, SettingsPanel, keybinding_default,
         keybinding_field, keybinding_field_mut, provider_connection_status,
     };
+
+    #[gpui::test]
+    fn profile_selector_preserves_labels_and_uses_saved_identity(cx: &mut gpui::TestAppContext) {
+        con_core::release_channel::init();
+        cx.update(gpui_component::init);
+        let config = con_core::Config::parse_ghostty(
+            "con.profiles.default = b\ncon.profiles.a.name = Shared\ncon.profiles.b.name = Shared",
+        )
+        .unwrap();
+        let runtime = std::sync::Arc::new(tokio::runtime::Runtime::new().unwrap());
+        let (panel, view) = cx.add_window_view(|window, cx| {
+            let mut panel = SettingsPanel::new(
+                &config,
+                crate::model_registry::ModelRegistry::new(),
+                runtime,
+                window,
+                cx,
+            );
+            panel.open_standalone(window, cx);
+            panel
+        });
+        view.simulate_resize(gpui::size(gpui::px(840.), gpui::px(900.)));
+        let row = view
+            .debug_bounds("settings-row-Default Profile")
+            .expect("visible profile selector");
+        assert!(row.size.width > gpui::px(250.));
+        panel.update(view, |panel, cx| {
+            assert_eq!(
+                panel
+                    .profile_select
+                    .read(cx)
+                    .selected_value()
+                    .map(String::as_str),
+                Some("Shared (b)")
+            );
+            panel.sync_config_from_controls(cx).unwrap();
+            assert_eq!(panel.config.profiles, config.profiles);
+        });
+        view.update(|window, cx| {
+            panel.update(cx, |panel, cx| {
+                for (label, expected) in [("Shared", Some("a")), ("Automatic", None)] {
+                    panel.profile_select.update(cx, |state, cx| {
+                        state.set_selected_value(&label.to_string(), window, cx);
+                    });
+                    panel.sync_config_from_controls(cx).unwrap();
+                    assert_eq!(panel.config.profiles.default.as_deref(), expected);
+                    assert_eq!(panel.config.profiles.list, config.profiles.list);
+                }
+            });
+        });
+    }
 
     #[gpui::test]
     fn shortcut_descriptions_keep_readable_width_beside_keycaps(cx: &mut gpui::TestAppContext) {

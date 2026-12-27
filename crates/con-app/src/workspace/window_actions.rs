@@ -257,6 +257,7 @@ impl ConWorkspace {
         #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         let mobile_running = Self::mobile_host_running(cx);
         self.command_palette.update(cx, |palette, cx| {
+            palette.set_profiles(&self.config.profiles);
             palette.set_program_resume_available(program_resume_available);
             palette.set_handoff_enabled(self.config.experimental.handoff);
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -433,6 +434,16 @@ impl ConWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.create_tab_with_profile(background, None, window, cx);
+    }
+
+    pub(super) fn create_tab_with_profile(
+        &mut self,
+        background: bool,
+        profile: Option<&con_core::config::TerminalProfileConfig>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.close_confirmation.is_some() {
             return;
         }
@@ -443,7 +454,7 @@ impl ConWorkspace {
             .has_active_tab()
             .then(|| self.try_active_terminal().and_then(|t| t.current_dir(cx)))
             .flatten();
-        let terminal = self.create_terminal(cwd.as_deref(), window, cx);
+        let terminal = self.create_profile_terminal(cwd.as_deref(), profile, window, cx);
         let tab_number = self.tabs.len() + 1;
         let summary_id = self.next_tab_summary_id;
         self.next_tab_summary_id += 1;

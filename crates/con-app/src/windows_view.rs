@@ -138,6 +138,7 @@ pub struct GhosttyView {
     render_hold_task: Option<(Instant, Task<()>)>,
     cursor_subscriptions: Vec<Subscription>,
     initial_cwd: Option<String>,
+    profile_command: Option<String>,
     restored_screen_text: Option<Vec<String>>,
     initial_font_size: f32,
     initialized: bool,
@@ -232,6 +233,13 @@ pub fn init(cx: &mut App) {
 }
 
 impl GhosttyView {
+    pub(crate) fn set_profile_command(&mut self, plan: &con_core::config::ProfileLaunch<'_>) {
+        self.profile_command = Some(con_ghostty::windows::conpty::profile_command(
+            plan.program.expect("explicit program"),
+            &plan.args,
+        ));
+    }
+
     pub fn new(
         app: Arc<GhosttyApp>,
         cwd: Option<String>,
@@ -275,6 +283,7 @@ impl GhosttyView {
             render_hold_task: None,
             cursor_subscriptions: Vec::new(),
             initial_cwd: cwd,
+            profile_command: None,
             restored_screen_text,
             initial_font_size: font_size,
             initialized: false,
@@ -618,7 +627,10 @@ impl GhosttyView {
 
         let cwd = self.initial_cwd.as_deref().map(std::path::PathBuf::from);
         let initial_output = restored_terminal_output(self.restored_screen_text.as_deref());
-        let shell = self.app.shell_command();
+        let shell = self
+            .profile_command
+            .clone()
+            .unwrap_or_else(|| self.app.shell_command());
         match RenderSession::new(
             width_px,
             height_px,

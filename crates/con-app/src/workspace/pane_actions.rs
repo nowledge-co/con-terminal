@@ -398,6 +398,17 @@ impl ConWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.split_with_profile(direction, placement, None, window, cx);
+    }
+
+    pub(super) fn split_with_profile(
+        &mut self,
+        direction: SplitDirection,
+        placement: SplitPlacement,
+        profile: Option<&con_core::config::TerminalProfileConfig>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.close_confirmation.is_some() {
             return;
         }
@@ -405,7 +416,7 @@ impl ConWorkspace {
             return;
         }
         let cwd = self.try_active_terminal().and_then(|t| t.current_dir(cx));
-        let terminal = self.create_terminal(cwd.as_deref(), window, cx);
+        let terminal = self.create_profile_terminal(cwd.as_deref(), profile, window, cx);
         let was_zoomed = self.tabs[self.active_tab]
             .pane_tree
             .zoomed_pane_id()

@@ -2158,6 +2158,17 @@ impl GhosttyView {
         rows_to_refresh.sort_unstable();
         rows_to_refresh.dedup();
 
+        // Keep the old frame intact until both upward and downward scrolls
+        // have matched their source rows. Backgrounds always come from the
+        // new frame. A style/geometry change invalidates every shaped line.
+        static PROFILE: OnceLock<bool> = OnceLock::new();
+        let trace = *PROFILE.get_or_init(|| {
+            std::env::var_os("CON_GHOSTTY_PROFILE").is_some_and(|v| !v.is_empty() && v != "0")
+        });
+        let started = (trace && !rows_to_refresh.is_empty()).then(Instant::now);
+        let mut reused = 0usize;
+        let mut refreshed = Vec::with_capacity(rows_to_refresh.len());
+        let mut shift = 0;
         for row_idx in rows_to_refresh {
             let row_start = row_idx * usize::from(snapshot.cols);
             let row_end = row_start + usize::from(snapshot.cols);
@@ -2176,10 +2187,22 @@ impl GhosttyView {
             );
             // Keep the existing full-row content check for alternate-screen
             // restores, but don't discard unchanged rows' shaped layouts.
-            if !force_full_rebuild && row.spans == self.row_cache[row_idx].spans {
-                row.shaped = self.row_cache[row_idx].shaped.clone();
+            if !force_full_rebuild && reuse_layout(&self.row_cache, row_idx, &mut row, &mut shift) {
+                reused += 1;
             }
-            self.row_cache[row_idx] = row;
+            refreshed.push((row_idx, row));
+        }
+        if let Some(started) = started {
+            log::info!(
+                "linux_row_cache rows={} reused={} rebuild={} elapsed_us={}",
+                refreshed.len(),
+                reused,
+                force_full_rebuild,
+                started.elapsed().as_micros()
+            );
+        }
+        for (index, row) in refreshed {
+            self.row_cache[index] = row;
         }
 
         self.row_cache_generation = Some(snapshot.generation);
@@ -3262,6 +3285,39 @@ struct CachedTerminalRow {
     backgrounds: Vec<TerminalBackgroundRun>,
 }
 
+// Most viewport updates are stationary or scroll by a handful of lines.
+// Probe the last successful displacement first, then bounded neighbours.
+// Never reuse by text alone: style runs and cell positions must also agree.
+fn reuse_layout(
+    previous: &[CachedTerminalRow],
+    index: usize,
+    row: &mut CachedTerminalRow,
+    shift: &mut isize,
+) -> bool {
+    if row.spans.is_empty() {
+        return false;
+    }
+    let offsets = [*shift, 0, 1, -1, 2, -2, 3, -3, 4, -4];
+    for (i, offset) in offsets.into_iter().enumerate() {
+        if i > 0 && offset == *shift {
+            continue;
+        }
+        let Some(old) = index
+            .checked_add_signed(offset)
+            .and_then(|n| previous.get(n))
+        else {
+            continue;
+        };
+        if old.spans == row.spans {
+            row.shaped = old.shaped.clone();
+            row.spans = old.spans.clone();
+            *shift = offset;
+            return true;
+        }
+    }
+    false
+}
+
 #[derive(PartialEq)]
 struct TerminalTextSpan {
     start_col: usize,
@@ -3910,6 +3966,31 @@ fn vt_color_to_hsla(packed: u32) -> Option<Hsla> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn scrolled_layouts_follow_cells_in_both_directions() {
+        use super::{CachedTerminalRow, TerminalTextSpan, reuse_layout};
+        let make = |text: &'static str, start_col| CachedTerminalRow {
+            spans: vec![TerminalTextSpan {
+                text: text.into(),
+                start_col,
+                columns: 2,
+                runs: vec![],
+            }]
+            .into(),
+            ..Default::default()
+        };
+        let old = [make("你", 0), make("好", 0)];
+        let mut shift = 0;
+        for (index, text) in [(0, "好"), (1, "你")] {
+            let mut row = make(text, 0);
+            reuse_layout(&old, index, &mut row, &mut shift);
+            assert!(std::sync::Arc::ptr_eq(&row.shaped, &old[1 - index].shaped));
+            let mut moved = make(text, 1);
+            reuse_layout(&old, index, &mut moved, &mut shift);
+            assert!(!std::sync::Arc::ptr_eq(&moved.shaped, &row.shaped));
+        }
+    }
+
     use super::{
         BUNDLED_LINUX_FONT_FAMILY, CursorStyle, DEFAULT_FONT_SIZE, GRID_FIT_TOLERANCE_PX,
         KITTY_BELOW_BACKGROUND_LIMIT, KittyImageLayer, MIN_FONT_SIZE_PX, TERMINAL_PADDING_X_PX,

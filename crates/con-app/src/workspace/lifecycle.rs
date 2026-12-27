@@ -289,6 +289,7 @@ impl ConWorkspace {
                 command,
                 font_size,
                 handoff_menu_entry_enabled,
+                config.profiles.active(),
                 config.terminal.shell.as_deref(),
                 window,
                 cx,
@@ -1114,6 +1115,25 @@ impl ConWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> TerminalPane {
+        self.create_profile_terminal(cwd, None, window, cx)
+    }
+
+    pub(super) fn create_profile_terminal(
+        &mut self,
+        cwd: Option<&str>,
+        selected: Option<&con_core::config::TerminalProfileConfig>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> TerminalPane {
+        let profile = selected.or_else(|| self.config.profiles.active());
+        // A fresh pane inherits a host directory only when compatible. A
+        // restored/explicit directory enters the factory directly.
+        let cwd = cwd.filter(|_| {
+            !profile.is_some_and(|p| {
+                p.starting_directory.is_some()
+                    || p.kind == con_core::config::TerminalProfileKind::Wsl
+            })
+        });
         make_ghostty_terminal(
             &self.ghostty_app,
             cwd,
@@ -1122,6 +1142,7 @@ impl ConWorkspace {
             None,
             self.font_size,
             self.config.experimental.handoff,
+            profile,
             self.config.terminal.shell.as_deref(),
             window,
             cx,

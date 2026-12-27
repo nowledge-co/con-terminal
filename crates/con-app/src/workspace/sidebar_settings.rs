@@ -700,6 +700,39 @@ impl ConWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some((operation, id)) = event
+            .action_id
+            .strip_prefix("profile/")
+            .and_then(|value| value.split_once('/'))
+        {
+            if let Some(profile) = self
+                .config
+                .profiles
+                .choices()
+                .into_iter()
+                .find(|p| p.id == id)
+            {
+                match operation {
+                    "tab" => self.create_tab_with_profile(false, Some(&profile), window, cx),
+                    "right" => self.split_with_profile(
+                        SplitDirection::Horizontal,
+                        SplitPlacement::After,
+                        Some(&profile),
+                        window,
+                        cx,
+                    ),
+                    "down" => self.split_with_profile(
+                        SplitDirection::Vertical,
+                        SplitPlacement::After,
+                        Some(&profile),
+                        window,
+                        cx,
+                    ),
+                    _ => {}
+                }
+            }
+            return;
+        }
         match event.action_id.as_str() {
             "review-program-resume" => self.review_saved_program(window, cx),
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]

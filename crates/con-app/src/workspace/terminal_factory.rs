@@ -146,11 +146,33 @@ pub(super) fn make_ghostty_terminal(
     command: Option<crate::startup_args::TerminalCommand>,
     font_size: f32,
     handoff_menu_entry_enabled: bool,
+    profile: Option<&con_core::config::TerminalProfileConfig>,
     shell_command: Option<&str>,
     window: &mut Window,
     cx: &mut Context<ConWorkspace>,
 ) -> TerminalPane {
     let app = app.clone();
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let _ = profile;
+    #[cfg(any(windows, target_os = "linux"))]
+    let plan = profile
+        .filter(|_| command.is_none())
+        .map(|p| p.launch(cwd.filter(|v| !v.is_empty())));
+    #[cfg(any(windows, target_os = "linux"))]
+    let cwd = plan.as_ref().map_or(cwd, |p| p.host_directory);
+    #[cfg(target_os = "linux")]
+    let command = command.or_else(|| {
+        let plan = plan.as_ref()?;
+        Some(crate::startup_args::TerminalCommand {
+            program: plan.program?.into(),
+            args: plan
+                .args
+                .iter()
+                .copied()
+                .map(std::ffi::OsString::from)
+                .collect(),
+        })
+    });
     let cwd = cwd.filter(|cwd| !cwd.is_empty()).map(str::to_string);
     let restored_screen_text = restored_screen_text
         .map(|lines| lines.to_vec())
@@ -184,6 +206,10 @@ pub(super) fn make_ghostty_terminal(
     });
     #[cfg(not(target_os = "macos"))]
     let _ = (handoff_menu_entry_enabled, shell_command);
+    #[cfg(windows)]
+    if let Some(plan) = plan.as_ref().filter(|plan| plan.program.is_some()) {
+        view.update(cx, |view, _| view.set_profile_command(plan));
+    }
     let pane = TerminalPane::new(view);
     pane.native_agent.borrow_mut().shell_command = shell_command.map(str::to_owned);
     #[cfg(target_os = "macos")]

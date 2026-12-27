@@ -5,6 +5,16 @@ the app is a clean terminal surface. The extra controls are there for the
 moments when they save movement: running a command across panes, asking the
 agent, opening a split, or focusing a worker.
 
+## Choose a shell on Windows and Linux
+
+Press **Ctrl+Shift+P** and search for a shell, distribution or **Profiles**.
+Pick **New Tab**, **Split Right** or **Split Down** to use it once. For example,
+you can run PowerShell next to Ubuntu without changing your default.
+
+To make the choice stick, open **Settings → General → Terminal** and choose
+**Default Profile**. **Automatic** keeps your existing shell preference.
+Restart con after installing a shell or registering a new WSL distribution.
+
 ## Trackpad zoom on macOS
 
 Spread two fingers over a terminal to enlarge its text. Pinch to reduce it. Each terminal keeps its own text size. Two-finger scrolling still scrolls the terminal, including inside full-screen terminal applications.

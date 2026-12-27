@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 pub mod ghostty;
 mod profiles;
+mod shells;
 pub use profiles::{ProfileLaunch, ProfilesConfig, TerminalProfileConfig, TerminalProfileKind};
 pub mod transfer;
 

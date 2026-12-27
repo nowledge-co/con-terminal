@@ -10,9 +10,9 @@ actions!(command_palette, [ToggleCommandPalette]);
 
 /// A command palette action entry
 #[derive(Clone)]
-struct PaletteAction {
-    id: &'static str,
-    label: &'static str,
+struct PaletteAction<'a> {
+    id: &'a str,
+    label: &'a str,
     shortcut: &'static str,
     category: &'static str,
 }
@@ -61,7 +61,7 @@ const CLOSE_SURFACE_SHORTCUT: &str = "secondary-alt-shift-w";
 #[cfg(not(target_os = "macos"))]
 const CLOSE_SURFACE_SHORTCUT: &str = "alt-shift-x";
 
-const PALETTE_ACTIONS: &[PaletteAction] = &[
+const PALETTE_ACTIONS: &[PaletteAction<'static>] = &[
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     PaletteAction {
         id: "pair-mobile-control",
@@ -330,6 +330,7 @@ pub struct CommandPalette {
     visible: bool,
     query: Entity<InputState>,
     query_text: String,
+    profile_commands: Vec<(String, String)>,
     selected_index: usize,
     reveal_selected: bool,
     focus_handle: FocusHandle,
@@ -367,6 +368,7 @@ impl CommandPalette {
             visible: false,
             query,
             query_text: String::new(),
+            profile_commands: Vec::new(),
             selected_index: 0,
             reveal_selected: false,
             focus_handle: cx.focus_handle(),
@@ -447,10 +449,28 @@ impl CommandPalette {
         self.ui_opacity = opacity.clamp(0.35, 1.0);
     }
 
-    fn filtered_actions(&self) -> Vec<&PaletteAction> {
+    pub fn set_profiles(&mut self, profiles: &con_core::config::ProfilesConfig) {
+        self.profile_commands.clear();
+        if cfg!(any(windows, target_os = "linux")) || cfg!(test) {
+            for (profile, label) in profiles.named_choices() {
+                for (operation, title) in [
+                    ("tab", "New Tab"),
+                    ("right", "Split Right"),
+                    ("down", "Split Down"),
+                ] {
+                    self.profile_commands.push((
+                        format!("profile/{operation}/{}", profile.id),
+                        format!("{title} with {label}"),
+                    ));
+                }
+            }
+        }
+    }
+
+    fn filtered_actions(&self) -> Vec<PaletteAction<'_>> {
         let handoff_enabled = self.handoff_enabled;
         let program_resume_available = self.program_resume_available;
-        let available = |action: &&PaletteAction| match action.id {
+        let available = |action: &PaletteAction| match action.id {
             "handoff-agent" => handoff_enabled,
             "review-program-resume" => program_resume_available,
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -461,15 +481,24 @@ impl CommandPalette {
             "start-mobile-access" => self.mobile_configured && !self.mobile_running,
             _ => true,
         };
-        if self.query_text.is_empty() {
-            return PALETTE_ACTIONS.iter().filter(available).collect();
-        }
         let query = self.query_text.to_lowercase();
         PALETTE_ACTIONS
             .iter()
+            .cloned()
             .filter(available)
+            .chain(
+                self.profile_commands
+                    .iter()
+                    .map(|(id, label)| PaletteAction {
+                        id,
+                        label,
+                        shortcut: "",
+                        category: "Profiles",
+                    }),
+            )
             .filter(|a| {
-                a.label.to_lowercase().contains(&query)
+                query.is_empty()
+                    || a.label.to_lowercase().contains(&query)
                     || a.category.to_lowercase().contains(&query)
                     || a.id.contains(&query)
             })
@@ -655,7 +684,7 @@ impl Render for CommandPalette {
                                     } else {
                                         theme.foreground.opacity(0.82)
                                     })
-                                    .child(action.label),
+                                    .child(action.label.to_owned()),
                             ),
                     )
                     .child(shortcut),
@@ -800,6 +829,28 @@ mod tests {
     }
 
     #[gpui::test]
+    fn profiles_filter_and_dispatch_stable_ids(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        let (palette, cx) = cx.add_window_view(CommandPalette::new);
+        let config =
+            con_core::Config::parse_ghostty("con.profiles.local:test.name = My Shell").unwrap();
+        palette.update(cx, |palette, _| {
+            palette.set_profiles(&config.profiles);
+            palette.query_text = "my shell".into();
+            let actions = palette.filtered_actions();
+            assert_eq!(
+                actions.iter().map(|a| a.id).collect::<Vec<_>>(),
+                [
+                    "profile/tab/local:test",
+                    "profile/right/local:test",
+                    "profile/down/local:test"
+                ]
+            );
+            assert_eq!(actions[0].label, "New Tab with My Shell");
+        });
+    }
+
+    #[gpui::test]
     fn search_matches_category_and_action_id(cx: &mut TestAppContext) {
         cx.update(gpui_component::init);
         let (palette, cx) = cx.add_window_view(CommandPalette::new);
@@ -808,9 +859,9 @@ mod tests {
             palette.query_text = "privacy".into();
             let matches = palette.filtered_actions();
             assert_eq!(matches.len(), 1);
-            let action = matches[0];
+            let action = &matches[0];
             assert_eq!(action.id, "clear-restored-terminal-history");
-            let action_id = action.id;
+            let action_id = action.id.to_owned();
 
             palette.query_text = "clear-restored-terminal-history".into();
             assert_eq!(palette.filtered_actions()[0].id, action_id);
