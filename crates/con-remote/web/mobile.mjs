@@ -1,6 +1,6 @@
 import { defaultTerminalThemes, openCanvasTerminal } from "./canvas-terminal.mjs";
 import { TerminalControl } from "./terminal-control.mjs";
-import { bindTerminalInput, inlineEditing } from "./terminal-input.mjs";
+import { bindTerminalInput, inlineEditing, pasteRoute, readPaste } from "./terminal-input.mjs";
 import { TerminalOutput, followVisibleOutput } from "./terminal-output.mjs";
 import { bindNotifications } from "./notifications.mjs";
 import { CHECKPOINT, VIEWPORT_CHECKPOINT, decodeRecord, readRecords } from "./records.mjs";
@@ -14,7 +14,7 @@ const ui = Object.fromEntries([
   "select-text", "text-selection", "selection-done", "selection-text", "selection-status", "selection-copy",
   "screen-message", "screen-message-text", "startup-title", "startup-detail", "startup-progress", "terminal-canvas", "control-bar", "composer",
   "appearance", "editable-draft", "draft-editor", "write-draft", "insert-draft", "draft-return",
-  "input", "toggle-keyboard", "terminal-return", "keyboard-control", "input-feedback", "input-notice", "retry-input", "drafts", "saved-sheet", "draft-text", "pair-form",
+  "input", "toggle-keyboard", "terminal-return", "keyboard-control", "terminal-paste", "input-feedback", "input-notice", "retry-input", "drafts", "saved-sheet", "draft-text", "pair-form",
   "code", "pair-button", "pair-error", "pair-title", "pair-intro",
   "pair-confirmation", "pair-number", "pair-cancel", "pair-entry", "pair-host", "pair-spoken", "pair-sessions", "pair-another",
   "choose-image", "image-file",
@@ -682,7 +682,17 @@ function setDrafts(id, pending) {
   }
 }
 
+let pasteHint;
+function clearPasteHint() {
+  if (pasteHint && ui["input-notice"].textContent === pasteHint) notice("");
+}
+function showPasteHint(message) {
+  if (!ui["retry-input"].hidden) return;
+  notice(message);
+  pasteHint = message;
+}
 function notice(message) {
+  pasteHint = undefined;
   ui["input-notice"].textContent = message;
   ui["input-feedback"].hidden = !message;
 }
@@ -695,7 +705,15 @@ function updateKeyboardToggle(open) {
   button.title = label;
 }
 
+// A delayed permission prompt must never paste into a different edit.
+let pasteRevision = 0;
+ui.composer.addEventListener("input", clearPasteHint);
+for (const event of ["input", "compositionstart", "keydown", "select"]) {
+  ui.input.addEventListener(event, () => pasteRevision++);
+}
 function toggleDraft(open) {
+  clearPasteHint();
+  pasteRevision++;
   if (open && ui.input.value) {
     const previous = draftEditor.value;
     draftEditor.value = previous + (previous ? "\n" : "") + ui.input.value;
@@ -803,6 +821,7 @@ function setControl(allowed, active) {
   updateDraftComposer();
   ui["choose-image"].hidden = !allowed || !session?.canAttachImage;
   ui["choose-image"].disabled = !active;
+  ui["terminal-paste"].disabled = !active || !session?.live;
 }
 
 function clearImage() {
@@ -1955,10 +1974,11 @@ ui["terminal-return"].addEventListener("click", () => {
 });
 // Keep textarea focus without suppressing WebKit’s synthesized touch clicks.
 ui.composer.addEventListener("mousedown", event => {
-  if (event.target.closest("[data-key], [data-modifier], #write-draft, #choose-image, #insert-draft")) event.preventDefault();
+  if (event.target.closest("[data-key], [data-modifier], #terminal-paste, #write-draft, #choose-image, #insert-draft")) event.preventDefault();
 });
 ui.composer.addEventListener("click", event => {
   const key = event.target.closest("[data-key]:not(:disabled)")?.dataset.key;
+  if (key || event.target.closest("[data-modifier]")) pasteRevision++;
   if (key) terminalInput.sendKey(key);
 });
 ui["keyboard-control"].addEventListener("click", () => {
@@ -1977,6 +1997,58 @@ const terminalInput = bindTerminalInput(ui.input, {
     notice("This input was kept as a draft.");
   },
   onImage: presentImage,
+});
+
+const pasteButton = ui["terminal-paste"];
+pasteButton.addEventListener("click", async () => {
+  clearPasteHint();
+  const current = session;
+  if (!current?.live || !current.controlled || pasteButton.hasAttribute("aria-busy")) return;
+  if (terminalInput.isComposing()) return showPasteHint("Finish composing before pasting.");
+  const control = current.control;
+  const transport = current.transport;
+  const revision = pasteRevision;
+  const valid = () => session === current && current.live && current.controlled &&
+    current.control === control && current.transport === transport && revision === pasteRevision && !ui.composer.hidden &&
+    ui["editable-draft"].hidden && ui.composer.hasAttribute("data-show-terminal-keys");
+  pasteButton.setAttribute("aria-busy", "true");
+  try {
+    let content;
+    try {
+      content = await readPaste(navigator.clipboard);
+    } catch {
+      if (!valid()) return;
+      if (ui.input.value && draftEditor.value) return showPasteHint("Finish typing before opening your draft.");
+      openTerminalInput({ compose: true });
+      showPasteHint("Touch and hold in Compose, then choose Paste.");
+      return;
+    }
+    if (!valid()) return;
+    const { text, image } = content;
+    if (image) {
+      if (selectedImage) return showPasteHint("Finish the current attachment first.");
+      if (!current.canAttachImage) return showPasteHint("This session cannot receive images.");
+      return presentImage(new File([image], "Clipboard." + image.type.split("/")[1], { type: image.type }));
+    }
+    switch (pasteRoute(text)) {
+      case "empty": return showPasteHint("No text or image to paste.");
+      case "large": return showPasteHint("Paste up to 40 KB at a time.");
+      case "unsafe": return showPasteHint("Clipboard contains unsupported control characters.");
+      case "review":
+        if (draftEditor.value || ui.input.value) {
+          showPasteHint("Finish your current text before pasting multiple lines.");
+          return;
+        }
+        draftEditor.value = text;
+        updateDraftComposer();
+        openTerminalInput({ compose: true });
+        return;
+      default:
+        if (terminalInput.paste(text)) ui.input.focus({ preventScroll: true });
+    }
+  } finally {
+    pasteButton.removeAttribute("aria-busy");
+  }
 });
 
 ui["choose-image"].addEventListener("click", () => ui["image-file"].click());

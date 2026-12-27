@@ -18,6 +18,26 @@ export function inlineEditing(mode, appleTouch, icon) {
     /^(amp|antigravity|claude|cline|codex|cursor|dim|droid|gemini|goose|grok|herdr|hermes|kilo|kimi|kiro|mimo|opencode|pi|qoder|qwen)\.svg$/.test(icon?.asset));
 }
 
+// Read only in a trusted tap. Prefer the text representation of rich content.
+export async function readPaste(clipboard) {
+  if (!clipboard?.read) return { text: await clipboard.readText() };
+  const items = await clipboard.read();
+  const plain = items.find(item => item.types.includes("text/plain"));
+  if (plain) return { text: await (await plain.getType("text/plain")).text() };
+  for (const item of items) {
+    const type = item.types.find(t => ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(t));
+    if (type) return { image: await item.getType(type) };
+  }
+  return {};
+}
+
+export function pasteRoute(text) {
+  if (!text) return "empty";
+  if (encoder.encode(text).byteLength > 40 * 1024) return "large";
+  if (!printable(text.replace(/[\t\r\n]/g, ""))) return "unsafe";
+  return /[\t\r\n]/.test(text) ? "review" : "direct";
+}
+
 export function terminalKey(event) {
   const { key, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta } = event;
   if (!key || event.isComposing || event.keyCode === 229 || meta) return null;
@@ -198,6 +218,21 @@ export function bindTerminalInput(textarea, {
     textarea.value = "";
     onPreedit?.(false);
     setControl(false);
+  };
+  detach.isComposing = () => composing;
+  detach.paste = text => {
+    if (composing || pasteRoute(text) !== "direct") return false;
+    if (inline) {
+      setControl(false);
+      textarea.setRangeText(text, textarea.selectionStart, textarea.selectionEnd, "end");
+      pendingKind = "paste";
+      editing = true;
+      onPreedit?.(true);
+      return true;
+    }
+    if (flushBeforeOperation() === false) return false;
+    setControl(false);
+    return emitText("paste", text);
   };
   detach.clearControl = () => setControl(false);
   return detach;
