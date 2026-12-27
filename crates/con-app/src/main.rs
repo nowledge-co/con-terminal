@@ -36,7 +36,7 @@ mod terminal_identity;
 
 // The terminal-view module is selected per platform:
 //   macOS   -> ghostty_view.rs (libghostty + child NSView)
-//   Windows -> windows_view.rs (libghostty-vt + ConPTY + D3D11 child HWND)
+//   Windows -> windows_view.rs (libghostty-vt + ConPTY + D3D11 via GPUI)
 //   Linux   -> linux_view.rs (Unix PTY + libghostty-vt + GPUI paint path)
 //   other   -> stub_view.rs
 //

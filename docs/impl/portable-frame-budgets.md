@@ -17,6 +17,7 @@ cargo test -p con-ghostty --lib portable_frame_latency -- --ignored --nocapture
 cargo test -p con-ghostty --lib conpty_transport -- --ignored --nocapture
 cargo test -p con-ghostty --lib rendered_frame_latency -- --ignored --nocapture
 cargo test -p con-ghostty --lib composition_backbuffer -- --ignored --nocapture
+cargo test -p con --no-default-features --features con/bin-con-app --bin con-app measure_patched_bytes -- --ignored --nocapture
 ```
 
 Do not run every ignored test together. One is a child writer that emits
@@ -55,12 +56,22 @@ The Linux row cache checks the generation it actually painted. If several
 frames coalesced, rebuild all rows. Otherwise include old and new block
 cursor rows and VT damage. Preserve the last complete frame on contention.
 
+Linux lays out the text grid as a single canvas. The shape cache and
+selection invalidation remain row-local. Keep a row mask and a span mask
+so wide ink cannot escape into adjacent cells. When Kitty needs a layer
+under text, draw cell backgrounds in the separate pass exactly once.
+
 Windows transfers a full readback allocation directly into an image.
-Partial patches replace BGRA spans, including fully transparent pixels.
-Unchanged spans come from the prior image at exactly the same size. Never
-blend a row over old text. A malformed transfer must not publish a partial
-image. At 1920×1080 this drops a duplicate 7.91 MiB backing allocation
-per pane. The staging ring and GPUI texture upload are still present.
+On partial updates replace only intersecting 128-physical-pixel strips,
+including fully transparent pixels. Reuse unaffected ranges of the base
+texture with clipped quads. Never blend new glyphs over old text. Build
+all replacements before publishing any. A geometry change requires a
+fresh full readback.
+
+The immutable base and its overrides may coexist until the last strip
+changes or a full frame arrives. This can approach two frames of retained
+pixels plus transient images waiting for the next prepaint. Evict replaced
+atlas entries after paint. The staging ring and GPUI upload remain.
 
 ## Compatibility gates
 
@@ -107,3 +118,10 @@ The SSH service session allowed offscreen D3D copies only. ConPTY delivered
 about 65,580 chunks for 65,536 line writes. Transport alone measured
 2.63 MB/s of source data, and adding VT parsing measured 2.51 MB/s.
 Do not extrapolate this to a writer with large buffered writes.
+
+The separate Windows strip probe moves a 20-pixel-high patch by 29 rows
+per sample, warms up for 20 frames and measures 300 replacements. At
+1920×1080 it built 1,097,728 bytes per frame on average instead of
+8,294,400. At 3840×2160 it built 2,228,224 instead of 33,177,600.
+These are CPU image payload sizes. The probe excludes atlas allocation,
+GPU transfer, presentation and full-screen redraws.
