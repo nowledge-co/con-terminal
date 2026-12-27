@@ -1205,6 +1205,12 @@ unsafe extern "C" {
         out_encoder: *mut GhosttyKeyEncoder,
     ) -> GhosttyResult;
     pub fn ghostty_key_encoder_free(encoder: GhosttyKeyEncoder);
+    #[cfg(windows)]
+    fn ghostty_key_encoder_set(
+        encoder: GhosttyKeyEncoder,
+        option: c_int,
+        value: *const c_void,
+    ) -> GhosttyResult;
     pub fn ghostty_key_encoder_set_from_terminal(
         encoder: GhosttyKeyEncoder,
         terminal: GhosttyTerminal,
@@ -2263,6 +2269,24 @@ struct VtInner {
     output_generation: u64,
     remote: Option<remote::RemoteJournal>,
     required_full_snapshot_generation: u64,
+}
+
+impl VtInner {
+    fn mode_active(&self, mode: GhosttyMode) -> bool {
+        if self.terminal.is_null() {
+            return false;
+        }
+        let mut config = GhosttyTerminalModeConfig { mode, value: false };
+        // SAFETY: terminal valid; `config` has the frozen C layout.
+        let rc = unsafe {
+            ghostty_terminal_get(
+                self.terminal,
+                GhosttyTerminalData::Mode,
+                &mut config as *mut _ as *mut c_void,
+            )
+        };
+        rc == 0 && config.value
+    }
 }
 
 struct SelectionGestureState {
@@ -3952,6 +3976,23 @@ impl VtScreen {
     }
 
     fn encode_and_write_key(&self, event: &VtKeyEvent<'_>) -> anyhow::Result<VtKeyOutcome> {
+        self.encode_key_with_policy(event, false)
+    }
+
+    // Only local ConPTY input opts in. Remote input and other PTYs keep
+    // the existing VT wire protocol even if a program prints DECSET 9001.
+    #[cfg(windows)]
+    pub(crate) fn send_conpty_key(&self, event: &VtKeyEvent<'_>) -> anyhow::Result<VtKeyOutcome> {
+        self.with_local_input(event.action != VtKeyAction::Release, || {
+            self.encode_key_with_policy(event, true)
+        })
+    }
+
+    fn encode_key_with_policy(
+        &self,
+        event: &VtKeyEvent<'_>,
+        conpty_records: bool,
+    ) -> anyhow::Result<VtKeyOutcome> {
         let inner = self.inner.lock();
         let callback_state = &inner.callback_state;
         let Some(write_pty) = callback_state.write_pty.clone() else {
@@ -3973,17 +4014,46 @@ impl VtScreen {
             kitty_flags = 0;
         }
 
+        let key = ghostty_key(event.key);
+        // ConPTY advertises 9001 even for VT-input clients. Restrict the
+        // opt-in to unambiguous functional keys. GPUI does not supply raw
+        // layout data for printable keys, AltGr, IME or keypad variants.
+        let records = cfg!(windows)
+            && conpty_records
+            && kitty_flags_rc == GHOSTTY_SUCCESS
+            && kitty_flags == 0
+            && event.text.is_empty()
+            && ((GhosttyKey::ArrowDown as c_int..=GhosttyKey::ArrowUp as c_int).contains(&key)
+                || (GhosttyKey::F1 as c_int..=GhosttyKey::F12 as c_int).contains(&key)
+                || (GhosttyKey::Home as c_int..=GhosttyKey::PageUp as c_int).contains(&key)
+                || key == GhosttyKey::End as c_int
+                || key == GhosttyKey::Delete as c_int)
+            && inner.mode_active(ghostty_mode(9001, false));
+
         unsafe {
             vt_check(
                 ghostty_key_encoder_set_from_terminal(inner.key_encoder, inner.terminal),
                 "ghostty_key_encoder_set_from_terminal",
             )?;
+            // set_from_terminal resets this option on every call.
+            #[cfg(windows)]
+            if records {
+                const WIN32_INPUT: c_int = 9;
+                vt_check(
+                    ghostty_key_encoder_set(
+                        inner.key_encoder,
+                        WIN32_INPUT,
+                        std::ptr::from_ref(&records).cast(),
+                    ),
+                    "ghostty_key_encoder_set(WIN32_INPUT)",
+                )?;
+            }
             vt_check(
                 ghostty_key_event_set_action(inner.key_event, ghostty_key_action(event.action)),
                 "ghostty_key_event_set_action",
             )?;
             vt_check(
-                ghostty_key_event_set_key(inner.key_event, ghostty_key(event.key)),
+                ghostty_key_event_set_key(inner.key_event, key),
                 "ghostty_key_event_set_key",
             )?;
             vt_check(
@@ -4091,7 +4161,7 @@ impl VtScreen {
 
         Ok(VtKeyOutcome {
             output_accepted: !bytes.is_empty(),
-            report_releases: kitty_flags & GHOSTTY_KITTY_KEY_REPORT_EVENTS != 0,
+            report_releases: records || kitty_flags & GHOSTTY_KITTY_KEY_REPORT_EVENTS != 0,
         })
     }
 
@@ -4860,19 +4930,7 @@ impl VtScreen {
     /// or the mode isn't set. Never panics.
     pub fn mode_active(&self, mode: GhosttyMode) -> bool {
         let inner = self.inner.lock();
-        if inner.terminal.is_null() {
-            return false;
-        }
-        let mut config = GhosttyTerminalModeConfig { mode, value: false };
-        // SAFETY: terminal valid; `config` has the frozen C layout.
-        let rc = unsafe {
-            ghostty_terminal_get(
-                inner.terminal,
-                GhosttyTerminalData::Mode,
-                &mut config as *mut _ as *mut c_void,
-            )
-        };
-        rc == 0 && config.value
+        inner.mode_active(mode)
     }
 }
 
@@ -8765,6 +8823,63 @@ mod tests {
                 .output_written
         );
         assert_eq!(writes.lock()[0].0.as_slice(), b"\x1b[<35;1;1M");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn conpty_records_require_local_opt_in_and_yield_to_kitty_and_text() {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let out = bytes.clone();
+        let vt = VtScreen::new_with_write_pty(
+            80,
+            24,
+            None,
+            Some(Arc::new(move |b, _| {
+                out.lock().extend_from_slice(b);
+                Ok(())
+            })),
+        )
+        .unwrap();
+        let mut key = VtKeyEvent {
+            key: "up",
+            text: "",
+            unshifted_codepoint: None,
+            action: VtKeyAction::Press,
+            modifiers: VtKeyModifiers::default(),
+            consumed_modifiers: VtKeyModifiers::default(),
+        };
+        let take = || std::mem::take(&mut *bytes.lock());
+        assert!(!vt.send_conpty_key(&key).unwrap().report_releases);
+        assert_eq!(take(), b"\x1b[A");
+        vt.feed(b"\x1b[?9001h");
+        for (action, expected) in [
+            (VtKeyAction::Press, b"\x1b[38;72;0;1;256;1_"),
+            (VtKeyAction::Repeat, b"\x1b[38;72;0;1;256;1_"),
+            (VtKeyAction::Release, b"\x1b[38;72;0;0;256;1_"),
+        ] {
+            key.action = action;
+            assert!(vt.send_conpty_key(&key).unwrap().report_releases);
+            assert_eq!(take().as_slice(), expected);
+        }
+        key.action = VtKeyAction::Press;
+        vt.send_key(&key).unwrap();
+        assert_eq!(take(), b"\x1b[A");
+        vt.send_conpty_key(&VtKeyEvent {
+            key: "a",
+            text: "a",
+            ..key
+        })
+        .unwrap();
+        assert_eq!(take(), b"a");
+        vt.feed(b"\x1b[>3u");
+        vt.send_conpty_key(&key).unwrap();
+        let kitty = take();
+        vt.send_key(&key).unwrap();
+        assert!(!kitty.is_empty());
+        assert_eq!(kitty, take());
+        vt.feed(b"\x1b[<u\x1b[?9001l");
+        assert!(!vt.send_conpty_key(&key).unwrap().report_releases);
+        assert_eq!(take(), b"\x1b[A");
     }
 
     #[test]

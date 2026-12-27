@@ -81,8 +81,8 @@ Replay only the four existing bridge commits for OSC 7501, OSC 7577,
 ordered mobile capture/input and mailbox cleanup. Compare zero-context
 diffs, verify the ABI manifest against the selected headers and run the
 native checkpoint to WASM test. Keep the same revision for embedded,
-VT and browser builds. A header upgrade alone does not enable Win32 input
-mode. That mode requires real key record data and negotiation.
+VT and browser builds. Windows supports [opt-in functional key records](windows-port.md#optional-conpty-key-records).
+Full physical keyboard fidelity still requires native scan codes.
 
 The pinned GPUI Windows renderer owns its composition tree privately.
 The reviewed gpui-pre 0.3.16 Window::paint_surface still requires Apple

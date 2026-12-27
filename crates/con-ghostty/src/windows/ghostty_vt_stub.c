@@ -383,6 +383,11 @@ GhosttyResult ghostty_key_encoder_new(
 
 void ghostty_key_encoder_free(GhosttyKeyEncoder encoder) { (void)encoder; }
 
+GhosttyResult ghostty_key_encoder_set(GhosttyKeyEncoder encoder, int option, const void* value) {
+    (void)encoder; (void)option; (void)value;
+    return 0;
+}
+
 GhosttyResult ghostty_key_encoder_set_from_terminal(
     GhosttyKeyEncoder encoder, GhosttyTerminal terminal
 ) {

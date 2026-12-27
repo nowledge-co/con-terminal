@@ -120,6 +120,8 @@ jobs:
         run: cargo check --locked -p con --no-default-features --features con/bin-con-app
       - name: cargo test — portable crates
         run: cargo test --locked -p con-update -p con-core -p con-cli -p con-agent -p con-terminal -p con-ghostty -p con-remote
+      - name: ConPTY functional key round trip
+        run: cargo test --locked -p con-ghostty --lib conpty_record_roundtrip -- --ignored
       - name: Portable updater subprocess smoke
         env:
           # Disposable test key, deliberately unrelated to release signing.

@@ -129,3 +129,120 @@ fn conpty_transport() {
         drop(child);
     }
 }
+
+#[cfg(windows)]
+#[test]
+#[ignore = "child of conpty_record_roundtrip"]
+fn key_record_fixture() {
+    use std::io::Write;
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::{Foundation::HANDLE, System::Console::*};
+    if std::env::args().nth(1).as_deref() != Some("--exact") {
+        return;
+    }
+    let input = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("CONIN$")
+        .unwrap();
+    let mut output = std::fs::OpenOptions::new()
+        .write(true)
+        .open("CONOUT$")
+        .unwrap();
+    let handle = HANDLE(input.as_raw_handle());
+    // Assert the default console input mode without modifying it.
+    let mut mode = CONSOLE_MODE::default();
+    unsafe {
+        GetConsoleMode(handle, &mut mode).unwrap();
+        assert!(!mode.contains(ENABLE_VIRTUAL_TERMINAL_INPUT));
+    }
+    output.write_all(b"RECORD_READY\r\n").unwrap();
+    for down in [true, false] {
+        loop {
+            let mut records = [INPUT_RECORD::default()];
+            let mut count = 0;
+            unsafe {
+                ReadConsoleInputW(handle, &mut records, &mut count).unwrap();
+            }
+            if count == 0 || records[0].EventType != KEY_EVENT as u16 {
+                continue;
+            }
+            // SAFETY: the union discriminator was checked above.
+            let key = unsafe { records[0].Event.KeyEvent };
+            assert_eq!(key.wVirtualKeyCode, 38);
+            assert_eq!(key.wVirtualScanCode, 72);
+            assert_eq!(key.bKeyDown.as_bool(), down);
+            break;
+        }
+    }
+    output.write_all(b"RECORD_OK\r\n").unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "requires Windows ConPTY and a linked libghostty-vt"]
+fn conpty_record_roundtrip() {
+    use super::{VtKeyAction, VtKeyEvent};
+    use crate::windows::conpty::{ConPty, PtySize};
+    use std::sync::{Arc, mpsc};
+    use std::time::Duration;
+    let pty = ConPty::prepare().unwrap();
+    let writer = pty.writer();
+    let vt = Arc::new(
+        VtScreen::new_with_write_pty(
+            80,
+            24,
+            None,
+            Some(Arc::new(move |data, class| writer.write_all(data, class))),
+        )
+        .unwrap(),
+    );
+    let reader = vt.clone();
+    let exe = std::env::current_exe().unwrap();
+    let (tx, rx) = mpsc::channel();
+    let mut tail = Vec::new();
+    let child = pty
+        .spawn(
+            &format!(
+                r#""{}" --exact vt::bench::key_record_fixture --ignored --nocapture"#,
+                exe.display()
+            ),
+            exe.parent(),
+            PtySize { cols: 80, rows: 24 },
+            move |data| {
+                reader.feed(data);
+                tail.extend_from_slice(data);
+                for marker in ["RECORD_READY", "RECORD_OK"] {
+                    if tail.windows(marker.len()).any(|s| s == marker.as_bytes()) {
+                        let _ = tx.send(marker);
+                        tail.clear();
+                    }
+                }
+                tail.drain(..tail.len().saturating_sub(16));
+            },
+            || {},
+        )
+        .unwrap();
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(10)).unwrap(),
+        "RECORD_READY"
+    );
+    for action in [VtKeyAction::Press, VtKeyAction::Release] {
+        let result = vt
+            .send_conpty_key(&VtKeyEvent {
+                key: "up",
+                text: "",
+                unshifted_codepoint: None,
+                action,
+                modifiers: Default::default(),
+                consumed_modifiers: Default::default(),
+            })
+            .unwrap();
+        assert!(result.output_accepted && result.report_releases);
+    }
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(10)).unwrap(),
+        "RECORD_OK"
+    );
+    drop(child);
+}

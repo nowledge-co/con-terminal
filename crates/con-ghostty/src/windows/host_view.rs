@@ -46,6 +46,7 @@ use super::render::CellMetrics;
 /// for a single terminal pane. Exposes methods the GPUI view calls to
 /// feed input, query state, and pull the latest rendered frame.
 pub struct RenderSession {
+    conpty_key_records: bool,
     renderer: Mutex<Renderer>,
     frame: Mutex<crate::vt::RenderFrame>,
     vt: Arc<VtScreen>,
@@ -257,6 +258,8 @@ impl RenderSession {
         let conpty = Arc::new(conpty);
 
         Ok(Self {
+            conpty_key_records: std::env::var_os("CON_WIN32_INPUT")
+                .is_some_and(|value| value == "1"),
             renderer: Mutex::new(renderer),
             frame: Mutex::default(),
             vt,
@@ -557,7 +560,11 @@ impl RenderSession {
     }
 
     pub fn send_key(&self, event: &VtKeyEvent<'_>) -> Result<VtKeyOutcome> {
-        let outcome = self.vt.send_key(event)?;
+        let outcome = if self.conpty_key_records {
+            self.vt.send_conpty_key(event)?
+        } else {
+            self.vt.send_key(event)?
+        };
         if outcome.output_accepted {
             self.scroll_viewport_to_bottom();
             self.request_low_latency_after_next_generation();
