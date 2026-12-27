@@ -212,8 +212,7 @@ impl RenderSession {
             .filter(|output| !output.is_empty())
         {
             vt.feed(output);
-            let text = String::from_utf8_lossy(output);
-            transcript.lock().push(text.as_ref());
+            transcript.lock().push(output);
         }
         // Replaying a restored transcript must not inject stale query
         // responses into the new shell. Enable replies only after replay,
@@ -245,8 +244,7 @@ impl RenderSession {
                 PtySize { cols, rows },
                 resume_environment.as_ref(),
                 move |bytes| {
-                    let text = String::from_utf8_lossy(bytes);
-                    transcript_for_pty.lock().push(text.as_ref());
+                    transcript_for_pty.lock().push(bytes);
                     vt_for_pty.feed(bytes);
                     wake_for_pty();
                 },
@@ -962,11 +960,13 @@ impl RenderSession {
     }
 
     pub fn read_recent_lines(&self, max_lines: usize) -> Vec<String> {
-        self.transcript.lock().recent_lines(max_lines)
+        let snapshot = self.transcript.lock().snapshot();
+        snapshot.recent_lines(max_lines)
     }
 
     pub fn search_text(&self, pattern: &str, limit: usize) -> Vec<(usize, String)> {
-        self.transcript.lock().search(pattern, limit)
+        let snapshot = self.transcript.lock().snapshot();
+        snapshot.search(pattern, limit)
     }
 
     pub fn clear_selection(&self) {
