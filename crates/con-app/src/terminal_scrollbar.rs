@@ -41,8 +41,6 @@ pub(crate) fn thumb_layout(
 }
 
 /// A thumb drag in progress, remembered from the press.
-// The Windows view keeps its own drag and track-click code.
-#[cfg(any(target_os = "linux", test))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ThumbDrag {
     start_y_px: f32,
@@ -52,7 +50,6 @@ pub(crate) struct ThumbDrag {
     travel_px: f32,
 }
 
-#[cfg(any(target_os = "linux", test))]
 impl ThumbDrag {
     pub(crate) fn start(
         pointer_y_px: f32,
@@ -87,7 +84,6 @@ impl ThumbDrag {
 /// Rows to scroll for a click on the track at `local_y_px` (from the top of
 /// the pane), in libghostty-vt's sign: one page up above the thumb, one page
 /// down below it, and none on the thumb itself.
-#[cfg(any(target_os = "linux", test))]
 pub(crate) fn track_click_rows(
     local_y_px: f32,
     layout: ThumbLayout,
@@ -169,6 +165,17 @@ mod tests {
         assert_eq!(drag.target_offset(grab_y - travel), Some(0));
         assert_eq!(drag.target_offset(grab_y - 10.0 * travel), Some(0));
         assert_eq!(drag.target_offset(grab_y + 10.0 * travel), Some(200));
+    }
+
+    #[test]
+    fn dragging_across_a_pane_edge_clamps_and_tracks_the_return_trip() {
+        let state = bar(1024, 500, 24);
+        let layout = thumb_layout(400., state).unwrap();
+        let grab = 173.5 + layout.thumb_top_px + 5.;
+        let drag = ThumbDrag::start(grab, state, layout);
+        assert_eq!(drag.target_offset(0.), Some(0));
+        assert_eq!(drag.target_offset(750.), Some(1000));
+        assert_eq!(drag.target_offset(grab), Some(500));
     }
 
     #[test]

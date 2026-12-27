@@ -358,6 +358,12 @@ Phase 3c details now covered by the beta baseline:
   reserved for app tab switching on Windows.
 - Wheel and touchpad input scroll libghostty-vt viewport state when mouse tracking is inactive. Alternate-screen mode-1007 wheel gestures translate into cursor keys with the same fractional row accumulator used by primary scrollback.
 - The Windows pane has a visible GPUI scrollback scrollbar backed by cached libghostty-vt scrollbar state, so render no longer polls the expensive scrollbar query on every paint.
+  Windows and Linux share thumb geometry, the press anchor and page direction
+  in `terminal_scrollbar.rs`. A Windows thumb drag captures motion across the
+  window and applies the final release position even outside the original
+  pane. Verify over a split with different scrollback lengths. Drag from the
+  live tail beyond the top edge, back over the sibling, then release. Only
+  the source should scroll, with no selection or link activation.
 - The Windows terminal view insets the measured renderer surface from the pane
   edge. Mouse hit testing, IME candidate bounds, link hover, scrollbar, and
   render dimensions all use the inset content bounds, so the visual padding is

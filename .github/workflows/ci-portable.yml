@@ -132,7 +132,7 @@ jobs:
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app remote_
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app -- settings_panel::tests command_palette::tests
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app sidebar::
-          cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app -- terminal_geometry:: ghostty_view::bands::
+          cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app -- terminal_geometry:: terminal_scrollbar:: ghostty_view::bands::
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app terminal_identity::
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app app_icon::
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app agent_panel::tests
