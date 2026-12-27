@@ -279,6 +279,16 @@ impl RenderSession {
     /// Render one frame. `Rendered` returns freshly-read BGRA bytes;
     /// `Unchanged` means "nothing moved, reuse the last image".
     pub fn render_frame(&self, blink: &mut CursorBlink, focused: bool) -> Result<RenderOutcome> {
+        self.render_frame_with_surface(blink, focused, None)
+    }
+
+    /// Try a synchronous GPU handoff before staging a CPU image.
+    pub fn render_frame_with_surface(
+        &self,
+        blink: &mut CursorBlink,
+        focused: bool,
+        sink: Option<&mut dyn FnMut(usize) -> bool>,
+    ) -> Result<RenderOutcome> {
         let prof_started = perf_trace_enabled().then(Instant::now);
         let renderer = self.renderer.lock();
         let config = self.config.lock().clone();
@@ -303,7 +313,7 @@ impl RenderSession {
         let burst_active = self.burst_low_latency_active();
         let prefer_latest = immediate || generation_ready || burst_active;
         let render_started = perf_trace_enabled().then(Instant::now);
-        let outcome = renderer.render(snapshot, &config, prefer_latest)?;
+        let outcome = renderer.render_with_surface(snapshot, &config, prefer_latest, sink)?;
         self.vt.acknowledge_snapshot(snapshot.generation);
         let render_ms = render_started
             .map(|started| started.elapsed().as_secs_f64() * 1000.0)
@@ -315,6 +325,7 @@ impl RenderSession {
         if let Some(started) = prof_started {
             let total_ms = started.elapsed().as_secs_f64() * 1000.0;
             let outcome_name = match &outcome {
+                RenderOutcome::Surface => "surface",
                 RenderOutcome::Rendered { .. } => "rendered",
                 RenderOutcome::Pending => "pending",
                 RenderOutcome::Unchanged => "unchanged",

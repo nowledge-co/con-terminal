@@ -1502,6 +1502,7 @@ dependencies = [
  "uuid",
  "webbrowser",
  "windows 0.61.3",
+ "windows 0.62.2",
  "winresource",
  "x11rb",
 ]
@@ -3410,7 +3411,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre"
 version = "0.3.7"
-source = "git+https://github.com/wey-gu/zed?rev=655ce8bbc10e1f1ef3d1d5bdf5a3405008157792#655ce8bbc10e1f1ef3d1d5bdf5a3405008157792"
+source = "git+https://github.com/wey-gu/zed?rev=ba843df867dea1927158f9e36354277a7c1aecfc#ba843df867dea1927158f9e36354277a7c1aecfc"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -3887,8 +3888,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-windows"
 version = "0.3.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f05592a6f9e3e6bb7a9f2a0d4779271cf747a948db1c07b02448de777ffff8f3"
+source = "git+https://github.com/wey-gu/zed?rev=ba843df867dea1927158f9e36354277a7c1aecfc#ba843df867dea1927158f9e36354277a7c1aecfc"
 dependencies = [
  "accesskit",
  "accesskit_windows",
