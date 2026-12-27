@@ -92,6 +92,23 @@ reserve Unicode-derived two-cell atlas slots for wide CJK glyphs and
 prefer installed monospace fallbacks before proportional UI fonts when
 the requested/default terminal font is unavailable.
 
+## Optional ConPTY key records
+
+Start a new Windows con process with `CON_WIN32_INPUT=1` to try Win32
+press, repeat and release records for arrows, Home, End, Page Up/Down,
+Insert, Delete and F1–F12. Remove the variable and restart to revert.
+Set it in the launching environment, before opening con.
+
+ConPTY can advertise DEC mode 9001 even when its client expects ordinary
+VT bytes. Require both the opt-in and the live mode. Kitty keyboard flags
+take precedence. The local renderer uses Ghostty's functional key mappings.
+GPUI cannot distinguish physical keypad variants or the side of a modifier.
+Text, IME commits, AltGr text, paste and remote input retain their VT paths.
+
+Run `cargo test -p con-ghostty --lib conpty_record_roundtrip -- --ignored`
+on Windows with the linked VT library. The child reads the Up key press
+and release from its own pseudoconsole using ReadConsoleInputW.
+
 ## What works today (macOS)
 
 The macOS stack is fully native:
