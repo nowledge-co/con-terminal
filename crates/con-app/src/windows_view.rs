@@ -9,8 +9,8 @@
 //! Paint model:
 //! - No child HWND. The renderer draws into an offscreen D3D11 texture
 //!   and hands back BGRA bytes each dirty frame.
-//! - Full redraws replace a CPU-side BGRA backing frame; dirty-row
-//!   redraws patch that backing frame before publishing one
+//! - Full redraws transfer the readback allocation directly. Partial
+//!   redraws use the last published image as their base and publish one
 //!   `Arc<RenderImage>`. We do not layer translucent row-strip images
 //!   over an old base image because alpha blending cannot erase stale
 //!   glyph pixels. The terminal pane lives inside GPUI's
@@ -174,8 +174,6 @@ pub struct GhosttyView {
     /// children alpha-composite, so row-strip overlays would blend with
     /// stale text instead of erasing it.
     cached_image_size: Option<(u32, u32)>,
-    cached_frame: Option<Vec<u8>>,
-    cached_frame_size: Option<(u32, u32)>,
     /// `GHOSTTY_TERMINAL_DATA_SCROLLBAR` is an expensive VT query.
     /// Cache it by VT generation so render can draw the scrollbar
     /// without polling libghostty-vt every frame.
@@ -301,8 +299,6 @@ impl GhosttyView {
             geometry_sync_failure: None,
             cached_image: None,
             cached_image_size: None,
-            cached_frame: None,
-            cached_frame_size: None,
             scrollbar_cache: None,
             images_to_drop: Vec::new(),
             scrollbar_drag: None,
@@ -428,8 +424,6 @@ impl GhosttyView {
         // here. A per-pane ~2×framebytes residue is acceptable.
         self.cached_image = None;
         self.cached_image_size = None;
-        self.cached_frame = None;
-        self.cached_frame_size = None;
         self.scrollbar_cache = None;
         self.scrollbar_drag = None;
         self.terminal_left_mouse_sequence = MouseButtonSequence::default();
@@ -880,111 +874,23 @@ impl GhosttyView {
     }
 
     fn cache_rendered_frame(&mut self, frame: FrameBgra) -> bool {
-        let frame_width = frame.width;
-        let frame_height = frame.height;
-        let frame_len = (frame_width as usize)
-            .saturating_mul(frame_height as usize)
-            .saturating_mul(4);
-        if frame_width == 0 || frame_height == 0 || frame_len == 0 {
+        let size = (frame.width, frame.height);
+        let previous = self
+            .cached_image
+            .as_ref()
+            .filter(|_| self.cached_image_size == Some(size))
+            .and_then(|image| image.as_bytes(0));
+        let Some(image) = frame
+            .into_pixels(previous)
+            .and_then(|bytes| bgra_frame_to_image(bytes, size.0, size.1))
+        else {
             return false;
+        };
+        if let Some(old) = self.cached_image.replace(image) {
+            self.images_to_drop.push(old);
         }
-
-        if self.cached_frame_size != Some((frame_width, frame_height)) {
-            self.cached_frame = None;
-            self.cached_frame_size = None;
-        }
-
-        let mut changed = false;
-
-        for patch in frame.patches {
-            let patch_y = patch.y;
-            let patch_height = patch.height;
-            let is_full_frame = patch_y == 0 && patch_height == frame.height;
-            let patch_len = (frame_width as usize)
-                .saturating_mul(patch_height as usize)
-                .saturating_mul(4);
-            if patch_height == 0 || patch.bytes.len() != patch_len {
-                log::warn!(
-                    "Ignoring malformed Windows terminal patch: y={} height={} bytes={} expected={}",
-                    patch_y,
-                    patch_height,
-                    patch.bytes.len(),
-                    patch_len
-                );
-                continue;
-            }
-
-            if is_full_frame {
-                self.cached_frame = Some(patch.bytes);
-                self.cached_frame_size = Some((frame_width, frame_height));
-                changed = true;
-                continue;
-            }
-
-            let Some(backing_len) = self.cached_frame.as_ref().map(Vec::len) else {
-                log::debug!("Ignoring partial Windows terminal patch before first full frame");
-                continue;
-            };
-            if backing_len != frame_len {
-                log::warn!(
-                    "Dropping Windows terminal backing frame with unexpected len {} != {}",
-                    backing_len,
-                    frame_len
-                );
-                self.cached_frame = None;
-                self.cached_frame_size = None;
-                continue;
-            }
-
-            let patch_bottom = patch_y.saturating_add(patch_height).min(frame_height);
-            if patch_y >= patch_bottom {
-                continue;
-            }
-
-            let row_bytes = frame_width as usize * 4;
-            let rows_to_copy = (patch_bottom - patch_y) as usize;
-            let src_len = rows_to_copy * row_bytes;
-            if src_len > patch.bytes.len() {
-                log::warn!(
-                    "Ignoring truncated Windows terminal patch: y={} rows={} bytes={} expected_at_least={}",
-                    patch_y,
-                    rows_to_copy,
-                    patch.bytes.len(),
-                    src_len
-                );
-                continue;
-            }
-
-            let Some(backing) = self.cached_frame.as_mut() else {
-                continue;
-            };
-            for row in 0..rows_to_copy {
-                let dst_start = (patch_y as usize + row) * row_bytes;
-                let src_start = row * row_bytes;
-                backing[dst_start..dst_start + row_bytes]
-                    .copy_from_slice(&patch.bytes[src_start..src_start + row_bytes]);
-            }
-            changed = true;
-        }
-
-        if changed
-            && let Some(bytes) = self.cached_frame.as_ref().cloned()
-            && let Some(image) = bgra_frame_to_image(bytes, frame_width, frame_height)
-        {
-            if let Some(old) = self.cached_image.replace(image) {
-                self.images_to_drop.push(old);
-            }
-            self.cached_image_size = Some((frame_width, frame_height));
-            self.cached_frame_size = Some((frame_width, frame_height));
-            return true;
-        }
-
-        if changed {
-            self.cached_frame = None;
-            self.cached_frame_size = None;
-        }
-
-        false
+        self.cached_image_size = Some(size);
+        true
     }
 
     fn clear_restored_screen_text(&mut self) {

@@ -1,6 +1,6 @@
 //! Shared `libghostty-vt` FFI bindings + render-state snapshot.
 //!
-//! Matches the libghostty-vt 1.0 C API at the revision pinned in build.rs.
+//! Uses the stable libghostty-vt 1.x C API at the revision pinned in build.rs.
 //! Keep consumed enum values, fixed layouts and function contracts aligned
 //! with the pinned headers and the linked runtime ABI manifest.
 //! Key lifecycle:
@@ -17,7 +17,7 @@
 //!   - while `row_iterator_next_dirty(iter, &row)` is true:
 //!       - `row_get(iter, CELLS, &cells)` to bind the dirty row
 //!       - while `row_cells_next(cells)` is true:
-//!           - `row_cells_get_multi(cells, RAW|STYLE|FG|BG, ...)`
+//!           - decode RAW via `ghostty_cell_get_multi`, resolve style on row-local misses
 //!   - `acknowledge_snapshot(generation)` cleans damage after renderer acceptance
 //!
 //! All `_next` functions return `bool`. The `_get` family uses an enum
@@ -1760,7 +1760,28 @@ impl SelectionRange {
     }
 }
 
+/// Owned by exactly one renderer. Independent readers (links, transcript,
+/// mobile) never borrow or mutate this consumer's last complete frame.
+#[derive(Default)]
+pub struct RenderFrame {
+    previous: Option<u64>,
+    source: Option<Arc<()>>,
+    snapshot: Option<ScreenSnapshot>,
+}
+
+impl RenderFrame {
+    /// A view may coalesce several snapshots before committing its row cache.
+    pub fn follows(&self, generation: Option<u64>) -> bool {
+        generation.is_some() && self.previous == generation
+    }
+
+    pub fn as_ref(&self) -> Option<&ScreenSnapshot> {
+        self.snapshot.as_ref()
+    }
+}
+
 struct SnapshotMetadata {
+    previous_generation: Option<u64>,
     cols: u16,
     rows: u16,
     search_highlights: Vec<search::Highlight>,
@@ -1789,14 +1810,48 @@ impl SnapshotMetadata {
         &self,
         cells: &[Cell],
         selection_ranges: &[Option<SelectionRange>],
+        previous: Option<&mut RenderFrame>,
     ) -> ScreenSnapshot {
+        let renderer = previous.is_some();
+        let mut buffer = previous
+            .and_then(|frame| frame.snapshot.take())
+            .unwrap_or_default();
+        // Always repaint search from untinted source cells. A reader may have
+        // advanced and acknowledged damage since this renderer last ran.
+        let same_grid = buffer.cols == self.cols
+            && buffer.rows == self.rows
+            && buffer.cells.len() == cells.len()
+            && buffer.alternate_screen == self.alternate_screen;
+        let discontinuity = !same_grid
+            || (buffer.generation != self.generation
+                && (Some(buffer.generation) != self.previous_generation
+                    || self.dirty_rows.is_empty()));
+        if discontinuity
+            || self.dirty_rows.len() == usize::from(self.rows)
+            || !self.search_highlights.is_empty()
+        {
+            buffer.cells.clear();
+            buffer.cells.extend_from_slice(cells);
+        } else if buffer.generation != self.generation {
+            for &row in &self.dirty_rows {
+                let start = usize::from(row) * usize::from(self.cols);
+                let end = start + usize::from(self.cols);
+                buffer.cells[start..end].clone_from_slice(&cells[start..end]);
+            }
+        }
+        buffer.selection_ranges.clear();
+        buffer.selection_ranges.extend_from_slice(selection_ranges);
         let mut snapshot = ScreenSnapshot {
             cols: self.cols,
             rows: self.rows,
-            cells: cells.to_vec(),
-            selection_ranges: selection_ranges.to_vec(),
+            cells: buffer.cells,
+            selection_ranges: buffer.selection_ranges,
             kitty_placements: self.kitty_placements.clone(),
-            dirty_rows: self.dirty_rows.clone(),
+            dirty_rows: if renderer && discontinuity {
+                (0..self.rows).collect()
+            } else {
+                self.dirty_rows.clone()
+            },
             cursor: self.cursor,
             alternate_screen: self.alternate_screen,
             scrollbar: self.scrollbar,
@@ -1811,6 +1866,7 @@ impl SnapshotMetadata {
 // ── Safe wrapper ───────────────────────────────────────────────────────
 
 pub struct VtScreen {
+    frame_source: Arc<()>,
     remote_source_id: OnceLock<uuid::Uuid>,
     local_input_generation: Mutex<u64>,
     inner: Arc<Mutex<VtInner>>,
@@ -2984,6 +3040,7 @@ impl VtScreen {
 
         callback_state.capture.get_mut().kitty.kitty_placement_iter = kitty_placement_iter;
         Ok(Self {
+            frame_source: Arc::new(()),
             remote_source_id: OnceLock::new(),
             local_input_generation: Mutex::new(0),
             search: Mutex::new(None),
@@ -4192,17 +4249,41 @@ impl VtScreen {
     }
 
     pub fn snapshot(&self) -> ScreenSnapshot {
-        self.snapshot_impl(true).unwrap_or_else(|| {
+        self.snapshot_impl(true, None).unwrap_or_else(|| {
             let inner = self.inner.lock();
             empty_snapshot(inner.cols, inner.rows, inner.generation)
         })
     }
 
+    #[cfg(any(test, target_os = "linux"))]
     pub(crate) fn try_snapshot(&self) -> Option<ScreenSnapshot> {
-        self.snapshot_impl(false)
+        self.snapshot_impl(false, None)
     }
 
-    fn snapshot_impl(&self, wait_for_search: bool) -> Option<ScreenSnapshot> {
+    pub(crate) fn refresh_frame<'a>(
+        &self,
+        frame: &'a mut RenderFrame,
+    ) -> Option<&'a mut ScreenSnapshot> {
+        let same = frame
+            .source
+            .as_ref()
+            .is_some_and(|id| Arc::ptr_eq(id, &self.frame_source));
+        let previous = frame.as_ref().map(|s| s.generation);
+        let snapshot = self.snapshot_impl(false, same.then_some(&mut *frame))?;
+        if !same || previous != Some(snapshot.generation) {
+            frame.previous = if same { previous } else { None };
+        }
+        if !same {
+            frame.source = Some(self.frame_source.clone());
+        }
+        Some(frame.snapshot.insert(snapshot))
+    }
+
+    fn snapshot_impl(
+        &self,
+        wait_for_search: bool,
+        previous: Option<&mut RenderFrame>,
+    ) -> Option<ScreenSnapshot> {
         let snapshot_started = perf_trace_enabled().then(Instant::now);
         // Query replacement/navigation can release a large result set.
         // Rendering keeps the previous frame; text readers wait without
@@ -4223,10 +4304,9 @@ impl VtScreen {
                 drop(capture);
                 drop(inner);
                 drop(search);
-                return render
-                    .snapshot_metadata
-                    .as_ref()
-                    .map(|metadata| metadata.snapshot(&render.scratch, &render.selection_ranges));
+                return render.snapshot_metadata.as_ref().map(|metadata| {
+                    metadata.snapshot(&render.scratch, &render.selection_ranges, previous)
+                });
             }
             if render.capture_serial != capture.serial {
                 // begin_update consumes terminal damage, even when its result
@@ -4256,7 +4336,11 @@ impl VtScreen {
                     .snapshot_metadata
                     .as_ref()
                     .expect("snapshot metadata checked above");
-                return Some(metadata.snapshot(&render.scratch, &render.selection_ranges));
+                return Some(metadata.snapshot(
+                    &render.scratch,
+                    &render.selection_ranges,
+                    previous,
+                ));
             }
 
             let mut active_screen = GhosttyTerminalScreen::Primary;
@@ -4370,6 +4454,10 @@ impl VtScreen {
         rows = rows.max(1);
 
         let mut full_redraw = render.force_full_snapshot
+            || render
+                .snapshot_metadata
+                .as_ref()
+                .is_some_and(|old| old.alternate_screen != epoch.alternate_screen)
             || render.applied_full_snapshot_generation != epoch.required_full_snapshot_generation;
         if state_dirty == GhosttyRenderStateDirty::Full {
             full_redraw = true;
@@ -4469,6 +4557,7 @@ impl VtScreen {
 
             let row_start = row_idx as usize * cols as usize;
             let mut col_idx: u16 = 0;
+            let mut last_style = None;
             // SAFETY: cells valid; `_next` returns bool.
             while unsafe { ghostty_render_state_row_cells_next(render.row_cells) } {
                 if col_idx >= cols {
@@ -4476,6 +4565,7 @@ impl VtScreen {
                 }
                 let Some(cell) = read_cell(
                     render.row_cells,
+                    &mut last_style,
                     default_fg,
                     default_bg,
                     epoch.alternate_screen,
@@ -4546,6 +4636,7 @@ impl VtScreen {
         dirty_rows.sort_unstable();
 
         let metadata = SnapshotMetadata {
+            previous_generation: render.snapshot_metadata.as_ref().map(|m| m.generation),
             cols,
             rows,
             search_highlights: epoch.search_highlights,
@@ -4557,7 +4648,7 @@ impl VtScreen {
             generation: epoch.generation,
         };
         let clone_started = perf_trace_enabled().then(Instant::now);
-        let snapshot = metadata.snapshot(&render.scratch, &render.selection_ranges);
+        let snapshot = metadata.snapshot(&render.scratch, &render.selection_ranges, previous);
         let clone_elapsed_ms =
             clone_started.map(|started| started.elapsed().as_secs_f64() * 1000.0);
         render.snapshot_metadata = Some(metadata);
@@ -6073,8 +6164,17 @@ fn push_unique_row(rows: &mut Vec<u16>, row: u16) {
     }
 }
 
+#[derive(Clone, Copy)]
+struct RowStyle {
+    id: u16,
+    fg: u32,
+    bg: u32,
+    attrs: u8,
+}
+
 fn read_cell(
     cells: GhosttyRowCells,
+    last_style: &mut Option<RowStyle>,
     default_fg: GhosttyColorRgb,
     default_bg: GhosttyColorRgb,
     alternate_screen: bool,
@@ -6084,65 +6184,35 @@ fn read_cell(
     // per `screen.h`. Previous code bitshifted RAW directly and produced
     // nonsense codepoints (U+015C etc. for the "PowerShell" banner).
     let mut raw: GhosttyCell = 0;
-    let mut style = GhosttyStyle::new();
-    let mut fg = default_fg;
-    let mut bg = default_bg;
-    let mut graphemes_len = 0_u32;
-    let keys = [
-        GhosttyRenderStateRowCellsData::Raw,
-        GhosttyRenderStateRowCellsData::Style,
-        GhosttyRenderStateRowCellsData::GraphemesLen,
-        GhosttyRenderStateRowCellsData::FgColor,
-        GhosttyRenderStateRowCellsData::BgColor,
-    ];
-    let mut values = [
-        &mut raw as *mut _ as *mut c_void,
-        &mut style as *mut _ as *mut c_void,
-        &mut graphemes_len as *mut _ as *mut c_void,
-        &mut fg as *mut _ as *mut c_void,
-        &mut bg as *mut _ as *mut c_void,
-    ];
-    let mut written = 0_usize;
-    let rc = unsafe {
-        ghostty_render_state_row_cells_get_multi(
+    // SAFETY: the row iterator stays bound for this call. RAW is a u64.
+    if unsafe {
+        ghostty_render_state_row_cells_get(
             cells,
-            keys.len(),
-            keys.as_ptr(),
-            values.as_mut_ptr(),
-            &mut written,
+            GhosttyRenderStateRowCellsData::Raw,
+            (&mut raw as *mut GhosttyCell).cast(),
         )
-    };
-    let bg_was_default = match (rc, written) {
-        (GHOSTTY_SUCCESS, 5) => false,
-        (GHOSTTY_NO_VALUE, 3) => {
-            let rc = unsafe {
-                ghostty_render_state_row_cells_get(
-                    cells,
-                    GhosttyRenderStateRowCellsData::BgColor,
-                    &mut bg as *mut _ as *mut c_void,
-                )
-            };
-            match rc {
-                GHOSTTY_SUCCESS => false,
-                GHOSTTY_NO_VALUE => true,
-                _ => return None,
-            }
-        }
-        (GHOSTTY_NO_VALUE, 4) => true,
-        _ => return None,
-    };
+    } != GHOSTTY_SUCCESS
+    {
+        return None;
+    }
 
     // Gate codepoint decode on HAS_TEXT — blank cells carry a bogus
     // grapheme-tag codepoint we'd otherwise rasterize.
     let mut has_text: bool = false;
     let mut codepoint: u32 = 0;
     let mut wide: c_int = 0;
+    let mut tag: c_int = 0;
+    let mut style_id: u16 = 0;
     let cell_keys = [
+        GhosttyCellData::ContentTag,
+        GhosttyCellData::StyleId,
         GhosttyCellData::HasText,
         GhosttyCellData::Codepoint,
         GhosttyCellData::Wide,
     ];
     let mut cell_values = [
+        (&mut tag as *mut c_int).cast(),
+        (&mut style_id as *mut u16).cast(),
         &mut has_text as *mut _ as *mut c_void,
         &mut codepoint as *mut _ as *mut c_void,
         &mut wide as *mut _ as *mut c_void,
@@ -6172,29 +6242,124 @@ fn read_cell(
         _ => return None,
     };
     let mut grapheme = None;
-    if graphemes_len > 1 {
-        let mut scalars = vec![0_u32; graphemes_len as usize];
-        let mut buffer = GhosttyCodepointBuffer {
-            ptr: scalars.as_mut_ptr(),
-            cap: scalars.len(),
-            len: 0,
-        };
-        // Stable GRAPHEMES_BUF takes a bounded record, not a raw u32 array.
-        // The render lock keeps this iterator valid throughout both reads.
+    // CODEPOINT_GRAPHEME is the only content tag with extra scalars.
+    if tag == 1 && has_text {
+        let mut graphemes_len = 0u32;
         if unsafe {
             ghostty_render_state_row_cells_get(
                 cells,
-                GhosttyRenderStateRowCellsData::GraphemesBuf,
-                (&mut buffer as *mut GhosttyCodepointBuffer).cast(),
+                GhosttyRenderStateRowCellsData::GraphemesLen,
+                (&mut graphemes_len as *mut u32).cast(),
             )
         } != GHOSTTY_SUCCESS
-            || buffer.len != scalars.len()
         {
             return None;
         }
-        let text: Option<String> = scalars.into_iter().map(char::from_u32).collect();
-        grapheme = Some(Arc::from(text?));
+        if graphemes_len > 1 {
+            let len = graphemes_len as usize;
+            let mut short = [0u32; 16];
+            let mut long;
+            let scalars = if len <= short.len() {
+                &mut short[..len]
+            } else {
+                long = vec![0u32; len];
+                &mut long[..]
+            };
+            let mut buffer = GhosttyCodepointBuffer {
+                ptr: scalars.as_mut_ptr(),
+                cap: scalars.len(),
+                len: 0,
+            };
+            // Stable GRAPHEMES_BUF takes a bounded record, not a raw u32 array.
+            // The render lock keeps this iterator valid throughout both reads.
+            if unsafe {
+                ghostty_render_state_row_cells_get(
+                    cells,
+                    GhosttyRenderStateRowCellsData::GraphemesBuf,
+                    (&mut buffer as *mut GhosttyCodepointBuffer).cast(),
+                )
+            } != GHOSTTY_SUCCESS
+                || buffer.len != scalars.len()
+            {
+                return None;
+            }
+            let text: Option<String> = scalars.iter().copied().map(char::from_u32).collect();
+            grapheme = Some(Arc::from(text?));
+        }
     }
+    // IDs are page-local. Only adjacent text cells in this row share a
+    // resolved style. Palette/RGB background cells own their color directly.
+    let text = matches!(tag, 0 | 1);
+    let resolved = match *last_style {
+        Some(cached) if text && cached.id == style_id => cached,
+        _ => {
+            let resolved =
+                resolve_style(cells, style_id, default_fg, default_bg, alternate_screen)?;
+            if text {
+                *last_style = Some(resolved);
+            }
+            resolved
+        }
+    };
+    Some(Cell {
+        codepoint,
+        grapheme,
+        width,
+        fg: resolved.fg,
+        bg: resolved.bg,
+        attrs: resolved.attrs,
+    })
+}
+
+fn resolve_style(
+    cells: GhosttyRowCells,
+    id: u16,
+    default_fg: GhosttyColorRgb,
+    default_bg: GhosttyColorRgb,
+    alternate_screen: bool,
+) -> Option<RowStyle> {
+    let mut style = GhosttyStyle::new();
+    let mut fg = default_fg;
+    let mut bg = default_bg;
+    let keys = [
+        GhosttyRenderStateRowCellsData::Style,
+        GhosttyRenderStateRowCellsData::FgColor,
+        GhosttyRenderStateRowCellsData::BgColor,
+    ];
+    let mut values = [
+        &mut style as *mut _ as *mut c_void,
+        &mut fg as *mut _ as *mut c_void,
+        &mut bg as *mut _ as *mut c_void,
+    ];
+    let mut written = 0_usize;
+    let rc = unsafe {
+        ghostty_render_state_row_cells_get_multi(
+            cells,
+            keys.len(),
+            keys.as_ptr(),
+            values.as_mut_ptr(),
+            &mut written,
+        )
+    };
+    let bg_was_default = match (rc, written) {
+        (GHOSTTY_SUCCESS, 3) => false,
+        (GHOSTTY_NO_VALUE, 1) => {
+            let rc = unsafe {
+                ghostty_render_state_row_cells_get(
+                    cells,
+                    GhosttyRenderStateRowCellsData::BgColor,
+                    &mut bg as *mut _ as *mut c_void,
+                )
+            };
+            match rc {
+                GHOSTTY_SUCCESS => false,
+                GHOSTTY_NO_VALUE => true,
+                _ => return None,
+            }
+        }
+        (GHOSTTY_NO_VALUE, 2) => true,
+        _ => return None,
+    };
 
     const STYLE_COLOR_TAG_PALETTE: u8 = 1;
     const PALETTE_BLACK: u8 = 0;
@@ -6251,10 +6416,8 @@ fn read_cell(
         attrs |= ATTR_INVISIBLE;
     }
 
-    Some(Cell {
-        codepoint,
-        grapheme,
-        width,
+    Some(RowStyle {
+        id,
         fg: pack(fg, 0xFF),
         bg: pack(bg, bg_alpha),
         attrs,
@@ -6308,6 +6471,9 @@ impl Drop for VtScreen {
         }
     }
 }
+
+#[cfg(test)]
+mod bench;
 
 #[cfg(test)]
 mod tests {
@@ -6636,10 +6802,25 @@ mod tests {
         let types = &manifest["types"];
         // Ensure the manifest comes from the stable library we actually link,
         // rather than a stale archive that merely happens to export these symbols.
+        for (name, key) in [
+            ("CONTENT_TAG", GhosttyCellData::ContentTag),
+            ("STYLE_ID", GhosttyCellData::StyleId),
+        ] {
+            assert_eq!(
+                types["GhosttyCellData"]["values"][name].as_i64(),
+                Some(key as i64),
+                "{name}"
+            );
+        }
+        let (minor, patch) = match option_env!("CON_VT_HEADER_VERSION") {
+            Some("1.1.0") | None => (1, 0),
+            Some("1.0.3") => (0, 3),
+            Some(other) => panic!("unreviewed libghostty-vt headers {other}"),
+        };
         for (name, key, expected) in [
             ("VERSION_MAJOR", 6, 1),
-            ("VERSION_MINOR", 7, 0),
-            ("VERSION_PATCH", 8, 3),
+            ("VERSION_MINOR", 7, minor),
+            ("VERSION_PATCH", 8, patch),
         ] {
             assert_eq!(
                 types["GhosttyBuildInfo"]["values"][name].as_i64(),
@@ -8066,6 +8247,74 @@ mod tests {
                 };
                 assert_eq!(lines, expected, "reset={reset}, cols={cols}");
             }
+        }
+    }
+
+    #[test]
+    fn frame_resets_between_owners_and_coalesced_reads() {
+        let mut frame = RenderFrame::default();
+        for prefix in [b'A', b'B'] {
+            let screen = VtScreen::new(40, 4, None).unwrap();
+            screen.feed(&[prefix]);
+            let first = screen.refresh_frame(&mut frame).unwrap();
+            assert_eq!(first.cells[0].codepoint, u32::from(prefix));
+            let generation = first.generation;
+            assert!(!frame.follows(Some(generation)));
+            screen.feed(b"\x1b[2;1Hx");
+            screen.refresh_frame(&mut frame).unwrap();
+            assert!(frame.follows(Some(generation)));
+            screen.feed(b"\x1b[3;1Hy");
+            screen.refresh_frame(&mut frame).unwrap();
+            assert!(!frame.follows(Some(generation)));
+        }
+    }
+
+    #[test]
+    fn row_style_cache_preserves_inline_background_and_long_grapheme() {
+        let screen = VtScreen::new(40, 4, None).unwrap();
+        let cluster = format!("a{}", "\u{301}".repeat(20));
+        screen.feed(
+            format!("\x1b[?2027h{cluster}\x1b[48;2;123;47;5m\x1b[K\x1b[m\x1b[1;5Hz").as_bytes(),
+        );
+        let cells = screen.snapshot().cells;
+        assert_eq!(cells[0].grapheme.as_deref(), Some(cluster.as_str()));
+        assert_ne!(cells[0].bg, cells[1].bg);
+        assert_eq!(cells[0].bg, cells[4].bg);
+    }
+
+    #[test]
+    fn incremental_frame_matches_independent_reader_across_screen_changes() {
+        let mut frame = RenderFrame::default();
+        for prefix in ["first", "other"] {
+            let screen = VtScreen::new(60, 8, None).unwrap();
+            screen.feed(prefix.as_bytes());
+            for text in [
+                "字e\u{301}👩‍💻",
+                "\x1b[3;2H\x1b[41mred\x1b[0m",
+                "\x1b[?1049hother",
+                "\x1b[?1049l",
+                "\x1b[2J",
+                "x",
+            ] {
+                screen.feed(text.as_bytes());
+                let current = screen.refresh_frame(&mut frame).unwrap();
+                let reference = screen.snapshot();
+                assert_eq!(current.cells, reference.cells);
+                assert_eq!(current.selection_ranges, reference.selection_ranges);
+                screen.acknowledge_snapshot(current.generation);
+            }
+            screen.feed(b"\x1b[5;1Hskipped");
+            screen.acknowledge_snapshot(screen.snapshot().generation);
+            screen.feed(b"\x1b[2;1Hnext");
+            assert_eq!(
+                screen.refresh_frame(&mut frame).unwrap().cells,
+                screen.snapshot().cells
+            );
+            screen.resize(30, 16, 8, 16).unwrap();
+            assert_eq!(
+                screen.refresh_frame(&mut frame).unwrap().cells,
+                screen.snapshot().cells
+            );
         }
     }
 

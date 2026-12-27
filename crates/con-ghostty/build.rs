@@ -64,6 +64,9 @@ const GHOSTTY_REPO: &str = "https://github.com/wey-gu/ghostty.git";
 /// bridges and ordered embedded capture/input. VT header changes since
 /// vt-1.0.2 are version macros only. Zig remains 0.17.0.
 ///
+/// 2026-12-27 bump: vt-1.1.0 (`58deb5fb92`) plus the same four OSC,
+/// ordered capture/input and shutdown commits. Zig remains 0.17.0.
+///
 /// The VT C API is stable from 1.0; the full macOS embedding API is not.
 /// Future bumps must update the handwritten FFI bindings as needed, compile
 /// the ABI assertions, and run real build/link/runtime checks on all three
@@ -71,7 +74,7 @@ const GHOSTTY_REPO: &str = "https://github.com/wey-gu/ghostty.git";
 // Scoped public-fork exceptions for OSC 7501 (2026-10-09) and OSC 7577
 // (2026-11-26). #444 tracks replacement with official upstream.
 // Mobile access uses the ordered capture and terminal-only input ABI.
-const GHOSTTY_REV: &str = "3ffb220637f3a28c5ab334502e389a6328f2f6a1";
+const GHOSTTY_REV: &str = "e3cb632d546a667ddfbb23d0f87484a6e13cc2df";
 const GHOSTTY_ENV: &str = "CON_GHOSTTY_SOURCE_DIR";
 const GHOSTTY_INITIAL_OUTPUT_REQUIRE_ENV: &str = "CON_REQUIRE_GHOSTTY_INITIAL_OUTPUT";
 const GHOSTTY_PREFETCH_DEPS_ENV: &str = "CON_GHOSTTY_PREFETCH_DEPS";
@@ -379,6 +382,18 @@ fn build_vt_backend(target_os: &str) {
     require_zig_version(&zig_bin, zig_global_cache_dir.as_deref(), target_os);
 
     let ghostty_dir = resolve_ghostty_source();
+
+    // Compare the linked runtime to the headers from this exact checkout,
+    // including when validating a candidate fork via CON_GHOSTTY_SOURCE_DIR.
+    let version_header = ghostty_dir.join("include/ghostty/vt/version.h");
+    println!("cargo:rerun-if-changed={}", version_header.display());
+    let header = fs::read_to_string(version_header).expect("read libghostty-vt version");
+    let version = header
+        .lines()
+        .find_map(|line| line.strip_prefix("#define GHOSTTY_VT_VERSION "))
+        .expect("missing libghostty-vt version")
+        .trim_matches('"');
+    println!("cargo:rustc-env=CON_VT_HEADER_VERSION={version}");
 
     // Upstream Ghostty exposes libghostty-vt in two shapes depending on
     // revision:

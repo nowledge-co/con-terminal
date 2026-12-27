@@ -442,9 +442,9 @@ snapshot prefixes and builds the WASM engine separately. The release build
 does not link a second native Ghostty library. The settings, command
 palette, launch restore and notification paths use the same mobile host
 capability. On macOS that capability requires capture, terminal-only input
-and the packaged WASM engine. The mobile branch pins the public
-[embedded capture and input commit](https://github.com/wey-gu/ghostty/commit/3ffb220637f3a28c5ab334502e389a6328f2f6a1).
-The pin is based on [upstream `9807565491`](https://github.com/ghostty-org/ghostty/commit/9807565491241b825ac3c01b2dce4d89bea3d8d9).
+and the packaged WASM engine. con pins the public
+[embedded capture and input commit](https://github.com/wey-gu/ghostty/commit/e3cb632d546a667ddfbb23d0f87484a6e13cc2df).
+The pin is based on [upstream `vt-1.1.0`](https://github.com/ghostty-org/ghostty/commit/58deb5fb92503433c9da25047f9e7932b0ef1a2c).
 Return to official Ghostty when an equivalent ordered capture and terminal-only
 input API is available alongside the OSC interfaces already tracked by con.
 

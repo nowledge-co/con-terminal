@@ -439,8 +439,7 @@ path without changing rendering semantics: default-background blank cells
 are represented by the clear color, explicit SGR backgrounds and cursor /
 selection / underline state still get instances, readback copies only
 changed pixel rows when the VT snapshot is row-local, GPUI receives
-one image produced from a CPU BGRA backing frame patched with those row
-readbacks, and the wide-glyph sort is skipped on ordinary text frames.
+one image assembled from those rows and the previous immutable GPUI image, and the wide-glyph sort is skipped on ordinary text frames.
 After the 2026-04-26 profiling pass,
 command output should also be compared with the same shell/profile that
 Windows Terminal uses; con now reads Windows Terminal's `defaultProfile`

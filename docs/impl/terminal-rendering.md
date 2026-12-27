@@ -2,17 +2,20 @@
 
 ## Overview
 
-con now runs a single terminal runtime: embedded Ghostty on macOS.
+Ghostty owns VT parsing and scrollback on all desktop platforms.
+Windows and Linux use libghostty-vt, with ConPTY and a Unix PTY respectively.
+con extracts cell damage and renders it with DirectWrite/D3D11 on Windows
+and GPUI text rows on Linux. See [portable frame budgets](portable-frame-budgets.md)
+for the measurement boundaries and fallback rules.
 
-con does not maintain its own VT parser, PTY loop, scrollback grid, or canvas renderer anymore.
-Ghostty owns terminal execution end to end. con owns:
+macOS uses full embedded Ghostty for execution and rendering. con owns:
 
 - window, tab, and split layout
 - AI harness integration
 - pane metadata, context extraction, and product UI
 - theme translation into Ghostty config
 
-Important clarification:
+On macOS, the embedding has two levels.
 
 - one `GhosttyApp` is shared across the whole con window
 - each split is still its own Ghostty surface
