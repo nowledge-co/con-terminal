@@ -68,7 +68,9 @@ use crate::terminal_paste::{
     payload_from_external_paths, unsafe_paste_preview,
 };
 use crate::terminal_restore::restored_terminal_output;
-use crate::terminal_scrollbar::{SCROLLBAR_INSET_PX, SCROLLBAR_WIDTH_PX, thumb_layout};
+use crate::terminal_scrollbar::{
+    SCROLLBAR_INSET_PX, SCROLLBAR_WIDTH_PX, ThumbDrag, ThumbLayout, thumb_layout, track_click_rows,
+};
 use con_ghostty::windows::host_view::{MouseDownRoute, MouseEventMods, RenderSession};
 use con_ghostty::windows::render::{FrameBgra, RenderOutcome};
 
@@ -80,16 +82,6 @@ const TERMINAL_PADDING_Y_PX: f32 = 8.0;
 struct MousePressRoute {
     shift: bool,
     local_selection: bool,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct ScrollbarDrag {
-    start_y_px: f32,
-    start_offset: u64,
-    total: u64,
-    len: u64,
-    track_height_px: f32,
-    thumb_height_px: f32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -179,7 +171,7 @@ pub struct GhosttyView {
     /// that referenced them has finished. Dropped after via
     /// `Window::drop_image` to evict sprite-atlas tiles.
     images_to_drop: Vec<Arc<RenderImage>>,
-    scrollbar_drag: Option<ScrollbarDrag>,
+    scrollbar_drag: Option<ThumbDrag>,
     terminal_left_mouse_sequence: MouseButtonSequence<MousePressRoute>,
     terminal_middle_mouse_sequence: MouseButtonSequence<MousePressRoute>,
     terminal_right_mouse_sequence: MouseButtonSequence<MousePressRoute>,
@@ -1401,68 +1393,38 @@ impl GhosttyView {
         self.scrollbar_cache.and_then(|cache| cache.state)
     }
 
-    fn scrollbar_layout(&self, scrollbar: GhosttyScrollbar) -> Option<(f32, f32, f32)> {
-        let bounds = self.pane_bounds?;
-        let layout = thumb_layout(f32::from(bounds.size.height), scrollbar)?;
+    fn scrollbar_thumb(&self) -> Option<(GhosttyScrollbar, ThumbLayout)> {
+        let scrollbar = self.cached_scrollbar_state()?;
         Some((
-            layout.track_height_px,
-            layout.thumb_height_px,
-            layout.thumb_top_px,
+            scrollbar,
+            thumb_layout(f32::from(self.pane_bounds?.size.height), scrollbar)?,
         ))
     }
 
     fn start_scrollbar_drag(&mut self, pos: Point<Pixels>) {
         self.refresh_scrollbar_cache();
-        let Some(scrollbar) = self.cached_scrollbar_state() else {
-            return;
-        };
-        let Some((track_height_px, thumb_height_px, _)) = self.scrollbar_layout(scrollbar) else {
-            return;
-        };
-        self.scrollbar_drag = Some(ScrollbarDrag {
-            start_y_px: f32::from(pos.y),
-            start_offset: scrollbar.offset,
-            total: scrollbar.total,
-            len: scrollbar.len,
-            track_height_px,
-            thumb_height_px,
-        });
+        if let Some((scrollbar, layout)) = self.scrollbar_thumb() {
+            self.scrollbar_drag = Some(ThumbDrag::start(f32::from(pos.y), scrollbar, layout));
+        }
     }
 
     fn drag_scrollbar(&mut self, pos: Point<Pixels>) {
-        let Some(drag) = self.scrollbar_drag else {
-            return;
-        };
-        let max_offset = drag.total.saturating_sub(drag.len);
-        if max_offset == 0 {
-            return;
+        if let Some(target) = self
+            .scrollbar_drag
+            .and_then(|drag| drag.target_offset(f32::from(pos.y)))
+        {
+            self.scroll_viewport_to_offset(target);
         }
-        let travel = (drag.track_height_px - drag.thumb_height_px).max(1.0);
-        let delta_px = f32::from(pos.y) - drag.start_y_px;
-        let delta_rows = (delta_px / travel) * max_offset as f32;
-        let target = (drag.start_offset as f32 + delta_rows)
-            .round()
-            .clamp(0.0, max_offset as f32) as u64;
-        self.scroll_viewport_to_offset(target);
     }
 
     fn page_scrollbar_toward(&mut self, pos: Point<Pixels>) {
         self.refresh_scrollbar_cache();
-        let Some(scrollbar) = self.cached_scrollbar_state() else {
+        let (Some((scrollbar, layout)), Some(bounds)) = (self.scrollbar_thumb(), self.pane_bounds)
+        else {
             return;
         };
-        let Some((_, thumb_height, thumb_top)) = self.scrollbar_layout(scrollbar) else {
-            return;
-        };
-        let Some(bounds) = self.pane_bounds else {
-            return;
-        };
-        let local_y = f32::from(pos.y) - f32::from(bounds.origin.y);
-        let thumb_bottom = thumb_top + thumb_height;
-        let rows = scrollbar.len.max(1) as isize;
-        if local_y < thumb_top {
-            self.scroll_viewport_rows(-rows);
-        } else if local_y > thumb_bottom {
+        let rows = track_click_rows(f32::from(pos.y - bounds.origin.y), layout, scrollbar);
+        if rows != 0 {
             self.scroll_viewport_rows(rows);
         }
     }
@@ -1504,8 +1466,36 @@ impl GhosttyView {
     }
 
     fn render_terminal_scrollbar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let scrollbar = self.cached_scrollbar_state()?;
-        let (_, thumb_height, thumb_top) = self.scrollbar_layout(scrollbar)?;
+        let (_, layout) = self.scrollbar_thumb()?;
+        // Element mouse moves stop at the pane edge. Capture only an active
+        // thumb gesture so a fast drag cannot start selecting in a sibling.
+        let listener = self.scrollbar_drag.is_some().then(|| {
+            let view = cx.entity().downgrade();
+            canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                        if phase != DispatchPhase::Capture {
+                            return;
+                        }
+                        let _ = view.update(cx, |this, cx| {
+                            if this.scrollbar_drag.is_none() {
+                                return;
+                            }
+                            if event.pressed_button == Some(MouseButton::Left) {
+                                this.drag_scrollbar(event.position);
+                                cx.stop_propagation();
+                            } else {
+                                this.scrollbar_drag = None;
+                            }
+                            cx.notify();
+                        });
+                    });
+                },
+            )
+            .absolute()
+            .size_0()
+        });
         let theme = cx.theme();
         let thumb_color = theme.foreground.opacity(0.28);
         let thumb_hover_color = theme.foreground.opacity(0.42);
@@ -1530,10 +1520,10 @@ impl GhosttyView {
                 .child(
                     div()
                         .absolute()
-                        .top(px(thumb_top - SCROLLBAR_INSET_PX))
+                        .top(px(layout.thumb_top_px - SCROLLBAR_INSET_PX))
                         .right(px(2.0))
                         .w(px(SCROLLBAR_WIDTH_PX))
-                        .h(px(thumb_height))
+                        .h(px(layout.thumb_height_px))
                         .rounded(px(SCROLLBAR_WIDTH_PX / 2.0))
                         .bg(thumb_color)
                         .hover(|style| style.bg(thumb_hover_color))
@@ -1547,6 +1537,7 @@ impl GhosttyView {
                             }),
                         ),
                 )
+                .children(listener)
                 .into_any_element(),
         )
     }
@@ -2387,7 +2378,9 @@ impl Render for GhosttyView {
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseUpEvent, window, cx| {
                     this.last_mouse_position = Some(event.position);
-                    if this.scrollbar_drag.take().is_some() {
+                    if this.scrollbar_drag.is_some() {
+                        this.drag_scrollbar(event.position);
+                        this.scrollbar_drag = None;
                         this.update_hovered_link(&event.modifiers);
                         cx.notify();
                         return;
@@ -2420,14 +2413,18 @@ impl Render for GhosttyView {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseUpEvent, _window, cx| {
-                    let owns_sequence = this.scrollbar_drag.is_some()
-                        || this.suppress_link_mouse_up
+                    if this.scrollbar_drag.is_some() {
+                        this.drag_scrollbar(event.position);
+                        this.scrollbar_drag = None;
+                        cx.notify();
+                        return;
+                    }
+                    let owns_sequence = this.suppress_link_mouse_up
                         || this.terminal_left_mouse_sequence.is_active();
                     if !owns_sequence {
                         return;
                     }
                     this.last_mouse_position = Some(event.position);
-                    this.scrollbar_drag = None;
                     this.mouse_down_link = None;
                     this.suppress_link_mouse_up = false;
                     this.finish_terminal_mouse_sequence(

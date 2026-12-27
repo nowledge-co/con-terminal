@@ -32,6 +32,12 @@ fn gateway(responses: Vec<String>) -> (String, std::thread::JoinHandle<Vec<Reque
                     Err(e) => panic!("accept: {e}"),
                 }
             };
+            // Winsock inherits the listener's nonblocking mode. Only accept
+            // polls a deadline. Headers and body may arrive in later packets.
+            socket.set_nonblocking(false).unwrap();
+            socket
+                .set_write_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
             socket
                 .set_read_timeout(Some(Duration::from_secs(10)))
                 .unwrap();
@@ -69,6 +75,30 @@ fn gateway(responses: Vec<String>) -> (String, std::thread::JoinHandle<Vec<Reque
         requests
     });
     (base, thread)
+}
+
+#[test]
+fn gateway_waits_for_delayed_headers_and_body() {
+    let (base, server) = gateway(vec!["ok".into()]);
+    let addr = base
+        .strip_prefix("http://")
+        .unwrap()
+        .strip_suffix("/v1")
+        .unwrap();
+    let mut client = std::net::TcpStream::connect(addr).unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(30));
+    client
+        .write_all(b"POST /v1 HTTP/1.1\r\nContent-Length: 2\r\n\r\n")
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(30));
+    client.write_all(b"{}").unwrap();
+    let mut response = String::new();
+    client.read_to_string(&mut response).unwrap();
+    assert!(response.ends_with("\r\n\r\nok"));
+    assert_eq!(server.join().unwrap()[0].body, json!({}));
 }
 
 fn stream(delta: Value, finish: &str) -> String {
