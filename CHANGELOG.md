@@ -4,7 +4,7 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
-## `v0.1.0-beta.243` (Unreleased)
+## `v0.1.0-beta.243` - 2026-12-27
 
 ### Added
 
@@ -14,6 +14,13 @@ con is still pre-release, so entries may group related beta work while the produ
 ### Changed
 
 - **Terminal rendering.** Linux reuses matching text layouts as rows scroll. Windows keeps wide glyphs and the cursor in drawing order without sorting the entire grid each frame. _(PR [#651](https://github.com/nowledge-co/con-terminal/pull/651) by [@wey-gu](https://github.com/wey-gu))_
+- **Windows and Linux.** Ghostty VT 1.1.0 reuses unchanged rows while you type, scroll, or follow live output. _(PR [#652](https://github.com/nowledge-co/con-terminal/pull/652) by [@wey-gu](https://github.com/wey-gu))_
+- **Drawing.** Windows updates smaller regions for local edits. Linux draws the terminal grid in one canvas to reduce layout work. _(PR [#653](https://github.com/nowledge-co/con-terminal/pull/653) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Scrollbars.** Windows keeps tracking a drag across pane edges. Linux and Windows share the same scrollbar behavior. _(PR [#654](https://github.com/nowledge-co/con-terminal/pull/654) by [@wey-gu](https://github.com/wey-gu))_
+- **Recent output.** Windows and Linux keep Chinese text and emoji intact across split reads and avoid copying the entire recent-output buffer on every write. _(PR [#655](https://github.com/nowledge-co/con-terminal/pull/655) by [@wey-gu](https://github.com/wey-gu))_
 
 ## `v0.1.0-beta.242` - 2026-12-27
 

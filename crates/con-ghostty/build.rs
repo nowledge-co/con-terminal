@@ -331,6 +331,7 @@ fn build_vt_backend(target_os: &str) {
     // ConPTY and Linux feeds it from a local Unix PTY.
 
     if target_os == "windows" && env::var_os("CON_STUB_GHOSTTY_VT").is_some() {
+        println!("cargo:rerun-if-changed=src/windows/ghostty_vt_stub.c");
         // Fallback path: compile the C stub in `src/windows/ghostty_vt_stub.c`
         // and link it instead of libghostty-vt. The resulting binary
         // launches fully — GPUI window, HWND host view, D3D11 swapchain,
