@@ -4,6 +4,17 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.247` - 2026-12-28
+
+### Added
+
+- **Mobile.** Tap the clipboard beside Ctrl to paste without pressing Return. Review multiline text in Compose or preview an image before sending. Update the paired desktop to get the shortcut. _(PR [#661](https://github.com/nowledge-co/con-terminal/pull/661) by [@wey-gu](https://github.com/wey-gu))_
+- **Windows.** Set `CON_WIN32_INPUT=1` before launching con to try native key records for navigation keys and F1–F12 in programs that request Win32 input mode. _(PR [#660](https://github.com/nowledge-co/con-terminal/pull/660) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Flatpak.** Repository publication now retries when a desktop update feed changes during deployment. _(PR [#662](https://github.com/nowledge-co/con-terminal/pull/662) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.246` - 2026-12-28
 
 ### Changed
