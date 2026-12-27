@@ -139,7 +139,7 @@ pub struct Renderer {
     image_pipeline: Mutex<ImagePipeline>,
     atlas: Mutex<GlyphCache>,
 
-    instances: Mutex<Vec<Instance>>,
+    instances: Mutex<FrameInstances>,
     has_full_frame: Mutex<bool>,
     kitty_readback: Mutex<KittyReadbackState>,
     /// Generation fingerprint of the last frame we actually rendered.
@@ -274,7 +274,7 @@ impl Renderer {
             pipeline: std::sync::Mutex::new(pipeline),
             image_pipeline: Mutex::new(image_pipeline),
             atlas: Mutex::new(atlas),
-            instances: Mutex::new(Vec::with_capacity(INITIAL_INSTANCE_CAPACITY as usize)),
+            instances: Mutex::new(FrameInstances::default()),
             has_full_frame: Mutex::new(false),
             kitty_readback: Mutex::new(KittyReadbackState::default()),
             last_generation: Mutex::new(u64::MAX),
@@ -909,12 +909,11 @@ impl Renderer {
             .lock()
             .expect("atlas mutex poisoned in draw_terminal() glyph pass");
         atlas.prepare_frame(&snapshot.cells, &config.font_fallback)?;
-        let mut instances = self
+        let mut frame = self
             .instances
             .lock()
             .expect("instances mutex poisoned in draw_terminal()");
-        instances.clear();
-        instances.reserve(snapshot.cells.len().saturating_add(1));
+        frame.begin(snapshot.cells.len());
         let cell_w_px = atlas.metrics().cell_width_px;
 
         let cursor_pos = if snapshot.cursor.visible {
@@ -922,7 +921,6 @@ impl Renderer {
         } else {
             None
         };
-        let mut has_wide_glyph = false;
 
         for (i, cell) in snapshot.cells.iter().enumerate() {
             let cell = &cell.for_render();
@@ -974,7 +972,7 @@ impl Renderer {
                     bg: apply_opacity(cell.bg),
                     attrs: render_attrs,
                 };
-                instances.push(instance);
+                frame.push(instance, cell_w_px);
                 continue;
             }
 
@@ -996,36 +994,12 @@ impl Renderer {
                         0
                     },
             );
-            has_wide_glyph |= glyph.w as u32 > cell_w_px;
-            instances.push(instance);
+            frame.push(instance, cell_w_px);
         }
 
-        // Sort so oversized PUA icons render LAST within the grid
-        // pass. Their atlas slots are wider than a cell, so their
-        // quad overflows into the neighbour column. DX11 guarantees
-        // in-order per-pixel writes within a single draw call, so
-        // placing wide instances at the end of the buffer makes
-        // their pixels win over the narrow bg-only instance that
-        // would otherwise paint on top. Stable partition keeps the
-        // grid's row-major order within the narrow and wide groups
-        // independently — bad ordering would show up as flicker.
-        if has_wide_glyph || cursor_pos.is_some() {
-            instances.sort_by_key(|instance| {
-                if instance.attrs & RENDER_ATTR_CURSOR != 0 {
-                    2
-                } else if instance.atlas_size[0] > cell_w_px {
-                    1
-                } else {
-                    0
-                }
-            });
-        }
-
+        let cursor_instance = frame.finish();
+        let instances = &mut frame.grid;
         let text_instance_count = instances.len() as u32;
-        let cursor_instance = instances
-            .iter()
-            .position(|instance| instance.attrs & RENDER_ATTR_CURSOR != 0)
-            .map(|index| index as u32);
         // Background instances share the same GPU buffer but occupy a compact
         // suffix. This avoids rasterizing every ordinary glyph cell through a
         // discard-only background pass while retaining a single map/upload.
@@ -1062,7 +1036,7 @@ impl Renderer {
         }
 
         pipeline
-            .upload_instances(&self.context, &instances)
+            .upload_instances(&self.context, instances)
             .context("upload_instances failed")?;
 
         let inv_viewport = [
@@ -1084,7 +1058,7 @@ impl Renderer {
             .upload_globals(&self.context, &globals)
             .context("upload_globals failed")?;
 
-        drop(instances);
+        drop(frame);
 
         let mut image_pipeline = self
             .image_pipeline
@@ -1831,6 +1805,44 @@ fn create_staging_texture(
     texture.context("staging CreateTexture2D produced no texture")
 }
 
+// Preserve row order within each layer. Wide PUA glyphs must cover
+// neighbouring background cells and the cursor must be submitted last.
+// Build these layers while visiting the grid instead of sorting the whole
+// frame and then scanning it again to locate one cursor.
+#[derive(Default)]
+struct FrameInstances {
+    grid: Vec<Instance>,
+    wide: Vec<Instance>,
+    cursor: Option<Instance>,
+}
+
+impl FrameInstances {
+    fn begin(&mut self, cells: usize) {
+        self.grid.clear();
+        self.grid.reserve(cells);
+        self.wide.clear();
+        self.cursor = None;
+    }
+
+    fn push(&mut self, instance: Instance, cell_width: u32) {
+        if instance.attrs & RENDER_ATTR_CURSOR != 0 {
+            self.cursor = Some(instance);
+        } else if instance.atlas_size[0] > cell_width {
+            self.wide.push(instance);
+        } else {
+            self.grid.push(instance);
+        }
+    }
+
+    fn finish(&mut self) -> Option<u32> {
+        self.grid.append(&mut self.wide);
+        let cursor = self.cursor.take()?;
+        let index = self.grid.len() as u32;
+        self.grid.push(cursor);
+        Some(index)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Renderer, RendererConfig};
@@ -1839,6 +1851,32 @@ mod tests {
     use super::{
         KittyReadbackState, KittyVisual, KittyVisualState, ReadbackRegion, merge_readback_regions,
     };
+
+    #[test]
+    fn frame_layers_keep_order_and_clear_cursor_between_frames() {
+        use super::{FrameInstances, Instance, RENDER_ATTR_CURSOR};
+        let mut frame = FrameInstances::default();
+        frame.begin(5);
+        for (x, width) in [16, 8, 16, 16, 0].into_iter().enumerate() {
+            frame.push(
+                Instance {
+                    cell_pos: [x as u32, 0],
+                    atlas_size: [width, 10],
+                    attrs: if x == 2 { RENDER_ATTR_CURSOR } else { 0 },
+                    ..Default::default()
+                },
+                8,
+            );
+        }
+        assert_eq!(frame.finish(), Some(4));
+        assert_eq!(
+            frame.grid.iter().map(|i| i.cell_pos[0]).collect::<Vec<_>>(),
+            [1, 4, 0, 3, 2]
+        );
+        frame.begin(0);
+        assert_eq!(frame.finish(), None);
+        assert!(frame.grid.is_empty());
+    }
 
     const VIEWPORT_HEIGHT: u32 = 100;
 
