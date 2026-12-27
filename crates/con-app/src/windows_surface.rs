@@ -207,3 +207,140 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[::core::prelude::v1::test]
+#[ignore = "requires an interactive Windows desktop with D3D11"]
+fn gpu_window_probe() {
+    use con_ghostty::{
+        vt::VtScreen,
+        windows::render::{RenderOutcome, Renderer, RendererConfig},
+    };
+    use gpui::{
+        AppContext, Bounds, Context, IntoElement, ParentElement, Render, Styled, Window,
+        WindowBounds, WindowOptions, canvas, div, point, px, size,
+    };
+    struct Pair {
+        frame: Option<gpui::D3d11Surface>,
+    }
+    impl Render for Pair {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let scale = window.scale_factor();
+            let tile = |frame: Option<gpui::D3d11Surface>| {
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        let Some(frame) = frame.as_ref() else { return };
+                        assert!(window.paint_d3d11_surface(
+                            bounds,
+                            gpui::Corners::all(px(8.)),
+                            frame
+                        ));
+                    },
+                )
+                .w(px(320. / scale))
+                .h(px(180. / scale))
+            };
+            div()
+                .size_full()
+                .flex()
+                .bg(gpui::rgb(0x202020))
+                .child(tile(self.frame.clone()))
+                .child(tile(self.frame.clone()))
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(100. / scale))
+                        .top(px(50. / scale))
+                        .w(px(60. / scale))
+                        .h(px(60. / scale))
+                        .bg(gpui::rgb(0xff0000)),
+                )
+        }
+    }
+    gpui_platform::application().run(|cx| {
+        let options = WindowOptions {
+            show: false,
+            focus: false,
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                point(px(40.), px(40.)),
+                size(px(800.), px(400.)),
+            ))),
+            ..Default::default()
+        };
+        let handle = cx
+            .open_window(options, |_, cx| cx.new(|_| Pair { frame: None }))
+            .unwrap();
+        cx.update_window(handle.into(), |_, window, _| {
+            window.resize(size(px(780.), px(320.)))
+        })
+        .unwrap();
+        cx.spawn(async move |cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(300))
+                .await;
+            let cfg = RendererConfig {
+                initial_width: 320,
+                initial_height: 180,
+                clear_color: [0., 0., 1., 1.],
+                ..Default::default()
+            };
+            let renderer = Renderer::new(&cfg).unwrap();
+            let (cols, rows) = renderer.grid_for_dimensions(&cfg);
+            let vt = VtScreen::new(cols, rows, None).unwrap();
+            vt.feed(b"\x1b[48;2;0;0;255m\x1b[2J");
+            let mut initial_size = None;
+            for n in 0..240 {
+                if n == 120 {
+                    cx.update_window(handle.into(), |_, window, _| {
+                        window.resize(size(px(760.), px(360.)))
+                    })
+                    .unwrap();
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(250))
+                        .await;
+                }
+                vt.feed(if n % 2 == 0 { b"\rA" } else { b"\rB" });
+                handle
+                    .update(cx, |view, window, cx| {
+                        let device = window.d3d11_device().unwrap();
+                        assert!(matches!(
+                            renderer
+                                .render_with_surface(
+                                    &vt.snapshot(),
+                                    &cfg,
+                                    false,
+                                    Some(&mut |handle| {
+                                        view.frame = import(&device, handle);
+                                        view.frame.is_some()
+                                    })
+                                )
+                                .unwrap(),
+                            RenderOutcome::Surface
+                        ));
+                        cx.notify();
+                    })
+                    .unwrap();
+                cx.update_window(handle.into(), |_, window, cx| {
+                    window.draw(cx).clear(cx);
+                    let image = window.render_to_image().unwrap();
+                    if n == 0 {
+                        initial_size = Some(image.dimensions());
+                    } else if n == 120 {
+                        assert_ne!(Some(image.dimensions()), initial_size);
+                    }
+                    if n % 60 == 0 || n == 239 {
+                        assert_eq!(&image.get_pixel(120, 70).0[..3], &[255, 0, 0]);
+                        for x in [200, 520] {
+                            assert_eq!(image.get_pixel(x, 120).0[2], 255);
+                        }
+                        assert!(image.get_pixel(0, 0).0[2] < 128);
+                    }
+                })
+                .unwrap();
+            }
+            cx.update(|cx| cx.quit());
+        })
+        .detach();
+    });
+}

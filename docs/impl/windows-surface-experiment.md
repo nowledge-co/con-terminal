@@ -56,3 +56,21 @@ Rejection and translucent input returned CPU frames. All 100 consecutive
 warmups, feed through submission took 1.90 ms median and 2.31 ms p95.
 The final readback was outside the sample. This SSH session did not test
 an interactive compositor or compare equivalent end-to-end workloads.
+
+## Window composition check, 2026-12-27
+
+Run the second ignored test from an interactive Windows account with
+the platform capture feature enabled.
+
+```powershell
+cargo wtest -p con --features gpui_platform/test-support --bin con-app gpu_window_probe -- --ignored --nocapture --test-threads=1
+```
+
+On a Windows desktop at 150% scale, a hidden, unfocused GPUI HWND rendered
+240 frames into two 320×180 regions with rounded corners and a foreground
+quad. Pixel samples confirmed overlay order, texture coverage in both
+regions and corner exclusion. The capture dimensions changed after the
+mid-run resize. The test reads back every frame and does not measure
+presentation latency or verify visible swap-chain delivery. It shares
+one texture between regions. Independent PTYs, cross-monitor moves,
+device loss and comparative frame timings remain separate rollout checks.
