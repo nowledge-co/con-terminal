@@ -1695,6 +1695,43 @@ mod tests {
     }
 
     #[test]
+    fn settings_round_trip_preserves_native_typography_and_future_keys() {
+        let root = std::env::temp_dir().join(format!("con-config-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let target = root.join(con_paths::CONFIG_FILE_NAME);
+        let native = root.join("config.ghostty");
+        let legacy = root.join("config.toml");
+        let original = "# custom typography\nfont-feature = -liga\nfont-feature = -calt\nadjust-cell-height = 12%\nfuture-native-setting = keep\n";
+        let toml = "[terminal]\nfont_size = 17\n";
+        std::fs::write(&native, original).unwrap();
+        std::fs::write(&legacy, toml).unwrap();
+        for size in [18.0, 21.0] {
+            let mut config = Config::load_from_paths(&target, &legacy).unwrap();
+            config.terminal.font_size = size;
+            config.save_to_path(&target).unwrap();
+            let saved = std::fs::read_to_string(&target).unwrap();
+            assert_eq!(saved.matches(original).count(), 1);
+            assert_eq!(
+                Config::load_from_paths(&target, &legacy)
+                    .unwrap()
+                    .terminal
+                    .font_size,
+                size
+            );
+        }
+        let mut stale = Config::load_from_paths(&target, &legacy).unwrap();
+        let newer = format!("{original}con.future_setting = 1\n");
+        std::fs::write(&target, &newer).unwrap();
+        stale.terminal.font_size = 22.0;
+        assert!(stale.save_to_path(&target).is_err());
+        assert!(Config::load_from_paths(&target, &legacy).is_err());
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), newer);
+        assert_eq!(std::fs::read_to_string(&native).unwrap(), original);
+        assert_eq!(std::fs::read_to_string(&legacy).unwrap(), toml);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn migration_preserves_native_bytes_and_prefers_native_over_toml() {
         let root = std::env::temp_dir().join(format!("con-config-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&root).unwrap();
