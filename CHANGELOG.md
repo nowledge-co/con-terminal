@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.249`
+
+### Added
+
+- **Linux.** A standalone ARM64 tarball joins the x86_64 one, with checksums and in-app updates. The install script picks the right one. _(PR [#677](https://github.com/nowledge-co/con-terminal/pull/677) by [@theHamdiz](https://github.com/theHamdiz))_
+
 ## `v0.1.0-beta.248` - 2026-12-28
 
 ### Added
