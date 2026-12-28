@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.250`
+
+### Fixed
+
+- **Linux.** When the font a desktop launcher passes with `--default-font` isn't installed, con keeps its built-in font, so text stays evenly spaced. _(PR [#680](https://github.com/nowledge-co/con-terminal/pull/680) by [@theHamdiz](https://github.com/theHamdiz))_
+
 ## `v0.1.0-beta.249`
 
 ### Added
