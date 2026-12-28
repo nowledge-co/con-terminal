@@ -183,3 +183,23 @@ would add device lifetime and snapshot compatibility maintenance. Retire
 that code once an upstream compatible GPUI family provides the required
 Windows texture ownership and clipping semantics alongside the existing
 macOS synchronization contract.
+
+## Output wake budget
+
+Both portable views use a single pending notification per surface. PTY bytes
+are processed before the wake. The reader never waits for the UI to consume
+a notification. Receiving it releases the slot before processing the refresh,
+so output arriving during the refresh can schedule another one. Linux retains
+its dirty check and Windows retains its renderer mailbox and render holds.
+
+With Windows profiling enabled, compare these events in one visible pane:
+
+| Event | Boundary |
+| --- | --- |
+| `conpty_output` | Transcript buffering and VT feed for one read |
+| `win_output_wake` | First queued wake to GPUI dispatch |
+| `win_render_start` | First such dispatch to the next sync attempt |
+
+One render attempt may consume several wakes or produce no new image. A
+hidden view may delay rendering indefinitely. Do not add these distributions
+or interpret them as latency to visible pixels.

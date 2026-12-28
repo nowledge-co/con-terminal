@@ -245,9 +245,15 @@ impl RenderSession {
                 PtySize { cols, rows },
                 resume_environment.as_ref(),
                 move |bytes| {
+                    let start = perf_trace_enabled().then(Instant::now);
                     transcript_for_pty.lock().push(bytes);
                     vt_for_pty.feed(bytes);
+                    let feed_elapsed = start.map(|t| t.elapsed());
                     wake_for_pty();
+                    if let Some(elapsed) = feed_elapsed {
+                        log::info!(target: "con::perf", "conpty_output ingest_ms={:.3}",
+                            elapsed.as_secs_f64() * 1000.0);
+                    }
                 },
                 move || {
                     vt_for_exit.push_program_event(crate::ProgramStatusEvent::ProcessExit);
