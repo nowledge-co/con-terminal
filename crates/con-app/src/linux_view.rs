@@ -458,6 +458,7 @@ pub struct GhosttyView {
     terminal_find: Option<Entity<TerminalFind>>,
     focus_handle: FocusHandle,
     terminal_focused: bool,
+    presentation_visible: std::cell::Cell<bool>,
     cursor_blink: CursorBlink,
     cursor_blink_task: Option<(Instant, Task<()>)>,
     render_hold_task: Option<(Instant, Task<()>)>,
@@ -552,12 +553,7 @@ impl GhosttyView {
             while wake_rx.recv().await.is_some() {
                 if this
                     .update(cx, |view, cx| {
-                        let mut changed = false;
-                        if let Some(terminal) = view.terminal.as_ref() {
-                            if terminal.take_needs_render() {
-                                changed |= view.refresh_snapshot();
-                            }
-                        }
+                        let changed = view.refresh_dirty_frame();
                         view.arm_render_hold(cx);
                         if changed {
                             cx.notify();
@@ -577,6 +573,7 @@ impl GhosttyView {
             terminal_find: None,
             focus_handle: cx.focus_handle(),
             terminal_focused: false,
+            presentation_visible: std::cell::Cell::new(true),
             cursor_blink: CursorBlink::default(),
             cursor_blink_task: None,
             render_hold_task: None,
@@ -817,7 +814,9 @@ impl GhosttyView {
         }
     }
 
-    pub fn set_visible(&self, _visible: bool) {}
+    pub fn set_visible(&self, visible: bool) {
+        self.presentation_visible.set(visible);
+    }
 
     pub fn sync_window_background_blur(&self) {}
 
@@ -850,9 +849,7 @@ impl GhosttyView {
             return changed;
         };
 
-        if terminal.take_needs_render() {
-            changed |= self.refresh_snapshot();
-        }
+        changed |= self.refresh_dirty_frame();
         self.arm_render_hold(cx);
 
         if terminal.take_bell() {
@@ -902,64 +899,22 @@ impl GhosttyView {
         changed
     }
 
-    pub fn pump_deferred_work(&mut self, cx: &mut Context<Self>) -> bool {
-        let mut changed = self.ensure_session(cx);
+    pub fn pump_deferred_work(&mut self, _cx: &mut Context<Self>) -> bool {
+        // The workspace always drains every surface after this phase.
+        // Linux has no separate deferred work. Poll metadata and effects once.
+        false
+    }
 
-        if let Some(terminal) = self.terminal.as_ref().cloned() {
-            // Only re-snapshot when libghostty-vt actually has new
-            // output. The previous code also fell through to
-            // `refresh_snapshot()` on every poll tick whenever the
-            // shell was alive — that re-ran the full FFI walk
-            // 60×/s for nothing, ate measurable CPU on busy panes
-            // (htop / vim), and also drowned out the per-PTY-write
-            // wake signal we explicitly want to react to.
-            if terminal.take_needs_render() {
-                changed |= self.refresh_snapshot();
-            }
-            self.arm_render_hold(cx);
-
-            if terminal.take_bell() {
-                changed = true;
-                cx.emit(GhosttyBell);
-            }
-
-            if let Some(notification) = terminal.take_desktop_notification() {
-                changed = true;
-                cx.emit(GhosttyDesktopNotification(notification));
-            }
-
-            let title = terminal.title();
-            if let Some(content_changed) = self.terminal_title.update(title) {
-                changed = true;
-                cx.emit(GhosttyTitleChanged { content_changed });
-            }
-
-            let cwd = terminal.current_dir();
-            if cwd != self.last_cwd {
-                self.last_cwd = cwd.clone();
-                changed = true;
-                cx.emit(GhosttyCwdChanged(cwd));
-            }
-
-            let progress = terminal.progress();
-            if progress != self.last_progress {
-                self.last_progress = progress;
-                changed = true;
-                cx.emit(GhosttyProgressChanged);
-            }
-
-            if self.initialized && !terminal.is_alive() && !self.process_exit_emitted {
-                self.process_exit_emitted = true;
-                changed = true;
-                cx.emit(GhosttyProcessExited);
-            }
-        }
-
-        if changed {
-            cx.notify();
-        }
-
-        changed
+    fn refresh_dirty_frame(&mut self) -> bool {
+        // Leave the dirty bit set while hidden. Metadata, bells and synchronized
+        // output deadlines still run, and the first visible render catches up
+        // even if the child never writes again.
+        self.presentation_visible.get()
+            && self
+                .terminal
+                .as_ref()
+                .is_some_and(|terminal| terminal.take_needs_render())
+            && self.refresh_snapshot()
     }
 
     fn clear_restored_screen_text(&mut self) {
@@ -1037,8 +992,9 @@ impl GhosttyView {
                     .await;
                 if terminal.expire_render_hold(deadline) {
                     let _ = this.update(cx, |view, cx| {
-                        view.refresh_snapshot();
-                        cx.notify();
+                        if view.refresh_dirty_frame() {
+                            cx.notify();
+                        }
                     });
                 }
             });
@@ -2271,6 +2227,10 @@ impl TerminalImeView for GhosttyView {
 
 impl Render for GhosttyView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A layout can reveal a transferred or background-created pane
+        // without a focus change. The actual render is authoritative.
+        self.set_visible(true);
+        self.refresh_dirty_frame();
         if self.cursor_subscriptions.is_empty() {
             self.cursor_subscriptions = vec![
                 cx.on_focus(&self.focus_handle, window, |this, _, cx| {
@@ -4105,6 +4065,55 @@ mod tests {
     };
     use gpui::{Font, FontFallbacks, FontFeatures, FontStyle, FontWeight, Hsla, Rgba};
     use std::sync::Arc;
+
+    #[gpui::test]
+    fn hidden_output_keeps_effects_and_reveals_the_last_frame_without_another_write(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use std::time::{Duration, Instant};
+        let view = pty_test_view(
+            cx,
+            80,
+            1.0,
+            "stty -echo; printf READY; read line; printf '\\033]2;worker\\007\\r\\nFINISHED'; exec sleep 30",
+            "READY",
+        );
+        view.update(cx, |view, cx| {
+            let terminal = view.terminal().unwrap().clone();
+            // Observe the VT, not the transcript (which is appended before feed).
+            let deadline = Instant::now() + Duration::from_secs(4);
+            while !terminal.read_screen_text(24).join(" ").contains("READY") {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            view.refresh_dirty_frame();
+            let before = view.snapshot.as_ref().unwrap().generation;
+            view.set_visible(false);
+            terminal.write_to_pty(b"go\n");
+            let deadline = Instant::now() + Duration::from_secs(4);
+            while !terminal.read_screen_text(24).join(" ").contains("FINISHED") {
+                assert!(
+                    Instant::now() < deadline,
+                    "PTY did not advance while hidden"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            view.drain_surface_state(false, cx);
+            assert_eq!(view.terminal_title.raw(), Some("worker"));
+            assert_eq!(view.snapshot.as_ref().unwrap().generation, before);
+            view.set_visible(true);
+            assert!(view.refresh_dirty_frame());
+            let revealed = view.snapshot.as_ref().unwrap();
+            assert_ne!(revealed.generation, before);
+            let text: String = revealed
+                .cells
+                .iter()
+                .filter_map(|cell| char::from_u32(cell.codepoint))
+                .collect();
+            assert!(text.contains("FINISHED"));
+            assert!(!view.refresh_dirty_frame());
+        });
+    }
 
     fn mouse_test_view(cx: &mut gpui::TestAppContext) -> gpui::Entity<super::GhosttyView> {
         pty_test_view(

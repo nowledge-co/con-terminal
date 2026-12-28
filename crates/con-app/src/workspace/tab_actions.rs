@@ -54,20 +54,12 @@ impl ConWorkspace {
         #[cfg(not(target_os = "macos"))]
         {
             self.sync_tab_native_view_visibility(index, true, cx);
+            // Portable views have no native handoff. Deferring this hide
+            // would hide the active tab after a rapid A -> B -> A switch.
             for terminal in self.tabs[old_active].pane_tree.all_surface_terminals() {
                 terminal.set_focus_state(false, cx);
+                terminal.set_native_view_visible(false, cx);
             }
-            let old_terminals: Vec<TerminalPane> = self.tabs[old_active]
-                .pane_tree
-                .all_surface_terminals()
-                .into_iter()
-                .cloned()
-                .collect();
-            cx.on_next_frame(window, move |_workspace, _window, cx| {
-                for terminal in &old_terminals {
-                    terminal.set_native_view_visible(false, cx);
-                }
-            });
         }
         if let Some(focused) = self.tabs[index].pane_tree.try_focused_terminal() {
             focused.focus(window, cx);
