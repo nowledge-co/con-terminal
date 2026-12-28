@@ -393,3 +393,29 @@ Portable updates retain a failed recovery snapshot and refuse to replace it
 on a subsequent restart request. Publishing a new snapshot requires hard links
 in the app data directory. A failure leaves con open. Layout recovery does not
 replace the separate command history journal or modify shell startup files.
+
+### Previous layout and history
+
+Before replacing a valid, changed file, con saves its previous bytes beside
+it as `session.json.last-good` or `history.json.last-good`. Each file has
+one recovery slot. The first save has no previous version. Identical saves
+leave the slot alone. If a history file is a managed symlink, its recovery
+slot is beside the resolved target. Keep the two filenames and their
+`.last-good` siblings separate when overriding paths.
+
+If the original is unreadable or the backup cannot be written, con leaves
+the primary in place. Fix the permissions or move an obstructing directory
+or link out of the backup path. An interrupted replacement can leave two
+copies of the same valid state.
+
+To recover, quit all instances, keep the original separately, then copy a
+trusted recovery file to its original name and reopen con. Handle pending
+update snapshots as described above. con never loads a recovery slot on
+its own. Restoring a layout can reopen saved programs under your current
+resume settings.
+
+These files can contain command history, local paths and session references.
+Keep them private. Unix files are created with mode 0600. On Windows use
+a private user directory with restricted inherited permissions. If you
+manually erase your saved data, remove the recovery files too. con does
+not back up your shell history files or provider credentials here.
