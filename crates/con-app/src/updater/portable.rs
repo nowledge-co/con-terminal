@@ -297,17 +297,13 @@ pub fn observe(cx: &mut gpui::App) {
             }
             if take_exit() {
                 let _ = cx.update(|cx| {
-                    if let Err(error) = save_restart_snapshot(cx) {
-                        state(CheckState::Error(format!(
-                            "Could not save sessions; con remains open: {error}"
-                        )));
-                        return;
-                    }
                     let Some(prepared) = PREPARED.lock().ok().and_then(|p| p.clone()) else {
                         return;
                     };
-                    if let Err(error) = con_update::authorize_exit(&prepared) {
-                        state(CheckState::Error(error.to_string()));
+                    if let Err(error) = save_restart_snapshot(cx, &prepared) {
+                        state(CheckState::Error(format!(
+                            "Could not prepare restart. con remains open. {error}"
+                        )));
                         return;
                     }
                     WORKSPACES.with(|all| {
@@ -327,7 +323,7 @@ pub fn observe(cx: &mut gpui::App) {
     .detach();
 }
 
-fn save_restart_snapshot(cx: &mut gpui::App) -> anyhow::Result<()> {
+fn save_restart_snapshot(cx: &mut gpui::App, prepared: &Prepared) -> anyhow::Result<()> {
     let sessions = WORKSPACES.with(|all| {
         all.borrow()
             .iter()
@@ -340,11 +336,36 @@ fn save_restart_snapshot(cx: &mut gpui::App) -> anyhow::Result<()> {
             .collect::<Vec<_>>()
     });
     let combined = merge_restart_sessions(sessions)?;
-    con_update::write_atomic(
+    stage_restart(
         &con_paths::app_data_dir().join("update-session.json"),
-        &serde_json::to_vec(&combined)?,
+        &combined,
+        || con_update::authorize_exit(prepared),
     )
 }
+
+fn stage_restart(
+    path: &std::path::Path,
+    session: &con_core::session::Session,
+    authorize: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    // Publish a complete file without replacing an unresolved recovery snapshot.
+    let tmp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    con_update::write_atomic(&tmp, &serde_json::to_vec(session)?)?;
+    let published = fs::hard_link(&tmp, path);
+    let _ = fs::remove_file(tmp);
+    if let Err(err) = published {
+        anyhow::bail!(
+            "Cannot create {}. Preserve any existing recovery file before retrying. {err}",
+            path.display()
+        );
+    }
+    if let Err(error) = authorize() {
+        fs::remove_file(path)?;
+        return Err(error);
+    }
+    Ok(())
+}
+
 fn merge_history(
     into: &mut con_core::session::GlobalHistoryState,
     from: con_core::session::GlobalHistoryState,
@@ -390,29 +411,25 @@ fn merge_restart_sessions(
 
 pub fn restore_session() {
     let path = con_paths::app_data_dir().join("update-session.json");
-    if let Ok(bytes) = fs::read(&path) {
-        match (|| -> anyhow::Result<()> {
-            let session = serde_json::from_slice::<con_core::session::Session>(&bytes)?;
-            // The separate live history journal remains authoritative. Restore
-            // layout/native identities without rewriting history or its order.
-            con_update::write_atomic(
-                &con_core::session::Session::session_path(),
-                &serde_json::to_vec_pretty(&session)?,
-            )
-        })() {
-            Ok(()) => {
-                let _ = fs::remove_file(path);
-            }
-            Err(error) => {
-                log::error!(
-                    "Could not restore pre-update session snapshot; backup retained: {error}"
-                );
-                state(CheckState::Error(format!(
-                    "Could not restore the pre-update session snapshot. Its backup was retained: {error}"
-                )));
-            }
-        }
+    if let Err(error) = restore_session_at(&path, &con_core::session::Session::session_path()) {
+        log::error!("Could not restore {}: {error:#}", path.display());
+        state(CheckState::Error(format!(
+            "Session recovery needs attention. Keep {} and check the session file before restarting. {error}",
+            path.display()
+        )));
     }
+}
+
+fn restore_session_at(backup: &std::path::Path, target: &std::path::Path) -> anyhow::Result<()> {
+    let bytes = match fs::read(backup) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        result => result?,
+    };
+    let session = serde_json::from_slice::<con_core::session::Session>(&bytes)?;
+    // The live history journal remains authoritative. Only replace the layout.
+    session.save_with(target, con_update::write_atomic)?;
+    fs::remove_file(backup)?;
+    Ok(())
 }
 
 pub fn enabled() -> bool {
@@ -463,6 +480,52 @@ pub fn seed_review() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn restart_does_not_clobber_pending_recovery_or_leave_cancelled_snapshots() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("update-session.json");
+        let session = con_core::session::Session::default();
+        assert!(stage_restart(&path, &session, || anyhow::bail!("cancelled")).is_err());
+        assert!(!path.exists());
+        stage_restart(&path, &session, || Ok(())).unwrap();
+        let old = fs::read(&path).unwrap();
+        assert!(stage_restart(&path, &session, || panic!("must not authorize")).is_err());
+        assert_eq!(fs::read(&path).unwrap(), old);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn update_recovery_keeps_both_files_until_layout_is_safe_to_replace() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("session.json");
+        let backup = dir.path().join("update-session.json");
+        let history = dir.path().join("history.json");
+        fs::write(&history, "untouched").unwrap();
+        restore_session_at(&backup, &target).unwrap();
+        assert!(!target.exists());
+        let valid = serde_json::to_vec_pretty(&con_core::session::Session::default()).unwrap();
+        for (old, staged) in [
+            (b"{".as_slice(), valid.as_slice()),
+            (valid.as_slice(), b"{".as_slice()),
+        ] {
+            fs::write(&target, old).unwrap();
+            fs::write(&backup, staged).unwrap();
+            assert!(restore_session_at(&backup, &target).is_err());
+            assert_eq!(fs::read(&target).unwrap(), old);
+            assert_eq!(fs::read(&backup).unwrap(), staged);
+        }
+        fs::write(&backup, &valid).unwrap();
+        fs::write(
+            &target,
+            serde_json::to_vec(&con_core::session::Session::default()).unwrap(),
+        )
+        .unwrap();
+        restore_session_at(&backup, &target).unwrap();
+        assert!(!backup.exists());
+        assert_eq!(fs::read(&target).unwrap(), valid);
+        assert_eq!(fs::read(&history).unwrap(), b"untouched");
+    }
+
     #[tokio::test]
     async fn disabling_checks_cancels_pending_fetch_and_discards_ready_results() {
         let (sender, cancel) = tokio::sync::oneshot::channel();
