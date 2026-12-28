@@ -1,3 +1,4 @@
+use anyhow::Context;
 use con_agent::ProviderKind;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -340,6 +341,52 @@ mod tests {
     }
 }
 
+// The backup is for manual recovery only. Loading it automatically could
+// resume a program the user intentionally closed.
+fn read_state<T: serde::de::DeserializeOwned>(path: &Path) -> anyhow::Result<Option<(T, Vec<u8>)>> {
+    match path.symlink_metadata() {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(err.into()),
+        Ok(meta) => anyhow::ensure!(
+            meta.is_file(),
+            "Expected a regular file at {}",
+            path.display()
+        ),
+    }
+    let bytes = std::fs::read(path).with_context(|| format!("Cannot read {}", path.display()))?;
+    let state = serde_json::from_slice(&bytes)
+        .with_context(|| format!("Cannot parse {}", path.display()))?;
+    Ok(Some((state, bytes)))
+}
+
+fn save_state<T: Serialize + serde::de::DeserializeOwned>(
+    path: &Path,
+    state: &T,
+    write_atomic: impl FnOnce(&Path, &[u8]) -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    let bytes = serde_json::to_vec_pretty(state)?;
+    if let Some((_, previous)) = read_state::<T>(path)? {
+        if previous == bytes {
+            return Ok(());
+        }
+        let backup = path.with_added_extension("last-good");
+        // Never follow a backup link into a different file. The primary
+        // remains untouched if its previous contents cannot be preserved.
+        match backup.symlink_metadata() {
+            Ok(meta) => anyhow::ensure!(
+                meta.is_file(),
+                "Expected a regular backup at {}",
+                backup.display()
+            ),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => (),
+            Err(err) => return Err(err.into()),
+        }
+        crate::config::write_private_regular(&backup, &previous)
+            .with_context(|| format!("Cannot preserve {}", backup.display()))?;
+    }
+    write_atomic(path, &bytes)
+}
+
 impl Session {
     pub fn save(&self) -> anyhow::Result<()> {
         self.save_with(&Self::session_path(), crate::config::write_private_atomic)
@@ -352,8 +399,7 @@ impl Session {
         path: &Path,
         write_atomic: impl FnOnce(&Path, &[u8]) -> anyhow::Result<()>,
     ) -> anyhow::Result<()> {
-        Self::read_existing(path)?;
-        write_atomic(path, &serde_json::to_vec_pretty(self)?)
+        save_state(path, self, write_atomic)
     }
 
     pub fn load() -> anyhow::Result<Self> {
@@ -361,21 +407,7 @@ impl Session {
     }
 
     fn read_existing(path: &Path) -> anyhow::Result<Option<Self>> {
-        use anyhow::Context;
-        match path.symlink_metadata() {
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(err) => return Err(err.into()),
-            Ok(meta) => anyhow::ensure!(
-                meta.is_file(),
-                "Expected a regular session file at {}",
-                path.display()
-            ),
-        }
-        let bytes =
-            std::fs::read(path).with_context(|| format!("Cannot read {}", path.display()))?;
-        let session = serde_json::from_slice(&bytes)
-            .with_context(|| format!("Cannot parse {}", path.display()))?;
-        Ok(Some(session))
+        Ok(read_state(path)?.map(|(state, _)| state))
     }
 
     pub fn session_path() -> PathBuf {
@@ -394,8 +426,11 @@ impl GlobalHistoryState {
     fn save_at(&self, path: &std::path::Path) -> anyhow::Result<()> {
         // Startup may have substituted an empty history after a read error.
         // Never let that fallback overwrite the only recoverable copy.
-        Self::load_at(path)?;
-        crate::config::write_private_atomic(path, &serde_json::to_vec_pretty(self)?)
+        save_state(
+            &crate::config::resolve_private_path(path)?,
+            self,
+            crate::config::write_private_regular,
+        )
     }
 
     pub fn load() -> anyhow::Result<Self> {
@@ -403,11 +438,9 @@ impl GlobalHistoryState {
     }
 
     fn load_at(path: &std::path::Path) -> anyhow::Result<Self> {
-        match std::fs::read(path) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(err) => Err(err.into()),
-        }
+        Ok(read_state(&crate::config::resolve_private_path(path)?)?
+            .map(|(state, _)| state)
+            .unwrap_or_default())
     }
 
     pub fn history_path() -> PathBuf {
@@ -475,4 +508,106 @@ fn layout_fallback_never_replaces_invalid_state() {
     std::fs::write(&path, original).unwrap();
     save().unwrap();
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn history_keeps_one_previous_version_without_replaying_it() {
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let path = dir.join("history.json");
+    let backup = dir.join("history.json.last-good");
+    let mut history = GlobalHistoryState::default();
+    history.save_at(&path).unwrap();
+    assert!(!backup.exists());
+    for command in ["first", "second", "third"] {
+        let before = std::fs::read(&path).unwrap();
+        history.input_history.push(command.into());
+        history.save_at(&path).unwrap();
+        history.save_at(&path).unwrap();
+        assert_eq!(std::fs::read(&backup).unwrap(), before);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&backup).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    let kept = std::fs::read(&backup).unwrap();
+    std::fs::write(&path, b"{").unwrap();
+    assert!(history.save_at(&path).is_err());
+    assert_eq!(std::fs::read(&backup).unwrap(), kept);
+    std::fs::remove_file(&path).unwrap();
+    assert!(
+        GlobalHistoryState::load_at(&path)
+            .unwrap()
+            .input_history
+            .is_empty()
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn layout_save_failure_preserves_original_and_never_follows_backup_links() {
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let path = dir.join("session.json");
+    let backup = dir.join("session.json.last-good");
+    let mut session = Session::default();
+    session
+        .save_with(&path, crate::config::write_private_atomic)
+        .unwrap();
+    let old = std::fs::read(&path).unwrap();
+    session.input_bar_visible = !session.input_bar_visible;
+    assert!(
+        session
+            .save_with(&path, |_, _| anyhow::bail!("simulated failure"))
+            .is_err()
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), old);
+    assert_eq!(std::fs::read(&backup).unwrap(), old);
+    std::fs::remove_file(&backup).unwrap();
+    #[cfg(unix)]
+    {
+        let other = dir.join("unrelated");
+        std::fs::write(&other, "untouched").unwrap();
+        std::os::unix::fs::symlink(&other, &backup).unwrap();
+        assert!(
+            session
+                .save_with(&path, crate::config::write_private_atomic)
+                .is_err()
+        );
+        assert_eq!(std::fs::read(&other).unwrap(), b"untouched");
+        std::fs::remove_file(&backup).unwrap();
+    }
+    std::fs::create_dir(&backup).unwrap();
+    assert!(
+        session
+            .save_with(&path, crate::config::write_private_atomic)
+            .is_err()
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), old);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn history_backup_stays_with_the_managed_target() {
+    let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    std::fs::create_dir(&root).unwrap();
+    let link = root.join("history.json");
+    let target = root.join("managed.json");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let mut state = GlobalHistoryState::default();
+    assert!(state.save_at(&link).is_err());
+    state.save_at(&target).unwrap();
+    state.input_history.push("first".into());
+    state.save_at(&link).unwrap();
+    assert!(link.is_symlink());
+    assert!(root.join("managed.json.last-good").is_file());
+    assert_eq!(
+        GlobalHistoryState::load_at(&link).unwrap().input_history,
+        ["first"]
+    );
+    std::fs::remove_dir_all(root).unwrap();
 }

@@ -1526,6 +1526,10 @@ fn migrate_agent_provider_provenance(config: &mut Config, provenance_is_present:
 }
 
 pub(crate) fn write_private_atomic(path: &Path, content: &[u8]) -> Result<()> {
+    write_private_regular(&resolve_private_path(path)?, content)
+}
+
+pub(crate) fn resolve_private_path(path: &Path) -> Result<PathBuf> {
     // Preserve dotfile-manager links. Renaming over a symlink would replace the
     // link itself, silently disconnecting the user's managed configuration.
     // Resolve only an existing symlink; ordinary paths keep their authored
@@ -1538,8 +1542,11 @@ pub(crate) fn write_private_atomic(path: &Path, content: &[u8]) -> Result<()> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => path.to_owned(),
         Err(error) => return Err(error.into()),
     };
-    let path = destination.as_path();
+    Ok(destination)
+}
 
+// Rename directly onto the supplied path without resolving a backup symlink.
+pub(crate) fn write_private_regular(path: &Path, content: &[u8]) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
