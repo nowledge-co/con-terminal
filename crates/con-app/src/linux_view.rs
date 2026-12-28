@@ -11,6 +11,7 @@ use std::ops::Range;
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, Instant};
 
+use crate::terminal_wake::OutputWake;
 use con_ghostty::cursor::{CursorBlink, CursorStyle};
 use con_ghostty::vt::{
     SelectionAutoscroll, SelectionAutoscrollUpdate, SelectionGeometry, SelectionPoint, VtKeyAction,
@@ -22,8 +23,6 @@ use con_ghostty::{
     GhosttyApp, GhosttySplitDirection, GhosttyTerminal, KittyImage, KittyPlacement, ScreenSnapshot,
     SurfaceSize, TerminalProgress, VtCell, VtCursor,
 };
-use futures::StreamExt;
-use futures::channel::mpsc::unbounded;
 use gpui::*;
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::menu::ContextMenuExt;
@@ -546,15 +545,11 @@ impl GhosttyView {
         cx: &mut Context<Self>,
     ) -> Self {
         let terminal = Arc::new(GhosttyTerminal::new());
-        let (wake_tx, mut wake_rx) = unbounded::<()>();
-        let wake_for_pty: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
-            let _ = wake_tx.unbounded_send(());
-        });
-        terminal.set_wake_callback(Some(wake_for_pty));
+        let (output_wake, mut wake_rx) = OutputWake::channel(false);
+        terminal.set_wake_callback(Some(Arc::new(move || output_wake.signal())));
 
         cx.spawn(async move |this, cx| {
-            while wake_rx.next().await.is_some() {
-                while wake_rx.try_recv().is_ok() {}
+            while wake_rx.recv().await.is_some() {
                 if this
                     .update(cx, |view, cx| {
                         let mut changed = false;

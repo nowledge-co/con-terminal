@@ -37,13 +37,13 @@
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 #[path = "windows_bands.rs"]
 mod bands;
 
 use crate::terminal_find::{TerminalFind, TerminalFindDismissed, TerminalFindUpdated};
+use crate::terminal_wake::OutputWake;
 use con_ghostty::cursor::CursorBlink;
 use con_ghostty::vt::{
     SelectionAutoscroll, SelectionAutoscrollUpdate, SelectionGeometry, SelectionPoint, VtKeyAction,
@@ -51,8 +51,6 @@ use con_ghostty::vt::{
 };
 use con_ghostty::{DesktopNotification, TerminalProgress};
 use con_ghostty::{GhosttyApp, GhosttyScrollbar, GhosttySplitDirection, GhosttyTerminal};
-use futures::StreamExt;
-use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui::*;
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::menu::ContextMenuExt;
@@ -187,14 +185,8 @@ pub struct GhosttyView {
     selection_autoscroll_active: bool,
     keys_awaiting_release: HashMap<String, crate::terminal_keys::TrackedVtKey>,
     pending_unsafe_paste: Option<(String, VtPasteSource)>,
-    /// Cloned and handed to `RenderSession::new`; the ConPTY reader
-    /// thread sends at most one queued signal while a repaint wake is
-    /// pending. The coalescer task spawned in `new()` consumes that
-    /// signal on the GPUI thread and pokes `cx.notify()` so freshly
-    /// arrived shell output paints on the next prepaint instead of
-    /// waiting for the next user input event.
-    wake_tx: UnboundedSender<()>,
-    wake_pending: Arc<AtomicBool>,
+    output_wake: OutputWake,
+    first_wake_dispatch: Option<Instant>,
 }
 
 enum SyncRenderResult {
@@ -235,19 +227,17 @@ impl GhosttyView {
         cx: &mut Context<Self>,
     ) -> Self {
         let terminal = Arc::new(GhosttyTerminal::new());
-        let (wake_tx, mut wake_rx) = unbounded::<()>();
-        let wake_pending = Arc::new(AtomicBool::new(false));
-
-        // Output wake path: the ConPTY reader may produce many chunks
-        // while GPUI is blocked or the window is minimized. Queue at
-        // most one pending wake; the renderer's mailbox owns latest-frame
-        // semantics, so more `()` entries would only grow memory.
-        let pending_for_task = wake_pending.clone();
+        let (output_wake, mut wake_rx) = OutputWake::channel(perf_trace_enabled());
         cx.spawn(async move |this, cx| {
-            while wake_rx.next().await.is_some() {
-                pending_for_task.store(false, Ordering::Release);
+            while let Some(queued) = wake_rx.recv().await {
                 if this
                     .update(cx, |view, cx| {
+                        if let Some(queued) = queued {
+                            let now = Instant::now();
+                            view.first_wake_dispatch.get_or_insert(now);
+                            log::info!(target: "con::perf", "win_output_wake queue_ms={:.3}",
+                                now.duration_since(queued).as_secs_f64() * 1000.0);
+                        }
                         view.arm_render_hold(cx);
                         cx.notify();
                     })
@@ -304,8 +294,8 @@ impl GhosttyView {
             selection_autoscroll_active: false,
             keys_awaiting_release: HashMap::new(),
             pending_unsafe_paste: None,
-            wake_tx,
-            wake_pending,
+            output_wake,
+            first_wake_dispatch: None,
         }
     }
 
@@ -595,20 +585,8 @@ impl GhosttyView {
         config.initial_width = width_px;
         config.initial_height = height_px;
 
-        let wake_tx = self.wake_tx.clone();
-        let wake_pending = self.wake_pending.clone();
-        let wake = move || {
-            // `unbounded_send` only fails after the receiver is dropped,
-            // which happens when the view dies — at which point losing
-            // a wake is harmless.
-            if wake_pending
-                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
-                && wake_tx.unbounded_send(()).is_err()
-            {
-                wake_pending.store(false, Ordering::Release);
-            }
-        };
+        let output_wake = self.output_wake.clone();
+        let wake = move || output_wake.signal();
 
         let cwd = self.initial_cwd.as_deref().map(std::path::PathBuf::from);
         let initial_output = restored_terminal_output(self.restored_screen_text.as_deref());
@@ -708,6 +686,10 @@ impl GhosttyView {
     /// visible progress.
     fn sync_render(&mut self, window: &mut Window) -> SyncRenderResult {
         let sync_started = perf_trace_enabled().then(Instant::now);
+        if let Some(dispatched) = self.first_wake_dispatch.take() {
+            log::info!(target: "con::perf", "win_render_start dispatch_ms={:.3}",
+                dispatched.elapsed().as_secs_f64() * 1000.0);
+        }
         let Some(bounds) = self.pane_bounds else {
             return SyncRenderResult::Unchanged;
         };

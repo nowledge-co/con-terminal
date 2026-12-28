@@ -112,6 +112,8 @@ mod terminal_restore;
 mod terminal_scrollbar;
 mod terminal_shortcuts;
 mod terminal_url;
+#[cfg(any(test, target_os = "windows", target_os = "linux"))]
+mod terminal_wake;
 mod theme;
 mod ui_scale;
 mod updater;

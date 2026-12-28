@@ -134,7 +134,7 @@ jobs:
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app remote_
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app -- settings_panel::tests command_palette::tests
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app sidebar::
-          cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app -- terminal_geometry:: terminal_scrollbar:: terminal_keys:: terminal_ime:: user_themes:: state_writer:: ghostty_view::bands::
+          cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app -- terminal_geometry:: terminal_scrollbar:: terminal_keys:: terminal_wake:: terminal_ime:: user_themes:: state_writer:: ghostty_view::bands::
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app terminal_identity::
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app app_icon::
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app agent_panel::tests
@@ -239,4 +239,4 @@ jobs:
             crates/con-remote/web/workspace.test.mjs
       - name: Linux terminal view regression tests
         run: |
-          cargo test --locked -p con --bin con -- ghostty_view::tests terminal_keys:: terminal_ime:: user_themes:: state_writer::
+          cargo test --locked -p con --bin con -- ghostty_view::tests terminal_keys:: terminal_wake:: terminal_ime:: user_themes:: state_writer::
