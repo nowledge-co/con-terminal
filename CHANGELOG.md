@@ -4,11 +4,19 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
-## `v0.1.0-beta.249`
+## `v0.1.0-beta.249` - 2026-12-28
 
 ### Added
 
-- **Windows and Linux.** Open windows follow the theme file you are using: when your desktop, a script or an editor rewrites it, the new colors show without a restart. _(PR [#676](https://github.com/nowledge-co/con-terminal/pull/676) by [@theHamdiz](https://github.com/theHamdiz))_
+- **Windows and Linux.** Open windows now pick up edits to the active theme file without restarting con. _(PR [#676](https://github.com/nowledge-co/con-terminal/pull/676) by [@theHamdiz](https://github.com/theHamdiz))_
+
+### Changed
+
+- **Windows and Linux.** When several themes change together, con scans the directory once per batch. _(PR [#679](https://github.com/nowledge-co/con-terminal/pull/679) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Session recovery.** If con cannot read your saved layout, opening a fresh window leaves the original file intact. A failed update restore also keeps its snapshot for recovery. _(PR [#675](https://github.com/nowledge-co/con-terminal/pull/675) by [@wey-gu](https://github.com/wey-gu))_
 
 ## `v0.1.0-beta.248` - 2026-12-28
 
