@@ -125,6 +125,12 @@ for migration, native includes, and platform limits.
 con can import Ghostty themes. Copy a theme, choose **Load from Clipboard**,
 preview it, then save it when it feels right.
 
+Saved themes live in the `themes` folder beside `con.conf`. On Windows and Linux,
+con follows the theme you are using: when an editor, a script or your desktop
+rewrites that file, open windows take the new colors without a restart. con
+waits for the whole theme before applying it, so a file that is still being
+written keeps the colors you had, and `con.conf` is left as it is.
+
 ## AI providers
 
 The Providers section stores the connection details for the model hosts you use.

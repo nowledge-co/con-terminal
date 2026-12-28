@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 /// RGBA color.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Color {
@@ -38,6 +40,17 @@ pub struct TerminalTheme {
     pub foreground: Color,
     pub background: Color,
     pub ansi: [Color; 16],
+}
+
+/// A user theme file as another program may have left it.
+#[derive(Debug, Clone)]
+pub enum UserTheme {
+    /// Every color con uses is present.
+    Complete(TerminalTheme),
+    /// Colors are missing or cut short: either a write is still under way, or
+    /// the theme sets fewer than 16 palette colors on purpose, which the
+    /// contained theme then holds.
+    Partial(Option<TerminalTheme>),
 }
 
 impl TerminalTheme {
@@ -466,6 +479,14 @@ impl TerminalTheme {
     }
 
     pub fn by_name(name: &str) -> Option<Self> {
+        Self::builtin(name).or_else(|| {
+            Self::load_user_themes()
+                .into_iter()
+                .find(|theme| theme.name == name.to_lowercase())
+        })
+    }
+
+    fn builtin(name: &str) -> Option<Self> {
         match name.to_lowercase().as_str() {
             "flexoki-dark" | "flexoki" => Some(Self::flexoki_dark()),
             "flexoki-light" => Some(Self::flexoki_light()),
@@ -482,9 +503,7 @@ impl TerminalTheme {
             "everforest-dark" | "everforest" => Some(Self::everforest_dark()),
             "everforest-light" => Some(Self::everforest_light()),
             "paper-light" => Some(Self::paper_light()),
-            _ => Self::load_user_themes()
-                .into_iter()
-                .find(|theme| theme.name == name.to_lowercase()),
+            _ => None,
         }
     }
 
@@ -522,10 +541,16 @@ impl TerminalTheme {
     }
 
     pub fn from_ghostty_format(name: &str, content: &str) -> Option<Self> {
+        Self::parse_ghostty_format(name, content).0
+    }
+
+    /// The theme, and which of its 16 palette colors the content sets.
+    fn parse_ghostty_format(name: &str, content: &str) -> (Option<Self>, u16) {
         let mut background = None;
         let mut foreground = None;
         let mut ansi = [Color::rgb(0, 0, 0); 16];
         let mut palette_count = 0;
+        let mut palette_set = 0;
 
         for line in content.lines() {
             let line = line.trim();
@@ -533,9 +558,10 @@ impl TerminalTheme {
                 continue;
             }
 
-            let mut parts = line.splitn(2, '=');
-            let key = parts.next()?.trim();
-            let value = parts.next()?.trim();
+            let Some((key, value)) = line.split_once('=') else {
+                return (None, palette_set);
+            };
+            let (key, value) = (key.trim(), value.trim());
 
             match key {
                 "background" => background = parse_hex_color(value),
@@ -549,13 +575,14 @@ impl TerminalTheme {
                     {
                         ansi[idx] = color;
                         palette_count += 1;
+                        palette_set |= 1 << idx;
                     }
                 }
                 _ => {}
             }
         }
 
-        if let (Some(foreground), Some(background)) = (foreground, background)
+        let theme = if let (Some(foreground), Some(background)) = (foreground, background)
             && palette_count >= 8
         {
             Some(Self {
@@ -566,41 +593,64 @@ impl TerminalTheme {
             })
         } else {
             None
-        }
+        };
+        (theme, palette_set)
     }
 
     pub fn load_user_themes() -> Vec<Self> {
-        let dir = Self::user_themes_dir();
-
-        let entries = match std::fs::read_dir(&dir) {
-            Ok(entries) => entries,
-            Err(_) => return Vec::new(),
-        };
-
-        let mut themes = Vec::new();
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_file() {
-                continue;
-            }
-
-            let name = path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .unwrap_or("")
-                .to_lowercase()
-                .replace(' ', "-");
-            if let Ok(content) = std::fs::read_to_string(&path)
-                && let Some(theme) = Self::from_ghostty_format(&name, &content)
-            {
-                themes.push(theme);
-            }
-        }
-
-        themes
+        user_theme_files(&Self::user_themes_dir())
+            .into_iter()
+            .filter_map(|(name, path)| {
+                let content = std::fs::read_to_string(path).ok()?;
+                Self::from_ghostty_format(&name, &content)
+            })
+            .collect()
     }
 
-    pub fn user_themes_dir() -> std::path::PathBuf {
+    /// The name con gives the theme in this file.
+    pub fn user_theme_name(path: &Path) -> Option<String> {
+        let stem = path.file_stem()?.to_str()?;
+        Some(stem.to_lowercase().replace(' ', "-"))
+    }
+
+    /// The names of all theme files in `dir`.
+    pub fn user_theme_names(dir: &Path) -> Vec<String> {
+        user_theme_files(dir)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect()
+    }
+
+    /// Read the user theme `name` from `dir`, telling a finished file from one
+    /// that is still being written. `None` when no file holds that theme or a
+    /// built-in theme has the name.
+    pub fn read_user_theme(dir: &Path, name: &str) -> Option<UserTheme> {
+        if Self::builtin(name).is_some() {
+            return None;
+        }
+        user_theme_files(dir)
+            .into_iter()
+            .filter(|(file_name, _)| file_name == name)
+            .find_map(|(_, path)| {
+                let content = std::fs::read_to_string(path).ok()?;
+                match Self::parse_ghostty_format(name, &content) {
+                    (Some(theme), u16::MAX) => Some(UserTheme::Complete(theme)),
+                    // No colors at all: some other file sharing the theme's name.
+                    (None, 0) if !content.trim().is_empty() => None,
+                    (theme, _) => Some(UserTheme::Partial(theme)),
+                }
+            })
+    }
+
+    /// Whether this is a new version of `other`: the same theme in different colors.
+    pub fn recolors(&self, other: &Self) -> bool {
+        self.name == other.name
+            && (self.foreground != other.foreground
+                || self.background != other.background
+                || self.ansi != other.ansi)
+    }
+
+    pub fn user_themes_dir() -> PathBuf {
         con_paths::user_themes_dir()
     }
 }
@@ -611,9 +661,27 @@ impl Default for TerminalTheme {
     }
 }
 
+/// Theme files in `dir` with their theme names, in a stable order that puts
+/// `name` before `name.tmp`.
+fn user_theme_files(dir: &Path) -> Vec<(String, PathBuf)> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<_> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .collect();
+    paths.sort();
+    paths
+        .into_iter()
+        .filter_map(|path| Some((TerminalTheme::user_theme_name(&path)?, path)))
+        .collect()
+}
+
 fn parse_hex_color(value: &str) -> Option<Color> {
     let hex = value.strip_prefix('#').unwrap_or(value);
-    if hex.len() != 6 {
+    if hex.len() != 6 || !hex.is_ascii() {
         return None;
     }
 
@@ -656,5 +724,82 @@ mod tests {
                 .count(),
             16
         );
+    }
+
+    #[test]
+    fn cut_short_theme_files_never_count_as_complete() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Desk Theme.conf");
+        let read = || TerminalTheme::read_user_theme(dir.path(), "desk-theme");
+        let theme = TerminalTheme::nord();
+        let text = theme.to_ghostty_format();
+
+        for end in 0..text.trim_end().len() {
+            std::fs::write(&path, &text[..end]).unwrap();
+            assert!(
+                !matches!(read(), Some(UserTheme::Complete(_))),
+                "{end} bytes were taken for the whole theme"
+            );
+        }
+
+        std::fs::write(&path, &text).unwrap();
+        let Some(UserTheme::Complete(read_back)) = read() else {
+            panic!("a finished theme must be complete");
+        };
+        assert_eq!(read_back.name, "desk-theme");
+        assert_eq!(read_back.ansi, theme.ansi);
+    }
+
+    #[test]
+    fn themes_with_a_short_palette_are_usable_but_partial() {
+        let dir = tempfile::tempdir().unwrap();
+        let text: String = TerminalTheme::nord()
+            .to_ghostty_format()
+            .lines()
+            .filter(|line| !line.starts_with("palette = 1") || line.starts_with("palette = 1="))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        std::fs::write(dir.path().join("short"), text).unwrap();
+        assert!(matches!(
+            TerminalTheme::read_user_theme(dir.path(), "short"),
+            Some(UserTheme::Partial(Some(_)))
+        ));
+    }
+
+    #[test]
+    fn a_theme_file_wins_over_its_leftover_temporary_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("desk.tmp"),
+            TerminalTheme::dracula().to_ghostty_format(),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("desk"),
+            TerminalTheme::nord().to_ghostty_format(),
+        )
+        .unwrap();
+        let Some(UserTheme::Complete(theme)) = TerminalTheme::read_user_theme(dir.path(), "desk")
+        else {
+            panic!("the theme file must be read");
+        };
+        assert_eq!(theme.background, TerminalTheme::nord().background);
+    }
+
+    #[test]
+    fn user_files_cannot_replace_builtin_themes() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("tokyonight"),
+            TerminalTheme::nord().to_ghostty_format(),
+        )
+        .unwrap();
+        assert!(TerminalTheme::read_user_theme(dir.path(), "tokyonight").is_none());
+    }
+
+    #[test]
+    fn colors_with_wide_characters_are_rejected() {
+        assert!(parse_hex_color("#a\u{2192}bc").is_none());
+        assert!(parse_hex_color("a\u{2192}bc").is_none());
     }
 }
