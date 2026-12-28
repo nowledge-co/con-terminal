@@ -91,7 +91,7 @@ def wait_for_platforms(repo, tag, sha, attempts=6, delay=15):
 
 def feed_names(channel):
     return [f"{channel}-{platform}.xml" for platform in
-            ("macos-arm64", "macos-x86_64", "linux-x86_64", "windows-x86_64")]
+            ("macos-arm64", "macos-x86_64", "linux-x86_64", "linux-arm64", "windows-x86_64")]
 
 
 def staged_feeds(pages, repo, tag, release):

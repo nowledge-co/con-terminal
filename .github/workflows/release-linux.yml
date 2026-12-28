@@ -1,7 +1,7 @@
 name: Release Linux
 
 # v0 release pipeline for the Linux preview. Produces a self-contained
-# tarball, attaches it to the same GitHub release the macOS / Windows
+# tarball per architecture, attaches them to the same GitHub release the macOS / Windows
 # jobs share (the `v*` tag triggers all three workflows), and publishes
 # a Sparkle-shaped appcast to gh-pages so the in-app notify-only
 # updater can discover new builds.
@@ -25,8 +25,17 @@ env:
 
 jobs:
   build:
-    name: Build linux-x86_64
-    # Pin the build runner to ubuntu-22.04 (glibc 2.35) — NOT
+    name: Build linux-${{ matrix.arch }}
+    # Both architectures build natively, so each artifact also runs its own
+    # `con-cli` in the shape checks below.
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+    # Pin the build runners to ubuntu-22.04 (glibc 2.35) — NOT
     # ubuntu-latest. Linux's dynamic linker is forward-compatible
     # only: a binary linked against glibc N runs on systems with
     # glibc >= N, but never on glibc < N. ubuntu-latest is currently
@@ -54,7 +63,7 @@ jobs:
     # The publish job below stays on ubuntu-latest because it only
     # runs `gh release upload` and `gh release create` — its glibc
     # is irrelevant.
-    runs-on: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
 
     steps:
       - uses: actions/checkout@v5
@@ -120,7 +129,7 @@ jobs:
         #   - stage con + con-cli + LICENSE + README.md + a .desktop
         #     entry + a 256x256 icon into a versioned dir,
         #   - tar -czf the staging dir into
-        #     dist/con-<version>-linux-x86_64.tar.gz,
+        #     dist/con-<version>-linux-<arch>.tar.gz,
         #   - emit dist/SHA256SUMS-linux.txt.
         env:
           CON_RELEASE_CHANNEL: ${{ steps.meta.outputs.channel }}
@@ -128,16 +137,15 @@ jobs:
         run: |
           ./scripts/linux/release.sh
           ./scripts/release/verify-artifacts.sh linux \
-            "dist/con-${{ steps.meta.outputs.version }}-linux-x86_64.tar.gz" \
+            "dist/con-${{ steps.meta.outputs.version }}-linux-${{ matrix.arch }}.tar.gz" \
             "dist/SHA256SUMS-linux.txt"
-          echo "tarball=dist/con-${{ steps.meta.outputs.version }}-linux-x86_64.tar.gz" >> "$GITHUB_OUTPUT"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v5
         with:
-          name: linux-x86_64
+          name: linux-${{ matrix.arch }}
           path: |
-            dist/con-*-linux-x86_64.tar.gz
+            dist/con-*-linux-${{ matrix.arch }}.tar.gz
             dist/SHA256SUMS-linux.txt
           if-no-files-found: error
 
@@ -147,10 +155,21 @@ jobs:
     needs: build
 
     steps:
+      # One folder per architecture: each holds its own SHA256SUMS-linux.txt.
       - uses: actions/download-artifact@v5
         with:
-          name: linux-x86_64
-          path: release-artifacts
+          pattern: linux-*
+          path: linux-builds
+
+      - name: Join the per-architecture checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir release-artifacts
+          mv linux-builds/linux-*/*.tar.gz release-artifacts/
+          cat linux-builds/linux-*/SHA256SUMS-linux.txt > release-artifacts/SHA256SUMS-linux.txt
+          cd release-artifacts
+          sha256sum -c SHA256SUMS-linux.txt
 
       - name: Create or update release & upload
         env:
@@ -214,7 +233,7 @@ jobs:
             -print0)
 
   update-appcast:
-    name: Prepare signed updater metadata (linux-x86_64)
+    name: Prepare signed updater metadata (linux)
     concurrency:
       # Each platform owns a different appcast file. Do not put these jobs
       # in one GitHub concurrency group: it has only one pending slot, so a
@@ -278,11 +297,11 @@ jobs:
         shell: bash
         run: ./scripts/sparkle/download.sh
 
-      - name: Download Linux release artifact
+      - name: Download Linux release artifacts
         if: steps.meta.outputs.channel != 'dev' && steps.sparkle.outputs.available == 'true'
         uses: actions/download-artifact@v5
         with:
-          name: linux-x86_64
+          pattern: linux-*
           path: release-artifacts
 
       - name: Checkout gh-pages
@@ -312,7 +331,7 @@ jobs:
             git commit -m "Initialize gh-pages"
           }
 
-      - name: Sign tarball and update Linux appcast
+      - name: Sign tarballs and update Linux appcasts
         if: steps.meta.outputs.channel != 'dev' && steps.sparkle.outputs.available == 'true'
         shell: bash
         env:
@@ -329,47 +348,49 @@ jobs:
 
           mkdir -p "gh-pages/release-staging/$GITHUB_REF_NAME/appcast"
 
-          tarball=$(find release-artifacts -name "*-linux-x86_64.tar.gz" -type f | head -1)
-          if [[ -z "$tarball" ]]; then
-            echo "::error::No Linux tarball found"
-            exit 1
-          fi
+          for arch in x86_64 arm64; do
+            tarball=$(find release-artifacts -name "*-linux-${arch}.tar.gz" -type f | head -1)
+            if [[ -z "$tarball" ]]; then
+              echo "::error::No Linux ${arch} tarball found"
+              exit 1
+            fi
 
-          sig_output=$(./scripts/sparkle/sign-artifact.sh "$tarball")
-          signature=$(echo "$sig_output" | sed -n 's/.*edSignature="\([^"]*\)".*/\1/p')
-          if [[ -z "$signature" ]]; then
-            echo "::error::Failed to extract Ed25519 signature"
-            echo "sign_update output: $sig_output" >&2
-            exit 1
-          fi
-          length=$(stat -f%z "$tarball")
-          tarball_name=$(basename "$tarball")
-          download_url="https://github.com/${repo}/releases/download/${tag}/${tarball_name}"
+            sig_output=$(./scripts/sparkle/sign-artifact.sh "$tarball")
+            signature=$(echo "$sig_output" | sed -n 's/.*edSignature="\([^"]*\)".*/\1/p')
+            if [[ -z "$signature" ]]; then
+              echo "::error::Failed to extract Ed25519 signature"
+              echo "sign_update output: $sig_output" >&2
+              exit 1
+            fi
+            length=$(stat -f%z "$tarball")
+            tarball_name=$(basename "$tarball")
+            download_url="https://github.com/${repo}/releases/download/${tag}/${tarball_name}"
 
-          appcast_file="gh-pages/release-staging/${tag}/appcast/${channel}-linux-x86_64.xml"
+            appcast_file="gh-pages/release-staging/${tag}/appcast/${channel}-linux-${arch}.xml"
 
-          # Re-use the same appcast generator macOS + Windows use.
-          # Linux has no OS-minimum equivalent in the Sparkle schema
-          # and the notify-only client ignores the field, so feed a
-          # harmless sentinel like the Windows job does.
-          # ITEM_SHORT_VERSION is the string the Linux client compares
-          # against its baked CON_RELEASE_VERSION via the SemVer-aware
-          # is_newer check in updater.rs::notify_impl. Using the full
-          # tag-derived version (0.1.0-beta.31) keeps prerelease
-          # ordering correct.
-          APPCAST_FILE="$appcast_file" \
-          APPCAST_TITLE="con" \
-          APPCAST_LINK="https://con-releases.nowledge.co" \
-          ITEM_TITLE="Version ${version}" \
-          ITEM_VERSION="$build_number" \
-          ITEM_SHORT_VERSION="$version" \
-          ITEM_URL="$download_url" \
-          ITEM_LENGTH="$length" \
-          ITEM_SIGNATURE="$signature" \
-          ITEM_MIN_OS="0.0.0" \
-          ./scripts/sparkle/update-appcast.sh
+            # Re-use the same appcast generator macOS + Windows use.
+            # Linux has no OS-minimum equivalent in the Sparkle schema
+            # and the notify-only client ignores the field, so feed a
+            # harmless sentinel like the Windows job does.
+            # ITEM_SHORT_VERSION is the string the Linux client compares
+            # against its baked CON_RELEASE_VERSION via the SemVer-aware
+            # is_newer check in updater.rs::notify_impl. Using the full
+            # tag-derived version (0.1.0-beta.31) keeps prerelease
+            # ordering correct.
+            APPCAST_FILE="$appcast_file" \
+            APPCAST_TITLE="con" \
+            APPCAST_LINK="https://con-releases.nowledge.co" \
+            ITEM_TITLE="Version ${version}" \
+            ITEM_VERSION="$build_number" \
+            ITEM_SHORT_VERSION="$version" \
+            ITEM_URL="$download_url" \
+            ITEM_LENGTH="$length" \
+            ITEM_SIGNATURE="$signature" \
+            ITEM_MIN_OS="0.0.0" \
+            ./scripts/sparkle/update-appcast.sh
 
-          echo "Updated appcast: ${channel}-linux-x86_64.xml (build $build_number)"
+            echo "Updated appcast: ${channel}-linux-${arch}.xml (build $build_number)"
+          done
 
       - name: Stage signed appcasts without notifying clients
         if: steps.meta.outputs.channel != 'dev' && steps.sparkle.outputs.available == 'true'
@@ -384,7 +405,7 @@ jobs:
             echo "No appcast changes to commit"
             exit 0
           fi
-          git commit -m "Update Linux appcast for $GITHUB_REF_NAME"
+          git commit -m "Update Linux appcasts for $GITHUB_REF_NAME"
           for attempt in 1 2 3 4 5; do
             git fetch origin gh-pages
             if git rebase origin/gh-pages && git push origin gh-pages; then

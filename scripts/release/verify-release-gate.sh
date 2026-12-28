@@ -62,6 +62,7 @@ required_assets=(
   "${mac_prefix}-${version}-macos-x86_64.zip"
   "SHA256SUMS-macos-x86_64.txt"
   "con-${version}-linux-x86_64.tar.gz"
+  "con-${version}-linux-arm64.tar.gz"
   "SHA256SUMS-linux.txt"
   "con-${version}-windows-x86_64.zip"
   "SHA256SUMS-windows.txt"
@@ -94,8 +95,10 @@ grep -F "${mac_prefix}-${version}-macos-arm64" "$tmp/SHA256SUMS-macos-arm64.txt"
   || fail "SHA256SUMS-macos-arm64.txt does not reference arm64 macOS artifacts"
 grep -F "${mac_prefix}-${version}-macos-x86_64" "$tmp/SHA256SUMS-macos-x86_64.txt" >/dev/null \
   || fail "SHA256SUMS-macos-x86_64.txt does not reference x86_64 macOS artifacts"
-grep -F "con-${version}-linux-x86_64.tar.gz" "$tmp/SHA256SUMS-linux.txt" >/dev/null \
-  || fail "SHA256SUMS-linux.txt does not reference the Linux tarball"
+for arch in x86_64 arm64; do
+  grep -F "con-${version}-linux-${arch}.tar.gz" "$tmp/SHA256SUMS-linux.txt" >/dev/null \
+    || fail "SHA256SUMS-linux.txt does not reference the Linux ${arch} tarball"
+done
 grep -F "con-${version}-windows-x86_64.zip" "$tmp/SHA256SUMS-windows.txt" >/dev/null \
   || fail "SHA256SUMS-windows.txt does not reference the Windows ZIP"
 
@@ -173,10 +176,12 @@ require_appcast \
   "$appcast_dir/${channel}-macos-x86_64.xml" \
   "${mac_prefix}-${version}-macos-x86_64.dmg" \
   "$marketing_version"
-require_appcast \
-  "$appcast_dir/${channel}-linux-x86_64.xml" \
-  "con-${version}-linux-x86_64.tar.gz" \
-  "$version"
+for arch in x86_64 arm64; do
+  require_appcast \
+    "$appcast_dir/${channel}-linux-${arch}.xml" \
+    "con-${version}-linux-${arch}.tar.gz" \
+    "$version"
+done
 require_appcast \
   "$appcast_dir/${channel}-windows-x86_64.xml" \
   "con-${version}-windows-x86_64.zip" \
