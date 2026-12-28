@@ -659,6 +659,20 @@ impl Default for TerminalState {
 }
 
 impl TerminalState {
+    /// Progress expires even when the child has stopped emitting callbacks.
+    pub fn live_progress(&mut self) -> Option<TerminalProgress> {
+        let progress = self.progress?;
+        if self
+            .progress_updated_at
+            .is_some_and(|updated_at| updated_at.elapsed() < TERMINAL_PROGRESS_TIMEOUT)
+        {
+            return Some(progress);
+        }
+        self.progress = None;
+        self.progress_updated_at = None;
+        None
+    }
+
     /// Records the OSC 8 link under the pointer and queues a hover event if
     /// it differs from the previous one.
     fn set_hovered_osc8_link(&mut self, url: Option<&str>) {
@@ -1758,17 +1772,7 @@ impl GhosttyTerminal {
     }
 
     pub fn progress(&self) -> Option<TerminalProgress> {
-        let mut state = self.state.lock();
-        let progress = state.progress?;
-        if state
-            .progress_updated_at
-            .is_some_and(|updated_at| updated_at.elapsed() < TERMINAL_PROGRESS_TIMEOUT)
-        {
-            return Some(progress);
-        }
-        state.progress = None;
-        state.progress_updated_at = None;
-        None
+        self.state.lock().live_progress()
     }
 
     /// Whether the child process has exited.
@@ -2824,6 +2828,21 @@ unsafe extern "C" fn close_surface_callback(userdata: *mut c_void, _process_aliv
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn idle_surface_expires_progress_without_another_report() {
+        let mut state = super::TerminalState::default();
+        state.progress = Some(super::TerminalProgress::Running(Some(42)));
+        state.progress_updated_at = Some(super::Instant::now());
+        assert_eq!(
+            state.live_progress(),
+            Some(super::TerminalProgress::Running(Some(42)))
+        );
+        state.progress_updated_at = Some(super::Instant::now() - super::TERMINAL_PROGRESS_TIMEOUT);
+        assert_eq!(state.live_progress(), None);
+        assert!(state.progress_updated_at.is_none());
+        assert!(state.progress.is_none());
+    }
+
     #[test]
     fn program_status_callback_text_is_bounded_and_strict_utf8() {
         let bytes = "中文".as_bytes();

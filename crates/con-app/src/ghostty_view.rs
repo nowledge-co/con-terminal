@@ -455,6 +455,48 @@ impl PinchZoom {
     }
 }
 
+/// Only changed text crosses the callback lock. For title and cwd the outer
+/// option means changed and the inner option allows clearing the value.
+struct SurfaceUpdate {
+    bell: bool,
+    events: std::collections::VecDeque<GhosttySurfaceEvent>,
+    shape: Option<i32>,
+    visible: Option<bool>,
+    scrollbar: Option<GhosttyScrollbar>,
+    title: Option<Option<String>>,
+    cwd: Option<Option<String>>,
+    progress: Option<TerminalProgress>,
+}
+
+impl SurfaceUpdate {
+    fn take(
+        state: &mut con_ghostty::TerminalState,
+        last_title: Option<&str>,
+        last_cwd: Option<&str>,
+        initial_cwd: Option<&str>,
+    ) -> Self {
+        let cwd = state.pwd.as_deref().or(initial_cwd);
+        // A queued OSC 7 event can change last_cwd during dispatch.
+        let cwd = (cwd != last_cwd
+            || state
+                .pending_events
+                .iter()
+                .any(|event| matches!(event, GhosttySurfaceEvent::PwdChanged(_))))
+        .then(|| cwd.map(str::to_owned));
+        state.needs_render = false;
+        Self {
+            bell: std::mem::take(&mut state.bell_pending),
+            events: std::mem::take(&mut state.pending_events),
+            shape: state.mouse_shape.take(),
+            visible: state.mouse_visible.take(),
+            scrollbar: state.scrollbar,
+            title: (state.title.as_deref() != last_title).then(|| state.title.clone()),
+            cwd,
+            progress: state.live_progress(),
+        }
+    }
+}
+
 /// GPUI view wrapping a ghostty terminal surface.
 pub struct GhosttyView {
     app: Arc<GhosttyApp>,
@@ -1011,12 +1053,20 @@ impl GhosttyView {
         let started = perf_trace_enabled().then(Instant::now);
         let mut changed = false;
 
-        if terminal.take_bell() {
+        // Snapshot callbacks together, then release the lock before GPUI events,
+        // AppKit, or Ghostty calls. Idle tabs need no owned title/path copies.
+        let update = SurfaceUpdate::take(
+            &mut terminal.state().lock(),
+            self.terminal_title.raw(),
+            self.last_cwd.as_deref(),
+            self.initial_cwd.as_deref(),
+        );
+        if update.bell {
             changed = true;
             cx.emit(GhosttyBell);
         }
 
-        for event in terminal.take_pending_events() {
+        for event in update.events {
             changed = true;
             match event {
                 GhosttySurfaceEvent::SplitRequest(direction) => {
@@ -1089,29 +1139,18 @@ impl GhosttyView {
             }
         }
 
-        let _ = terminal.take_needs_render();
-
-        #[cfg(target_os = "macos")]
         {
-            let (shape, visible, scrollbar) = {
-                let mut state = terminal.state().lock();
-                (
-                    state.mouse_shape.take(),
-                    state.mouse_visible.take(),
-                    state.scrollbar,
-                )
-            };
-            if let Some(shape) = shape {
+            if let Some(shape) = update.shape {
                 let cursor = ghostty_mouse_cursor(shape);
                 changed |= self.mouse_cursor != cursor;
                 self.mouse_cursor = cursor;
             }
-            if let Some(visible) = visible {
+            if let Some(visible) = update.visible {
                 self.pending_mouse_visible.set(Some(visible));
                 changed = true;
             }
-            if scrollbar != self.last_scrollbar {
-                self.last_scrollbar = scrollbar;
+            if update.scrollbar != self.last_scrollbar {
+                self.last_scrollbar = update.scrollbar;
                 changed = true;
             }
         }
@@ -1122,22 +1161,23 @@ impl GhosttyView {
             cx.emit(GhosttyProcessExited);
         }
 
-        let title = terminal.title();
-        if let Some(content_changed) = self.terminal_title.update(title) {
+        if let Some(title) = update.title
+            && let Some(content_changed) = self.terminal_title.update(title)
+        {
             changed = true;
             cx.emit(GhosttyTitleChanged { content_changed });
         }
 
-        let cwd = terminal.current_dir().or_else(|| self.initial_cwd.clone());
-        if cwd != self.last_cwd {
+        if let Some(cwd) = update.cwd
+            && cwd != self.last_cwd
+        {
             self.last_cwd = cwd.clone();
             changed = true;
             cx.emit(GhosttyCwdChanged(cwd));
         }
 
-        let progress = terminal.progress();
-        if progress != self.last_progress {
-            self.last_progress = progress;
+        if update.progress != self.last_progress {
+            self.last_progress = update.progress;
             changed = true;
             cx.emit(GhosttyProgressChanged);
         }
@@ -3737,6 +3777,36 @@ fn claim_mouse_visibility(surface_id: u64, hidden: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn idle_surface_skips_text_copies_without_losing_callbacks_or_clears() {
+        let mut state = con_ghostty::TerminalState::default();
+        state.title = Some("editor".into());
+        state.bell_pending = true;
+        state.mouse_visible = Some(false);
+        let take = |state: &mut con_ghostty::TerminalState| {
+            super::SurfaceUpdate::take(state, Some("editor"), Some("/start"), Some("/start"))
+        };
+        let first = take(&mut state);
+        assert!(first.bell);
+        assert_eq!(first.visible, Some(false));
+        assert!(first.title.is_none() && first.cwd.is_none());
+        state.title = None;
+        state
+            .pending_events
+            .push_back(super::GhosttySurfaceEvent::PwdChanged(
+                "/intermediate".into(),
+            ));
+        let next = take(&mut state);
+        assert_eq!(next.title, Some(None));
+        assert_eq!(next.cwd, Some(Some("/start".into())));
+        assert_eq!(next.events.len(), 1);
+        assert!(!next.bell && next.visible.is_none());
+        state.pwd = Some("/next".into());
+        let last = take(&mut state);
+        assert_eq!(last.cwd, Some(Some("/next".into())));
+        assert!(last.events.is_empty());
+    }
+
     use super::{
         Osc8UrlDecision, TuiCopyGesture, gpui_consumed_mods_to_ghostty,
         native_text_overrides_key_event, osc8_link_preview_card,
