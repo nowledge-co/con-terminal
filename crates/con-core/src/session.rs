@@ -611,3 +611,93 @@ fn history_backup_stays_with_the_managed_target() {
     );
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn interrupted_save_keeps_layout_identity_and_history_recoverable() {
+    use std::{fs, process::Command};
+    const CHILD: &str = "CON_TEST_EXIT_BEFORE_RENAME";
+    if let Some(target) = std::env::var_os(CHILD) {
+        let dir = Path::new(&target).parent().unwrap();
+        if Path::new(&target).ends_with("history.json")
+            || Path::new(&target).ends_with("history.json.last-good")
+        {
+            GlobalHistoryState::default()
+                .save_at(&dir.join("history.json"))
+                .unwrap();
+        } else {
+            Session::default()
+                .save_with(
+                    &dir.join("session.json"),
+                    crate::config::write_private_atomic,
+                )
+                .unwrap();
+        }
+        panic!("child failed to reach the expected rename");
+    }
+
+    let mut session = Session::default();
+    session.tabs[0].conversation_id = Some("original".into());
+    session.tabs[0].focused_pane_id = Some(7);
+    session.tabs[0].layout = Some(
+        serde_json::from_value(serde_json::json!({
+            "kind":"leaf", "pane_id":7, "active_surface_id":9,
+            "surfaces":[{"surface_id":9,"native_agent_session":{
+                "agent":"codex","session_id":"linked","cwd":"project","config_dir":"config"
+            }}]
+        }))
+        .unwrap(),
+    );
+    let mut history = GlobalHistoryState::default();
+    history.input_history.push("saved command".into());
+    for name in ["session.json", "history.json"] {
+        for interrupt_backup in [true, false] {
+            let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+            let path = dir.join(name);
+            let backup = path.with_added_extension("last-good");
+            let (current, next) = if name == "session.json" {
+                (
+                    serde_json::to_vec_pretty(&session).unwrap(),
+                    serde_json::to_vec_pretty(&Session::default()).unwrap(),
+                )
+            } else {
+                (
+                    serde_json::to_vec_pretty(&history).unwrap(),
+                    serde_json::to_vec_pretty(&GlobalHistoryState::default()).unwrap(),
+                )
+            };
+            crate::config::write_private_atomic(&path, &current).unwrap();
+            crate::config::write_private_atomic(&backup, &next).unwrap();
+            let status = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "session::interrupted_save_keeps_layout_identity_and_history_recoverable",
+                ])
+                .env(CHILD, if interrupt_backup { &backup } else { &path })
+                .status()
+                .unwrap();
+            assert_eq!(status.code(), Some(73));
+            assert_eq!(fs::read(&path).unwrap(), current);
+            assert_eq!(
+                fs::read(&backup).unwrap(),
+                if interrupt_backup { &next } else { &current }.as_slice()
+            );
+            // A leftover staging file must never be selected on reopen or block a retry.
+            if name == "session.json" {
+                let reopened = Session::read_existing(&path).unwrap().unwrap();
+                assert_eq!(serde_json::to_vec_pretty(&reopened).unwrap(), current);
+                Session::default()
+                    .save_with(&path, crate::config::write_private_atomic)
+                    .unwrap();
+            } else {
+                assert_eq!(
+                    GlobalHistoryState::load_at(&path).unwrap().input_history,
+                    history.input_history
+                );
+                GlobalHistoryState::default().save_at(&path).unwrap();
+            }
+            assert_eq!(fs::read(&path).unwrap(), next);
+            assert_eq!(fs::read(&backup).unwrap(), current);
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+}
