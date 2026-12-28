@@ -4,6 +4,28 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.251` - 2026-12-28
+
+### Changed
+
+- **Terminal.** Busy background tabs on Windows and Linux can wait until you switch back to refresh their display. Programs and notifications continue to run. _(PR [#690](https://github.com/nowledge-co/con-terminal/pull/690) by [@wey-gu](https://github.com/wey-gu), PR [#692](https://github.com/nowledge-co/con-terminal/pull/692) by [@wey-gu](https://github.com/wey-gu))_
+
+- **Tabs and panes.** con does less work checking open terminals. On macOS, idle panes also avoid copying unchanged titles and paths. _(PR [#691](https://github.com/nowledge-co/con-terminal/pull/691) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Saved sessions.** If another con process owns your saved layout, the new window opens in Temporary mode. The title bar warns you when layout or history changes cannot be saved. _(PR [#684](https://github.com/nowledge-co/con-terminal/pull/684) by [@wey-gu](https://github.com/wey-gu))_
+
+- **Recovery.** con keeps a previous good copy of your layout and command history, and protects the original files if a save fails. _(PR [#682](https://github.com/nowledge-co/con-terminal/pull/682) by [@wey-gu](https://github.com/wey-gu), PR [#683](https://github.com/nowledge-co/con-terminal/pull/683) by [@wey-gu](https://github.com/wey-gu), PR [#685](https://github.com/nowledge-co/con-terminal/pull/685) by [@wey-gu](https://github.com/wey-gu))_
+
+- **Windows and Linux updates.** If an update rolls back, con keeps the recovery files until it can safely restore and relaunch the previous version. _(PR [#686](https://github.com/nowledge-co/con-terminal/pull/686) by [@wey-gu](https://github.com/wey-gu))_
+
+### Added
+
+- **Troubleshooting.** A new guide explains how to restore Ctrl shortcuts after a terminal app leaves extended keyboard reporting enabled. _(PR [#689](https://github.com/nowledge-co/con-terminal/pull/689) by [@wey-gu](https://github.com/wey-gu))_
+
+- **Windows diagnostics.** You can now summarize rendering timings locally and share the numbers without sending the original log. _(PR [#687](https://github.com/nowledge-co/con-terminal/pull/687) by [@wey-gu](https://github.com/wey-gu), PR [#688](https://github.com/nowledge-co/con-terminal/pull/688) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.250` - 2026-12-28
 
 ### Added
