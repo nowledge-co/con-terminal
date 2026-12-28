@@ -201,10 +201,11 @@ CON_RELEASE_VERSION=0.1.0-beta.X CON_RELEASE_CHANNEL=beta \
 Output lands in `dist/con-<version>-linux-<arch>.tar.gz` with a
 SHA256 sum next to it. The CI workflow at
 `.github/workflows/release-linux.yml` runs the same script on every
-`v*` tag, attaches the tarball to the shared GitHub release, and
-updates the Sparkle-shaped appcast at
-`https://con-releases.nowledge.co/appcast/<channel>-linux-x86_64.xml`
-that the in-app notify-only updater polls.
+`v*` tag, natively on an x86_64 and an ARM64 runner, attaches both
+tarballs and one `SHA256SUMS-linux.txt` covering them to the shared
+GitHub release, and updates the Sparkle-shaped appcasts at
+`https://con-releases.nowledge.co/appcast/<channel>-linux-<arch>.xml`
+(`x86_64` or `arm64`) that the in-app updater polls.
 
 ## Useful Paths
 

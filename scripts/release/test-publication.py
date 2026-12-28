@@ -154,8 +154,8 @@ class PublicationTests(unittest.TestCase):
             tree.write(self.stage / name)
             self.release["assets"].append({"name": asset, "size": 42})
 
-    def test_all_four_feeds_are_prepared(self):
-        self.assertEqual(len(p.staged_feeds(self.pages, REPO, TAG, self.release)), 4)
+    def test_all_five_feeds_are_prepared(self):
+        self.assertEqual(len(p.staged_feeds(self.pages, REPO, TAG, self.release)), 5)
 
     def test_size_or_wrong_repository_is_rejected(self):
         bad = copy.deepcopy(self.release)
@@ -292,13 +292,13 @@ class PublicationTests(unittest.TestCase):
     def test_real_git_push_race_preserves_concurrent_flatpak_changes(self):
         self.finish_with_real_git(conflict=True)
 
-    def gate_result(self, *, draft, broken_checksum=False):
+    def gate_result(self, *, draft, broken_checksum=None):
         release = copy.deepcopy(self.release)
         release["isDraft"] = draft
         manifests = {
             "SHA256SUMS-macos-arm64.txt": [f"con-Beta-{TAG[1:]}-macos-arm64.dmg"],
             "SHA256SUMS-macos-x86_64.txt": [f"con-Beta-{TAG[1:]}-macos-x86_64.dmg"],
-            "SHA256SUMS-linux.txt": [f"con-{TAG[1:]}-linux-x86_64.tar.gz"],
+            "SHA256SUMS-linux.txt": [f"con-{TAG[1:]}-linux-{arch}.tar.gz" for arch in ("x86_64", "arm64")],
             "SHA256SUMS-windows.txt": [f"con-{TAG[1:]}-windows-x86_64.zip"],
         }
         for arch in ("arm64", "x86_64"):
@@ -315,7 +315,7 @@ class PublicationTests(unittest.TestCase):
         for name in ("install.sh", "install.ps1"):
             (self.pages / name).write_text((ROOT / "scripts" / name).read_text())
         if broken_checksum:
-            manifests["SHA256SUMS-linux.txt"] = ["wrong-artifact"]
+            manifests["SHA256SUMS-linux.txt"] = broken_checksum
         binary = self.pages / "bin"
         binary.mkdir()
         gh = binary / "gh"
@@ -343,9 +343,14 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_actual_gate_rejects_wrong_checksum_manifest(self):
-        result = self.gate_result(draft=True, broken_checksum=True)
+        result = self.gate_result(draft=True, broken_checksum=["wrong-artifact"])
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("does not reference the Linux tarball", result.stdout + result.stderr)
+        self.assertIn("does not reference the Linux x86_64 tarball", result.stdout + result.stderr)
+
+    def test_actual_gate_requires_every_linux_architecture_in_the_manifest(self):
+        result = self.gate_result(draft=True, broken_checksum=[f"con-{TAG[1:]}-linux-x86_64.tar.gz"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("does not reference the Linux arm64 tarball", result.stdout + result.stderr)
 
 
 class WorkflowWiringTests(unittest.TestCase):
@@ -356,6 +361,15 @@ class WorkflowWiringTests(unittest.TestCase):
             self.assertNotIn('git add appcast/', source)
             self.assertNotIn('appcast_file="gh-pages/appcast/', source)
             self.assertNotIn("homebrew-tap.git", source)
+
+    def test_every_linux_feed_is_built_and_staged(self):
+        source = (ROOT / ".github/workflows/release-linux.yml").read_text()
+        arches = [name.removeprefix("beta-linux-").removesuffix(".xml")
+                  for name in p.feed_names("beta") if "linux" in name]
+        self.assertEqual(arches, ["x86_64", "arm64"])
+        for arch in arches:
+            self.assertIn(f"- arch: {arch}\n", source)
+        self.assertIn(f"for arch in {' '.join(arches)}; do", source)
 
     def test_recovery_and_homebrew_are_wired_after_finalization(self):
         source = (ROOT / ".github/workflows/release-finalize.yml").read_text()
