@@ -134,33 +134,54 @@ pub fn run_helper(path: &Path) -> Result<()> {
         && plan.stage.join("journal").exists()
         && !plan.stage.join("rollback-failed").exists()
     {
-        if let Err(error) = Command::new(plan.root.join(binary_names()[0]))
-            .current_dir(dirs::home_dir().unwrap_or_else(|| plan.root.clone()))
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-        {
-            let lock = OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open(plan.root.join(".con-update.lock"))?;
-            lock.try_lock()
-                .context("Could not lock installation for launch-failure recovery")?;
-            rollback(&plan.root, &plan.stage)?;
-            let _ = fs::remove_file(plan.stage.join("complete"));
-            durable_write(
-                &plan.root.join(".con-update-result"),
-                format!(
-                    "The new application could not start ({error}); previous binaries restored."
-                )
-                .as_bytes(),
-            )?;
-            let _ = Command::new(plan.root.join(binary_names()[0])).spawn();
-            return Err(error.into());
+        if let Err(error) = launch_app(&plan.root) {
+            // A failed replacement already rolled back. Never restore or
+            // retry a second time if the original binary itself cannot run.
+            let recovery = if result.is_ok() {
+                restore_after_launch_failure(&plan.root, &plan.stage, &error)
+            } else {
+                Err(error.context("Could not restart the previous application"))
+            };
+            if let Err(failure) = recovery {
+                let message = format!("Update recovery needs attention. {failure:#}");
+                let _ = durable_write(&plan.root.join(".con-update-result"), message.as_bytes());
+                let _ = durable_write(&plan.stage.join("helper-error"), message.as_bytes());
+                return Err(failure);
+            }
+            bail!("The new application failed to start. Previous binaries restored.")
         }
     }
     result
+}
+
+fn launch_app(root: &Path) -> Result<()> {
+    Command::new(root.join(binary_names()[0]))
+        .current_dir(dirs::home_dir().unwrap_or_else(|| root.to_owned()))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .context("Could not launch con")?;
+    Ok(())
+}
+
+fn restore_after_launch_failure(root: &Path, stage: &Path, error: &anyhow::Error) -> Result<()> {
+    // Prevent cleanup of the only backups even if another instance holds
+    // the installation lock, or the helper exits partway through rollback.
+    fs::remove_file(stage.join("complete")).context("Could not mark update for recovery")?;
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(root.join(".con-update.lock"))?;
+    lock.try_lock()
+        .context("Could not lock installation for launch-failure recovery")?;
+    rollback(root, stage).context("Could not restore the previous binaries")?;
+    let message = format!(
+        "The new application could not start ({error:#}). The previous binaries were restored."
+    );
+    let _ = durable_write(&root.join(".con-update-result"), message.as_bytes());
+    drop(lock);
+    launch_app(root).context("Previous binaries restored. Open con manually")
 }
 
 fn apply_after_exit(plan: &Prepared, key: &str, wait: Duration) -> Result<()> {
@@ -270,6 +291,40 @@ fn recover(root: &Path, stage: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn blocked_launch_recovery_preserves_previous_pair_for_the_next_helper() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let stage = root.join("stage");
+        let verified = stage.join("verified");
+        fs::create_dir_all(&verified).unwrap();
+        for name in binary_names() {
+            fs::write(root.join(name), "old").unwrap();
+            fs::write(verified.join(name), "new").unwrap();
+        }
+        replace_pair(root, &stage, &verified).unwrap();
+        let running = hold_installation(root).unwrap();
+        let error = restore_after_launch_failure(root, &stage, &anyhow::anyhow!("could not start"))
+            .unwrap_err();
+        assert!(error.to_string().contains("lock installation"));
+        assert!(!stage.join("complete").exists());
+        for name in binary_names() {
+            assert_eq!(fs::read(root.join(name)).unwrap(), b"new");
+            assert_eq!(fs::read(stage.join(format!("{name}.old"))).unwrap(), b"old");
+        }
+        drop(running);
+        let lock = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(root.join(".con-update.lock"))
+            .unwrap();
+        lock.try_lock().unwrap();
+        recover(root, &stage).unwrap();
+        for name in binary_names() {
+            assert_eq!(fs::read(root.join(name)).unwrap(), b"old");
+        }
+    }
+
     #[test]
     fn second_file_failure_restores_both_originals() {
         let dir = tempfile::tempdir().unwrap();

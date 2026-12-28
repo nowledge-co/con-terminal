@@ -23,6 +23,15 @@ fn wait_for(mut condition: impl FnMut() -> bool) -> Result<()> {
     Ok(())
 }
 
+const NEW_BINARY: &[u8] = b"\ncon-update-verified-fixture\n";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scenario {
+    Success,
+    CliBackupFailure,
+    LaunchFailure,
+}
+
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().collect();
     if args.get(1).is_some_and(|s| s == "+update-helper") {
@@ -37,10 +46,17 @@ fn main() -> Result<()> {
             wait_for(|| root.join("exit-app").exists())?;
             return Ok(());
         }
-        fs::write(
-            exe.parent().unwrap().join("relaunched"),
-            b"fixture app started",
-        )?;
+        let root = exe.parent().unwrap();
+        let _lock = con_update::hold_installation(root)?;
+        let home = dirs::home_dir().unwrap_or_else(|| root.to_owned());
+        let status = if fs::canonicalize(std::env::current_dir()?)? != fs::canonicalize(home)? {
+            "unexpected working directory"
+        } else if fs::read(&exe)?.ends_with(NEW_BINARY) {
+            "new"
+        } else {
+            "old"
+        };
+        con_update::write_atomic(&root.join("relaunched"), status.as_bytes())?;
         return Ok(());
     }
     let key = SigningKey::from_bytes(&[19; 32]);
@@ -48,19 +64,41 @@ fn main() -> Result<()> {
         con_update::PUBLIC_KEY == STANDARD.encode(key.verifying_key().to_bytes()),
         "Build this example with the disposable fixture public key; never a production key"
     );
+    for scenario in [
+        Scenario::Success,
+        Scenario::CliBackupFailure,
+        Scenario::LaunchFailure,
+    ] {
+        exercise(&exe, &key, scenario).with_context(|| format!("Smoke test {scenario:?}"))?;
+        println!("PASS: {scenario:?} ({})", std::env::consts::OS);
+    }
+    Ok(())
+}
+
+fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
     let temp = tempfile::Builder::new()
         .prefix("con-update-smoke-")
         .tempdir()?;
     let root = fs::canonicalize(temp.path())?;
     let stage = root.join(format!(".con-update-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&stage)?;
-    let original = fs::read(&exe)?;
+    let original = fs::read(exe)?;
     let mut replacement = original.clone();
-    replacement.extend_from_slice(b"\ncon-update-verified-fixture\n");
+    replacement.extend_from_slice(NEW_BINARY);
     let mut entries = Vec::new();
-    for name in con_update::binary_names() {
-        fs::copy(&exe, root.join(name))?;
-        entries.push((name.to_owned(), replacement.clone()));
+    let [app_name, cli_name] = con_update::binary_names();
+    for name in [app_name, cli_name] {
+        fs::copy(exe, root.join(name))?;
+        let bytes = if name == app_name && scenario == Scenario::LaunchFailure {
+            // Signed and extractable, but rejected by the OS at process creation.
+            b"#!/con-fixture/missing-interpreter\n".to_vec()
+        } else {
+            replacement.clone()
+        };
+        entries.push((name.to_owned(), bytes));
+    }
+    if scenario == Scenario::CliBackupFailure {
+        fs::create_dir(stage.join(format!("{cli_name}.pending")))?;
     }
     fs::write(root.join("preferences"), b"untouched")?;
     entries.push(("update.json".into(), serde_json::to_vec(&serde_json::json!({
@@ -127,25 +165,46 @@ fn main() -> Result<()> {
     fs::write(root.join("exit-app"), b"exit normally")?;
     ensure!(app.wait()?.success(), "old app did not exit normally");
     wait_for(|| root.join("relaunched").exists())?;
-    for name in con_update::binary_names() {
+    let expected = if scenario == Scenario::Success {
+        "new"
+    } else {
+        "old"
+    };
+    let observed = fs::read_to_string(root.join("relaunched"))?;
+    ensure!(
+        observed == expected,
+        "expected {expected} app, saw {observed}"
+    );
+    let result = fs::read_to_string(root.join(".con-update-result"))?;
+    let expected_message = match scenario {
+        Scenario::Success => "Update installed",
+        Scenario::CliBackupFailure => "Could not back up",
+        Scenario::LaunchFailure => "previous binaries were restored",
+    };
+    ensure!(
+        result.contains(expected_message),
+        "unexpected result: {result}"
+    );
+    ensure!(
+        stage.join("complete").exists() == (scenario == Scenario::Success),
+        "incorrect completion marker"
+    );
+    for name in [app_name, cli_name] {
+        let expected = if scenario == Scenario::Success {
+            &replacement
+        } else {
+            &original
+        };
         ensure!(
-            fs::read(root.join(name))? == replacement,
-            "paired replacement mismatch"
+            &fs::read(root.join(name))? == expected,
+            "unexpected bytes for {name}"
         );
     }
-    ensure!(
-        fs::read_to_string(root.join(".con-update-result"))? == "Update installed",
-        "helper failed"
-    );
     ensure!(
         fs::read(root.join("preferences"))? == b"untouched",
         "unrelated data changed"
     );
     // On Windows the copied helper is briefly still mapped after relaunch.
     wait_for(|| fs::remove_dir_all(&root).is_ok())?;
-    println!(
-        "PASS: real helper subprocess, live-instance lock, authorized paired replacement, executable relaunch, unrelated-file retention, cleanup ({})",
-        std::env::consts::OS
-    );
     Ok(())
 }
