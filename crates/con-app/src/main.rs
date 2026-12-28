@@ -2814,7 +2814,10 @@ fn main() {
         }
     };
 
-    let config = load_validated_config();
+    let config = load_validated_config().map(|mut config| {
+        startup.defaults.apply_font(&mut config);
+        config
+    });
     #[cfg(target_os = "macos")]
     if let Ok(config) = &config
         && let Err(error) =
@@ -2878,6 +2881,7 @@ fn main() {
         cx.activate(true);
     });
     app.run(move |cx: &mut App| {
+        cx.set_global(startup.defaults.clone());
         // Detect release channel (stable/beta/dev) from bundle Info.plist
         let channel = con_core::release_channel::init();
         log::info!("Release channel: {}", channel.display_name());

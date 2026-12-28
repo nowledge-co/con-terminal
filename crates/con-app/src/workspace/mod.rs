@@ -221,6 +221,8 @@ pub struct ConWorkspace {
     handoff_window: Option<AnyWindowHandle>,
     settings_window_panel: Option<Entity<SettingsPanel>>,
     command_palette: Entity<CommandPalette>,
+    saved_agent_visibility: Option<(bool, bool)>,
+    agent_deferred: bool,
     model_registry: ModelRegistry,
     harness: AgentHarness,
     shell_suggestion_engine: SuggestionEngine,
