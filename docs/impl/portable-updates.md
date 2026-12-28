@@ -107,7 +107,10 @@ another transaction under the same exclusive lock. Only the current re-verified
 plan can authorize recovery; directory-name prefixes never authorize replacing
 binaries or deleting a directory. A cached prepared download
 can be resumed after restarting con. A failed process launch restores originals
-when exclusive ownership can be obtained; backups remain available otherwise.
+when exclusive ownership can be obtained. Clear the completion marker before
+trying to reacquire the lock so startup cleanup retains the backups on
+contention. Restart either version from the home directory with detached
+standard streams. A successful spawn does not certify application readiness.
 
 The helper relaunches the app without shell interpolation. Results survive in
 .con-update-result for Settings on the next start. Successful stage cleanup
@@ -148,7 +151,11 @@ local tests.
 The reproducible fixture copies its own executable into a temporary installation,
 signs a ZIP/tar containing a paired replacement, launches the actual copied
 helper, holds a live-instance lock, authorizes exit, and checks executable
-relaunch, both replacement bytes, unrelated-file retention and cleanup. It never
+relaunch, both replacement bytes, unrelated-file retention and cleanup.
+It also blocks the CLI backup after replacing the application and tests a
+signed executable rejected at spawn. In both cases the restored application
+must run with the original companion, acquire the shared installation lock
+and report its own executable identity and working directory. It never
 uses a real installation, production signing key, updater endpoint or user data.
 Run it in a shell-local environment with this disposable public key:
 
