@@ -1544,69 +1544,60 @@ pub(crate) fn write_private_atomic(path: &Path, content: &[u8]) -> Result<()> {
         std::fs::create_dir_all(parent)?;
     }
 
-    let tmp_path = {
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or_default();
-        path.with_extension(format!("tmp.{}.{}", std::process::id(), unique))
-    };
-
-    let write_result = (|| -> Result<()> {
-        let mut options = std::fs::OpenOptions::new();
-        options.create_new(true).write(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options.open(&tmp_path)?;
-        file.write_all(content)?;
-        file.sync_all()?;
-        Ok(())
-    })();
-
-    if let Err(err) = write_result {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err(err);
+    let tmp_path = path.with_extension(format!("tmp.{}", uuid::Uuid::new_v4()));
+    let mut options = std::fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
-
-    replace_file(&tmp_path, path)?;
+    // Only clean up a file we actually created. Close it before replacing
+    // the destination or attempting cleanup on Windows.
+    let mut file = options.open(&tmp_path)?;
+    let written = file.write_all(content).and_then(|_| file.sync_all());
+    drop(file);
+    // Keep the old name in place until the complete replacement is ready.
+    // Moving it aside first would leave a crash window with no primary file.
+    if let Err(err) = written.and_then(|_| std::fs::rename(&tmp_path, path)) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(err.into());
+    }
     Ok(())
 }
 
-#[cfg(not(windows))]
-fn replace_file(tmp_path: &Path, path: &Path) -> Result<()> {
-    std::fs::rename(tmp_path, path)?;
-    Ok(())
+#[test]
+fn failed_private_replace_keeps_destination_and_cleans_up_staging() {
+    let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let target = root.join("history.json");
+    std::fs::create_dir_all(&target).unwrap();
+    let sentinel = target.join("keep");
+    std::fs::write(&sentinel, "original").unwrap();
+    assert!(write_private_atomic(&target, b"replacement").is_err());
+    assert_eq!(std::fs::read(&sentinel).unwrap(), b"original");
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[cfg(windows)]
-fn replace_file(tmp_path: &Path, path: &Path) -> Result<()> {
-    if !path.exists() {
-        std::fs::rename(tmp_path, path)?;
-        return Ok(());
-    }
-
-    let backup_path = {
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or_default();
-        path.with_extension(format!("bak.{}.{}", std::process::id(), unique))
-    };
-
-    std::fs::rename(path, &backup_path)?;
-    match std::fs::rename(tmp_path, path) {
-        Ok(()) => {
-            let _ = std::fs::remove_file(&backup_path);
-            Ok(())
-        }
-        Err(err) => {
-            let _ = std::fs::rename(&backup_path, path);
-            Err(err.into())
-        }
-    }
+#[test]
+fn exclusive_windows_handle_preserves_previous_save_until_retry() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let target = root.join("history.json");
+    write_private_atomic(&target, b"original").unwrap();
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&target)
+        .unwrap();
+    assert!(write_private_atomic(&target, b"replacement").is_err());
+    drop(lock);
+    assert_eq!(std::fs::read(&target).unwrap(), b"original");
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+    write_private_atomic(&target, b"retry").unwrap();
+    assert_eq!(std::fs::read(&target).unwrap(), b"retry");
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[cfg(test)]
