@@ -92,6 +92,7 @@ mod sidebar;
 mod sidebar_search_view;
 mod skill_picker;
 mod startup_args;
+mod state_writer;
 mod tab_activity;
 mod tab_colors;
 mod tab_context_menu;
@@ -1116,6 +1117,9 @@ fn startup_session(startup: &StartupArgs) -> Session {
         return fresh_window_session_with_history_for_cwd(startup.working_directory.clone());
     }
 
+    if !state_writer::owns_layout() {
+        return fresh_window_session_with_history();
+    }
     if live_control_endpoint_exists() {
         log::info!(
             "existing con control endpoint detected; opening a fresh window session with shared history"
@@ -2818,6 +2822,7 @@ fn main() {
     inherit_shell_env();
     terminal_env::sanitize_inherited_terminal_environment();
 
+    state_writer::init();
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     updater::portable::restore_session();
 
