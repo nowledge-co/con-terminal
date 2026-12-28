@@ -1564,6 +1564,13 @@ pub(crate) fn write_private_regular(path: &Path, content: &[u8]) -> Result<()> {
     let mut file = options.open(&tmp_path)?;
     let written = file.write_all(content).and_then(|_| file.sync_all());
     drop(file);
+    // A test child exits with its staged file synced, before the rename.
+    #[cfg(test)]
+    if written.is_ok()
+        && std::env::var_os("CON_TEST_EXIT_BEFORE_RENAME").as_deref() == Some(path.as_os_str())
+    {
+        std::process::exit(73);
+    }
     // Keep the old name in place until the complete replacement is ready.
     // Moving it aside first would leave a crash window with no primary file.
     if let Err(err) = written.and_then(|_| std::fs::rename(&tmp_path, path)) {

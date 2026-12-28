@@ -328,8 +328,7 @@ mod tests {
 mod handoff_tests {
     use super::*;
     use ed25519_dalek::{Signer, SigningKey};
-    #[test]
-    fn signed_handoff_waits_for_running_apps_then_installs_both_files() {
+    fn signed_fixture() -> (tempfile::TempDir, Prepared, String) {
         let dir = tempfile::tempdir().unwrap();
         let root = fs::canonicalize(dir.path()).unwrap();
         let stage = root.join(".con-update-fixture");
@@ -353,6 +352,47 @@ mod handoff_tests {
             stage: stage.clone(),
             release,
         };
+        (dir, plan, public)
+    }
+
+    #[test]
+    fn signed_update_rolls_back_before_retrying_the_same_archive() {
+        let (_dir, plan, key) = signed_fixture();
+        let [app, cli] = binary_names();
+        // The app has been replaced by the time the helper tries to back up the CLI.
+        let obstacle = plan.stage.join(format!("{cli}.pending"));
+        fs::create_dir(&obstacle).unwrap();
+        durable_write(&plan.stage.join("commit"), b"apply").unwrap();
+        let error = apply_after_exit(&plan, &key, Duration::from_secs(5)).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("Could not back up {cli}"))
+        );
+        assert!(plan.stage.join("journal").is_file());
+        assert!(!plan.stage.join("complete").exists());
+        for name in [app, cli] {
+            assert_eq!(
+                fs::read_to_string(plan.root.join(name)).unwrap(),
+                format!("old {name}")
+            );
+        }
+        fs::remove_dir(obstacle).unwrap();
+        apply_after_exit(&plan, &key, Duration::from_secs(5)).unwrap();
+        assert!(plan.stage.join("complete").is_file());
+        for name in [app, cli] {
+            assert_eq!(
+                fs::read_to_string(plan.root.join(name)).unwrap(),
+                format!("new {name}")
+            );
+        }
+    }
+
+    #[test]
+    fn signed_handoff_waits_for_running_apps_then_installs_both_files() {
+        let (_dir, plan, public) = signed_fixture();
+        let root = plan.root.clone();
+        let stage = plan.stage.clone();
         let running = hold_installation(&root).unwrap();
         let worker =
             std::thread::spawn(move || apply_after_exit(&plan, &public, Duration::from_secs(5)));
