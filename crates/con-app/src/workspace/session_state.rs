@@ -161,6 +161,9 @@ impl ConWorkspace {
         program_resume_writes: Vec<ProgramResumeWrite>,
         cx: &App,
     ) {
+        if !crate::state_writer::owns_layout() {
+            return;
+        }
         let (done, complete) = crossbeam_channel::bounded(1);
         let started = std::time::Instant::now();
         let snapshot = (!self.is_quick_terminal).then(|| self.snapshot_session(cx));
@@ -178,7 +181,7 @@ impl ConWorkspace {
             window: self.workspace_handle.entity_id(),
             snapshot,
             closed: closed && !self.is_quick_terminal,
-            history: Some(self.snapshot_global_history()),
+            history: crate::state_writer::owns_history().then(|| self.snapshot_global_history()),
             program_resume_writes,
             done: flush.then_some(done),
         };
@@ -201,7 +204,7 @@ impl ConWorkspace {
             .filter_map(TerminalPane::take_saved_program_resume)
             .map(ProgramResumeWrite::Remove)
             .collect::<Vec<_>>();
-        if program_resume_writes.is_empty() {
+        if program_resume_writes.is_empty() || !crate::state_writer::owns_layout() {
             return;
         }
         if self
@@ -221,6 +224,9 @@ impl ConWorkspace {
     }
 
     pub(super) fn remove_session_snapshot(&self) {
+        if !crate::state_writer::owns_layout() {
+            return;
+        }
         if let Err(error) = self.session_save_tx.send(SessionSaveRequest {
             window: self.workspace_handle.entity_id(),
             snapshot: None,

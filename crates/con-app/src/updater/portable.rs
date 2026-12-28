@@ -249,7 +249,21 @@ pub fn skip() {
         }
     }
 }
+// The installer has one recovery file per app data directory. Custom
+// layouts must neither consume that file nor stage a snapshot for it.
+fn owns_update_snapshot() -> bool {
+    crate::state_writer::owns_layout()
+        && con_core::session::Session::session_path()
+            == con_paths::app_data_dir().join("session.json")
+}
+
 pub fn restart() {
+    if !owns_update_snapshot() {
+        state(CheckState::Error(
+            "Restart to update from the con instance that owns the default session.".into(),
+        ));
+        return;
+    }
     if BUSY.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -410,6 +424,9 @@ fn merge_restart_sessions(
 }
 
 pub fn restore_session() {
+    if !owns_update_snapshot() {
+        return;
+    }
     let path = con_paths::app_data_dir().join("update-session.json");
     if let Err(error) = restore_session_at(&path, &con_core::session::Session::session_path()) {
         log::error!("Could not restore {}: {error:#}", path.display());

@@ -686,6 +686,77 @@ fn top_bar_trailing_pad(window: &Window) -> f32 {
     }
 }
 
+fn persistence_button(limit: crate::state_writer::SaveLimit, compact: bool, cx: &App) -> Button {
+    use crate::state_writer::SaveLimit;
+    let (label, title, detail) = match limit {
+        SaveLimit::Temporary => (
+            "Temporary",
+            "Temporary window",
+            "con won’t save these tabs or history. Open a new window in the original app to save your layout.",
+        ),
+        SaveLimit::History => (
+            "History paused",
+            "History unavailable",
+            "Your layout still saves. New commands won’t appear in con’s shared history.",
+        ),
+    };
+    let theme = cx.theme();
+    let ink = theme.foreground;
+    let fill = if theme.is_dark() { 0.105 } else { 0.07 };
+    Button::new("session-saving")
+        .custom(
+            ButtonCustomVariant::new(cx)
+                .color(ink.opacity(fill))
+                .foreground(ink)
+                .hover(ink.opacity(fill + 0.05))
+                .active(ink.opacity(fill + 0.09))
+                .shadow(false),
+        )
+        .small()
+        .h(px(CHROME_CONTROL_SIZE))
+        .px(px(if compact { 4.5 } else { 7.0 }))
+        .rounded(px(6.0))
+        .occlude()
+        .accessibility_label(title)
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .child(
+                    svg()
+                        .path("phosphor/warning.svg")
+                        .size(px(13.0))
+                        .text_color(ink),
+                )
+                .when(!compact, |row| {
+                    row.child(
+                        div()
+                            .text_size(px(11.0))
+                            .line_height(px(14.0))
+                            .font_family(theme.font_family.clone())
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(ink)
+                            .whitespace_nowrap()
+                            .child(label),
+                    )
+                }),
+        )
+        .on_click(move |_, window, cx| {
+            use gpui_component::{WindowExt, notification::Notification};
+            let notice = Notification::new()
+                .id::<SaveLimit>()
+                .border_0()
+                .shadow_none()
+                .title(title)
+                .message(format!(
+                    "{detail} If no other copy is open, check file permissions."
+                ));
+            window.push_notification(notice, cx);
+        })
+}
+
 fn chrome_button(
     id: &'static str,
     icon: &'static str,
@@ -938,6 +1009,33 @@ mod chrome_tests {
         cx.run_until_parked();
         assert!(cx.debug_bounds("tab-scroll-left").is_none());
         assert!(cx.debug_bounds("tab-scroll-right").is_none());
+    }
+
+    #[gpui::test]
+    fn save_limit_fits_both_titlebar_modes(cx: &mut gpui::TestAppContext) {
+        struct Probe;
+        impl Render for Probe {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                use crate::state_writer::SaveLimit;
+                super::chrome_controls_row(28.0)
+                    .child(
+                        super::persistence_button(SaveLimit::Temporary, false, cx)
+                            .debug_selector(|| "temporary-label".into()),
+                    )
+                    .child(
+                        super::persistence_button(SaveLimit::History, true, cx)
+                            .debug_selector(|| "compact-warning".into()),
+                    )
+            }
+        }
+        cx.update(gpui_component::init);
+        let (_, view) = cx.add_window_view(|_, _| Probe);
+        let label = view.debug_bounds("temporary-label").unwrap();
+        let compact = view.debug_bounds("compact-warning").unwrap();
+        assert_eq!(compact.size, gpui::size(px(22.0), px(22.0)));
+        assert!(label.size.width > compact.size.width);
+        assert_eq!(label.size.height, compact.size.height);
+        assert!(label.right() < compact.left());
     }
 
     #[gpui::test]
@@ -2913,6 +3011,13 @@ impl ConWorkspace {
         // Right-side controls — compact row
         let mut tab_controls = chrome_controls_row(top_bar_height)
             .ml(px(if show_horizontal_tabs { 8.0 } else { 0.0 }));
+        if let Some(limit) = crate::state_writer::save_limit() {
+            tab_controls = tab_controls.child(persistence_button(
+                limit,
+                window.viewport_size().width < px(640.0),
+                cx,
+            ));
+        }
         if show_horizontal_tabs && tab_count > 1 {
             let workspace = cx.entity().downgrade();
             tab_controls = tab_controls.child(
