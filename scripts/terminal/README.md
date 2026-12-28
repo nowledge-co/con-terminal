@@ -99,3 +99,40 @@ QPC timestamp between phase boundaries. It excludes unavailable values per
 metric and reports sample counts and nearest-rank percentiles in milliseconds.
 A presentation may contain multiple writes or none. For interpretation see
 [the Windows release baseline](../../docs/impl/portable-frame-budgets.md#windows-visible-window-baseline).
+
+For a fixed-refresh display, add `--refresh-hz 60` to the analyzer command,
+substituting the actual monitor rate. Leave it out for variable refresh.
+The threshold is 1.5 display periods. `both` counts long application and
+display intervals on the same present, excluding missing measurements.
+The fixture's write rate does not determine the monitor refresh rate.
+
+## Share a Windows rendering summary
+
+For a short, isolated reproduction, launch a fresh con process from
+PowerShell with profiling enabled. This example scopes the variables to
+that child using PowerShell 7.4 or newer.
+
+```powershell
+$log = Join-Path $env:TEMP ("con-profile-" + [guid]::NewGuid() + ".log")
+Start-Process "$env:LOCALAPPDATA\Programs\con-terminal\con-app.exe" -Environment @{
+    CON_LOG_FILE = $log
+    CON_GHOSTTY_PROFILE = '1'
+    RUST_LOG = 'off,con::perf=info'
+}
+```
+
+After reproducing the symptom, run this locally from the checkout.
+
+```powershell
+python scripts/terminal/windows_profile.py $log
+```
+
+Share the summary with the app version, last action and whether the Settings
+window still responds. Keep the original log private. The script reads the
+last 2,000 recognized events, prints only predefined categories, counts and
+timing statistics, and makes no network requests. Profiling adds overhead.
+
+Use a single active pane. The log does not identify which pane produced
+each event. A trailing read without a new image can be normal for control
+sequences or unchanged output. The read interval includes time waiting for
+the child. Stage timings overlap and cannot be added to estimate latency.

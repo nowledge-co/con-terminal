@@ -67,6 +67,18 @@ class VisibleFrameTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 summarize(self.report, bad)
 
+    def test_pair_intervals_on_the_same_present_only(self):
+        for row, gap in zip(self.rows, ["50", "30", "33", "15", "99"]):
+            row.update(MsBetweenPresents=gap, MsInPresentAPI="1", MsRenderPresentLatency="4")
+        data = summarize(self.report, self.rows, 60)["scroll"]
+        self.assertEqual(data["gaps"], dict(
+            threshold_ms=25, paired=2, long_present=1, long_display=1, both=0
+        ))
+        self.assertEqual(summarize(self.report, self.rows, 120)["scroll"]["gaps"]["both"], 2)
+        for hz in (0, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                summarize(self.report, self.rows, hz)
+
     def test_nearest_rank_excludes_na_and_rejects_invalid_samples(self):
         self.assertEqual(
             percentiles([str(i) for i in range(1, 101)] + ["NA"])["p95"], 95
