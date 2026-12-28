@@ -372,23 +372,25 @@ impl Session {
 
 impl GlobalHistoryState {
     pub fn save(&self) -> anyhow::Result<()> {
-        let path = Self::history_path();
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let content = serde_json::to_string_pretty(self)?;
-        std::fs::write(&path, content)?;
-        Ok(())
+        self.save_at(&Self::history_path())
+    }
+
+    fn save_at(&self, path: &std::path::Path) -> anyhow::Result<()> {
+        // Startup may have substituted an empty history after a read error.
+        // Never let that fallback overwrite the only recoverable copy.
+        Self::load_at(path)?;
+        crate::config::write_private_atomic(path, &serde_json::to_vec_pretty(self)?)
     }
 
     pub fn load() -> anyhow::Result<Self> {
-        let path = Self::history_path();
-        if path.exists() {
-            let content = std::fs::read_to_string(&path)?;
-            let history: GlobalHistoryState = serde_json::from_str(&content)?;
-            Ok(history)
-        } else {
-            Ok(GlobalHistoryState::default())
+        Self::load_at(&Self::history_path())
+    }
+
+    fn load_at(path: &std::path::Path) -> anyhow::Result<Self> {
+        match std::fs::read(path) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(err) => Err(err.into()),
         }
     }
 
@@ -398,4 +400,33 @@ impl GlobalHistoryState {
         }
         con_paths::app_data_dir().join("history.json")
     }
+}
+
+#[test]
+fn history_replaces_valid_state_but_preserves_unreadable_originals() {
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let path = dir.join("history.json");
+    let mut state = GlobalHistoryState::load_at(&path).unwrap();
+    state.input_history.push("first".into());
+    state.save_at(&path).unwrap();
+    state.input_history.push("second".into());
+    state.save_at(&path).unwrap();
+    assert_eq!(
+        GlobalHistoryState::load_at(&path).unwrap().input_history,
+        state.input_history
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    for invalid in [b"{".as_slice(), b"[]invalid", b"\xff"] {
+        std::fs::write(&path, invalid).unwrap();
+        assert!(GlobalHistoryState::default().save_at(&path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), invalid);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }
