@@ -655,7 +655,7 @@ impl PaneTree {
     /// Get every terminal surface in the tree, including inactive pane-local tabs.
     pub fn all_surface_terminals(&self) -> Vec<&TerminalPane> {
         let mut result = Vec::new();
-        Self::collect_all_surface_terminals(&self.root, &mut result);
+        self.for_each_surface_terminal(|terminal| result.push(terminal));
         result
     }
 
@@ -1869,20 +1869,27 @@ impl PaneTree {
         }
     }
 
-    fn collect_all_surface_terminals<'a>(node: &'a PaneNode, result: &mut Vec<&'a TerminalPane>) {
-        match node {
-            PaneNode::Leaf {
-                content: PaneContent::Terminal { surfaces, .. },
-                ..
-            } => {
-                result.extend(surfaces.iter().map(|surface| &surface.terminal));
-            }
-            PaneNode::Leaf { .. } => {}
-            PaneNode::Split { first, second, .. } => {
-                Self::collect_all_surface_terminals(first, result);
-                Self::collect_all_surface_terminals(second, result);
+    /// Visit all stacked terminals in layout order without allocating a list
+    /// for each tab on each workspace tick. Keep inactive surfaces subscribed.
+    pub(crate) fn for_each_surface_terminal<'a>(&'a self, mut visit: impl FnMut(&'a TerminalPane)) {
+        fn walk<'a>(node: &'a PaneNode, visit: &mut impl FnMut(&'a TerminalPane)) {
+            match node {
+                PaneNode::Leaf {
+                    content: PaneContent::Terminal { surfaces, .. },
+                    ..
+                } => {
+                    for surface in surfaces {
+                        visit(&surface.terminal);
+                    }
+                }
+                PaneNode::Leaf { .. } => {}
+                PaneNode::Split { first, second, .. } => {
+                    walk(first, visit);
+                    walk(second, visit);
+                }
             }
         }
+        walk(&self.root, &mut visit);
     }
 
     fn count_leaves(node: &PaneNode) -> usize {
@@ -6061,6 +6068,16 @@ mod tests {
             // not accidentally activate a later entry as remapping proceeds.
             source.focus_surface(0);
             source.split(SplitDirection::Horizontal, third);
+            let mut visited = Vec::new();
+            source.for_each_surface_terminal(|terminal| visited.push(terminal.entity_id()));
+            assert_eq!(
+                visited,
+                [
+                    first.entity_id(),
+                    second.entity_id(),
+                    source.focused_terminal().entity_id()
+                ]
+            );
             let stack = source.take_pane(0).unwrap();
             let mut destination = PaneTree::new(terminal(cx));
             destination.create_surface_in_pane(0, terminal(cx), SurfaceCreateOptions::plain(None));

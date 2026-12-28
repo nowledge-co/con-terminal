@@ -924,8 +924,8 @@ impl ConWorkspace {
                     // loop instead of through libghostty's own
                     // NSView pump (macOS) or D3D11 swapchain
                     // (Windows). 8ms keeps the work bounded —
-                    // `pump_ghostty_views` short-circuits on
-                    // unchanged `wake_generation` — while halving
+                    // the pump walks the trees without building
+                    // temporary lists — while halving
                     // the worst-case PTY-to-frame latency. Refresh
                     // is still capped at the GPUI vsync rate
                     // (typically 60 Hz) so this doesn't actually
@@ -1667,53 +1667,32 @@ impl ConWorkspace {
         let started = perf_trace_enabled().then(std::time::Instant::now);
         let mut changed = false;
         let mut terminal_count = 0usize;
-        let mut drain_count = 0usize;
-
         for tab in &self.tabs {
-            for terminal in tab.pane_tree.all_surface_terminals() {
+            tab.pane_tree.for_each_surface_terminal(|terminal| {
                 terminal_count += 1;
                 changed |= terminal.pump_surface_deferred_work(cx);
-            }
+            });
         }
 
         let generation = self.ghostty_app.wake_generation();
-        if generation == self.last_ghostty_wake_generation {
-            for tab in &self.tabs {
-                for terminal in tab.pane_tree.all_surface_terminals() {
-                    drain_count += 1;
-                    changed |= terminal.drain_surface_state_with_native_scroll(false, cx);
-                }
-            }
-            if let Some(started) = started
-                && changed
-            {
-                log::info!(
-                    target: "con::perf",
-                    "pump_ghostty_views generation_unchanged terminals={} drains={} changed=1 elapsed_ms={:.3}",
-                    terminal_count,
-                    drain_count,
-                    started.elapsed().as_secs_f64() * 1000.0
-                );
-            }
-            return changed;
-        }
-
+        let woke = generation != self.last_ghostty_wake_generation;
         self.last_ghostty_wake_generation = generation;
         for (tab_index, tab) in self.tabs.iter().enumerate() {
-            let sync_native_scroll = tab_index == self.active_tab;
-            for terminal in tab.pane_tree.all_surface_terminals() {
-                drain_count += 1;
+            let sync_native_scroll = woke && tab_index == self.active_tab;
+            tab.pane_tree.for_each_surface_terminal(|terminal| {
                 changed |= terminal.drain_surface_state_with_native_scroll(sync_native_scroll, cx);
-            }
+            });
         }
 
-        if let Some(started) = started {
+        if let Some(started) = started
+            && (woke || changed)
+        {
             log::info!(
                 target: "con::perf",
                 "pump_ghostty_views generation={} terminals={} drains={} changed={} elapsed_ms={:.3}",
                 generation,
                 terminal_count,
-                drain_count,
+                terminal_count,
                 changed,
                 started.elapsed().as_secs_f64() * 1000.0
             );
