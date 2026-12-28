@@ -10,6 +10,10 @@ con is still pre-release, so entries may group related beta work while the produ
 
 - **Linux.** A standalone ARM64 tarball joins the x86_64 one, with checksums and in-app updates. The install script picks the right one. _(PR [#677](https://github.com/nowledge-co/con-terminal/pull/677) by [@theHamdiz](https://github.com/theHamdiz))_
 
+### Fixed
+
+- **Linux.** When the font a desktop launcher passes with `--default-font` isn't installed, con keeps its built-in font, so text stays evenly spaced. _(PR [#680](https://github.com/nowledge-co/con-terminal/pull/680) by [@theHamdiz](https://github.com/theHamdiz))_
+
 ## `v0.1.0-beta.249` - 2026-12-28
 
 ### Added

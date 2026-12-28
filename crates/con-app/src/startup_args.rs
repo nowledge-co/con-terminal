@@ -32,6 +32,20 @@ pub(crate) struct LaunchDefaults {
 impl gpui::Global for LaunchDefaults {}
 
 impl LaunchDefaults {
+    /// Forget the launcher's font when it is not `installed`, so con starts
+    /// as if the flag was not passed. A missing family would otherwise be
+    /// drawn with a proportional font squeezed into the cells.
+    pub fn drop_missing_font(&mut self, installed: impl FnOnce(&str) -> bool) {
+        // con's own faces are registered later, with the theme.
+        let bundled = |font: &str| {
+            con_core::config::is_bundled_terminal_font_family(font)
+                || font == con_ghostty::openmono::FAMILY
+        };
+        if let Some(font) = self.font.take_if(|font| !bundled(font) && !installed(font)) {
+            log::warn!("--default-font: {font:?} is not installed; ignoring it");
+        }
+    }
+
     pub fn apply_font(&self, config: &mut con_core::Config) {
         if let Some(font) = &self.font {
             config.apply_launcher_font(font);
@@ -298,6 +312,55 @@ mod tests {
         assert!(parse(&["--default-font="]).is_err());
         assert!(parse(&["--default-font=.SystemUIFont"]).is_err());
         assert!(parse(&["--default-font=a", "--default-font=b"]).is_err());
+    }
+
+    #[test]
+    fn a_missing_launcher_font_leaves_the_built_in_default() {
+        let launch = |installed: bool, source: &str| {
+            let mut defaults = parse(&[
+                "--terminal-only",
+                "--default-font=CaskaydiaCove Nerd Font Mono",
+            ])
+            .unwrap()
+            .defaults;
+            defaults.drop_missing_font(|family| {
+                assert_eq!(family, "CaskaydiaCove Nerd Font Mono");
+                installed
+            });
+            assert!(defaults.terminal_only);
+            let mut config = con_core::Config::parse_ghostty(source).unwrap();
+            let untouched = config.terminal.font_family.clone();
+            defaults.apply_font(&mut config);
+            // Nothing is left for a later save to write.
+            assert!(config.changed_keys().unwrap().is_empty());
+            (config.terminal.font_family, untouched)
+        };
+        assert_eq!(launch(true, "").0, "CaskaydiaCove Nerd Font Mono");
+        let (family, built_in) = launch(false, "");
+        assert_eq!(family, built_in);
+        assert!(con_core::config::is_bundled_terminal_font_family(&family));
+        // An explicit choice stays, whether or not the launcher's font exists.
+        for installed in [true, false] {
+            let (family, _) = launch(installed, "font-family = Not Installed Mono");
+            assert_eq!(family, "Not Installed Mono");
+        }
+    }
+
+    #[test]
+    fn bundled_launcher_fonts_need_no_installation() {
+        for family in [
+            "IoskeleyMono",
+            "Ioskeley Mono",
+            con_ghostty::openmono::FAMILY,
+        ] {
+            let mut defaults = parse(&["--default-font", family]).unwrap().defaults;
+            // con registers its faces after the launch options are checked.
+            defaults.drop_missing_font(|_| false);
+            let mut config = con_core::Config::parse_ghostty("").unwrap();
+            defaults.apply_font(&mut config);
+            assert_eq!(config.terminal.font_family, family);
+            assert!(config.changed_keys().unwrap().is_empty());
+        }
     }
 
     #[test]

@@ -2829,7 +2829,7 @@ fn main() {
     cli_shim::ensure_cli_shim();
     apply_linux_platform_override();
 
-    let startup = match startup_arguments() {
+    let mut startup = match startup_arguments() {
         Ok(startup) => startup,
         Err(err) => {
             eprintln!("con: {err}");
@@ -2837,10 +2837,7 @@ fn main() {
         }
     };
 
-    let config = load_validated_config().map(|mut config| {
-        startup.defaults.apply_font(&mut config);
-        config
-    });
+    let config = load_validated_config();
     #[cfg(target_os = "macos")]
     if let Ok(config) = &config
         && let Err(error) =
@@ -2904,13 +2901,23 @@ fn main() {
         cx.activate(true);
     });
     app.run(move |cx: &mut App| {
+        startup.defaults.drop_missing_font(|family| {
+            // GPUI matches family names exactly.
+            cx.text_system()
+                .all_font_names()
+                .iter()
+                .any(|name| name == family)
+        });
         cx.set_global(startup.defaults.clone());
         // Detect release channel (stable/beta/dev) from bundle Info.plist
         let channel = con_core::release_channel::init();
         log::info!("Release channel: {}", channel.display_name());
 
         let config = match config {
-            Ok(config) => config,
+            Ok(mut config) => {
+                startup.defaults.apply_font(&mut config);
+                config
+            }
             Err(error) => {
                 gpui_component::init(cx);
                 let defaults = con_core::Config::default();
