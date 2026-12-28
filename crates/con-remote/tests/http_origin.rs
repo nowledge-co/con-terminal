@@ -1772,3 +1772,94 @@ async fn tunnel_alone_requires_approved_browser_for_workspace_access() {
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn tunnel_quit_preserves_only_approved_devices_and_stop_forgets_everyone() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("grants.json");
+    let boot = || async {
+        let host =
+            RemoteOrigin::persistent(ORIGIN, None, con_remote::WORKSPACE_PAIRING_LIFETIME, &path)
+                .unwrap();
+        let listener = RemoteOrigin::bind(0).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let server = tokio::spawn(host.clone().serve(listener, async move {
+            let _ = stopped.await;
+        }));
+        (host, addr, stop, server)
+    };
+    let client = Client::builder().no_proxy().build().unwrap();
+    let post = |addr, route: &str| {
+        client
+            .post(format!("http://{addr}/api/{route}"))
+            .header(header::ORIGIN, ORIGIN)
+    };
+    let workspace = async |addr, cookie: &str| {
+        post(addr, "workspace")
+            .header(header::COOKIE, cookie)
+            .send()
+            .await
+            .unwrap()
+            .status()
+    };
+    let (host, addr, stop, server) = boot().await;
+    let pair = async |capability, proof: &str| {
+        let offer = host.offer_pairing(Scope::Host, capability).unwrap();
+        let claim = || post(addr, "pair").json(&json!({"code":offer.code.expose(),"proof":proof}));
+        assert_eq!(claim().send().await.unwrap().status(), StatusCode::ACCEPTED);
+        assert!(host.resolve_pairing(offer.id, true));
+        let response = claim().send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        response.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    let control = pair(Capability::Control, &"A".repeat(43)).await;
+    let controller = host.paired_devices().pop().unwrap().id;
+    let view = pair(Capability::View, &"B".repeat(43)).await;
+    assert_eq!(workspace(addr, &control).await, StatusCode::OK);
+    assert!(host.revoke(controller).unwrap());
+    assert_eq!(workspace(addr, &control).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(workspace(addr, &view).await, StatusCode::OK);
+    host.disable();
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    drop(host);
+
+    let (host, addr, stop, server) = boot().await;
+    assert_eq!(workspace(addr, &control).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(workspace(addr, &view).await, StatusCode::OK);
+    let devices = host.paired_devices();
+    assert_eq!(devices.len(), 1);
+    assert_eq!(devices[0].capability, Capability::View);
+    let pending = host
+        .offer_pairing(Scope::Host, Capability::Control)
+        .unwrap();
+    let response = post(addr, "pair")
+        .json(&json!({"code":pending.code.expose(),"proof":"C".repeat(43)}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    assert!(host.pending_pairing(pending.id).is_some());
+    host.forget_devices().unwrap();
+    assert!(!host.resolve_pairing(pending.id, true));
+    assert_eq!(workspace(addr, &view).await, StatusCode::UNAUTHORIZED);
+    host.disable();
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    drop(host);
+
+    let (host, addr, stop, server) = boot().await;
+    assert!(host.paired_devices().is_empty());
+    for cookie in [&view, &control] {
+        assert_eq!(workspace(addr, cookie).await, StatusCode::UNAUTHORIZED);
+    }
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}

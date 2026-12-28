@@ -155,15 +155,19 @@ Alerts can report terminal attention and supported agent status changes.
 Tapping a notice opens its terminal after authentication. A phone already
 viewing the live terminal receives the update there.
 
-Workspace approvals stay active when you connect regularly and expire after 30 days of inactivity. After restarting con,
-choose **Start Mobile Access** to let previously approved devices reconnect.
-Enable **Reconnect on Launch** if you want con to do that automatically while
-an approval is still valid. Pair again when the approval expires or when you
-change the Access application. Previously expired approvals still need one new pairing.
+## Manage paired devices
 
-On iOS, **Desktops → Forget desktop** removes the saved address and local alerts.
-Use **Mobile Devices… → Revoke access** on the desktop to disconnect a single
-device. **Stop Mobile Access** closes the listener and revokes all devices.
+Workspace approvals expire after 30 days of inactivity. Changing the Access
+application also requires a new pairing.
+
+| Action | What happens |
+| --- | --- |
+| Quit con | The listener closes. Valid approvals survive, including each device’s view or control permission. Choose **Start Mobile Access** after restarting, or enable **Reconnect on Launch**. |
+| **Mobile Devices… → Revoke access** | Disconnects just that device. It needs fresh approval to connect again. Other devices stay connected. |
+| **Stop Mobile Access** | Closes the listener, cancels pending pairing and revokes all devices. Starting again requires pairing. |
+| **Desktops → Forget desktop** on iOS | Removes the saved address and local alerts. To revoke access, use the desktop controls above. |
+
+## Connector lifecycle
 
 Mobile Access is off at startup by default. Opening Settings leaves it off. con does not install or start `cloudflared`. For an occasional connection, run the connector for the session and stop it when finished.
 
