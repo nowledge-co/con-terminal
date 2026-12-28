@@ -114,6 +114,8 @@ mod terminal_url;
 mod theme;
 mod ui_scale;
 mod updater;
+#[cfg(not(target_os = "macos"))]
+mod user_themes;
 mod workspace;
 
 use std::any::TypeId;

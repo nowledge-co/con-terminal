@@ -13,3 +13,6 @@ serde.workspace = true
 subtle = "2.6"
 uuid.workspace = true
 tokio = { version = "1", default-features = false, features = ["sync"] }
+
+[dev-dependencies]
+tempfile = "3"

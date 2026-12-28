@@ -1122,6 +1122,22 @@ impl ConWorkspace {
         }
     }
 
+    /// Follow the theme in use when its file changes. con.conf stays as it is:
+    /// it names the theme, and the name has not changed.
+    #[cfg(not(target_os = "macos"))]
+    pub(super) fn on_user_theme_changed(
+        &mut self,
+        _themes: &Entity<crate::user_themes::UserThemes>,
+        crate::user_themes::UserThemeChanged(theme): &crate::user_themes::UserThemeChanged,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if theme.recolors(&self.terminal_theme) {
+            self.apply_terminal_theme(theme.clone(), window, cx);
+            cx.notify();
+        }
+    }
+
     pub(super) fn apply_terminal_and_ui_appearance(
         &mut self,
         term_config: &TerminalConfig,
