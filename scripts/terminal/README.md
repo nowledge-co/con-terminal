@@ -99,3 +99,51 @@ QPC timestamp between phase boundaries. It excludes unavailable values per
 metric and reports sample counts and nearest-rank percentiles in milliseconds.
 A presentation may contain multiple writes or none. For interpretation see
 [the Windows release baseline](../../docs/impl/portable-frame-budgets.md#windows-visible-window-baseline).
+
+For a fixed-refresh display, add `--refresh-hz 60` to the analyzer command,
+substituting the actual monitor rate. Leave it out for variable refresh.
+The threshold is 1.5 display periods. `both` counts long application and
+display intervals on the same present, excluding missing measurements.
+The fixture's write rate does not determine the monitor refresh rate.
+
+## Share a Windows rendering summary
+
+For a short, isolated reproduction, launch a fresh con process from
+PowerShell with profiling enabled. This example scopes the variables to
+that child using PowerShell 7.4 or newer.
+
+```powershell
+$log = Join-Path $env:TEMP ("con-profile-" + [guid]::NewGuid() + ".log")
+Start-Process "$env:LOCALAPPDATA\Programs\con-terminal\con-app.exe" -Environment @{
+    CON_LOG_FILE = $log
+    CON_GHOSTTY_PROFILE = '1'
+    RUST_LOG = 'off,con::perf=info'
+}
+```
+
+After reproducing the symptom, run this locally from the checkout.
+
+```powershell
+python scripts/terminal/windows_profile.py $log
+```
+
+Share the summary with the app version, last action and whether the Settings
+window still responds. Keep the original log private. The script reads the
+last 2,000 recognized events, prints only predefined categories, counts and
+timing statistics, and makes no network requests. Profiling adds overhead.
+
+Use a single active pane. The log does not identify which pane produced
+each event. A trailing read without a new image can be normal for control
+sequences or unchanged output. The read interval includes time waiting for
+the child. Stage timings overlap and cannot be added to estimate latency.
+
+Newer instrumented builds can also report three intervals before rendering.
+Older logs omit them. Each distribution has its own sample count.
+
+- `conpty_output.ingest_ms` covers transcript buffering and VT ingestion per chunk.
+- `win_output_wake.queue_ms` covers the first outstanding signal until GPUI
+  processes it. Several chunks can share that signal.
+- `win_render_start.dispatch_ms` measures from the first processed wake until
+  the next render attempt. A hidden or minimized view can delay that attempt.
+
+These are not per-keystroke measurements. Use a visible pane for pacing tests.

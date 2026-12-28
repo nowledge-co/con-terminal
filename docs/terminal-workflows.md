@@ -15,6 +15,20 @@ To make the choice stick, open **Settings → General → Terminal** and choose
 **Default Profile**. **Automatic** keeps your existing shell preference.
 Restart con after installing a shell or registering a new WSL distribution.
 
+## Restore Ctrl shortcuts after a terminal app exits
+
+Some terminal apps ask for extended keyboard reporting so they can distinguish
+more shortcuts. If Ctrl+A starts printing something like `^[[97;5u` after
+an app exits, compare it with a fresh pane in the same shell.
+
+If a single app enabled this mode and exited without restoring it, run
+`printf '\033[<u'` at the affected POSIX shell prompt to pop one keyboard
+mode. Test Ctrl+A again. Avoid adding this to shell startup or repeatedly
+popping modes. An outer application such as tmux may still need its own mode.
+
+If this persists, note the OS, con version, application and whether it happens
+outside SSH or tmux when reporting [#226](https://github.com/nowledge-co/con-terminal/issues/226).
+
 ## Trackpad zoom on macOS
 
 Spread two fingers over a terminal to enlarge its text. Pinch to reduce it. Each terminal keeps its own text size. Two-finger scrolling still scrolls the terminal, including inside full-screen terminal applications.

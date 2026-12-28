@@ -184,6 +184,22 @@ that code once an upstream compatible GPUI family provides the required
 Windows texture ownership and clipping semantics alongside the existing
 macOS synchronization contract.
 
+### Where the long intervals begin
+
+Reanalyzing the same beta.250 captures with `--refresh-hz 60` pairs each
+display change with its application present. At the 25 ms threshold, every
+long display interval also had a long interval between presents on that
+same event. Counts were 15/16 for sparse updates, 1/0 for scroll and 7/16
+for redraw. Sparse present intervals had p95 values of 26.53/29.45 ms.
+The sparse GPU busy maxima were 3.24/2.91 ms and time inside Present
+peaked at 2.00/2.08 ms.
+
+Start investigation before submission, including producer jitter, ConPTY
+batching, frame scheduling and strip preparation. This correlation cannot
+separate those causes. In particular, these traces do not pair individual
+writes with pixels. Use the [local profile summary](../../scripts/terminal/README.md#share-a-windows-rendering-summary)
+to compare stage distributions before collecting a more invasive trace.
+
 ## Output wake budget
 
 Both portable views use a single pending notification per surface. PTY bytes
