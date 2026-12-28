@@ -114,7 +114,8 @@ mod terminal_url;
 mod theme;
 mod ui_scale;
 mod updater;
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(test, not(target_os = "macos")))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 mod user_themes;
 mod workspace;
 
