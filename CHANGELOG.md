@@ -4,6 +4,17 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.248` - 2026-12-28
+
+### Added
+
+- **Linux.** Start with `con --terminal-only` to hide the agent panel and input bar and defer model catalogue refreshes, AI suggestions and tab summaries. Desktop launchers can pass `--default-font "CaskaydiaCove Nerd Font Mono"` without overriding your preferences. Thanks to [@theHamdiz](https://github.com/theHamdiz) for testing con on Mandara. _(PR [#673](https://github.com/nowledge-co/con-terminal/pull/673) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Linux.** Oversized symbols such as →, ● and ✗ now fit their cells without clipping adjacent text. _(PR [#673](https://github.com/nowledge-co/con-terminal/pull/673) by [@wey-gu](https://github.com/wey-gu))_
+- **History.** con now saves its command history atomically and preserves unreadable files for recovery. _(PR [#672](https://github.com/nowledge-co/con-terminal/pull/672) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.247` - 2026-12-28
 
 ### Added
