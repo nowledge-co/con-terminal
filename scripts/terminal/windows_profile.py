@@ -9,6 +9,9 @@ import re
 from visible_frames import percentiles
 
 TIMINGS = {
+    "conpty_output": ("ingest_ms",),
+    "win_output_wake": ("queue_ms",),
+    "win_render_start": ("dispatch_ms",),
     "conpty_read": ("since_prev_ms",),
     "win_render_frame": ("snapshot_ms", "render_ms", "total_ms"),
     "win_renderer": ("draw_ms", "submit_ms", "drain_ms", "block_drain_ms", "total_ms"),

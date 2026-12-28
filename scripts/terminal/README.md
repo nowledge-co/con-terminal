@@ -136,3 +136,14 @@ Use a single active pane. The log does not identify which pane produced
 each event. A trailing read without a new image can be normal for control
 sequences or unchanged output. The read interval includes time waiting for
 the child. Stage timings overlap and cannot be added to estimate latency.
+
+Newer instrumented builds can also report three intervals before rendering.
+Older logs omit them. Each distribution has its own sample count.
+
+- `conpty_output.ingest_ms` covers transcript buffering and VT ingestion per chunk.
+- `win_output_wake.queue_ms` covers the first outstanding signal until GPUI
+  processes it. Several chunks can share that signal.
+- `win_render_start.dispatch_ms` measures from the first processed wake until
+  the next render attempt. A hidden or minimized view can delay that attempt.
+
+These are not per-keystroke measurements. Use a visible pane for pacing tests.

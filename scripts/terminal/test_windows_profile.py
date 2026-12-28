@@ -35,6 +35,18 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(result["trailing_reads_without_image"], 2)
         self.assertEqual(result["events"]["conpty_read"], 3)
 
+    def test_coalesced_output_counts_stages_independently(self):
+        result = summarize([
+            event("conpty_output ingest_ms=1.25"),
+            event("conpty_output ingest_ms=0.25"),
+            event("win_output_wake queue_ms=8.0"),
+            event("win_render_start dispatch_ms=10.0"),
+        ])
+        timings = result["timings_ms"]
+        self.assertEqual(timings["conpty_output.ingest_ms"]["n"], 2)
+        self.assertEqual(timings["win_output_wake.queue_ms"]["n"], 1)
+        self.assertEqual(timings["win_render_start.dispatch_ms"]["p95"], 10.0)
+
     def test_reject_unrelated_log(self):
         with self.assertRaisesRegex(ValueError, "No usable"):
             summarize([event("win_renderer total_ms=-0.5"), "unrelated"])
