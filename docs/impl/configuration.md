@@ -371,3 +371,25 @@ one automatic exact native conversation resume per restored eligible surface,
 independently of terminal screen replay. See [native agent sessions](../native-agent-sessions.md).
 Saved native IDs/store paths belong to private session JSON and are excluded
 from shared `.con/workspace.ghostty` profiles.
+
+## Recovering a saved layout
+
+A missing `session.json` starts a fresh layout. If con cannot read or parse the
+file, it can still open a temporary layout. Saves check the existing file again
+and leave it alone while the error persists. Use a regular file, including
+when setting `CON_SESSION_PATH`. Symbolic links and directories are rejected.
+The log includes the affected path.
+
+1. Save open work separately and quit all copies of con. Temporary tabs may
+   disappear on quit.
+2. Keep private copies of `session.json` and any `update-session.json` in
+   the app data directory. They can contain local paths and session identities.
+3. Fix access permissions or restore a known good regular file. To start fresh,
+   move the damaged file aside. Move any pending update snapshot aside too
+   unless you want con to restore that layout at the next launch.
+4. Reopen con and verify your tabs before removing any copies.
+
+Portable updates retain a failed recovery snapshot and refuse to replace it
+on a subsequent restart request. Publishing a new snapshot requires hard links
+in the app data directory. A failure leaves con open. Layout recovery does not
+replace the separate command history journal or modify shell startup files.
