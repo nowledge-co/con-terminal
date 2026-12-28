@@ -488,6 +488,8 @@ impl ConWorkspace {
         }
 
         if background && self.tabs.len() > 1 {
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            self.sync_tab_native_view_visibility(self.tabs.len() - 1, false, cx);
             self.sync_sidebar(cx);
             self.save_session(cx);
             cx.notify();

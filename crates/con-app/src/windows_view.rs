@@ -124,6 +124,7 @@ pub struct GhosttyView {
     terminal_find: Option<Entity<TerminalFind>>,
     focus_handle: FocusHandle,
     terminal_focused: bool,
+    presentation_visible: std::cell::Cell<bool>,
     cursor_blink: CursorBlink,
     cursor_blink_task: Option<(Instant, Task<()>)>,
     render_hold_task: Option<(Instant, Task<()>)>,
@@ -232,13 +233,16 @@ impl GhosttyView {
             while let Some(queued) = wake_rx.recv().await {
                 if this
                     .update(cx, |view, cx| {
+                        view.arm_render_hold(cx);
+                        if !view.presentation_visible.get() {
+                            return;
+                        }
                         if let Some(queued) = queued {
                             let now = Instant::now();
                             view.first_wake_dispatch.get_or_insert(now);
                             log::info!(target: "con::perf", "win_output_wake queue_ms={:.3}",
                                 now.duration_since(queued).as_secs_f64() * 1000.0);
                         }
-                        view.arm_render_hold(cx);
                         cx.notify();
                     })
                     .is_err()
@@ -255,6 +259,7 @@ impl GhosttyView {
             terminal_find: None,
             focus_handle: cx.focus_handle(),
             terminal_focused: false,
+            presentation_visible: std::cell::Cell::new(true),
             cursor_blink: CursorBlink::default(),
             cursor_blink_task: None,
             render_hold_task: None,
@@ -471,12 +476,9 @@ impl GhosttyView {
         }
     }
 
-    /// Cross-platform hide hook used on macOS when switching tabs (each
-    /// tab's child NSView is toggled so only the active tab's terminal
-    /// paints). On Windows the renderer composites through GPUI's image
-    /// path, and inactive tabs simply aren't in the element tree, so
-    /// there's nothing to toggle — no-op.
-    pub fn set_visible(&self, _visible: bool) {}
+    pub fn set_visible(&self, visible: bool) {
+        self.presentation_visible.set(visible);
+    }
 
     pub fn sync_window_background_blur(&self) {
         // Windows uses DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE)
@@ -673,7 +675,11 @@ impl GhosttyView {
                     .timer(deadline.saturating_duration_since(Instant::now()))
                     .await;
                 if terminal.expire_render_hold(deadline) {
-                    let _ = this.update(cx, |_, cx| cx.notify());
+                    let _ = this.update(cx, |view, cx| {
+                        if view.presentation_visible.get() {
+                            cx.notify();
+                        }
+                    });
                 }
             });
             (deadline, task)
@@ -1966,6 +1972,9 @@ impl TerminalImeView for GhosttyView {
 
 impl Render for GhosttyView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A layout can reveal a transferred or background-created pane
+        // without a focus change. The actual render is authoritative.
+        self.set_visible(true);
         if self.cursor_subscriptions.is_empty() {
             self.cursor_subscriptions = vec![
                 cx.on_focus(&self.focus_handle, window, |this, _, cx| {

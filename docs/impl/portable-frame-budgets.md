@@ -203,3 +203,30 @@ With Windows profiling enabled, compare these events in one visible pane:
 One render attempt may consume several wakes or produce no new image. A
 hidden view may delay rendering indefinitely. Do not add these distributions
 or interpret them as latency to visible pixels.
+
+## Hidden surface work
+
+A hidden terminal still consumes PTY output, advances the VT, maintains
+synchronized-output timeouts and delivers effects. Only presentation can wait.
+Linux leaves the dirty bit set and refreshes the snapshot on reveal, including
+when the application has stopped writing. Windows keeps the existing D3D11
+mailbox and suppresses hidden output invalidations. Focus alone is insufficient
+because multiple panes can be visible at once.
+
+A local Linux probe on WSL2 ran a real shell in a 120 × 24 PTY. For each of
+500 iterations the shell rewrote one row and emitted a distinct OSC title.
+After observing the title, the probe timed the deferred-work and drain calls
+together and counted changes to the view snapshot generation. Each build ran
+visible, hidden, hidden, visible. Linked VT 1.1.0 at e3cb632, unoptimized test
+binary. The baseline used the Linux view from 1a6494af.
+
+| Linux view | Hidden generation changes per run | Hidden pump total per run | Visible pump total per run |
+| --- | --- | --- | --- |
+| Before | 500, 500 | 100.47, 93.44 ms | 89.85, 93.26 ms |
+| Deferred presentation | 0, 0 | 6.00, 6.61 ms | 105.24, 91.04 ms |
+
+This probe isolates UI-thread work. It excludes time waiting for the PTY,
+queued asynchronous callbacks, drawing and the compositor. Two visible runs
+are insufficient to establish a change in visible performance. The automated
+test checks final content and title delivery rather than enforcing a noisy
+timing threshold.
