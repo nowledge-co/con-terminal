@@ -1,0 +1,76 @@
+import importlib.util
+from pathlib import Path
+import unittest
+
+from visible_frames import percentiles, summarize
+
+
+spec = importlib.util.spec_from_file_location(
+    "fixture", Path(__file__).with_name("visible-frame-fixture.py")
+)
+fixture = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(fixture)
+
+
+class VisibleFrameTests(unittest.TestCase):
+    def test_full_redraw_moves_every_row_without_wrapping(self):
+        first = fixture.frame("redraw", 0, 40, 10)
+        second = fixture.frame("redraw", 1, 40, 10)
+        self.assertEqual(first.count("\033["), 10)
+        self.assertNotEqual(first[-30:], second[-30:])
+        for row in first.split("\033[")[1:]:
+            self.assertEqual(len(row.split("H")[1]), 39)
+        self.assertEqual(fixture.frame("sparse", 0, 40, 10).count("\033["), 2)
+        scroll = fixture.frame("scroll", 0, 40, 10)
+        self.assertTrue(scroll.startswith("\033[10;1H"))
+        self.assertTrue(scroll.endswith("\r\n"))
+
+    def setUp(self):
+        self.report = dict(
+            pid=42,
+            frequency=1000,
+            phases=[dict(mode="scroll", start=100, end=200, writes=6)],
+        )
+        self.rows = [
+            dict(
+                ProcessID="42",
+                SwapChainAddress="a",
+                TimeInQPC=str(qpc),
+                MsBetweenDisplayChange=ms,
+                MsUntilDisplayed=ms,
+                MsGPUBusy="1.5",
+            )
+            for qpc, ms in [
+                (90, "50"),
+                (100, "16"),
+                (150, "NA"),
+                (180, "33"),
+                (200, "99"),
+            ]
+        ]
+
+    def test_ignore_other_processes_warmup_and_missing_display_times(self):
+        self.rows.append(dict(ProcessID="24", SwapChainAddress="b"))
+        data = summarize(self.report, self.rows)["scroll"]
+        self.assertEqual(data["presents"], 3)
+        self.assertEqual(data["writes_per_second"], 60)
+        self.assertEqual(data["MsUntilDisplayed"], dict(n=2, p50=16, p95=33, p99=33))
+        self.assertEqual(data["MsGPUBusy"]["n"], 3)
+
+    def test_reject_partial_mixed_or_invisible_capture(self):
+        for bad in (
+            self.rows[:-1],
+            self.rows[2:],
+            self.rows + [dict(self.rows[0], SwapChainAddress="b")],
+            [dict(row, MsUntilDisplayed="NA") for row in self.rows],
+        ):
+            with self.assertRaises(ValueError):
+                summarize(self.report, bad)
+
+    def test_nearest_rank_excludes_na_and_rejects_invalid_samples(self):
+        self.assertEqual(
+            percentiles([str(i) for i in range(1, 101)] + ["NA"])["p95"], 95
+        )
+        for invalid in ["-1", "NaN", "inf"]:
+            with self.assertRaises(ValueError):
+                percentiles([invalid])

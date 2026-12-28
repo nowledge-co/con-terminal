@@ -1,0 +1,56 @@
+"""Summarize a single-window PresentMon 2.6.1 QPC capture by PTY workload."""
+
+import argparse
+import csv
+import json
+import math
+from pathlib import Path
+
+
+def percentiles(values):
+    valid = sorted(float(v) for v in values if v not in ("", "NA"))
+    if any(not math.isfinite(v) or v < 0 for v in valid):
+        raise ValueError("Invalid timing")
+    result = {"n": len(valid)}
+    if valid:
+        for p in (50, 95, 99):
+            result[f"p{p}"] = round(valid[math.ceil(len(valid) * p / 100) - 1], 3)
+    return result
+
+
+def summarize(report, rows):
+    rows = [row for row in rows if int(row["ProcessID"]) == report["pid"]]
+    if len({row["SwapChainAddress"] for row in rows}) != 1:
+        raise ValueError("Expected a single swap chain for this PID")
+    times = [int(row["TimeInQPC"]) for row in rows]
+    results = {}
+    for phase in report["phases"]:
+        start, end = phase["start"], phase["end"]
+        if not min(times) <= start < end <= max(times):
+            raise ValueError("PresentMon capture must span the complete workload")
+        sample = [r for t, r in zip(times, rows) if start <= t < end]
+        seconds = (end - start) / report["frequency"]
+        result = {
+            "presents": len(sample),
+            "writes_per_second": round(phase["writes"] / seconds, 2),
+        }
+        for key in ("MsBetweenDisplayChange", "MsUntilDisplayed", "MsGPUBusy"):
+            result[key] = percentiles(row[key] for row in sample)
+        if not result["MsUntilDisplayed"]["n"]:
+            raise ValueError("No displayed frames observed")
+        results[phase["mode"]] = result
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", type=Path)
+    parser.add_argument("csv", type=Path)
+    args = parser.parse_args()
+    report = json.loads(args.report.read_text(encoding="utf-8"))
+    with args.csv.open(encoding="utf-8-sig", newline="") as stream:
+        print(json.dumps(summarize(report, csv.DictReader(stream)), indent=2))
+
+
+if __name__ == "__main__":
+    main()

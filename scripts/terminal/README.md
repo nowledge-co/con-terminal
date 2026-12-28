@@ -62,3 +62,40 @@ OSC 7501 reduction with the existing progress observation, not a no-work loop.
 It excludes parsing, detail formatting, PTY I/O, UI layout and painting. Keep the
 raw JSON and build profile when recording results; no timing threshold is a CI
 correctness test.
+
+## Windows visible frame capture
+
+Use a disposable, single-window con process on an unlocked desktop. Keep it
+unobscured at the center of the primary monitor and hold size, DPI, opacity,
+refresh rate and power plan constant. Use a separate socket and private
+session and history paths. An SSH shell alone has no interactive desktop.
+
+1. Find the disposable con-app PID in Task Manager. In a separate shell with
+   the required ETW permissions, start [PresentMon 2.6.1](https://github.com/GameTechDev/PresentMon/releases/tag/v2.6.1).
+   Replace 1234 with the PID in **both** commands. Use fresh output paths.
+
+   ```powershell
+   .\PresentMon-2.6.1-x64.exe --process_id 1234 --session_name con-visible-1234 --no_track_input --no_console_stats --qpc_time --timed 40 --terminate_after_timed --output_file frames.csv
+   ```
+
+2. Within ten seconds run the following from the project root in the
+   disposable con terminal. The fixture uses the alternate screen for 18
+   seconds. Each workload warms up for one second, then writes 300 updates
+   at 60 Hz. The reported rate counts PTY writes, including coalesced writes.
+
+   ```powershell
+   python scripts/terminal/visible-frame-fixture.py 1234 report.json
+   ```
+
+3. Once capture ends, give the analyzer both files from the same run.
+
+   ```powershell
+   python scripts/terminal/visible_frames.py report.json frames.csv
+   ```
+
+The fixture checks the process at screen center for each write. It cannot
+prove that every pixel is visible. The analyzer groups presents by their
+QPC timestamp between phase boundaries. It excludes unavailable values per
+metric and reports sample counts and nearest-rank percentiles in milliseconds.
+A presentation may contain multiple writes or none. For interpretation see
+[the Windows release baseline](../../docs/impl/portable-frame-budgets.md#windows-visible-window-baseline).

@@ -139,3 +139,47 @@ Linux caches glyph positions in logical pixels and resolves atlas tiles
 at paint time. This avoids retaining device-specific coordinates across
 DPI changes. Preserve GPUI decoration painting for underlines, strike and
 multi-style runs. Test both paths with the same fractional row geometry.
+
+## Windows visible window baseline
+
+On 2026-12-28 we ran two independent copies of the [beta.250 Windows
+release](https://github.com/nowledge-co/con-terminal/releases/tag/v0.1.0-beta.250)
+in sequence. Both used the shipping strip renderer, AMD Radeon Graphics,
+Balanced power plan, 1920×1200 at 60 Hz, 144 DPI and one visible 121×34
+ConPTY. Each ran in its own process with disposable session and history
+paths. [Reproduction and analysis](../../scripts/terminal/README.md#windows-visible-frame-capture)
+use Python 3.12 and PresentMon 2.6.1. Both traces reported a single
+Composed: Flip swap chain.
+
+Each cell lists run 1 / run 2. Timings are milliseconds. Each workload
+wrote 300 updates over five seconds after a one-second warmup.
+
+| Workload | Displayed samples | Display interval p50 | Display interval p95 | Display interval p99 | Present to display p95 | GPU busy p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Two rows | 285 / 284 | 16.68 / 16.68 | 32.84 / 32.88 | 33.37 / 33.51 | 29.24 / 29.14 | 2.22 / 2.22 |
+| Scroll | 299 / 300 | 16.66 / 16.65 | 17.14 / 17.11 | 17.62 / 17.33 | 28.94 / 28.91 | 3.30 / 3.11 |
+| Full redraw | 294 / 284 | 16.65 / 16.66 | 17.31 / 33.04 | 33.18 / 33.42 | 28.93 / 28.95 | 3.21 / 3.42 |
+
+We sampled con-app process CPU time and working set roughly every 250 ms.
+CPU time divided by elapsed time (one full core = 100%) was 26.6 / 27.3%
+for two rows, 27.6 / 34.5% for scroll and 31.4 / 29.3% for full redraw.
+Median working sets ranged from 309.3 to 309.6 MiB. The final sampled
+process high-water mark was 310.6 MiB in each run.
+
+Sparse updates repeatedly took two refresh intervals at p95. Sustained
+scrolling was steadier. GPU busy time alone cannot explain the difference.
+Next, trace VT damage through invalidation and GPUI submission on sparse
+updates. PresentMon observes display changes but cannot identify the write
+that produced each frame. These numbers do not measure keyboard latency.
+
+**Decision for #667:** retain strips in production. Compare both modes
+in the same optimized [experimental build](https://github.com/nowledge-co/con-terminal/blob/7fdc6c17/docs/impl/windows-surface-experiment.md)
+before considering a switch. Set CON_EXPERIMENTAL_D3D11=1 only for the
+prototype process. Unset it and relaunch to return to strips. Require
+confirmed texture acceptance, rejection counts and full-frame fallback
+after device loss. Measure input latency, resizing, occlusion and
+cross-adapter moves separately. The private GPUI import and scene code
+would add device lifetime and snapshot compatibility maintenance. Retire
+that code once an upstream compatible GPUI family provides the required
+Windows texture ownership and clipping semantics alongside the existing
+macOS synchronization contract.
