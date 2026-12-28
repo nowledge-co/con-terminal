@@ -9074,6 +9074,65 @@ mod tests {
         );
     }
 
+    // #226: exercise the actual write callback across application boundaries.
+    // A nested TUI must restore the outer application's flags, then the shell's.
+    #[test]
+    fn kitty_keyboard_pop_restores_control_chords_and_release_policy() {
+        let output = Arc::new(Mutex::new(Vec::new()));
+        let sink = output.clone();
+        let screen = VtScreen::new_with_write_pty(
+            80,
+            24,
+            None,
+            Some(Arc::new(move |bytes, _| {
+                sink.lock().extend_from_slice(bytes);
+                Ok(())
+            })),
+        )
+        .unwrap();
+        let check = |extended: bool, releases: bool| {
+            for (key, legacy, kitty) in [
+                ("a", b"\x01".as_slice(), b"\x1b[97;5u".as_slice()),
+                ("c", b"\x03".as_slice(), b"\x1b[99;5u".as_slice()),
+            ] {
+                let event = VtKeyEvent {
+                    key,
+                    text: key,
+                    unshifted_codepoint: key.chars().next(),
+                    action: VtKeyAction::Press,
+                    modifiers: VtKeyModifiers {
+                        control: true,
+                        ..Default::default()
+                    },
+                    consumed_modifiers: Default::default(),
+                };
+                output.lock().clear();
+                let outcome = screen.send_key(&event).unwrap();
+                assert!(outcome.output_accepted);
+                assert_eq!(outcome.report_releases, releases);
+                assert_eq!(
+                    output.lock().as_slice(),
+                    if extended { kitty } else { legacy }
+                );
+            }
+        };
+        check(false, false);
+        screen.feed(b"\x1b[>1u");
+        check(true, false);
+        screen.feed(b"\x1b[>3u");
+        check(true, true);
+        // A PTY read can end in the middle of the pop sequence.
+        screen.feed(b"\x1b[<");
+        screen.feed(b"u");
+        check(true, false);
+        screen.feed(b"\x1b[<u");
+        check(false, false);
+        screen.feed(b"\x1b[?1049h\x1b[>1u");
+        check(true, false);
+        screen.feed(b"\x1b[?1049l");
+        check(false, false);
+    }
+
     #[test]
     fn key_encoder_handles_kitty_press_repeat_and_release() {
         let output = Arc::new(Mutex::new(Vec::new()));
