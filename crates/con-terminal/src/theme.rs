@@ -613,33 +613,32 @@ impl TerminalTheme {
         Some(stem.to_lowercase().replace(' ', "-"))
     }
 
-    /// The names of all theme files in `dir`.
-    pub fn user_theme_names(dir: &Path) -> Vec<String> {
-        user_theme_files(dir)
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect()
+    /// Scan once per event batch. Sorted paths keep the real theme ahead of
+    /// temporary copies with the same stem, even after a folder replacement.
+    pub fn read_user_themes(dir: &Path, wanted: impl Fn(&str) -> bool) -> Vec<(String, UserTheme)> {
+        let mut themes = std::collections::BTreeMap::new();
+        for (name, path) in user_theme_files(dir) {
+            if !wanted(&name) || themes.contains_key(&name) || Self::builtin(&name).is_some() {
+                continue;
+            }
+            let Ok(content) = std::fs::read_to_string(path) else {
+                continue;
+            };
+            let loaded = match Self::parse_ghostty_format(&name, &content) {
+                (Some(theme), u16::MAX) => UserTheme::Complete(theme),
+                (None, 0) if !content.trim().is_empty() => continue,
+                (theme, _) => UserTheme::Partial(theme),
+            };
+            themes.insert(name, loaded);
+        }
+        themes.into_iter().collect()
     }
 
-    /// Read the user theme `name` from `dir`, telling a finished file from one
-    /// that is still being written. `None` when no file holds that theme or a
-    /// built-in theme has the name.
-    pub fn read_user_theme(dir: &Path, name: &str) -> Option<UserTheme> {
-        if Self::builtin(name).is_some() {
-            return None;
-        }
-        user_theme_files(dir)
-            .into_iter()
-            .filter(|(file_name, _)| file_name == name)
-            .find_map(|(_, path)| {
-                let content = std::fs::read_to_string(path).ok()?;
-                match Self::parse_ghostty_format(name, &content) {
-                    (Some(theme), u16::MAX) => Some(UserTheme::Complete(theme)),
-                    // No colors at all: some other file sharing the theme's name.
-                    (None, 0) if !content.trim().is_empty() => None,
-                    (theme, _) => Some(UserTheme::Partial(theme)),
-                }
-            })
+    #[cfg(test)]
+    fn read_user_theme(dir: &Path, name: &str) -> Option<UserTheme> {
+        Self::read_user_themes(dir, |candidate| candidate == name)
+            .pop()
+            .map(|(_, theme)| theme)
     }
 
     /// Whether this is a new version of `other`: the same theme in different colors.
@@ -764,6 +763,26 @@ mod tests {
             TerminalTheme::read_user_theme(dir.path(), "short"),
             Some(UserTheme::Partial(Some(_)))
         ));
+    }
+
+    #[test]
+    fn reload_batch_filters_names_and_coalesces_temporary_files() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["Desk", "Desk.tmp", "Ocean", "Paper Sky", "tokyonight"] {
+            std::fs::write(
+                dir.path().join(name),
+                TerminalTheme::nord().to_ghostty_format(),
+            )
+            .unwrap();
+        }
+        let names = |all| {
+            TerminalTheme::read_user_themes(dir.path(), |name| all || name == "paper-sky")
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(true), ["desk", "ocean", "paper-sky"]);
+        assert_eq!(names(false), ["paper-sky"]);
     }
 
     #[test]

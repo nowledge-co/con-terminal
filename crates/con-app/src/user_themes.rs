@@ -145,19 +145,13 @@ impl ThemeFolder {
 
     /// Read the themes that changed, and those left `unfinished` earlier.
     fn read(&mut self, unfinished: &BTreeSet<String>) -> Vec<(String, UserTheme)> {
-        let Changes { mut names, folder } = std::mem::take(&mut *self.changes.lock());
+        let Changes { names, folder } = std::mem::take(&mut *self.changes.lock());
         if folder {
             self.watch_dir();
-            names.extend(TerminalTheme::user_theme_names(&self.dir));
         }
-        names.extend(unfinished.iter().cloned());
-        names
-            .into_iter()
-            .filter_map(|name| {
-                let theme = TerminalTheme::read_user_theme(&self.dir, &name)?;
-                Some((name, theme))
-            })
-            .collect()
+        TerminalTheme::read_user_themes(&self.dir, |name| {
+            folder || names.contains(name) || unfinished.contains(name)
+        })
     }
 }
 
@@ -314,7 +308,7 @@ mod tests {
     fn follows_new_folders_replaced_files_and_replaced_folders() {
         let root = tempfile::tempdir().unwrap();
         // Paths in events use the spelling that was watched.
-        let dir = root.path().join("themes");
+        let dir = root.path().canonicalize().unwrap().join("themes");
         let (wake, mut woken) = mpsc::channel(1);
         let mut folder = ThemeFolder::new(dir.clone(), wake).unwrap();
         let shows = |expected: TerminalTheme| {
