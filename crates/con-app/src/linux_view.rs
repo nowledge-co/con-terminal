@@ -111,8 +111,15 @@ static LINUX_FONT_FACE_INDEX: LazyLock<HashMap<String, Vec<LinuxFontFace>>> = La
     index
 });
 
+#[derive(Clone)]
+struct ResolvedGlyph {
+    family: SharedString,
+    // Horizontal ink limits in ems, independent of DPI and font size.
+    ink: Option<(f32, f32)>,
+}
+
 static LINUX_FONT_RESOLUTION_CACHE: LazyLock<
-    parking_lot::Mutex<HashMap<FontResolutionKey, SharedString>>,
+    parking_lot::Mutex<HashMap<FontResolutionKey, ResolvedGlyph>>,
 > = LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
 
 fn normalize_linux_family(family: &str) -> String {
@@ -123,11 +130,14 @@ fn normalize_linux_family(family: &str) -> String {
         .collect()
 }
 
-fn linux_family_for_glyph(font: &Font, glyph: char) -> SharedString {
+fn linux_family_for_glyph(font: &Font, glyph: char) -> ResolvedGlyph {
     // Terminal control/ASCII glyphs overwhelmingly belong to the primary and
     // bypassing the database keeps the hot shell-prompt path lock-free.
     if glyph.is_ascii() {
-        return font.family.clone();
+        return ResolvedGlyph {
+            family: font.family.clone(),
+            ink: None,
+        };
     }
 
     let key = FontResolutionKey {
@@ -152,7 +162,10 @@ fn linux_family_for_glyph(font: &Font, glyph: char) -> SharedString {
     let resolved = candidates
         .into_iter()
         .find_map(|family| linux_family_with_glyph(family, glyph, font.weight, font.style))
-        .unwrap_or_else(|| font.family.clone());
+        .unwrap_or_else(|| ResolvedGlyph {
+            family: font.family.clone(),
+            ink: None,
+        });
     let mut cache = LINUX_FONT_RESOLUTION_CACHE.lock();
     if cache.len() >= 16_384 {
         cache.clear();
@@ -166,7 +179,7 @@ fn linux_family_with_glyph(
     glyph: char,
     weight: FontWeight,
     style: FontStyle,
-) -> Option<SharedString> {
+) -> Option<ResolvedGlyph> {
     let desired_style = match style {
         FontStyle::Normal => fontdb::Style::Normal,
         FontStyle::Italic => fontdb::Style::Italic,
@@ -182,13 +195,25 @@ fn linux_family_with_glyph(
                 face.weight.abs_diff(desired_weight),
             )
         })?;
-    let has_glyph = LINUX_FONT_DATABASE.with_face_data(face.id, |data, index| {
-        ttf_parser::Face::parse(data, index)
-            .ok()
-            .and_then(|face| face.glyph_index(glyph))
-            .is_some()
-    })?;
-    has_glyph.then(|| face.canonical_family.clone())
+    LINUX_FONT_DATABASE.with_face_data(face.id, |data, index| {
+        let parsed = ttf_parser::Face::parse(data, index).ok()?;
+        let id = parsed.glyph_index(glyph)?;
+        let ink = match glyph {
+            // Arrows, technical symbols, geometric shapes and dingbats.
+            // Box drawing, blocks and Powerline must still meet cell edges.
+            '\u{2190}'..='\u{23ff}' | '\u{25a0}'..='\u{27bf}' => {
+                let em = f32::from(parsed.units_per_em());
+                parsed
+                    .glyph_bounding_box(id)
+                    .map(|b| (f32::from(b.x_min) / em, f32::from(b.x_max) / em))
+            }
+            _ => None,
+        };
+        Some(ResolvedGlyph {
+            family: face.canonical_family.clone(),
+            ink,
+        })
+    })?
 }
 
 /// Resolved logical font size used for both the cell-grid estimate
@@ -3605,6 +3630,22 @@ impl GridInk {
     }
 }
 
+// A symbol can have a one-cell advance but a two-cell outline. Fit only
+// isolated symbols, preserving grid geometry and the neighbour's clip.
+fn symbol_fit(text: &str, font: &Font, size: Pixels, width: Pixels) -> Option<(Pixels, Pixels)> {
+    let mut chars = text.chars();
+    let ch = chars.next()?;
+    if !matches!(ch, '\u{2190}'..='\u{23ff}' | '\u{25a0}'..='\u{27bf}') || chars.next().is_some() {
+        return None;
+    }
+    let (left, right) = linux_family_for_glyph(font, ch).ink?;
+    if right <= left || (size * left >= px(0.) && size * right <= width) {
+        return None;
+    }
+    let fitted = size.min((width - px(1.)) / (right - left));
+    Some((fitted, (width - fitted * (left + right)) / 2.))
+}
+
 fn shape_terminal_spans(
     spans: &[TerminalTextSpan],
     font_size: Pixels,
@@ -3617,9 +3658,18 @@ fn shape_terminal_spans(
         for run in &mut runs {
             run.background_color = None;
         }
-        let mut line = window
-            .text_system()
-            .shape_line(span.text.clone(), font_size, &runs, None);
+        let fit = match runs.as_slice() {
+            [run] if span.columns == 1 && !span.text.is_ascii() => {
+                symbol_fit(&span.text, &run.font, font_size, cell_width)
+            }
+            _ => None,
+        };
+        let mut line = window.text_system().shape_line(
+            span.text.clone(),
+            fit.map_or(font_size, |(size, _)| size),
+            &runs,
+            None,
+        );
         let ascii = span.text.is_ascii();
         let one_glyph_per_byte = line
             .runs
@@ -3647,26 +3697,40 @@ fn shape_terminal_spans(
                     shaped.push((
                         span.start_col + byte,
                         1,
-                        GridInk::new(terminal_grid_layout(line, cell_width, false), &[run]),
+                        GridInk::new(terminal_grid_layout(line, cell_width, false, None), &[run]),
                     ));
                     byte += 1;
                 }
             }
             continue;
         }
-        line = terminal_grid_layout(line, cell_width * span.columns as f32, ascii);
+        line = terminal_grid_layout(
+            line,
+            cell_width * span.columns as f32,
+            ascii,
+            fit.map(|(_, x)| x),
+        );
         shaped.push((span.start_col, span.columns, GridInk::new(line, &runs)));
     }
     shaped
 }
 
-fn terminal_grid_layout(mut line: ShapedLine, width: Pixels, ascii: bool) -> ShapedLine {
+fn terminal_grid_layout(
+    mut line: ShapedLine,
+    width: Pixels,
+    ascii: bool,
+    offset: Option<Pixels>,
+) -> ShapedLine {
     // Replace this row's Arc, never mutate GPUI's shared layout cache.
     let mut runs = line.runs.clone();
     if ascii {
         let cell_width = width / line.text.len() as f32;
         for glyph in runs.iter_mut().flat_map(|run| &mut run.glyphs) {
             glyph.position.x = cell_width * glyph.index as f32;
+        }
+    } else if let Some(x) = offset {
+        for glyph in runs.iter_mut().flat_map(|run| &mut run.glyphs) {
+            glyph.position.x += x;
         }
     }
     let layout = LineLayout {
@@ -3799,7 +3863,7 @@ fn build_terminal_row(
             is_selected,
             selection_bg,
         );
-        style.font.family = linux_family_for_glyph(&style.font, glyph);
+        style.font.family = linux_family_for_glyph(&style.font, glyph).family;
         let signature = (
             cell.fg,
             cell.bg,
@@ -5007,6 +5071,25 @@ mod tests {
             assert_eq!(row.backgrounds[0].color, expected_bg);
         }
         assert_eq!(cells[0].codepoint, 'X' as u32);
+    }
+
+    #[test]
+    fn oversized_linux_symbols_fit_their_own_cell() {
+        let mut font = base_font();
+        font.family = BUNDLED_LINUX_FONT_FAMILY.into();
+        for ch in ['→', '●', '✗'] {
+            let (left, right) = super::linux_family_for_glyph(&font, ch).ink.unwrap();
+            for width in [8., 9.5, 11.] {
+                let (size, offset) =
+                    super::symbol_fit(&ch.to_string(), &font, gpui::px(14.), gpui::px(width))
+                        .unwrap();
+                assert!(offset + size * left >= gpui::px(0.));
+                assert!(offset + size * right <= gpui::px(width));
+            }
+        }
+        for text in ["━", "→️", "a", "中文"] {
+            assert!(super::symbol_fit(text, &font, gpui::px(14.), gpui::px(9.)).is_none());
+        }
     }
 
     #[test]

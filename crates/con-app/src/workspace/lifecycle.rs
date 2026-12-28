@@ -74,6 +74,17 @@ mod tab_strip_restore_tests {
 }
 
 impl ConWorkspace {
+    pub(super) fn refresh_catalog(model_registry: &ModelRegistry, harness: &AgentHarness) {
+        if model_registry.needs_refresh() {
+            let registry_for_fetch = model_registry.clone();
+            harness.spawn_detached(async move {
+                if let Err(e) = registry_for_fetch.fetch().await {
+                    log::warn!("Failed to refresh model registry: {}", e);
+                }
+            });
+        }
+    }
+
     pub fn from_session(
         config: Config,
         session: Session,
@@ -84,14 +95,23 @@ impl ConWorkspace {
     }
 
     pub fn from_session_with_initial_terminal(
-        config: Config,
+        mut config: Config,
         session: Session,
         initial_working_directory: Option<std::path::PathBuf>,
         initial_command: Option<crate::startup_args::TerminalCommand>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let agent_panel_open = session.agent_panel_open;
+        let defaults = cx
+            .try_global::<crate::startup_args::LaunchDefaults>()
+            .cloned()
+            .unwrap_or_default();
+        defaults.apply_font(&mut config);
+        let saved_agent_visibility = defaults
+            .terminal_only
+            .then_some((session.agent_panel_open, session.input_bar_visible));
+        let agent_panel_open = !defaults.terminal_only && session.agent_panel_open;
+        let input_bar_visible = !defaults.terminal_only && session.input_bar_visible;
         let agent_panel_width = session
             .agent_panel_width
             .unwrap_or(AGENT_PANEL_DEFAULT_WIDTH);
@@ -255,15 +275,9 @@ impl ConWorkspace {
             }
         };
         let model_registry = ModelRegistry::new();
-        if model_registry.needs_refresh() {
-            let registry_for_fetch = model_registry.clone();
-            harness.spawn_detached(async move {
-                if let Err(e) = registry_for_fetch.fetch().await {
-                    log::warn!("Failed to refresh model registry: {}", e);
-                }
-            });
+        if !defaults.terminal_only {
+            Self::refresh_catalog(&model_registry, &harness);
         }
-
         let restore_terminal_text = config.appearance.restore_terminal_text;
         let handoff_menu_entry_enabled = config.experimental.handoff;
         let initial_working_directory = RefCell::new(initial_working_directory);
@@ -978,6 +992,8 @@ impl ConWorkspace {
             settings_window_panel: None,
             command_palette,
             handoff_window: None,
+            saved_agent_visibility,
+            agent_deferred: defaults.terminal_only,
             model_registry,
             harness,
             shell_suggestion_engine,
@@ -1002,8 +1018,8 @@ impl ConWorkspace {
             agent_panel_width,
             tab_strip_motion: MotionValue::new(initial_tab_strip_target),
             tab_slot_motion: Default::default(),
-            input_bar_visible: session.input_bar_visible,
-            input_bar_motion: SidebarMotion::new(if session.input_bar_visible { 1.0 } else { 0.0 }),
+            input_bar_visible,
+            input_bar_motion: SidebarMotion::new(if input_bar_visible { 1.0 } else { 0.0 }),
             modal_was_open: false,
             close_confirmation: None,
             program_resume_review: None,

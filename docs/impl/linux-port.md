@@ -47,6 +47,24 @@ con --dir "/path/with spaces"
 con --app-id=org.example.editor --title="Editor" -e nvim -- notes.md
 ```
 
+A desktop shell such as Mandara can supply process-local defaults before
+`-e`. For example, with the requested font already installed:
+
+```bash
+con --terminal-only --default-font "CaskaydiaCove Nerd Font Mono" --dir "$HOME"
+```
+
+`--terminal-only` starts windows with the agent panel and input bar hidden.
+Opening either restores access to the agent and allows the normal model
+catalogue refresh. The flag preserves saved visibility preferences and
+does not disable other networking or act as a sandbox.
+
+`--default-font` supplies a family when the user has not set one. An
+explicit font (including Ioskeley Mono) or a config-file include takes
+precedence. Saving unrelated preferences leaves the font implicit. The
+launcher does not install fonts or override the text shaper. The default
+font features remain active, subject to terminal cell boundaries.
+
 `-e` consumes the remaining arguments as one command invocation. Con preserves
 argument boundaries, starts that command exactly once in the first pane, and
 does not add login-shell flags. `--working-directory` is the canonical spelling;

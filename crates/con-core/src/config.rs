@@ -1330,6 +1330,31 @@ impl Config {
             .clone()
     }
 
+    /// Treat a desktop launcher's font as an implicit default. An explicit
+    /// choice (even the built-in font) wins. Never materialize the default
+    /// when saving an unrelated setting, including on a second save.
+    pub fn apply_launcher_font(&mut self, family: &str) {
+        if self.terminal.font_family != DEFAULT_TERMINAL_FONT_FAMILY
+            || self.authored_keys().iter().any(|key| {
+                matches!(
+                    key.as_str(),
+                    "font-family" | "con.terminal.font_family" | "config-file"
+                )
+            })
+        {
+            return;
+        }
+        let mut source = self.source.lock().expect("config source mutex poisoned");
+        if source.launcher_font.is_some() {
+            return;
+        }
+        self.terminal.font_family = family.into();
+        let baseline = source.authored.get_or_insert_with(|| serde_json::json!({}));
+        baseline["terminal"]["font_family"] = family.into();
+        baseline["terminal"]["font_fallback"] = serde_json::json!(self.terminal.font_fallback);
+        source.launcher_font = Some(family.into());
+    }
+
     /// Explicit keys present in the authored document.
     pub fn authored_keys(&self) -> Vec<String> {
         let source = self.source.lock().expect("config source mutex poisoned");
@@ -1411,7 +1436,16 @@ impl Config {
         }
         let rendered = ghostty::render(self)?;
         // Validate before touching the user's file.
-        let reparsed = ghostty::parse(&rendered, Some(path.to_owned()))?;
+        let mut reparsed = ghostty::parse(&rendered, Some(path.to_owned()))?;
+        let launcher_font = self
+            .source
+            .lock()
+            .expect("config source mutex poisoned")
+            .launcher_font
+            .clone();
+        if let Some(font) = launcher_font {
+            reparsed.apply_launcher_font(&font);
+        }
         {
             let source = self.source.lock().expect("config source mutex poisoned");
             if source.path.as_deref() == Some(path) {
@@ -2424,4 +2458,27 @@ mod native_session_settings_tests {
         assert!(!roundtrip.appearance.resume_agent_sessions);
         assert!(!roundtrip.appearance.restore_terminal_text);
     }
+}
+
+#[test]
+fn launcher_default_survives_unrelated_saves_without_becoming_a_user_setting() {
+    let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let path = root.join("test.conf");
+    let mut config = Config::load_from_path(&path).unwrap();
+    config.apply_launcher_font("Desktop Mono");
+    for size in [16., 17.] {
+        config.terminal.font_size = size;
+        config.save_to_path(&path).unwrap();
+        assert!(
+            !std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("font-family")
+        );
+    }
+    config.terminal.font_family = DEFAULT_TERMINAL_FONT_FAMILY.into();
+    config.save_to_path(&path).unwrap();
+    let mut loaded = Config::load_from_path(&path).unwrap();
+    loaded.apply_launcher_font("Desktop Mono");
+    assert_eq!(loaded.terminal.font_family, DEFAULT_TERMINAL_FONT_FAMILY);
+    std::fs::remove_dir_all(root).unwrap();
 }

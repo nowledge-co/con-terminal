@@ -99,9 +99,13 @@ impl ConWorkspace {
         Session {
             tabs,
             active_tab: self.active_tab,
-            agent_panel_open: self.agent_panel_open,
+            agent_panel_open: self
+                .saved_agent_visibility
+                .map_or(self.agent_panel_open, |v| v.0),
             agent_panel_width: Some(self.agent_panel_width),
-            input_bar_visible: self.input_bar_visible,
+            input_bar_visible: self
+                .saved_agent_visibility
+                .map_or(self.input_bar_visible, |v| v.1),
             global_shell_history: self
                 .global_shell_history
                 .iter()

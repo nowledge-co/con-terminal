@@ -242,6 +242,10 @@ impl ConWorkspace {
 
 impl Render for ConWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.agent_deferred && (self.input_bar_visible || self.agent_panel_open) {
+            self.agent_deferred = false;
+            Self::refresh_catalog(&self.model_registry, &self.harness);
+        }
         if cx.has_active_drag() && self.session_drag.is_none() {
             self.session_drag = cx
                 .try_global::<crate::sidebar::ActiveSessionDrag>()

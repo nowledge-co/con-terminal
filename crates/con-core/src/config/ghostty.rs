@@ -25,6 +25,7 @@ pub(crate) struct SourceState {
     pub source: String,
     pub authored: Option<Value>,
     pub native: Vec<NativeEntry>,
+    pub launcher_font: Option<String>,
 }
 
 const NATIVE: &[(&str, &str)] = &[
@@ -448,6 +449,7 @@ pub(crate) fn parse(source: &str, path: Option<PathBuf>) -> Result<Config> {
         path,
         source: source.into(),
         authored: Some(authored),
+        launcher_font: None,
         native,
     });
     Ok(config)

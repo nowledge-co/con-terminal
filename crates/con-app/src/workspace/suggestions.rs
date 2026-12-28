@@ -386,7 +386,7 @@ impl ConWorkspace {
             return;
         }
 
-        if !self.harness.config().suggestion_model.enabled {
+        if self.agent_deferred || !self.harness.config().suggestion_model.enabled {
             log::debug!(
                 target: "con::suggestions",
                 "skip ai suggestion: disabled in config prefix={:?}",
@@ -608,7 +608,7 @@ impl ConWorkspace {
 
     pub(super) fn request_tab_summaries(&self, cx: &App) {
         log::trace!(target: "con::activity", "summary_poll");
-        if !self.harness.config().suggestion_model.enabled {
+        if self.agent_deferred || !self.harness.config().suggestion_model.enabled {
             return;
         }
         let started = std::time::Instant::now();

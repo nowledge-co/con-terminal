@@ -8,6 +8,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct StartupArgs {
+    pub defaults: LaunchDefaults,
     pub workspace: Option<PathBuf>,
     pub working_directory: Option<PathBuf>,
     pub title: Option<String>,
@@ -19,6 +20,23 @@ pub(crate) struct StartupArgs {
 pub(crate) struct TerminalCommand {
     pub program: OsString,
     pub args: Vec<OsString>,
+}
+
+/// Process-local desktop integration. Never serialize these as user preferences.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct LaunchDefaults {
+    pub terminal_only: bool,
+    font: Option<String>,
+}
+
+impl gpui::Global for LaunchDefaults {}
+
+impl LaunchDefaults {
+    pub fn apply_font(&self, config: &mut con_core::Config) {
+        if let Some(font) = &self.font {
+            config.apply_launcher_font(font);
+        }
+    }
 }
 
 impl StartupArgs {
@@ -102,6 +120,25 @@ impl StartupArgs {
                 continue;
             }
 
+            if text == "--terminal-only" {
+                parsed.defaults.terminal_only = true;
+                index += 1;
+                continue;
+            }
+            if text == "--default-font" || text.starts_with("--default-font=") {
+                let font = match option_value(text, "--default-font") {
+                    Some(value) => value.to_string(),
+                    None => next_string_value(&args, &mut index, text)?,
+                };
+                if font.chars().any(char::is_control)
+                    || con_core::config::is_gpui_pseudo_font_family(font.trim())
+                {
+                    return Err("expected a concrete terminal font family".into());
+                }
+                set_string_option(&mut parsed.defaults.font, font.trim(), "--default-font")?;
+                index += 1;
+                continue;
+            }
             if text == "--" {
                 let remaining = &args[index + 1..];
                 if remaining.len() != 1 {
@@ -230,6 +267,37 @@ mod tests {
 
     fn parse(args: &[&str]) -> Result<StartupArgs, String> {
         StartupArgs::parse(args.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn launcher_defaults_respect_user_fonts_and_command_boundaries() {
+        let args = parse(&[
+            "--terminal-only",
+            "--default-font",
+            "CaskaydiaCove Nerd Font Mono",
+            "-e",
+            "sh",
+            "--default-font=x",
+        ])
+        .unwrap();
+        assert!(args.defaults.terminal_only);
+        assert_eq!(
+            args.command.unwrap().args,
+            [OsString::from("--default-font=x")]
+        );
+        for (source, expected) in [
+            ("# font-family = ignored", "CaskaydiaCove Nerd Font Mono"),
+            ("font-family = Ioskeley Mono", "Ioskeley Mono"),
+            ("font-family = DejaVu Sans Mono", "DejaVu Sans Mono"),
+        ] {
+            let mut config = con_core::Config::parse_ghostty(source).unwrap();
+            args.defaults.apply_font(&mut config);
+            assert_eq!(config.terminal.font_family, expected);
+            assert!(config.changed_keys().unwrap().is_empty());
+        }
+        assert!(parse(&["--default-font="]).is_err());
+        assert!(parse(&["--default-font=.SystemUIFont"]).is_err());
+        assert!(parse(&["--default-font=a", "--default-font=b"]).is_err());
     }
 
     #[test]
