@@ -61,9 +61,11 @@ does not disable other networking or act as a sandbox.
 
 `--default-font` supplies a family when the user has not set one. An
 explicit font (including Ioskeley Mono) or a config-file include takes
-precedence. Saving unrelated preferences leaves the font implicit. The
-launcher does not install fonts or override the text shaper. The default
-font features remain active, subject to terminal cell boundaries.
+precedence. If the requested family is not installed, con uses its built-in
+font, as it does without the flag. Saving unrelated preferences leaves the
+font implicit. The launcher does not install fonts or override the text
+shaper. The default font features remain active, subject to terminal cell
+boundaries.
 
 `-e` consumes the remaining arguments as one command invocation. Con preserves
 argument boundaries, starts that command exactly once in the first pane, and
