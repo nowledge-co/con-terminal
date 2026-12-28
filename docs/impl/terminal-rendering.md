@@ -177,11 +177,42 @@ bytes win. If it contains file paths, paths win. That gives predictable behavior
 for the two common agent workflows: copy an actual image to attach it, or
 copy/drag image and code files to paste their paths.
 
-This is intentionally separate from output-side inline graphics protocols. On
-macOS, full embedded Ghostty owns any inline graphics support it exposes. On the
-Windows and Linux preview backends, Con's portable renderers still need explicit
-work before they can display Kitty graphics, Sixel, or iTerm2/OSC 1337 image
-output.
+Image paste and inline image display use independent paths. macOS delegates
+output to embedded Ghostty. Windows D3D11 and Linux GPUI already render static
+Kitty image placements. The shared `snapshot_kitty_placements` skips virtual
+placements. Neither portable host schedules Kitty animation frames. Static
+placement support makes no guarantee about Sixel or OSC 1337.
+
+## Desktop acceptance evidence
+
+For [#668](https://github.com/nowledge-co/con-terminal/issues/668), use beta.250
+as the comparison point. These are focused checks for outstanding reports.
+Historical fixes alone do not establish that a reporter's symptoms are gone.
+
+| Report | Existing evidence | What would distinguish the remaining cases |
+| --- | --- | --- |
+| #566 Windows OpenCode stall | Opt-in ConPTY and renderer timings | Reproduce in one visible pane. Check whether Settings responds and whether reads, submissions or image updates stop. Keep raw logs private. |
+| #514 Intel Mac, Settings close | [Native close handling](../../postmortem/2026-10-23-settings-native-close.md) | On Intel macOS 26.7, save, close Settings with the red button and check the process and terminal separately. Check long font names independently. |
+| #226 Ctrl chords | Linked portable VT test `kitty_keyboard_pop_restores_control_chords_and_release_policy` checks nested modes, fragmented pop and alternate screen exit | Compare [a direct shell](../terminal-workflows.md#restore-ctrl-shortcuts-after-a-terminal-app-exits), SSH and tmux. Check host key dispatch separately from VT encoding. |
+| #125 Windows maximize | Fixed-size presentation baseline in #687 | Time first responsive scroll after maximize and a scale change separately. Record both monitor scales. |
+| #142 Linux split clipping | [Row wrapping](../../postmortem/2026-05-05-tui-scaling-linux.md) and [PTY grid bounds](../../postmortem/2026-10-16-linux-pty-grid-overflow.md) | Compare `stty size` with the last visible row and column before and after splitting. Record X11 or Wayland and fractional scale. |
+| #124 Windows CJK | [Shared baseline](../../postmortem/2026-05-07-windows-cjk-baseline-rendering.md) | Compare identical mixed Latin and Chinese text in a local shell and WSL Hermes at the same font, fallback and DPI. Check both prompt and output. |
+
+### Graphics coverage
+
+The [Ghostty migration](https://github.com/nowledge-co/con-terminal/pull/532)
+(#526 and #530) preceded the [portable VT 1.1.0 update](https://github.com/nowledge-co/con-terminal/pull/652).
+Track animation and virtual placement implementation together in #534.
+
+- On macOS use embedded Ghostty as the reference. Record Apple Silicon and
+  Intel results separately. The portable VT test target on a Mac only tests
+  the shared VT path.
+- On Windows (#535) exercise native D3D11 under resize, scale changes and
+  occlusion. Running a Linux program inside WSL still uses the Windows
+  renderer when its host terminal is con for Windows.
+- On Linux (#536) record native X11 and Wayland separately, including scale,
+  scrolling and image deletion. WSLg exercises a virtualized compositor and
+  cannot replace either hardware check.
 
 ## What con reads from Ghostty
 
