@@ -36,10 +36,12 @@ impl LaunchDefaults {
     /// as if the flag was not passed. A missing family would otherwise be
     /// drawn with a proportional font squeezed into the cells.
     pub fn drop_missing_font(&mut self, installed: impl FnOnce(&str) -> bool) {
-        let missing = |font: &String| {
-            !con_core::config::is_bundled_terminal_font_family(font) && !installed(font)
+        // con's own faces are registered later, with the theme.
+        let bundled = |font: &str| {
+            con_core::config::is_bundled_terminal_font_family(font)
+                || font == con_ghostty::openmono::FAMILY
         };
-        if let Some(font) = self.font.take_if(|font| missing(font)) {
+        if let Some(font) = self.font.take_if(|font| !bundled(font) && !installed(font)) {
             log::warn!("--default-font: {font:?} is not installed; ignoring it");
         }
     }
@@ -341,6 +343,23 @@ mod tests {
         for installed in [true, false] {
             let (family, _) = launch(installed, "font-family = Not Installed Mono");
             assert_eq!(family, "Not Installed Mono");
+        }
+    }
+
+    #[test]
+    fn bundled_launcher_fonts_need_no_installation() {
+        for family in [
+            "IoskeleyMono",
+            "Ioskeley Mono",
+            con_ghostty::openmono::FAMILY,
+        ] {
+            let mut defaults = parse(&["--default-font", family]).unwrap().defaults;
+            // con registers its faces after the launch options are checked.
+            defaults.drop_missing_font(|_| false);
+            let mut config = con_core::Config::parse_ghostty("").unwrap();
+            defaults.apply_font(&mut config);
+            assert_eq!(config.terminal.font_family, family);
+            assert!(config.changed_keys().unwrap().is_empty());
         }
     }
 
