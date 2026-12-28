@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.248`
+
+### Added
+
+- **Windows and Linux.** Open windows follow the theme file you are using: when your desktop, a script or an editor rewrites it, the new colors show without a restart. _(PR [#676](https://github.com/nowledge-co/con-terminal/pull/676) by [@theHamdiz](https://github.com/theHamdiz))_
+
 ## `v0.1.0-beta.247` - 2026-12-28
 
 ### Added
