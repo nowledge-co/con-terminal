@@ -4,7 +4,12 @@ Use **New Window** inside the running app for work that should reopen together.
 Those windows share a save worker. Open windows contribute their tabs to one
 layout. When the last window closes, its layout is retained.
 
-A separate process using the same session path opens a temporary window.
+A separate process using the same session path opens a **Temporary** window.
+Click the warning in the title bar for details. Narrow windows show just
+the warning icon. **History paused** means that the layout can still be
+saved, but con cannot write the separate command history file.
+
+A temporary window starts fresh.
 It can read saved history and window preferences. It does not automatically
 resume the owner's tabs, replace the layout or history, or remove private
 program resume records. Save any work in that process before quitting.

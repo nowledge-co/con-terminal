@@ -36,7 +36,27 @@ pub fn owns_history() -> bool {
         .is_some_and(|writers| writers.history.is_some())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveLimit {
+    Temporary,
+    History,
+}
+
+pub fn save_limit() -> Option<SaveLimit> {
+    WRITERS.get()?.limit()
+}
+
 impl Writers {
+    fn limit(&self) -> Option<SaveLimit> {
+        if self.layout.is_none() {
+            Some(SaveLimit::Temporary)
+        } else if self.history.is_none() {
+            Some(SaveLimit::History)
+        } else {
+            None
+        }
+    }
+
     fn acquire(layout: &Path, history: &Path) -> Self {
         // Never promote a stale secondary snapshot after the owner quits.
         // Claim layout first so two concurrent launches cannot split the pair.
@@ -104,9 +124,11 @@ mod tests {
             let dir = Path::new(&dir);
             let writers = Writers::acquire(&dir.join("session.json"), &dir.join("history.json"));
             let expected = dir.join("available").exists();
+            assert_eq!(writers.limit(), (!expected).then_some(SaveLimit::Temporary));
             assert_eq!(writers.layout.is_some(), expected);
             assert_eq!(writers.history.is_some(), expected);
             let isolated = Writers::acquire(&dir.join("other.json"), &dir.join("history.json"));
+            assert_eq!(isolated.limit(), Some(SaveLimit::History));
             assert!(isolated.layout.is_some());
             assert!(isolated.history.is_none());
             std::fs::write(dir.join("checked"), []).unwrap();
