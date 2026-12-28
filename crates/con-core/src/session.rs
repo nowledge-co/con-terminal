@@ -1,6 +1,6 @@
 use con_agent::ProviderKind;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const WORKSPACE_ERROR_SURFACE_OWNER: &str = "con:workspace-error";
 
@@ -342,24 +342,40 @@ mod tests {
 
 impl Session {
     pub fn save(&self) -> anyhow::Result<()> {
-        let path = Self::session_path();
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let content = serde_json::to_string_pretty(self)?;
-        std::fs::write(&path, content)?;
-        Ok(())
+        self.save_with(&Self::session_path(), crate::config::write_private_atomic)
+    }
+
+    /// Validate the current file even when startup fell back to a fresh layout.
+    /// The app supplies its durable atomic writer for normal saves and updates.
+    pub fn save_with(
+        &self,
+        path: &Path,
+        write_atomic: impl FnOnce(&Path, &[u8]) -> anyhow::Result<()>,
+    ) -> anyhow::Result<()> {
+        Self::read_existing(path)?;
+        write_atomic(path, &serde_json::to_vec_pretty(self)?)
     }
 
     pub fn load() -> anyhow::Result<Self> {
-        let path = Self::session_path();
-        if path.exists() {
-            let content = std::fs::read_to_string(&path)?;
-            let session: Session = serde_json::from_str(&content)?;
-            Ok(session)
-        } else {
-            Ok(Session::default())
+        Ok(Self::read_existing(&Self::session_path())?.unwrap_or_default())
+    }
+
+    fn read_existing(path: &Path) -> anyhow::Result<Option<Self>> {
+        use anyhow::Context;
+        match path.symlink_metadata() {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(err.into()),
+            Ok(meta) => anyhow::ensure!(
+                meta.is_file(),
+                "Expected a regular session file at {}",
+                path.display()
+            ),
         }
+        let bytes =
+            std::fs::read(path).with_context(|| format!("Cannot read {}", path.display()))?;
+        let session = serde_json::from_slice(&bytes)
+            .with_context(|| format!("Cannot parse {}", path.display()))?;
+        Ok(Some(session))
     }
 
     pub fn session_path() -> PathBuf {
@@ -428,5 +444,35 @@ fn history_replaces_valid_state_but_preserves_unreadable_originals() {
         assert!(GlobalHistoryState::default().save_at(&path).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), invalid);
     }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn layout_fallback_never_replaces_invalid_state() {
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let path = dir.join("session.json");
+    let save = || Session::default().save_with(&path, crate::config::write_private_atomic);
+    assert!(Session::read_existing(&path).unwrap().is_none());
+    save().unwrap();
+    let original = std::fs::read(&path).unwrap();
+    assert!(Session::read_existing(&path).unwrap().is_some());
+    for broken in [b"{".as_slice(), b"{}", b"", b"\xff"] {
+        std::fs::write(&path, broken).unwrap();
+        assert!(save().is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), broken);
+    }
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(save().is_err());
+    std::fs::remove_dir(&path).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(dir.join("missing"), &path).unwrap();
+        assert!(save().is_err());
+        assert!(path.is_symlink());
+        std::fs::remove_file(&path).unwrap();
+    }
+    std::fs::write(&path, original).unwrap();
+    save().unwrap();
     std::fs::remove_dir_all(dir).unwrap();
 }

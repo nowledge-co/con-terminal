@@ -162,7 +162,11 @@ impl ConWorkspace {
                 "Configured terminal theme {:?} was not found; using fallback",
                 config.terminal.theme
             );
-            TerminalTheme::default()
+            // Keep the configured name, so the theme applies once its file appears.
+            TerminalTheme {
+                name: config.terminal.theme.to_lowercase(),
+                ..TerminalTheme::default()
+            }
         });
         let colors = theme_to_ghostty_colors(&terminal_theme);
         let ghostty_app = con_ghostty::GhosttyApp::new(
@@ -526,6 +530,12 @@ impl ConWorkspace {
             .detach();
         cx.subscribe_in(&settings_panel, window, Self::on_appearance_preview)
             .detach();
+        #[cfg(not(target_os = "macos"))]
+        {
+            let user_themes = crate::user_themes::shared(cx);
+            cx.subscribe_in(&user_themes, window, Self::on_user_theme_changed)
+                .detach();
+        }
         // Re-render workspace when settings panel visibility changes (e.g. X close button)
         cx.observe(&settings_panel, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&command_palette, window, Self::on_palette_select)

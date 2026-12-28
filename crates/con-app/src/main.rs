@@ -114,6 +114,8 @@ mod terminal_url;
 mod theme;
 mod ui_scale;
 mod updater;
+#[cfg(not(target_os = "macos"))]
+mod user_themes;
 mod workspace;
 
 use std::any::TypeId;
@@ -918,8 +920,8 @@ pub(crate) fn fresh_window_session_with_history() -> Session {
 pub(crate) fn fresh_window_session_with_history_for_cwd(
     cwd: Option<std::path::PathBuf>,
 ) -> Session {
-    let persisted = Session::load().unwrap_or_default();
-    let persisted_history = GlobalHistoryState::load().unwrap_or_default();
+    let persisted = load_saved_session();
+    let persisted_history = load_saved_history();
     fresh_window_session_from_persisted(persisted, persisted_history, cwd)
 }
 
@@ -1119,7 +1121,7 @@ fn startup_session(startup: &StartupArgs) -> Session {
         );
         fresh_window_session_with_history()
     } else {
-        Session::load().unwrap_or_default()
+        load_saved_session()
     }
 }
 
@@ -1153,7 +1155,7 @@ pub(crate) fn session_from_workspace_layout_file(
             profile_root.join(root)
         }
     };
-    let history = GlobalHistoryState::load().unwrap_or_default();
+    let history = load_saved_history();
     layout.to_session(layout_root, Some(&history))
 }
 
@@ -2739,6 +2741,26 @@ fn inherit_shell_env() {
     } else {
         log::debug!("inherit_shell_env: no new variables found in login shell env");
     }
+}
+
+fn load_saved_session() -> Session {
+    Session::load().unwrap_or_else(|error| {
+        log::warn!(
+            "Starting with a temporary layout. Check {} before restarting: {error:#}",
+            Session::session_path().display()
+        );
+        Session::default()
+    })
+}
+
+fn load_saved_history() -> GlobalHistoryState {
+    GlobalHistoryState::load().unwrap_or_else(|error| {
+        log::warn!(
+            "Starting without saved history. Check {} before restarting: {error:#}",
+            GlobalHistoryState::history_path().display()
+        );
+        GlobalHistoryState::default()
+    })
 }
 
 fn main() {

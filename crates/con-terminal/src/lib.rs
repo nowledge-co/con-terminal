@@ -3,4 +3,4 @@ pub mod program_status;
 pub mod remote_stream;
 mod theme;
 
-pub use theme::{Color, TerminalTheme};
+pub use theme::{Color, TerminalTheme, UserTheme};

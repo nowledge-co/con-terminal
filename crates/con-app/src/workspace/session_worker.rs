@@ -88,11 +88,8 @@ fn spawn_session_save_worker() -> crossbeam_channel::Sender<SessionSaveRequest> 
 
                 if layout_changed
                     && let Some(session) = snapshots.combined()
-                    && let Err(error) = serde_json::to_vec_pretty(&session)
-                        .map_err(anyhow::Error::from)
-                        .and_then(|bytes| {
-                            con_update::write_atomic(&Session::session_path(), &bytes)
-                        })
+                    && let Err(error) =
+                        session.save_with(&Session::session_path(), con_update::write_atomic)
                 {
                     log::warn!("Failed to save session: {error}");
                 }
