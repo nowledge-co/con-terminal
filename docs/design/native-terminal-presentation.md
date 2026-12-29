@@ -380,3 +380,27 @@ Include the official alpha correction when selecting that compatible graph;
 an alpha-only upgrade is not a replacement for the presentation API. Verify
 rapid chrome reversals, nested panes, tab handoffs, and display/power changes
 without restoring a permanent synchronous rendering cost.
+
+## Windows opt-in D3D11 handoff
+
+[Tracking and rollout decision](https://github.com/nowledge-co/con-terminal/issues/667)
+and [reproduction](../impl/windows-surface-experiment.md). The public
+[Windows snapshot](https://github.com/wey-gu/zed/commit/ba843df867dea1927158f9e36354277a7c1aecfc)
+pairs the existing 0.3.7 core with the matching Windows package. Changes
+to core scene and window APIs are Windows-only. Apple and macOS retain
+their separate pins. The prototype is on the public fork. No upstream
+Windows submission has been accepted. The macOS discussion above does
+not cover this API.
+
+For each GPUI refresh, review the scene batching order, replay lifetime,
+device ownership and straight-alpha shader together. Replace the override
+when compatible upstream packages support an immutable external texture
+with the same device checks, clipping and ordering. Verify opaque and
+transparent transitions, rejected leases, device replacement, multi-pane
+replay and the visible marker comparison on the replacement first.
+The existing Apple presentation requirements still apply independently.
+
+Keep strips as the default. To roll back the opt-in, remove
+`CON_EXPERIMENTAL_D3D11` and restart. No persisted setting or session
+migration is involved. To remove the integration completely, revert the
+app and renderer handoff alongside the Windows and core dependency pins.
