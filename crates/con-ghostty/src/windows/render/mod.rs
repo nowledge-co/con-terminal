@@ -483,13 +483,14 @@ impl Renderer {
     }
 
     /// Borrow a DXGI shared handle only for the callback duration.
+    /// None reports a producer failure so the view can back off.
     /// The consumer must acquire key 1 and release key 0 after copying.
     pub fn render_with_surface(
         &self,
         snapshot: &ScreenSnapshot,
         config: &RendererConfig,
         prefer_latest: bool,
-        sink: Option<&mut dyn FnMut(usize) -> bool>,
+        sink: Option<&mut dyn FnMut(Option<usize>) -> bool>,
     ) -> Result<RenderOutcome> {
         // The current GPUI texture shader consumes straight alpha.
         let sink = sink.filter(|_| effective_background_opacity(snapshot, config) == 1.0);
@@ -591,8 +592,10 @@ impl Renderer {
                 .map(|started| started.elapsed().as_secs_f64() * 1000.0)
                 .unwrap_or(0.0);
 
+            let attempted_export = sink.is_some();
             if let Some(consume) = sink {
-                if self.export(&mut exported, consume).unwrap_or(false) {
+                let handle = self.export(&mut exported).ok();
+                if consume(handle) && handle.is_some() {
                     while ring.discard_oldest_in_flight().is_some() {}
                     *self.has_full_frame.lock().unwrap() = false;
                     *self.last_generation.lock().unwrap() = combined;
@@ -612,7 +615,8 @@ impl Renderer {
             // Image damage is relative to the last frame handed to GPUI.
             // Partial patches are safe only when no older mailbox slot can be
             // presented first and change that baseline.
-            let can_partial_readback = in_flight_before_submit == 0
+            let can_partial_readback = !attempted_export
+                && in_flight_before_submit == 0
                 && *self
                     .has_full_frame
                     .lock()
@@ -895,11 +899,7 @@ impl Renderer {
         }
     }
 
-    fn export(
-        &self,
-        texture: &mut Option<ID3D11Texture2D>,
-        consume: &mut dyn FnMut(usize) -> bool,
-    ) -> Result<bool> {
+    fn export(&self, texture: &mut Option<ID3D11Texture2D>) -> Result<usize> {
         use windows::{
             Win32::Graphics::{
                 Direct3D11::D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX,
@@ -918,13 +918,13 @@ impl Renderer {
         let mutex = target.cast::<IDXGIKeyedMutex>()?;
         // WAIT_TIMEOUT and WAIT_ABANDONED are positive HRESULTs.
         if unsafe { (mutex.vtable().AcquireSync)(mutex.as_raw(), 0, 0) }.0 != 0 {
-            return Ok(false);
+            anyhow::bail!("shared texture unavailable");
         }
         unsafe {
             self.context.CopyResource(target, &self.rt_texture);
             mutex.ReleaseSync(1)?;
         }
-        Ok(consume(handle.0 as usize))
+        Ok(handle.0 as usize)
     }
 
     /// Stamp the wall-clock time of a fresh present. Called from every

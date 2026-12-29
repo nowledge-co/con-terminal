@@ -1,10 +1,10 @@
 # Windows terminal surface experiment
 
-This branch alone pins [the GPUI scene prototype](https://github.com/wey-gu/zed/commit/ba843df867dea1927158f9e36354277a7c1aecfc).
+The opt-in path uses [the GPUI scene prototype](https://github.com/wey-gu/zed/commit/ba843df867dea1927158f9e36354277a7c1aecfc).
 The macOS and Apple implementations retain their existing pins. The Windows
 application still defaults to the strip renderer. Set
 `CON_EXPERIMENTAL_D3D11=1` for a test process only. Remove the variable
-and start a new process to revert. This is not a release configuration.
+and start a new process to revert. Do not set it globally. An unset variable, 0 or any other value selects strips.
 
 ## Ownership and fallback
 
@@ -96,9 +96,9 @@ pass on representative hardware.
 Same Windows release-profile executable, Radeon Graphics, 144 DPI, 60 Hz,
 121×34 cells, 1704×995 target. The window was visible at screen center.
 Alternate the process flag on/off/off/on. Use the #701 fixture, 300 writes
-per measured phase at 60 Hz after warmup. Enable CON_BENCH_QPC=1 with
+per measured phase at 60 Hz after warmup. That historical build used CON_BENCH_QPC=1,
 CON_GHOSTTY_PROFILE=1 and con::perf logging to align win_render_frame
-with the half-open QPC phase intervals. Writer p95 was 17.05–17.13 ms.
+with QPC phase intervals. The benchmark-only QPC formatter has since been removed. Writer p95 was 17.05–17.13 ms.
 
 | Workload | Completed strip frames | Accepted surfaces | Strip attempt p95 ms | Direct attempt p95 ms |
 | --- | ---: | ---: | ---: | ---: |
@@ -154,3 +154,22 @@ Counts include startup and retries. This measures write to observed desktop
 pixel on one machine. Repeat with an optimized build and monitor transitions
 before considering a default change. Keystroke latency and physical scanout
 remain unmeasured.
+
+## Release-profile verification, 2026-12-30
+
+One optimized executable on AMD Radeon Graphics, 144 DPI, 121 × 34 cells.
+The process flag was the only launch difference. Run the quiet fixture in
+direct / strips / strips / direct order, then reverse the order. Each
+independent process dropped ten warm-ups and kept fourteen observations.
+All four direct logs included surface frames (42, 42, 40, 43), and none
+of the controls did. The test build compiled concurrently on this host.
+
+| Path | Run medians (ms) | Overall median (ms) | Nearest-rank p95 (ms) | Over 100 ms |
+| --- | --- | ---: | ---: | ---: |
+| Direct | 30.011, 28.587, 31.557, 28.320 | 29.494 | 37.605 | 0/56 |
+| Strips | 74.667, 72.671, 72.094, 73.364 | 73.159 | 89.048 | 1/56 |
+
+This measures a PTY writer to a changed desktop pixel for isolated writes.
+It excludes keystroke dispatch and physical display latency. Keep direct
+transfer opt-in until hardware coverage extends beyond this adapter,
+including device removal, mixed DPI moves, sustained power and memory.

@@ -51,8 +51,12 @@ impl Bridge {
     pub(super) fn import(
         &mut self,
         device: &ID3D11Device,
-        borrowed: usize,
+        borrowed: Option<usize>,
     ) -> Option<gpui::D3d11Surface> {
+        let Some(borrowed) = borrowed else {
+            self.0 = None;
+            return None;
+        };
         let reusable = self
             .0
             .as_ref()
@@ -274,6 +278,48 @@ mod tests {
             }),
         )?;
         assert!(called && matches!(result, RenderOutcome::Rendered { .. }));
+        // Simulate a vanished receiver. It accepted the handle but never
+        // returned key 0. The next write must immediately recover on CPU.
+        screen.feed(b"abandoned");
+        assert!(matches!(
+            renderer.render_with_surface(
+                &screen.snapshot(),
+                &config,
+                false,
+                Some(&mut |handle| handle.is_some())
+            )?,
+            RenderOutcome::Surface
+        ));
+        screen.feed(b"recover");
+        let mut failed = false;
+        let recovered = renderer.render_with_surface(
+            &screen.snapshot(),
+            &config,
+            false,
+            Some(&mut |handle| {
+                failed = handle.is_none();
+                false
+            }),
+        )?;
+        assert!(failed);
+        let RenderOutcome::Rendered { frame, .. } = recovered else {
+            anyhow::bail!("abandoned lease did not restore a CPU frame");
+        };
+        let fallback = frame.into_pixels(None).unwrap();
+        let mut restored = None;
+        assert!(matches!(
+            renderer.render_with_surface(
+                &screen.snapshot(),
+                &config,
+                false,
+                Some(&mut |handle| {
+                    restored = bridge.import(&device, handle);
+                    restored.is_some()
+                })
+            )?,
+            RenderOutcome::Surface
+        ));
+        assert!(pixels(&device, &restored.unwrap())? == fallback);
         // Exercise a sustained lease cycle without forcing per-frame CPU
         // readback. Fence the final copy by reading the last snapshot.
         let mut last = None;

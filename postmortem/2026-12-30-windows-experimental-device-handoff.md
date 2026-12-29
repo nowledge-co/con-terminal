@@ -15,3 +15,11 @@ Test both the fallback and the next successful import without advancing
 the VT generation. Compare pixels after changing destination devices.
 A second D3D device on the same adapter is not a physical adapter reset.
 Keep the production path unchanged pending independent display checks.
+
+A separate failure occurs when the consumer never releases key 0.
+In that case the producer cannot even reach the import callback. Report
+a missing handle to the same retry policy and force full readback on
+every failed handoff, including failures after a partial strip frame.
+The linked probe deliberately leaves a lease unclaimed, checks immediate
+CPU recovery and compares the recovered pixels with a fresh GPU import
+without another terminal write.

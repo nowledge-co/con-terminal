@@ -294,7 +294,7 @@ impl RenderSession {
         &self,
         blink: &mut CursorBlink,
         focused: bool,
-        sink: Option<&mut dyn FnMut(usize) -> bool>,
+        sink: Option<&mut dyn FnMut(Option<usize>) -> bool>,
     ) -> Result<RenderOutcome> {
         let prof_started = perf_trace_enabled().then(Instant::now);
         let renderer = self.renderer.lock();

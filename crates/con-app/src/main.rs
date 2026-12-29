@@ -2817,29 +2817,6 @@ fn main() {
             }
         }
     }
-    #[cfg(windows)]
-    if std::env::var_os("CON_BENCH_QPC").is_some() {
-        builder.format(|out, record| {
-            use std::io::Write;
-            #[link(name = "kernel32")]
-            unsafe extern "system" {
-                fn QueryPerformanceCounter(counter: *mut i64) -> i32;
-            }
-            let mut counter = 0;
-            // SAFETY: counter is a live writable signed 64-bit integer.
-            if unsafe { QueryPerformanceCounter(&mut counter) } == 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            writeln!(
-                out,
-                "[{} {} {}] {}",
-                counter,
-                record.level(),
-                record.target(),
-                record.args()
-            )
-        });
-    }
     builder.init();
 
     // Inherit the full login shell environment before any network client is
