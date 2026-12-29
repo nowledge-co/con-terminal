@@ -188,3 +188,32 @@ the count above 100 ms pool 28 observations per mode. The script checks
 the PID, grid, DPI and marker samples. The operator must verify the flags
 and build identity separately. Discard a batch on timeout or occlusion.
 Do not extrapolate to continuous animation, GPU work or scanout latency.
+
+## Static Kitty graphics
+
+In a fresh pane at least 40 columns by 10 rows, run the fixture directly,
+outside tmux or SSH. Use the host that draws the window.
+
+```sh
+python3 scripts/terminal/kitty_graphics.py --host linux-wayland --report graphics.json
+```
+
+On Windows, use `python` and `--host windows`. Other choices are `macos`,
+`linux-x11`, `windows-wsl` (Windows con running a WSL shell) and `wslg`
+(Linux con drawing through WSLg). Repeat on each display stack separately.
+
+1. Expect a red/green split, a green crop and a translucent red block.
+   Resize before answering. Check the crop and spacing again.
+2. The right block turns blue. Check for stale or overlapping pixels.
+3. The center clears. Both neighbors must remain visible.
+
+Answer y, n or s to skip each check. Ctrl+C cancels. The probe uses the
+alternate screen, deletes its own image IDs and returns to the original screen.
+Exit status is 0 for all passes, 1 for a mismatch and 2 for an incomplete run.
+Answers are human observations. For automated coverage see the
+[renderer matrix](../../docs/impl/terminal-rendering.md#static-image-coverage).
+
+Omit `--report` to leave no file. The optional report creates a new local file
+containing the chosen host, row and column counts and answers. Nothing is
+uploaded. Include the con build and display scale separately when reporting
+a problem. No terminal transcript or machine identifiers are needed.
