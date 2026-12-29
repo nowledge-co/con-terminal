@@ -124,6 +124,7 @@ pub struct Renderer {
     device: ID3D11Device,
     context: ID3D11DeviceContext,
     rt_texture: ID3D11Texture2D,
+    exported: Mutex<Option<ID3D11Texture2D>>,
     rtv: ID3D11RenderTargetView,
     /// 2-slot staging ring. We CopyResource the freshly drawn rt_texture
     /// into the next ring slot, then in the FOLLOWING `render()` call
@@ -235,6 +236,8 @@ impl FrameBgra {
 
 /// Result of [`Renderer::render`].
 pub enum RenderOutcome {
+    /// A synchronous consumer retained a private GPU snapshot.
+    Surface,
     /// No change since the previous call — reuse the prior image.
     Unchanged,
     /// Fresh BGRA bytes, ready to hand to GPUI as an `ImageSource`.
@@ -313,6 +316,7 @@ impl Renderer {
             device,
             context,
             rt_texture,
+            exported: Mutex::new(None),
             rtv,
             staging_ring: Mutex::new(staging_ring),
             _dwrite: dwrite,
@@ -348,6 +352,7 @@ impl Renderer {
             .expect("staging_ring mutex poisoned in resize()")
             .recreate(&self.device, width_px, height_px)?;
         self.rt_texture = rt_texture;
+        *self.exported.get_mut().unwrap() = None;
         self.rtv = rtv;
         self.width_px = width_px;
         self.height_px = height_px;
@@ -474,6 +479,22 @@ impl Renderer {
         config: &RendererConfig,
         prefer_latest: bool,
     ) -> Result<RenderOutcome> {
+        self.render_with_surface(snapshot, config, prefer_latest, None)
+    }
+
+    /// Borrow a DXGI shared handle only for the callback duration.
+    /// The consumer must acquire key 1 and release key 0 after copying.
+    pub fn render_with_surface(
+        &self,
+        snapshot: &ScreenSnapshot,
+        config: &RendererConfig,
+        prefer_latest: bool,
+        sink: Option<&mut dyn FnMut(usize) -> bool>,
+    ) -> Result<RenderOutcome> {
+        // The current GPUI texture shader consumes straight alpha.
+        let sink = sink.filter(|_| effective_background_opacity(snapshot, config) == 1.0);
+        let mut exported = self.exported.lock().unwrap();
+        let prefer_latest = prefer_latest || exported.is_some() || sink.is_some();
         let prof_started = perf_trace_enabled().then(Instant::now);
         let geometry_hash =
             geometry_fingerprint(snapshot.cols, snapshot.rows, self.width_px, self.height_px);
@@ -486,7 +507,8 @@ impl Renderer {
             .last_generation
             .lock()
             .expect("last_generation mutex poisoned in render()")
-            != combined;
+            != combined
+            || exported.is_some() != sink.is_some();
 
         let mut ring = self
             .staging_ring
@@ -568,6 +590,19 @@ impl Renderer {
             draw_ms = draw_started
                 .map(|started| started.elapsed().as_secs_f64() * 1000.0)
                 .unwrap_or(0.0);
+
+            if let Some(consume) = sink {
+                if self.export(&mut exported, consume).unwrap_or(false) {
+                    while ring.discard_oldest_in_flight().is_some() {}
+                    *self.has_full_frame.lock().unwrap() = false;
+                    *self.last_generation.lock().unwrap() = combined;
+                    self.mark_presented();
+                    return Ok(RenderOutcome::Surface);
+                }
+            }
+            // Never reuse an unacknowledged lease. A CPU frame after GPU
+            // presentation must establish a complete new patch baseline.
+            *exported = None;
 
             // Submit GPU CopyResource into the ring's next slot. The
             // command joins the same context queue as the draws above,
@@ -853,6 +888,38 @@ impl Renderer {
             None => true,
             Some(t) => t.elapsed() >= MIN_FALLBACK_PRESENT_INTERVAL,
         }
+    }
+
+    fn export(
+        &self,
+        texture: &mut Option<ID3D11Texture2D>,
+        consume: &mut dyn FnMut(usize) -> bool,
+    ) -> Result<bool> {
+        use windows::{
+            Win32::Graphics::{
+                Direct3D11::D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX,
+                Dxgi::{IDXGIKeyedMutex, IDXGIResource},
+            },
+            core::Interface,
+        };
+        if texture.is_none() {
+            let mut desc = D3D11_TEXTURE2D_DESC::default();
+            unsafe { self.rt_texture.GetDesc(&mut desc) };
+            desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX.0 as u32;
+            unsafe { self.device.CreateTexture2D(&desc, None, Some(texture))? };
+        }
+        let target = texture.as_ref().context("missing export texture")?;
+        let handle = unsafe { target.cast::<IDXGIResource>()?.GetSharedHandle()? };
+        let mutex = target.cast::<IDXGIKeyedMutex>()?;
+        // WAIT_TIMEOUT and WAIT_ABANDONED are positive HRESULTs.
+        if unsafe { (mutex.vtable().AcquireSync)(mutex.as_raw(), 0, 0) }.0 != 0 {
+            return Ok(false);
+        }
+        unsafe {
+            self.context.CopyResource(target, &self.rt_texture);
+            mutex.ReleaseSync(1)?;
+        }
+        Ok(consume(handle.0 as usize))
     }
 
     /// Stamp the wall-clock time of a fresh present. Called from every
@@ -2118,7 +2185,9 @@ mod transfer_tests {
                         }
                     }
                     RenderOutcome::Pending => std::thread::yield_now(),
-                    RenderOutcome::Unchanged => anyhow::bail!("lost changed frame"),
+                    RenderOutcome::Surface | RenderOutcome::Unchanged => {
+                        anyhow::bail!("lost changed frame")
+                    }
                 }
                 anyhow::ensure!(start.elapsed().as_secs() < 5, "staging did not drain");
             }

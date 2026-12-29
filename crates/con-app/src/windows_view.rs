@@ -37,10 +37,13 @@
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 #[path = "windows_bands.rs"]
 mod bands;
+#[path = "windows_surface.rs"]
+mod surface;
 
 use crate::terminal_find::{TerminalFind, TerminalFindDismissed, TerminalFindUpdated};
 use crate::terminal_wake::OutputWake;
@@ -161,6 +164,9 @@ pub struct GhosttyView {
     /// painted instead of (never on top of) that range of the base.
     cached_base: Option<Arc<RenderImage>>,
     cached_images: Vec<Option<Arc<RenderImage>>>,
+    gpu_frame: Option<gpui::D3d11Surface>,
+    gpu_bridge: surface::Bridge,
+    gpu_disabled: Arc<AtomicBool>,
     cached_image_size: Option<(u32, u32)>,
     /// `GHOSTTY_TERMINAL_DATA_SCROLLBAR` is an expensive VT query.
     /// Cache it by VT generation so render can draw the scrollbar
@@ -283,6 +289,11 @@ impl GhosttyView {
             geometry_sync_failure: None,
             cached_base: None,
             cached_images: Vec::new(),
+            gpu_frame: None,
+            gpu_bridge: surface::Bridge::default(),
+            gpu_disabled: Arc::new(AtomicBool::new(
+                !std::env::var_os("CON_EXPERIMENTAL_D3D11").is_some_and(|v| v == "1"),
+            )),
             cached_image_size: None,
             scrollbar_cache: None,
             images_to_drop: Vec::new(),
@@ -410,6 +421,8 @@ impl GhosttyView {
         self.cached_base = None;
         self.cached_images.clear();
         self.cached_image_size = None;
+        self.gpu_frame = None;
+        self.gpu_bridge = surface::Bridge::default();
         self.scrollbar_cache = None;
         self.scrollbar_drag = None;
         self.terminal_left_mouse_sequence = MouseButtonSequence::default();
@@ -776,7 +789,42 @@ impl GhosttyView {
 
         let render_started = perf_trace_enabled().then(Instant::now);
         let focused = self.focus_handle.is_focused(window) && window.is_window_active();
-        let outcome = match session.render_frame(&mut self.cursor_blink, focused) {
+        let device = (!self.gpu_disabled.load(Ordering::Relaxed))
+            .then(|| window.d3d11_device())
+            .flatten()
+            .filter(|device| {
+                self.gpu_frame
+                    .as_ref()
+                    .is_none_or(|frame| frame.view_on(device).is_some())
+            });
+        let mut imported = None;
+        // A transparent shell can become an opaque alternate-screen TUI.
+        // A CPU frame (or a missed lease) is not a permanent device failure.
+        let result = if let Some(device) = device {
+            session.render_frame_with_surface(
+                &mut self.cursor_blink,
+                focused,
+                Some(&mut |handle| {
+                    imported = self.gpu_bridge.import(&device, handle);
+                    imported.is_some()
+                }),
+            )
+        } else {
+            session.render_frame(&mut self.cursor_blink, focused)
+        };
+        let outcome = match result {
+            Ok(RenderOutcome::Surface) => {
+                let frame = imported.expect("surface result requires an accepted snapshot");
+                let size = frame.size();
+                self.cached_image_size = Some((size.width.0 as u32, size.height.0 as u32));
+                self.gpu_frame = Some(frame);
+                self.images_to_drop.extend(self.cached_base.take());
+                self.images_to_drop
+                    .extend(self.cached_images.drain(..).flatten());
+                SyncRenderResult::Rendered {
+                    needs_followup_prepaint: false,
+                }
+            }
             Ok(RenderOutcome::Unchanged) => SyncRenderResult::Unchanged,
             Ok(RenderOutcome::Rendered {
                 frame,
@@ -788,6 +836,8 @@ impl GhosttyView {
                 let patch_count = frame.patches.len();
                 let image_started = perf_trace_enabled().then(Instant::now);
                 if self.cache_rendered_frame(frame) {
+                    self.gpu_frame = None;
+                    self.gpu_bridge = surface::Bridge::default();
                     if let Some(started) = sync_started {
                         let image_ms = image_started
                             .map(|image_started| image_started.elapsed().as_secs_f64() * 1000.0)
@@ -921,6 +971,8 @@ impl GhosttyView {
         };
         let scale = self.scale_factor.max(f32::EPSILON);
         let logical = size(px(width as f32 / scale), px(height as f32 / scale));
+        let gpu = self.gpu_frame.clone();
+        let disabled = self.gpu_disabled.clone();
         let images = self.cached_images.clone();
         let base = self.cached_base.clone();
         // Derive both edges from the same physical coordinates. Never
@@ -930,6 +982,13 @@ impl GhosttyView {
             move |bounds, _, window, _| {
                 let edge = |y: u32| bounds.origin.y + px(y as f32 / scale);
                 let full = Bounds::new(bounds.origin, logical);
+                if let Some(frame) = &gpu {
+                    if !window.paint_d3d11_surface(full, Default::default(), frame) {
+                        disabled.store(true, Ordering::Relaxed);
+                        window.request_animation_frame();
+                    }
+                    return;
+                }
                 for (first, end) in bands::ranges(&images) {
                     let dest = Bounds::from_corners(
                         point(bounds.origin.x, edge(first as u32 * bands::HEIGHT)),
@@ -2019,7 +2078,7 @@ impl Render for GhosttyView {
         }
 
         let terminal_background = self.placeholder_background();
-        let background = if self.cached_images.is_empty() {
+        let background = if self.cached_images.is_empty() && self.gpu_frame.is_none() {
             terminal_background
         } else {
             None
