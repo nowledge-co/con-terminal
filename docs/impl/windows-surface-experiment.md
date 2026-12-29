@@ -6,6 +6,21 @@ application still defaults to the strip renderer. Set
 `CON_EXPERIMENTAL_D3D11=1` for a test process only. Remove the variable
 and start a new process to revert. Do not set it globally. An unset variable, 0 or any other value selects strips.
 
+## 1.0 default decision
+
+Keep strips as the default for 1.0. The [release measurements](#release-profile-verification-2026-12-30)
+show a substantial improvement on one adapter for a write-to-visible-pixel
+workload. They do not establish key-to-display latency, sustained power use or
+driver recovery across adapters. A failed or unavailable experiment should
+leave the supported renderer usable.
+
+Track broader enablement separately in #667. Before changing the default,
+compare sustained scrolling, input, memory and power on the same builds and
+power settings. Exercise mixed DPI, adapter moves, sleep, occlusion and device
+loss. Confirm the last frame returns without requiring a fresh PTY write.
+Revisit the [fork maintenance and rollback requirements](../design/native-terminal-presentation.md#windows-opt-in-d3d11-handoff)
+at every GPUI upgrade.
+
 ## Ownership and fallback
 
 The terminal and GPUI each own a D3D11 device and use different versions of

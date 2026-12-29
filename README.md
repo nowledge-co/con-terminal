@@ -38,7 +38,7 @@ brew install --cask nowledge-co/tap/con-beta
 curl -fsSL https://con-releases.nowledge.co/install.sh | sh
 ```
 
-**Windows** (early beta) · PowerShell
+**Windows** (preview) · PowerShell
 
 ```powershell
 irm https://con-releases.nowledge.co/install.ps1 | iex
@@ -110,6 +110,7 @@ as finished.
 
 ## Learn more
 
+- [Platform support and known limitations](docs/install.md#platform-support) and [mobile troubleshooting](docs/mobile-access.md#connection-or-input-problems)
 - [Terminal workflows](docs/terminal-workflows.md) and [saved workspace layouts](docs/workspace-layout-profiles-guide.md)
 - [Configuration](docs/impl/configuration.md) and [custom slash commands](docs/skills-and-workflows.md)
 - [Build from source](HACKING.md), [architecture](DESIGN.md) and [documentation for agents](https://con.nowledge.co/llms.txt)

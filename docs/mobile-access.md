@@ -137,6 +137,23 @@ Paste an image or choose one in Compose to preview it. **Insert path** uploads t
 pastes its quoted path into the active terminal. Press Return yourself when the
 command or prompt is ready.
 
+## Connection or input problems
+
+| Symptom | First check |
+| --- | --- |
+| The desktop is saved but stays offline | Wake the computer. Confirm con and the tunnel are running, then [check the public URL](#alerts-and-reconnecting) before pairing again. |
+| The screen updates but typing does nothing | Check the device’s control permission on the desktop. Viewers can read output without sending keys. |
+| The keyboard rewrites a phrase while you speak | Open **Compose or dictate** and review the text locally before tapping **Insert**. |
+| The desktop is wide and the text looks small | Turn off **Fit terminal width** or widen the view. Fitting changes the display scale and preserves the desktop grid. |
+| Scrolling moves a program rather than the shell history | Programs that capture the mouse receive wheel input. Use the program’s own history controls. |
+
+If the connection drops just as you submit a command, check the live terminal
+before sending it again. A missing acknowledgment can leave the outcome unclear.
+
+When reporting a problem, include both build numbers, app or browser, and
+whether it followed a wake, network change, rotation or fold. Use a sample
+command and keep pairing codes, private output and host addresses out of the report.
+
 ## Alerts and reconnecting
 
 The iOS and Android apps retry temporary gateway and network failures while
