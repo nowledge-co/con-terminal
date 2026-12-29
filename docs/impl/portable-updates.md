@@ -5,6 +5,37 @@ crate and use a copy of the installed con-cli as an out-of-process replacement
 helper. Application updates never download or execute install.ps1/install.sh.
 Those scripts remain first-install entry points.
 
+## Desktop channels
+
+A routine Windows or Linux check compares the full release version embedded in
+the installed binary with the appcast item. Stable accepts final X.Y.Z versions
+and Beta accepts X.Y.Z-beta.N. A larger version in another channel is a feed
+error, even for a manual check. RC, Dev and build metadata are not public
+desktop update targets. The verified archive must still match the feed identity.
+
+Ignore superseded or unrelated downloads without deleting them. An interrupted
+transaction takes priority over newer downloads. Its exact version may be
+retried because the app and CLI can be at different replacement steps. Conflicting
+journals block replacement and retain the backups for recovery.
+
+### Switching channels (planned, #671)
+
+Keep the channel local to the installation. After the first public stable
+release, default new installs to Stable and keep existing Beta users on Beta
+until they choose otherwise. In Settings, show the installed channel and
+version separately from a requested change. Preview the actual destination
+version, release notes and restart consequences before confirmation. If Stable
+is behind, offer to wait for a qualifying release and let the user cancel the
+request. Never silently downgrade or let a scheduled check approve a migration.
+
+A channel change must verify the signed destination and preserve the previous
+installation until the new one launches. Check CLI resolution, credentials,
+history, sessions, config and mobile pairing with isolated data. Treat macOS
+as a handoff between distinct bundle identifiers with possible permission
+prompts. Do not redirect Sparkle to a different bundle. For package-managed
+installs, refer users to their package manager. The desktop choice must not
+change TestFlight enrollment or Android distribution.
+
 ## Backend decision
 
 Reviewed primary sources:
@@ -164,6 +195,9 @@ CON_SPARKLE_PUBLIC_ED_KEY=Zs1gi5KLiOUODv6qM/rxxDzv4HKUsLh+n+CrpqPPdjM= \
 CON_RELEASE_VERSION=0.1.0-beta.173 \
 cargo run -p con-update --example transaction_smoke
 ```
+
+Repeat with `CON_RELEASE_VERSION=1.0.0` to exercise a synthetic 1.0.1 patch.
+Both runs check that a different channel is rejected before helper launch.
 
 On PowerShell, set the two environment variables for the command's process before
 running the same cargo command. Portable CI runs this on both Windows and Linux.

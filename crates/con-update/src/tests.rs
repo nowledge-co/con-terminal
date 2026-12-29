@@ -102,11 +102,42 @@ fn namespaced_feed_requires_signature_and_matching_platform() {
 }
 #[test]
 fn semver_prevents_downgrades_and_orders_beta_numbers() {
-    assert!(newer("0.1.0-beta.174", "0.1.0-beta.99"));
-    assert!(!newer("0.1.0-beta.99", "0.1.0-beta.174"));
-    assert!(newer("0.1.0", "0.1.0-beta.174"));
-    assert!(!newer("0.1.0-beta.174", "0.1.0"));
-    assert!(!newer("garbage", "0.1.0"));
+    assert!(routine_upgrade("0.1.0-beta.174", "0.1.0-beta.99").unwrap());
+    assert!(!routine_upgrade("0.1.0-beta.99", "0.1.0-beta.174").unwrap());
+    assert!(routine_upgrade("v1.0.1", "1.0.0").unwrap());
+    assert!(!routine_upgrade("1.0.0", "v1.0.0").unwrap());
+    assert!(routine_upgrade("1.0.0", "1.0.0-beta.174").is_err());
+    for candidate in [
+        "1.1.0-beta.1",
+        "1.1.0-rc.1",
+        "1.1.0-dev",
+        "1.0.0+2",
+        "vv1.0.1",
+        "garbage",
+    ] {
+        assert!(routine_upgrade(candidate, "1.0.0").is_err());
+    }
+    assert!(routine_upgrade("1.0.0-beta.preview", "1.0.0-beta.1").is_err());
+    assert!(routine_upgrade("1.0.0", "0.1.0-dev").is_err());
+}
+
+#[test]
+fn interrupted_update_can_retry_only_the_same_channel_without_downgrading() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = Prepared {
+        root: dir.path().into(),
+        stage: dir.path().into(),
+        release: signed(b"payload").0,
+    };
+    let target = &plan.release.version;
+    assert!(!eligible_plan(&plan, target).unwrap());
+    fs::write(plan.stage.join("journal"), "replacing").unwrap();
+    assert!(eligible_plan(&plan, target).unwrap());
+    assert!(eligible_plan(&plan, "0.1.0-beta.173").unwrap());
+    assert!(!eligible_plan(&plan, "0.1.0-beta.175").unwrap());
+    assert!(eligible_plan(&plan, "0.0.9").is_err());
+    fs::write(plan.stage.join("complete"), "done").unwrap();
+    assert!(!eligible_plan(&plan, target).unwrap());
 }
 #[test]
 fn installation_ownership_is_not_inferred_from_writability() {
@@ -329,5 +360,40 @@ fn cleanup_and_handoff_require_an_owned_staging_plan() {
     assert!(!stage.join("ready").exists());
     for name in binary_names() {
         assert_eq!(fs::read_to_string(root.join(name)).unwrap(), "original");
+    }
+}
+
+#[test]
+fn pending_downloads_respect_installation_channel_and_prioritize_recovery() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (release, key) = signed(b"payload");
+    let stage = |version: &str| {
+        let path = root.join(format!(".con-update-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&path).unwrap();
+        let mut release = release.clone();
+        release.version = version.into();
+        let plan = Prepared {
+            root: root.into(),
+            stage: path.clone(),
+            release,
+        };
+        fs::write(path.join("archive"), b"payload").unwrap();
+        fs::write(path.join("plan.json"), serde_json::to_vec(&plan).unwrap()).unwrap();
+        path
+    };
+    let incompatible = stage("2.0.0-beta.3");
+    let older = stage("1.0.0");
+    let scan = || pending_for(root, "1.0.1", &key);
+    assert!(scan().unwrap().is_none());
+    let current = stage("1.0.1");
+    let next = stage("1.0.2");
+    assert_eq!(scan().unwrap().unwrap().stage, next);
+    fs::write(current.join("journal"), b"replacing").unwrap();
+    assert_eq!(scan().unwrap().unwrap().stage, current);
+    fs::write(incompatible.join("journal"), b"replacing").unwrap();
+    assert!(scan().is_err());
+    for path in [older, current, next, incompatible] {
+        assert!(path.join("archive").exists());
     }
 }

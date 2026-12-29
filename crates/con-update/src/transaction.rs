@@ -39,6 +39,10 @@ fn validate(plan: &Prepared) -> Result<()> {
 /// unverified download. The caller may quit only after the helper acknowledges.
 pub fn spawn_helper(plan: &Prepared) -> Result<()> {
     validate(plan)?;
+    ensure!(
+        eligible_plan(plan, BUILD_VERSION)?,
+        "Update no longer applies"
+    );
     let guard = OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -112,9 +116,8 @@ pub fn run_helper(path: &Path) -> Result<()> {
         .try_lock()
         .context("Another helper owns this update")?;
     ensure!(
-        newer(&plan.release.version, BUILD_VERSION)
-            || (plan.stage.join("journal").exists() && !plan.stage.join("complete").exists()),
-        "Refusing an update that is not newer than the installed helper"
+        eligible_plan(&plan, BUILD_VERSION)?,
+        "Update no longer applies to the installed helper"
     );
     let result = apply_after_exit(&plan, PUBLIC_KEY, Duration::from_secs(120));
     let message = match &result {
