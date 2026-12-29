@@ -1076,3 +1076,70 @@ int main(void) {
         history.join(format!("{id}.db")).canonicalize().unwrap()
     );
 }
+
+#[test]
+fn bundled_channels_keep_their_launchers_and_hooks_after_another_channel_starts() {
+    let fixture = Fixture::new();
+    let base = fixture.launcher.parent().unwrap().parent().unwrap();
+    let original = fs::read(&fixture.rc).unwrap();
+    for (first, second) in [("con Beta.app", "con.app"), ("con.app", "con Beta.app")] {
+        let first_channel = if first == "con.app" { "stable" } else { "beta" };
+        let second_channel = if first_channel == "stable" {
+            "beta"
+        } else {
+            "stable"
+        };
+        for bundle in [first, second] {
+            let dir = fixture.root.join(bundle).join("Contents/MacOS");
+            fs::create_dir_all(&dir).unwrap();
+            let cli = dir.join("con-cli");
+            fs::copy(env!("CARGO_BIN_EXE_con-cli"), &cli).unwrap();
+            let result = Command::new(cli)
+                .env("HOME", &fixture.home)
+                .args(["--json", "native-session", "prepare"])
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{result:?}");
+        }
+        for (channel, bundle) in [("beta", "con Beta.app"), ("stable", "con.app")] {
+            let root = base.join("channels").join(channel);
+            for file in [
+                "bin/codex",
+                "bin/claude",
+                "bin/agy",
+                "runtime/claude-plugin/hooks/hooks.json",
+                "runtime/recover-history",
+            ] {
+                let body = fs::read_to_string(root.join(file)).unwrap();
+                assert!(
+                    body.contains(&format!("/{bundle}/Contents/MacOS/con-cli")),
+                    "{file}: {body}"
+                );
+            }
+            assert!(
+                fs::read_to_string(root.join("runtime/recover-history"))
+                    .unwrap()
+                    .contains("/native-session/runtime/zsh/.zsh_history")
+            );
+        }
+        // The original terminal must still work after the newer companion disappears,
+        // even if a nested shell inherited its launchers too.
+        fs::remove_file(fixture.root.join(second).join("Contents/MacOS/con-cli")).unwrap();
+        let bins = base.join("channels");
+        let first_bin = bins.join(first_channel).join("bin");
+        let second_bin = bins.join(second_channel).join("bin");
+        let output = Command::new(first_bin.join("codex"))
+            .env("HOME", &fixture.home)
+            .env(
+                "PATH",
+                std::env::join_paths([&first_bin, &second_bin, &fixture.native_bin]).unwrap(),
+            )
+            .arg("--version")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(7), "{output:?}");
+        assert!(output.stdout.ends_with(b"--version\n"));
+    }
+    assert!(!fixture.launcher.exists());
+    assert_eq!(original, fs::read(&fixture.rc).unwrap());
+}

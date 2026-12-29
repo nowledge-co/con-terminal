@@ -31,6 +31,8 @@ this integration. Sessions already running before the launcher was installed
 need to be reopened once through it.
 
 con keeps its launchers and shell bridge in its own application data directory.
+The standard macOS Stable, Beta and Dev bundles each keep their own automatic
+launchers and Claude plugin so opening one channel leaves the others intact.
 The bridge runs your ordinary zsh startup files and the installed
 Ghostty shell integration, then exposes the launchers only in that con terminal.
 It restores the user's effective zsh configuration directory after startup.
