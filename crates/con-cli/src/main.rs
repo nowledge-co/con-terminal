@@ -1042,6 +1042,14 @@ fn send_command(socket_path: &Path, command: ControlCommand) -> Result<Value> {
 
     let response: JsonRpcResponse =
         serde_json::from_str(&line).context("failed to decode con control response")?;
+    if response.jsonrpc != JSON_RPC_VERSION || Some(&response.id) != request.id.as_ref() {
+        bail!(
+            "Unexpected con control response version or request ID. Check the target before retrying."
+        );
+    }
+    if response.result.is_some() && response.error.is_some() {
+        bail!("Ambiguous con control response. Check the target before retrying.");
+    }
     if let Some(error) = response.error {
         bail!("{} (code {})", error.message, error.code);
     }
