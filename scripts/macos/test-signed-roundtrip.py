@@ -1,14 +1,23 @@
 #!/usr/bin/env python3
-"""Exercise two trusted, unpacked macOS beta releases against disposable state."""
+"""Exercise two trusted, unpacked macOS con bundles against disposable state."""
 
 import argparse
 import json
 import plistlib
+import re
 import subprocess as sp
 import tempfile
 import time
 import uuid
 from pathlib import Path
+from typing import NamedTuple
+
+
+class Build(NamedTuple):
+    version: tuple[int, int, int]
+    number: int
+    label: str
+    beta: int
 
 
 def check(ok, message):
@@ -16,21 +25,50 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-def verify(app):
+def verify(app, channel):
+    bundle_id = {"beta": "co.nowledge.con.beta", "stable": "co.nowledge.con"}[channel]
     sp.run(
         [
             "codesign",
             "--verify",
             "--strict",
             "--deep",
-            '-R=anchor apple generic and certificate leaf[subject.OU] = JMU55RJW2K and identifier "co.nowledge.con.beta"',
+            f'-R=anchor apple generic and certificate leaf[subject.OU] = JMU55RJW2K and identifier "{bundle_id}"',
             app,
         ],
         check=True,
     )
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-    check(info["CFBundleIdentifier"] == "co.nowledge.con.beta", "expected con Beta")
-    return int(info["CFBundleVersion"])
+    check(
+        info["CFBundleIdentifier"] == bundle_id
+        and info["ConReleaseChannel"] == channel,
+        "unexpected bundle channel",
+    )
+    check(info["CFBundleExecutable"] == "con", "unexpected application executable")
+    for name in ("con", "con-cli"):
+        binary = app / "Contents/MacOS" / name
+        check(
+            binary.resolve() == binary and binary.is_file(),
+            "expected a bundled executable",
+        )
+    version = sp.check_output(
+        [app / "Contents/MacOS/con-cli", "--version"],
+        env={"PATH": "/usr/bin:/bin"},
+        timeout=10,
+        text=True,
+    ).strip()
+    match = re.fullmatch(r"con-cli (\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?", version)
+    check(match and bool(match[4]) == (channel == "beta"), "unexpected CLI channel")
+    check(
+        ".".join(match.groups()[:3]) == info["CFBundleShortVersionString"],
+        "CLI and app disagree",
+    )
+    return Build(
+        tuple(map(int, match.groups()[:3])),
+        int(info["CFBundleVersion"]),
+        version,
+        int(match[4] or 0),
+    )
 
 
 def seed_messages(root, tabs):
@@ -209,13 +247,35 @@ def boot(app, root, phase, expected=None):
                 raise
 
 
+def validate_transition(before, after, to_stable):
+    if to_stable:
+        # Build counters belong to separate feeds. Compare release versions.
+        check(
+            after.version >= before.version, "Stable would downgrade the current Beta"
+        )
+    else:
+        check(after.number > before.number, "expected increasing signed build numbers")
+        check(
+            (after.version, after.beta) > (before.version, before.beta),
+            "expected a newer Beta version",
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("previous", "candidate"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument(
+        "--to-stable",
+        action="store_true",
+        help="require a Stable destination and rehearse rollback to Beta",
+    )
     args = parser.parse_args()
     old, new = args.previous.resolve(), args.candidate.resolve()
-    check(verify(old) < verify(new), "expected increasing signed build numbers")
+    before = verify(old, "beta")
+    after = verify(new, "stable" if args.to_stable else "beta")
+    validate_transition(before, after, args.to_stable)
+    print(f"{before.label} -> {after.label} -> {before.label}")
     with tempfile.TemporaryDirectory(prefix="con-upgrade-", dir="/tmp") as temp:
         root = Path(temp)
         conf = root / "Library/Application Support/con/con.conf"
@@ -226,12 +286,21 @@ def main():
         history = root / "history.json"
         entries = ["before upgrade", "中文 test"]
         history.write_text(json.dumps({"input_history": entries}))
+        original_config = conf.read_bytes()
+        link = root / ".local/bin/con-cli"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(old / "Contents/MacOS/con-cli")
         expected = boot(old, root, "seed")
         records = seed_messages(
             root, json.loads((root / "session.json").read_text())["tabs"]
         )
         for phase, app in (("upgrade", new), ("rollback", old)):
             boot(app, root, phase, expected)
+            check(conf.read_bytes() == original_config, "user config changed")
+            check(
+                link.is_symlink() and link.readlink() == old / "Contents/MacOS/con-cli",
+                "launch took ownership of the existing CLI link",
+            )
             check(
                 json.loads(history.read_text())["input_history"] == entries,
                 "input history changed",

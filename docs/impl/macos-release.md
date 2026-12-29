@@ -411,6 +411,29 @@ It does not exercise the installer, a Stable identity, native agent resumption
 or mobile authentication. Keep the separate channel rehearsal for those
 identity and revocation checks.
 
+### Signed Beta to Stable rehearsal
+
+Use an unpacked, trusted Beta and Stable pair on an interactive Mac.
+
+```sh
+python3 scripts/macos/test-signed-roundtrip.py --to-stable "source/con Beta.app" "candidate/con.app"
+```
+
+The two bundles must have the expected Apple team, distinct bundle identifiers,
+matching channel metadata and a CLI reporting the corresponding release version.
+Build counters may differ between channels. A final version can replace a Beta
+of that same version. A lower release version is refused before GUI launch.
+The default Beta-only check requires both a newer version and a larger build.
+
+On Apple silicon, the official beta.254 and a local Developer ID signed
+Stable fixture built from `dea5779a` passed the round trip in an isolated home.
+Both launches preserved the existing Beta CLI link and configuration bytes,
+alongside the layout and history checks above. The fixture used a development
+build with version 1.0.0, Beta resources and no Sparkle framework. It was
+never distributed. Repeat with the notarized release candidate before cutover.
+Installer consent, Keychain access, OS permission prompts and actual phone
+reauthentication need separate checks.
+
 ### Required Secrets for Auto-Update
 
 In addition to the signing secrets, the updater needs:
