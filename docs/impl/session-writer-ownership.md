@@ -36,3 +36,17 @@ Beta and Stable cooperate when both builds implement this protocol and share
 state paths. Older releases and external editors can still write the files.
 This mechanism does not merge histories, coordinate configuration edits or
 change shell history and agent profiles.
+
+## Checking a packaged portable upgrade
+
+Use an isolated Windows or Linux installation and a disposable profile. Open
+two windows in the same app instance. Give each a distinct tab and native
+conversation, then stack a shell over each agent and leave the shell selected.
+Record the mapping locally, including surface order and the latest history entry.
+
+Install a signed update through Settings. After relaunch, expect both tabs in
+one window. Check that each shell is still selected and each hidden agent links
+to its original conversation, even when the windows reused local pane IDs.
+Check that the latest history entry survives and the pending update snapshot
+has been consumed. Report the platform, builds and outcomes without posting
+session identifiers, paths or transcript contents.

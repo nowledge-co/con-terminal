@@ -621,6 +621,61 @@ mod tests {
         assert_eq!(merged.input_history, vec!["shared", "second window"]);
         assert!(merge_restart_sessions(vec![]).is_err());
     }
+
+    #[test]
+    fn multi_window_update_restores_native_links_in_their_original_tabs() {
+        use con_core::session::Session;
+        use serde_json::json;
+
+        let dir = tempfile::tempdir().unwrap();
+        let pending = dir.path().join("update-session.json");
+        let target = dir.path().join("session.json");
+        let journal = dir.path().join("history.json");
+        fs::write(&journal, br#"{"input_history":["newer command"]}"#).unwrap();
+        let window = |agent: &str| {
+            let mut session = Session::default();
+            let tab = &mut session.tabs[0];
+            tab.conversation_id = Some(format!("conversation-{agent}"));
+            tab.focused_pane_id = Some(0);
+            // Both windows reuse local IDs. The selected shell hides each agent.
+            let layout = json!({
+                "kind": "leaf", "pane_id": 0, "active_surface_id": 1,
+                "surfaces": [
+                    {
+                        "surface_id": 0,
+                        "mobile_id": uuid::Uuid::new_v4(),
+                        "native_agent_session": {
+                            "agent": agent,
+                            "session_id": format!("native-{agent}"),
+                            "cwd": dir.path().join(agent),
+                            "config_dir": dir.path().join("config")
+                        }
+                    },
+                    {"surface_id": 1, "title": "shell", "mobile_id": uuid::Uuid::new_v4()}
+                ]
+            });
+            tab.layout = Some(serde_json::from_value(layout).unwrap());
+            session
+        };
+        let first = window("codex");
+        let second = window("claude");
+        let expected = json!([first.tabs[0], second.tabs[0]]);
+        let merged = merge_restart_sessions(vec![first, second]).unwrap();
+        stage_restart(&pending, &merged, || Ok(())).unwrap();
+        // A single window may finish saving its ordinary layout after staging.
+        Session::default()
+            .save_with(&target, con_update::write_atomic)
+            .unwrap();
+        restore_session_at(&pending, &target).unwrap();
+        assert!(!pending.exists());
+        let restored: Session = serde_json::from_slice(&fs::read(&target).unwrap()).unwrap();
+        assert_eq!(json!(restored.tabs), expected);
+        assert_eq!(
+            fs::read(&journal).unwrap(),
+            br#"{"input_history":["newer command"]}"#
+        );
+    }
+
     #[test]
     fn snapshot_history_keeps_window_specific_entries() {
         use con_core::session::{CommandHistoryEntryState, GlobalHistoryState};
