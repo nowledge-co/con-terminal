@@ -43,6 +43,15 @@ jobs:
           bash scripts/macos/test-cli-install.sh
           bash scripts/macos/test-prebuilt-app.sh
           bash scripts/macos/test-dependencies.sh
+      - name: Reject an unrelated signed binary before the upgrade rehearsal
+        run: |
+          set -euo pipefail
+          python3 scripts/macos/test-signed-roundtrip.py --help >/dev/null
+          if python3 scripts/macos/test-signed-roundtrip.py /bin/echo /bin/cat 2> "$RUNNER_TEMP/roundtrip.log"; then
+            echo "Unexpectedly accepted a non-con binary"
+            exit 1
+          fi
+          grep -q "CalledProcessError: Command .*codesign" "$RUNNER_TEMP/roundtrip.log"
       - name: Validate generated Homebrew casks
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"

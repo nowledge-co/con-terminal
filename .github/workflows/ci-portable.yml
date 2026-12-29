@@ -27,6 +27,7 @@ on:
       - "crates/**"
       - "scripts/**"
       - "!scripts/docs/**"
+      - "!scripts/macos/test-signed-roundtrip.py"
   pull_request:
     paths:
       - ".cargo/**"
@@ -38,6 +39,7 @@ on:
       - "crates/**"
       - "scripts/**"
       - "!scripts/docs/**"
+      - "!scripts/macos/test-signed-roundtrip.py"
 
 # Read-only checks: newer work supersedes older runs on the same PR/ref.
 concurrency:

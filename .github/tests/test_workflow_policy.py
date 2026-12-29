@@ -88,6 +88,14 @@ class WorkflowPolicy(unittest.TestCase):
                         self.assertFalse(triggered(name, [path], event))
                 self.assertTrue(triggered('ci-metadata.yml', [path], event))
 
+    def test_signed_roundtrip_runs_in_macos_packaging(self):
+        files = ['scripts/macos/test-signed-roundtrip.py', 'docs/impl/macos-release.md']
+        for event in ('push', 'pull_request'):
+            self.assertTrue(triggered('ci-macos-packaging.yml', files, event))
+            self.assertFalse(triggered('ci-portable.yml', files, event))
+            for other in ('crates/con-app/src/main.rs', 'scripts/macos/test-dmg.sh'):
+                self.assertTrue(triggered('ci-portable.yml', files + [other], event))
+
     def test_mixed_code_and_changelog_still_runs_real_checks(self):
         for event in ('push', 'pull_request'):
             for path in ('crates/con-app/src/main.rs', 'crates/con-terminal/src/lib.rs',
