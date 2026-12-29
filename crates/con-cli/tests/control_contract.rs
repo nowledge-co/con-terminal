@@ -9,7 +9,11 @@ use std::{
 };
 
 /// Exercise the shipped command parser, socket client, stdout and process exit together.
-fn run(args: &[&str], mut response: Value) -> Output {
+fn run(args: &[&str], response: Value) -> Output {
+    exchange(args, response).0
+}
+
+fn exchange(args: &[&str], mut response: Value) -> (Output, Value) {
     let path = std::env::temp_dir().join(format!("c-{}", uuid::Uuid::new_v4().simple()));
     let listener = UnixListener::bind(&path).unwrap();
     listener.set_nonblocking(true).unwrap();
@@ -61,7 +65,7 @@ fn run(args: &[&str], mut response: Value) -> Output {
         .or_insert(json!("2.0"));
     writeln!(socket, "{response}").unwrap();
     drop(socket);
-    child.wait_with_output().unwrap()
+    (child.wait_with_output().unwrap(), request)
 }
 
 #[test]
@@ -120,6 +124,45 @@ fn creation_timeout_retains_ids_and_exec_failure_retains_exit_code() {
         assert_eq!(
             serde_json::from_slice::<Value>(&out.stdout).unwrap(),
             json!({"exit_code":code})
+        );
+    }
+}
+
+#[test]
+fn background_worker_creation_keeps_ownership_and_readiness_in_one_request() {
+    for (group, action, method) in [
+        ("panes", "create", "surfaces.split_wait"),
+        ("surfaces", "split", "surfaces.split_wait"),
+        ("surfaces", "create", "surfaces.create_wait"),
+    ] {
+        let created = json!({"status":"ready","pane_id":5,"surface_id":9,"focus_changed":false,"future_field":17});
+        let (out, request) = exchange(
+            &[
+                group,
+                action,
+                "--tab",
+                "1",
+                "--background",
+                "--title",
+                "Live log",
+                "--owner",
+                "worker",
+                "--wait",
+                "--timeout",
+                "15",
+            ],
+            json!({"result":created}),
+        );
+        assert!(out.status.success(), "{:?}", out);
+        assert_eq!(request["method"], method);
+        let params = &request["params"];
+        assert_eq!(params["background"], true);
+        assert_eq!(params["title"], "Live log");
+        assert_eq!(params["owner"], "worker");
+        assert_eq!(params["wait_timeout_secs"], 15);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&out.stdout).unwrap(),
+            created
         );
     }
 }
