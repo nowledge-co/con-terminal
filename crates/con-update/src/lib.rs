@@ -110,14 +110,47 @@ pub fn parse_feed(xml: &str, platform: &str, arch: &str) -> Result<Release> {
     })
 }
 
-pub fn newer(candidate: &str, running: &str) -> bool {
-    match (
-        semver::Version::parse(candidate.trim_start_matches('v')),
-        semver::Version::parse(running.trim_start_matches('v')),
-    ) {
-        (Ok(a), Ok(b)) => a > b,
-        _ => false,
-    }
+fn desktop_version(value: &str) -> Result<(semver::Version, &'static str)> {
+    let version = semver::Version::parse(value.strip_prefix('v').unwrap_or(value))?;
+    ensure!(
+        version.build.is_empty(),
+        "Unexpected release build metadata"
+    );
+    let channel = if version.pre.is_empty() {
+        "stable"
+    } else {
+        ensure!(
+            version
+                .pre
+                .as_str()
+                .strip_prefix("beta.")
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())),
+            "Unsupported desktop release channel"
+        );
+        "beta"
+    };
+    Ok((version, channel))
+}
+
+/// A normal feed check never authorizes a channel migration.
+pub fn routine_upgrade(candidate: &str, running: &str) -> Result<bool> {
+    let (next, target) = desktop_version(candidate)?;
+    let (current, installed) = desktop_version(running)?;
+    ensure!(
+        target == installed,
+        "The update feed does not match the installed channel"
+    );
+    Ok(next > current)
+}
+
+fn eligible_plan(plan: &Prepared, running: &str) -> Result<bool> {
+    // A crash between the two replacements may leave one binary at the target.
+    // Only that exact version can be retried. A journal cannot permit a downgrade.
+    let newer = routine_upgrade(&plan.release.version, running)?;
+    Ok(newer
+        || (plan.stage.join("journal").exists()
+            && !plan.stage.join("complete").exists()
+            && desktop_version(&plan.release.version)?.0 == desktop_version(running)?.0))
 }
 
 pub fn verify(bytes: &[u8], release: &Release, key: &str) -> Result<()> {
@@ -213,6 +246,10 @@ pub async fn prepare(
     cancel: &AtomicBool,
     progress: impl FnMut(u64, u64),
 ) -> Result<Prepared> {
+    ensure!(
+        routine_upgrade(&release.version, BUILD_VERSION)?,
+        "Update is already installed or older"
+    );
     prepare_with_key(root, release, cancel, progress, PUBLIC_KEY).await
 }
 
@@ -505,7 +542,12 @@ pub fn notes_blocks(html: &str) -> Vec<NoteBlock> {
 /// Resume a completed download or interrupted transaction without trusting
 /// cached unpacked executables. The helper always re-verifies and re-extracts.
 pub fn pending(root: &Path) -> Result<Option<Prepared>> {
+    pending_for(root, BUILD_VERSION, PUBLIC_KEY)
+}
+
+fn pending_for(root: &Path, running: &str, key: &str) -> Result<Option<Prepared>> {
     let mut candidates = Vec::new();
+    let mut interrupted = None;
     for entry in fs::read_dir(root)? {
         let stage = entry?.path();
         if stage.is_symlink()
@@ -529,7 +571,7 @@ pub fn pending(root: &Path) -> Result<Option<Prepared>> {
         let Ok(archive) = read_archive(&plan) else {
             continue;
         };
-        if verify(&archive, &plan.release, PUBLIC_KEY).is_err() {
+        if verify(&archive, &plan.release, key).is_err() {
             continue;
         }
         if stage.join("complete").exists() {
@@ -548,14 +590,22 @@ pub fn pending(root: &Path) -> Result<Option<Prepared>> {
             }
             continue;
         }
-        candidates.push(plan);
+        if stage.join("journal").exists() {
+            ensure!(
+                eligible_plan(&plan, running).unwrap_or(false) && interrupted.is_none(),
+                "Conflicting interrupted update. Recovery files retained. Check the installation before updating."
+            );
+            interrupted = Some(plan);
+        } else if eligible_plan(&plan, running).unwrap_or(false) {
+            candidates.push(plan);
+        }
     }
     candidates.sort_by(|a, b| {
         semver::Version::parse(a.release.version.trim_start_matches('v'))
             .ok()
             .cmp(&semver::Version::parse(b.release.version.trim_start_matches('v')).ok())
     });
-    Ok(candidates.pop())
+    Ok(interrupted.or_else(|| candidates.pop()))
 }
 
 #[cfg(test)]

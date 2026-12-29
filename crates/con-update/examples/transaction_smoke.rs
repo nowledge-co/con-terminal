@@ -76,6 +76,11 @@ fn main() -> Result<()> {
 }
 
 fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
+    let (target, other_channel) = match con_update::BUILD_VERSION {
+        "0.1.0-beta.173" => ("0.1.0-beta.174", "1.0.0"),
+        "1.0.0" => ("1.0.1", "1.1.0-beta.1"),
+        _ => anyhow::bail!("Use a documented fixture version"),
+    };
     let temp = tempfile::Builder::new()
         .prefix("con-update-smoke-")
         .tempdir()?;
@@ -102,7 +107,7 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
     }
     fs::write(root.join("preferences"), b"untouched")?;
     entries.push(("update.json".into(), serde_json::to_vec(&serde_json::json!({
-        "protocol": 1, "version": "0.1.0-beta.174", "platform": if cfg!(windows) {"windows"} else {"linux"},
+        "protocol": 1, "version": target, "platform": if cfg!(windows) {"windows"} else {"linux"},
         "arch": match std::env::consts::ARCH {"aarch64" => "arm64", other => other}
     }))?));
     let archive = if cfg!(windows) {
@@ -128,7 +133,7 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
         root: root.clone(),
         stage: stage.clone(),
         release: Release {
-            version: "0.1.0-beta.174".into(),
+            version: target.into(),
             url: "https://example.invalid/fixture".into(),
             signature: STANDARD.encode(key.sign(&archive).to_bytes()),
             length: archive.len() as u64,
@@ -137,6 +142,16 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
     };
     fs::write(stage.join("archive"), archive)?;
     fs::write(stage.join("plan.json"), serde_json::to_vec(&plan)?)?;
+    let mut wrong = plan.clone();
+    wrong.release.version = other_channel.into();
+    ensure!(
+        con_update::spawn_helper(&wrong).is_err(),
+        "Accepted another channel"
+    );
+    ensure!(
+        !stage.join("ready").exists(),
+        "Started an ineligible helper"
+    );
     let mut app = std::process::Command::new(root.join(con_update::binary_names()[0]))
         .arg("--hold-installation")
         .stdin(std::process::Stdio::null())
