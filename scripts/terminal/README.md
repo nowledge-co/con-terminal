@@ -173,3 +173,18 @@ Each marker must appear within two seconds without a subsequent write.
 The reader polls at roughly 2 ms plus capture cost. This is an observation
 of the desktop compositor, not hardware scanout or keyboard latency.
 Do not mix this report with streaming PresentMon captures.
+
+For a paired comparison, launch four separate processes in A B B A order
+with the same binary, terminal size, foreground visibility, power mode and
+display. Change only the renderer flag. Check the renderer's profile for
+each run so a fallback cannot masquerade as a direct frame. Then run:
+
+```sh
+python3 scripts/terminal/compare_quiet.py a1.json b1.json b2.json a2.json
+```
+
+The report keeps both medians visible to expose ordering effects. P95 and
+the count above 100 ms pool 28 observations per mode. The script checks
+the PID, grid, DPI and marker samples. The operator must verify the flags
+and build identity separately. Discard a batch on timeout or occlusion.
+Do not extrapolate to continuous animation, GPU work or scanout latency.
