@@ -4,6 +4,14 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.252` - 2026-12-29
+
+### Fixed
+
+- **Windows.** A prompt or the last line of output could take more than a second to appear after a program stopped writing. con now requests another frame to finish displaying that output. _(PR [#702](https://github.com/nowledge-co/con-terminal/pull/702) by [@wey-gu](https://github.com/wey-gu))_
+
+- **CLI.** con-cli now rejects mismatched or contradictory replies from the desktop app. It reports the error without repeating the command. _(PR [#697](https://github.com/nowledge-co/con-terminal/pull/697) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.251` - 2026-12-28
 
 ### Changed
