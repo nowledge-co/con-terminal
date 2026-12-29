@@ -69,6 +69,9 @@ jobs:
       - name: Build con, con-cli, con-test
         run: cargo build -p con -p con-cli -p con-test
 
+      - name: Verify channel ownership in a live zsh
+        run: cargo test --locked -p con-cli --test native_session_launch live_zsh_keeps_codex_and_claude_on_its_original_channel
+
       - name: Run con-test unit tests (parser)
         run: cargo test -p con-test
 

@@ -1143,3 +1143,94 @@ fn bundled_channels_keep_their_launchers_and_hooks_after_another_channel_starts(
     assert!(!fixture.launcher.exists());
     assert_eq!(original, fs::read(&fixture.rc).unwrap());
 }
+
+#[test]
+fn live_zsh_keeps_codex_and_claude_on_its_original_channel() {
+    for (first, channel, other) in [
+        ("con Beta.app", "beta", "con.app"),
+        ("con.app", "stable", "con Beta.app"),
+    ] {
+        let f = Fixture::new();
+        let original = fs::read(&f.rc).unwrap();
+        fs::copy(f.native_bin.join("codex"), f.native_bin.join("claude")).unwrap();
+        let copy_cli = |name: &str| {
+            let dir = f.root.join(name).join("Contents/MacOS");
+            fs::create_dir_all(&dir).unwrap();
+            let path = dir.join("con-cli");
+            fs::copy(env!("CARGO_BIN_EXE_con-cli"), &path).unwrap();
+            path
+        };
+        let first_cli = copy_cli(first);
+        let other_cli = copy_cli(other);
+        assert!(
+            Command::new(first_cli)
+                .env("HOME", &f.home)
+                .args(["--json", "native-session", "prepare"])
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        let root = f
+            .home
+            .join("Library/Application Support/con/native-session/channels")
+            .join(channel);
+        let pair = native_pty_system().openpty(PtySize::default()).unwrap();
+        let mut shell = CommandBuilder::new("/bin/zsh");
+        shell.env_clear();
+        shell.cwd(&f.home);
+        shell.env("HOME", &f.home);
+        shell.env("ZDOTDIR", root.join("runtime/zsh"));
+        shell.env("CON_NATIVE_ORIGINAL_ZDOTDIR_SET", "1");
+        shell.env("CON_NATIVE_ORIGINAL_ZDOTDIR", &f.home);
+        shell.env("CON_NATIVE_SESSION_BIN", root.join("bin"));
+        shell.env("CON_NATIVE_SHELL_ROOT", root.join("runtime"));
+        shell.env("CON_NATIVE_SESSION_AUTO", "1");
+        shell.env("CON_TERMINAL_CONTEXT", uuid::Uuid::new_v4().to_string());
+        shell.env("CON_SOCKET_PATH", f.root.join("unused.sock"));
+        shell.env("OTHER_CLI", other_cli);
+        shell.env(
+            "PATH",
+            std::env::join_paths([
+                f.native_bin.as_path(),
+                std::path::Path::new("/usr/bin"),
+                std::path::Path::new("/bin"),
+            ])
+            .unwrap(),
+        );
+        shell.args([
+            "-ic",
+            r#"
+            hash codex claude || exit 1
+            "$OTHER_CLI" --json native-session prepare >/dev/null || exit 2
+            codex --no-daemon
+            [[ $? == 7 ]] || exit 3
+            claude
+            [[ $? == 7 ]] || exit 4
+        "#,
+        ]);
+        let mut child = pair.slave.spawn_command(shell).unwrap();
+        drop(pair.slave);
+        let mut text = String::new();
+        pair.master
+            .try_clone_reader()
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        assert!(child.wait().unwrap().success(), "{text}");
+        assert!(
+            text.contains(&format!("{first}/Contents/MacOS/con-cli")),
+            "{text}"
+        );
+        assert!(text.contains("native-session hook --agent codex"), "{text}");
+        assert!(
+            text.contains(&format!("channels/{channel}/runtime/claude-plugin")),
+            "{text}"
+        );
+        assert!(
+            !text.contains(&format!("{other}/Contents/MacOS/con-cli")),
+            "{text}"
+        );
+        assert_eq!(fs::read(&f.rc).unwrap(), original);
+    }
+}
