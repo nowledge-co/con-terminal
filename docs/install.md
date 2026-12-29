@@ -79,6 +79,17 @@ launcher, and refreshes the app icon. You can also download the Linux tarball
 from the latest
 [Release](https://github.com/nowledge-co/con-terminal/releases).
 
+### Mandara
+
+[Mandara 0.71.0](https://github.com/theHamdiz/mandara/releases/tag/v0.71.0)
+and later can install and update con on x86_64 and ARM64. Open **Studio →
+Applications → Mandara apps** and choose con. If the entry is missing on an
+older version, use **Studio → About → Update now** first.
+
+Making con your default terminal and syncing colors are independent choices.
+To follow desktop colors, enable color sync in Mandara and select the
+`mandara` theme once in con. Open windows then follow theme changes.
+
 ### Flatpak (Official Repository)
 
 You can install con from the official self-hosted Flatpak repository:

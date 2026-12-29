@@ -44,6 +44,8 @@ curl -fsSL https://con-releases.nowledge.co/install.sh | sh
 irm https://con-releases.nowledge.co/install.ps1 | iex
 ```
 
+On [Mandara](https://mandara.sh/), install con from **Studio → Applications → Mandara apps**.
+
 For Flatpak, AUR, Scoop and updates, see the [installation guide](docs/install.md).
 Track platform support for [Windows](https://github.com/nowledge-co/con-terminal/issues/34)
 and [Linux](https://github.com/nowledge-co/con-terminal/issues/18).
