@@ -217,8 +217,12 @@ jobs:
           dmg_prefix="${app_name// /-}"
           if [[ "$channel" == "beta" ]]; then
             bundle_suffix=".beta"
+            version_suffix='-beta\.\d+'
+            other_cask="con"
           else
             bundle_suffix=""
+            version_suffix=""
+            other_cask="con-beta"
           fi
 
           # Clone tap and update cask
@@ -240,6 +244,8 @@ jobs:
           cask "${cask}" do
             version "${version}"
 
+            arch arm: "arm64", intel: "x86_64"
+
             on_arm do
               sha256 "${arm64_sha}"
               url "https://github.com/nowledge-co/con-terminal/releases/download/v#{version}/${dmg_prefix}-#{version}-macos-arm64.dmg"
@@ -255,11 +261,13 @@ jobs:
             homepage "https://github.com/nowledge-co/con-terminal"
 
             livecheck do
-              url :url
-              strategy :github_latest
-              regex(/v?(\d+(?:\.\d+)*(?:-beta\.\d+)?)/i)
+              url "https://con-releases.nowledge.co/appcast/${channel}-macos-#{arch}.xml"
+              strategy :sparkle do |item|
+                item.url&.[](%r{/releases/download/v(\d+\.\d+\.\d+${version_suffix})/${dmg_prefix}-}, 1)
+              end
             end
 
+            conflicts_with cask: "${other_cask}"
             auto_updates true
             depends_on :macos
 
@@ -267,7 +275,6 @@ jobs:
             binary "#{appdir}/${app_name}.app/Contents/MacOS/con-cli", target: "con-cli"
 
             zap trash: [
-              "~/.config/con",
               "~/Library/Caches/co.nowledge.con${bundle_suffix}",
               "~/Library/Preferences/co.nowledge.con${bundle_suffix}.plist",
             ]

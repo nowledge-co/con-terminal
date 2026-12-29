@@ -153,6 +153,15 @@ its separate PowerShell installer and existing request timeout.
 
 ### Homebrew Casks
 
+Each cask checks its own architecture-specific Sparkle feed. Read the full
+release tag from the enclosure URL because the short marketing version drops
+the beta number. GitHub Latest cannot represent both channels.
+
+The casks conflict because both provide `con-cli`. Never force a CLI link
+overwrite. Keep shared configuration out of both zap lists. When switching
+from older casks use plain uninstall, as older zap lists include shared files.
+
+
 The release finalizer generates both casks from its inline template, after the
 release and its updater downloads are publicly available.
 Use `depends_on :macos` for the platform requirement: old macOS release symbols
@@ -162,7 +171,8 @@ This does not change the app binary's deployment target.
 Run `brew ruby scripts/macos/test-homebrew-cask.rb` to load the actual template
 with Homebrew's DSL for beta/stable and ARM/Intel metadata. The macOS packaging
 fixture job runs the same test. It verifies the platform requirement, version,
-architecture URL and checksum without tapping, installing, downloading or
+architecture URL, checksum, CLI ownership conflicts and livecheck channel
+without tapping, installing, downloading or
 executing an app. This is a cask-loading check, not a complete install/upgrade
 test. See [the incident report](../../postmortem/2026-10-19-homebrew-macos-requirement.md).
 
