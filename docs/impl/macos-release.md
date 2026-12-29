@@ -384,6 +384,31 @@ Both bundles run the same revision. Before cutover, also exercise the real
 notarized builds across versions, including the installer, permission prompts,
 CLI ownership and failed launch recovery.
 
+### Cross-version Beta rehearsal
+
+On an interactive Mac, extract two official, architecture-matched Beta ZIPs
+into separate temporary directories. Check each ZIP against the published
+SHA-256 before extracting. Pass the older bundle first.
+
+```sh
+python3 scripts/macos/test-signed-roundtrip.py "older/con Beta.app" "newer/con Beta.app"
+```
+
+This opens three short-lived windows in sequence. The script requires the
+Apple signing chain, con team and Beta identity, and increasing bundle build
+numbers. It runs each bundle with its own bundled CLI and a shared disposable
+home, with a different private socket per launch. It does not install a bundle,
+replace a CLI link or contact a model. Each launch must persist a new title.
+On rollback the older build must also read the newer build’s hidden-surface edit.
+
+On Apple silicon, beta.251 (bundle build 261) → beta.254 (264) → beta.251
+preserved two tabs, a split, four surface identities, focus, the two synthetic
+conversations and the input history file. Reversed arguments failed before
+launch. This exercises on-disk compatibility after process termination.
+It does not exercise the installer, a Stable identity, native agent resumption
+or mobile authentication. Keep the separate channel rehearsal for those
+identity and revocation checks.
+
 ### Required Secrets for Auto-Update
 
 In addition to the signing secrets, the updater needs:
