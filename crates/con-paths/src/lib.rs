@@ -31,6 +31,33 @@ pub fn app_data_dir() -> PathBuf {
         .join(APP_DIR_NAME)
 }
 
+/// Automatic launchers embed the absolute path of their bundled companion.
+/// Manual installs and unbundled development binaries retain the legacy root.
+pub fn native_session_root(executable: &std::path::Path) -> PathBuf {
+    let root = app_data_dir().join("native-session");
+    let Some(bundle) = executable
+        .parent()
+        .filter(|dir| dir.ends_with("Contents/MacOS"))
+        .and_then(|dir| dir.ancestors().nth(2))
+        .and_then(|dir| dir.file_name())
+        .and_then(|name| name.to_str())
+    else {
+        return root;
+    };
+    let channel = match bundle {
+        "con.app" => "stable",
+        "con Beta.app" => "beta",
+        "con Dev.app" => "dev",
+        _ => return root,
+    };
+    root.join("channels").join(channel)
+}
+
+/// The only affected history file predates channel isolation.
+pub fn legacy_shell_history() -> PathBuf {
+    app_data_dir().join("native-session/runtime/zsh/.zsh_history")
+}
+
 /// Credentials require a per-user data location even in an unusual environment.
 pub fn mobile_device_store() -> Option<PathBuf> {
     dirs::data_dir().map(|path| path.join(APP_DIR_NAME).join("mobile-devices.json"))

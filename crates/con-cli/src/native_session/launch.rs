@@ -108,7 +108,7 @@ pub fn prepare(
     let block = format!("{BEGIN} {profile}\n{body}{END} {profile}\n");
     let new = edit_rc(&old, install.then_some(block.as_str()), &profile)?;
     let launchers = if install {
-        vec![prepare_launcher("codex")?]
+        vec![prepare_launcher("codex", &bin_dir())?]
     } else {
         Vec::new()
     };
@@ -120,15 +120,15 @@ pub fn prepare(
     })
 }
 
-fn prepare_launcher(agent: &str) -> Result<(PathBuf, String, Option<String>)> {
+fn prepare_launcher(agent: &str, bin: &Path) -> Result<(PathBuf, String, Option<String>)> {
     let executable = std::env::current_exe()?.canonicalize()?;
     let script = format!(
         "#!/bin/sh\n# Managed by con native-session install.\nexec {} native-session launch --agent {agent} --launcher-dir {} -- \"$@\"\n",
         shell_quote(&executable)?,
-        shell_quote(&bin_dir())?,
+        shell_quote(bin)?,
     );
     let adapter = native_agent_adapter(agent).context("Unsupported native agent")?;
-    let path = bin_dir().join(adapter.executable);
+    let path = bin.join(adapter.executable);
     let old = if path.exists() {
         ensure!(
             !path.is_symlink(),
@@ -146,22 +146,19 @@ fn prepare_launcher(agent: &str) -> Result<(PathBuf, String, Option<String>)> {
     Ok((path, script, old))
 }
 
-pub fn runtime_dir() -> PathBuf {
-    con_paths::app_data_dir().join("native-session/runtime")
-}
-
 /// Writes only con-owned resources. User shell startup files and native agent
 /// profiles are never read or modified by automatic preparation.
 pub fn prepare_automatic() -> Result<()> {
+    let root = con_paths::native_session_root(&std::env::current_exe()?);
     for agent in ["claude", "codex", "antigravity"] {
-        let (path, script, _) = prepare_launcher(agent)?;
+        let (path, script, _) = prepare_launcher(agent, &root.join("bin"))?;
         write_runtime(&path, script.as_bytes(), true)?;
     }
-    let runtime = runtime_dir();
+    let runtime = root.join("runtime");
     let recovery = format!(
         "#!/bin/sh\nexec {} native-session recover-shell-history --source {} --target \"$1\"\n",
         shell_quote(&std::env::current_exe()?.canonicalize()?)?,
-        shell_quote(&runtime.join("zsh/.zsh_history"))?,
+        shell_quote(&con_paths::legacy_shell_history())?,
     );
     write_runtime(&runtime.join("recover-history"), recovery.as_bytes(), true)?;
     for (name, script) in [
@@ -419,15 +416,28 @@ pub fn run(agent: &str, args: Vec<OsString>, launcher_dir: Option<PathBuf>) -> R
     let adapter = native_agent_adapter(agent).context("Unsupported native agent")?;
     let bin = launcher_dir.unwrap_or_else(bin_dir);
     let original = std::env::var_os("PATH").unwrap_or_default();
+    // A user rc or parent shell can already have another channel on PATH.
+    let root = con_paths::app_data_dir().join("native-session");
+    let mut wrappers = vec![bin.clone(), bin_dir()];
+    wrappers
+        .extend(["stable", "beta", "dev"].map(|name| root.join("channels").join(name).join("bin")));
+    let resolved: Vec<_> = wrappers
+        .iter()
+        .filter_map(|path| path.canonicalize().ok())
+        .collect();
     let paths: Vec<_> = std::env::split_paths(&original)
-        .filter(|p| p != &bin && p.canonicalize().ok() != bin.canonicalize().ok())
+        .filter(|p| {
+            !wrappers.contains(p) && !p.canonicalize().is_ok_and(|path| resolved.contains(&path))
+        })
         .collect();
     let executable = paths
         .iter()
         .map(|p| p.join(adapter.executable))
         .find(|p| {
-            if p.canonicalize().ok().is_some_and(|resolved| {
-                Some(resolved) == bin.join(adapter.executable).canonicalize().ok()
+            if p.canonicalize().is_ok_and(|target| {
+                target
+                    .parent()
+                    .is_some_and(|dir| resolved.iter().any(|path| path == dir))
             }) {
                 return false;
             }
