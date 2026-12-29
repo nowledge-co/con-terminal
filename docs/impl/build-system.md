@@ -107,6 +107,15 @@ python3 scripts/release/test-publication.py
 actionlint .github/workflows/release-*.yml
 ```
 
+The first final desktop tag (for example `v1.0.0`) reserves GitHub Latest
+and the default Pages installers for stable releases. From that point
+the finalizer publishes new beta drafts as prereleases with Latest disabled.
+Beta appcasts continue to advance independently. Existing public betas
+retain their metadata. A canonical stable appcast also protects the
+installers during retries. Do not overlap the first stable tag push with
+an already running beta finalizer. If the stable build fails, reconcile
+the original tag before promoting another channel.
+
 See [the beta.148 incident](../../postmortem/2026-10-23-updater-draft-download.md).
 
 ## Companion-only releases

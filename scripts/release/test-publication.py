@@ -137,6 +137,10 @@ class PublicationTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.pages = Path(self.temp.name)
+        # Tests must also work in a checkout containing real stable tags.
+        tags = patch.object(p, "release_tags", return_value=[])
+        self.tags = tags.start()
+        self.addCleanup(tags.stop)
         self.stage = self.pages / "release-staging" / TAG / "appcast"
         self.stage.mkdir(parents=True)
         self.release = {"isDraft": True, "assets": []}
@@ -205,7 +209,7 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(run.call_count, 1)
         self.assertEqual(run.call_args.args[:3], ("gh", "release", "edit"))
 
-    def git_fixture(self):
+    def git_fixture(self, *, stable_feed=False):
         remote = self.pages.parent / f"{self.pages.name}-remote.git"
         self.addCleanup(lambda: shutil.rmtree(remote, ignore_errors=True))
         p.run("git", "init", "--bare", str(remote))
@@ -214,6 +218,9 @@ class PublicationTests(unittest.TestCase):
         p.run("git", "config", "user.email", "fixture@example.test", cwd=self.pages)
         p.run("git", "remote", "add", "origin", str(remote), cwd=self.pages)
         (self.pages / "appcast").mkdir()
+        if stable_feed:
+            for name in p.feed_names("stable"):
+                feed(500).write(self.pages / "appcast" / name)
         for name in p.feed_names("beta"):
             feed(159).write(self.pages / "appcast" / name)
         for name in ("install.sh", "install.ps1"):
@@ -225,8 +232,8 @@ class PublicationTests(unittest.TestCase):
         p.run("git", "push", "origin", "HEAD:gh-pages", cwd=self.pages)
         return remote
 
-    def finish_with_real_git(self, *, conflict=False):
-        remote = self.git_fixture()
+    def finish_with_real_git(self, *, conflict=False, stable=False, stable_feed=False):
+        remote = self.git_fixture(stable_feed=stable_feed)
         original_run = p.run
         original_subprocess = subprocess.run
         effects = []
@@ -238,6 +245,8 @@ class PublicationTests(unittest.TestCase):
             if args[:2] == ("git", "show") and args[2].endswith(":CHANGELOG.md"):
                 source_requests.append(args[2])
             if args[0] == "gh":
+                self.assertEqual("--latest=false" in args, stable)
+                self.assertEqual("--prerelease" in args, stable)
                 effects.append("promote")
                 self.release["isDraft"] = False
                 return ""
@@ -285,6 +294,32 @@ class PublicationTests(unittest.TestCase):
                              "https://con.nowledge.co/changelog/")
         expected = "concurrent deployment" if conflict else "unrelated deployment"
         self.assertEqual((self.pages / "flatpak" / "keep").read_text(), expected)
+
+    def test_only_final_tags_reserve_latest(self):
+        self.tags.return_value = ["v1.0.0-beta.1", "v1.0.0-rc.2", "v1.0.0-dev.3"]
+        self.assertFalse(p.stable_cutover(self.pages))
+        self.tags.return_value.append("v1.0.0")
+        self.assertTrue(p.stable_cutover(self.pages))
+
+    def test_stable_tag_protects_installers_during_first_stable_build(self):
+        self.tags.return_value = ["v1.0.0"]
+        with patch.object(p, "installers_at", return_value={
+            "install.sh": "beta shell", "install.ps1": "beta powershell"
+        }):
+            self.finish_with_real_git(stable=True, conflict=True)
+        for name in ("install.sh", "install.ps1"):
+            self.assertEqual((self.pages / name).read_bytes(), (ROOT / "scripts" / name).read_bytes())
+
+    def test_canonical_stable_feeds_protect_defaults_without_local_tags(self):
+        with patch.object(p, "installers_at", return_value={
+            "install.sh": "beta shell", "install.ps1": "beta powershell"
+        }):
+            self.finish_with_real_git(stable=True, stable_feed=True)
+        for name in p.feed_names("stable"):
+            self.assertEqual((self.pages / "appcast" / name).read_bytes(),
+                             ET.tostring(feed(500).getroot()))
+        for name in ("install.sh", "install.ps1"):
+            self.assertEqual((self.pages / name).read_bytes(), (ROOT / "scripts" / name).read_bytes())
 
     def test_real_git_publication_and_public_retry_are_idempotent(self):
         self.finish_with_real_git()
