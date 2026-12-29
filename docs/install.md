@@ -28,6 +28,19 @@ the installer until you have checked both executables. On Linux, replacing an
 existing installation requires `flock` from util-linux. Use the original package
 manager for managed installations.
 
+## Platform support
+
+| Platform | What to expect |
+| --- | --- |
+| macOS | The primary desktop build embeds Ghostty. Keep the app and its bundled CLI together when moving an installation. |
+| Windows preview | The default renderer supports opaque and transparent windows. Direct GPU transfer for opaque frames is experimental. If you opted in and encounter a redraw problem, unset `CON_EXPERIMENTAL_D3D11` and restart con. |
+| Linux preview | Include your display server (X11, Wayland or WSLg) and scale when reporting a display problem. Running a WSL shell inside Windows con uses the Windows renderer. |
+| Phone and tablet | The companion connects to a running desktop. Its keyboard, screen size and network connection affect the experience. [Check the connection and input mode](mobile-access.md#connection-or-input-problems). |
+
+Windows and Linux display static Kitty graphics. Programs that animate images
+or position them with Unicode placeholders may show a still image or missing
+content. This limitation concerns program output, independently of image paste.
+
 ## Phones and tablets
 
 [Download con for Android](https://con.nowledge.co/download/android) on Android 9
