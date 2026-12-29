@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/**'
       - '.github/tests/**'
+      - '.github/scripts/**'
       - 'mobile/ios/**'
       - 'docs/**'
       - 'scripts/docs/**'
@@ -17,6 +18,7 @@ on:
     paths:
       - '.github/workflows/**'
       - '.github/tests/**'
+      - '.github/scripts/**'
       - 'mobile/ios/**'
       - 'docs/**'
       - 'scripts/docs/**'
