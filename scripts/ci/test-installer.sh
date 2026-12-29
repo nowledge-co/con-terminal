@@ -1,0 +1,116 @@
+#!/bin/bash
+# Exercise the piped installer without networking, real app launches or /Applications.
+set -euo pipefail
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+export HOME="$root/home with spaces" TMPDIR="$root/tmp" FIX="$root"
+mkdir -p "$HOME/.local/bin" "$root/bin" "$TMPDIR" "$root/Applications" "$root/pkg"
+export PATH="$root/bin:/usr/bin:/bin"
+unset CON_INSTALL_VERSION
+sed 's|install_dir="/Applications"|install_dir="$FIX/Applications"|' scripts/install.sh > "$root/install"
+grep -Fq 'install_dir="$FIX/Applications"' "$root/install"
+cat >"$root/bin/uname" <<'SH'
+#!/bin/sh
+case "$1" in -s) echo "$SYSTEM";; -m) echo x86_64;; esac
+SH
+cat >"$root/bin/curl" <<'SH'
+#!/bin/sh
+set -eu
+case "$2" in
+  */releases/latest|*/releases/tags/v*)
+    echo "$2" >> "$FIX/requests"
+    echo '  "tag_name": "v0.1.0-beta.254",';;
+  */v0.1.0-beta.254/SHA256SUMS-*.txt)
+    hash=$(shasum -a 256 < "$FIX/archive")
+    line="${hash%% *}  $NAME"
+    case "$MODE" in
+      missing) exit 1;;
+      duplicate) printf '%s\n%s\n' "$line" "$line";;
+      bad) echo "abc  $NAME";;
+      suffix) echo "$line.bak";;
+      mismatch) printf '%064d  %s\n' 0 "$NAME";;
+      *) printf '%s\r\n' "$line";;
+    esac > "$4";;
+  */v0.1.0-beta.254/"$NAME") cp "$FIX/archive" "$4";;
+  *) exit 1;;
+esac
+SH
+cat >"$root/bin/mv" <<'SH'
+#!/bin/sh
+case "$MODE:$*" in
+  fail:*".con-install/con-cli "*) exit 1;;
+  fail:*".app.install/new.app "*) exit 1;;
+esac
+exec /bin/mv "$@"
+SH
+cat >"$root/bin/hdiutil" <<'SH'
+#!/bin/sh
+if [ "$1" = attach ]; then cp -R "$FIX/con Beta.app" "$5/"; fi
+SH
+cat >"$root/bin/codesign" <<'SH'
+#!/bin/sh
+case "$*" in *JMU55RJW2K*co.nowledge.con.beta*) test "$MODE" != unsigned;; *) exit 1;; esac
+SH
+cat >"$root/bin/ditto" <<'SH'
+#!/bin/sh
+cp -R "$1" "$2"
+SH
+for tool in open gtk-update-icon-cache update-desktop-database; do
+  printf '#!/bin/sh\nexit 0\n' > "$root/bin/$tool"
+done
+if ! command -v flock >/dev/null; then
+  printf '#!/bin/sh\nexit 0\n' > "$root/bin/flock"
+fi
+chmod +x "$root/bin/"*
+run() {
+  export MODE="$1"
+  if sh < "$root/install" > "$root/report" 2>&1; then
+    [[ "$2" == ok ]] || { cat "$root/report"; exit 1; }
+  else
+    grep -Fq "$2" "$root/report" || { cat "$root/report"; exit 1; }
+  fi
+  [[ -z "$(ls -A "$TMPDIR")" ]]
+}
+export SYSTEM=Linux NAME=con-0.1.0-beta.254-linux-x86_64.tar.gz
+bin="$HOME/.local/bin"
+for file in con con-cli; do
+  echo old > "$bin/$file"
+  echo new > "$root/pkg/$file"
+done
+tar czf "$root/archive" -C "$root" pkg
+CON_INSTALL_VERSION=bad run normal 'invalid CON_INSTALL_VERSION'
+CON_INSTALL_VERSION=1.0.0 run normal 'does not match'
+run missing 'could not download'
+for bad in bad mismatch duplicate suffix; do run "$bad" checksum; done
+run fail 'could not install con-cli'
+for file in con con-cli; do [[ $(cat "$bin/$file") == old ]]; done
+if [[ $(/usr/bin/uname -s) == Linux ]]; then
+  (exec 8>>"$bin/.con-update.lock"; flock -s 8; run normal 'close con')
+fi
+rm "$bin/con-cli"
+ln -s other-cli "$bin/con-cli"
+run normal 'managed elsewhere'
+[[ -L "$bin/con-cli" ]]
+rm "$bin/con-cli"
+CON_INSTALL_VERSION=v0.1.0-beta.254 run normal ok
+grep -q '/tags/v0.1.0-beta.254$' "$root/requests"
+for file in con con-cli; do [[ $(cat "$bin/$file") == new ]]; done
+rm "$root/pkg/con-cli"
+tar czf "$root/archive" -C "$root" pkg
+run normal 'invalid con-cli'
+export SYSTEM=Darwin NAME=con-Beta-0.1.0-beta.254-macos-x86_64.dmg
+app="$root/Applications/con Beta.app"
+for file in con con-cli; do
+  for dir in "$app" "$root/con Beta.app"; do
+    mkdir -p "$dir/Contents/MacOS"
+    echo old > "$dir/Contents/MacOS/$file"
+    chmod +x "$dir/Contents/MacOS/$file"
+  done
+  echo new > "$root/con Beta.app/Contents/MacOS/$file"
+done
+run unsigned 'unexpected or incomplete'
+run fail 'could not install con Beta.app'
+[[ $(cat "$app/Contents/MacOS/con") == old ]]
+run normal ok
+[[ $(cat "$app/Contents/MacOS/con-cli") == new ]]
+echo "PASS installer resolution, integrity and rollback"

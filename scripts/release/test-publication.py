@@ -331,8 +331,8 @@ class PublicationTests(unittest.TestCase):
         release = copy.deepcopy(self.release)
         release["isDraft"] = draft
         manifests = {
-            "SHA256SUMS-macos-arm64.txt": [f"con-Beta-{TAG[1:]}-macos-arm64.dmg"],
-            "SHA256SUMS-macos-x86_64.txt": [f"con-Beta-{TAG[1:]}-macos-x86_64.dmg"],
+            "SHA256SUMS-macos-arm64.txt": [f"con-Beta-{TAG[1:]}-macos-arm64.{ext}" for ext in ("dmg", "zip")],
+            "SHA256SUMS-macos-x86_64.txt": [f"con-Beta-{TAG[1:]}-macos-x86_64.{ext}" for ext in ("dmg", "zip")],
             "SHA256SUMS-linux.txt": [f"con-{TAG[1:]}-linux-{arch}.tar.gz" for arch in ("x86_64", "arm64")],
             "SHA256SUMS-windows.txt": [f"con-{TAG[1:]}-windows-x86_64.zip"],
         }
@@ -391,6 +391,17 @@ class PublicationTests(unittest.TestCase):
         result = self.gate_result(draft=True, broken_checksum=["wrong-artifact"])
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("does not reference the Linux x86_64 tarball", result.stdout + result.stderr)
+
+    def test_actual_gate_rejects_duplicate_checksums(self):
+        name = f"con-{TAG[1:]}-linux-x86_64.tar.gz"
+        result = self.gate_result(draft=True, broken_checksum=[name, name])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("one valid checksum", result.stdout + result.stderr)
+
+    def test_actual_gate_rejects_similar_but_wrong_filename(self):
+        result = self.gate_result(draft=True, broken_checksum=[f"con-{TAG[1:]}-linux-x86_64.tar.gz.bak"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("one valid checksum", result.stdout + result.stderr)
 
     def test_actual_gate_requires_every_linux_architecture_in_the_manifest(self):
         result = self.gate_result(draft=True, broken_checksum=[f"con-{TAG[1:]}-linux-x86_64.tar.gz"])

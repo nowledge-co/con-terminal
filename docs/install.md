@@ -10,6 +10,24 @@ Use the official installer when you want the newest beta as soon as it ships.
 Community packages are convenient if they already fit your system workflow, but
 they may trail the GitHub release for a short time.
 
+### Reinstalling from a release
+
+Close con before running a direct installer again. To stay on the current
+channel, use **Settings → General → Updates** instead. The direct scripts use
+GitHub Latest unless you set `CON_INSTALL_VERSION` to an exact release such as
+`0.1.0-beta.254` in the shell running the script. An optional leading `v` works
+on all three platforms. A missing release never falls back to Latest.
+
+The scripts check the archive against its release SHA-256 manifest before
+opening it. The manifest comes from the same release and detects download
+errors. macOS also checks the signing team and bundle identity. Older releases
+without checksums or a companion CLI require manual installation.
+
+If a previous install was interrupted, keep the recovery folder mentioned by
+the installer until you have checked both executables. On Linux, replacing an
+existing installation requires `flock` from util-linux. Use the original package
+manager for managed installations.
+
 ## Phones and tablets
 
 [Download con for Android](https://con.nowledge.co/download/android) on Android 9

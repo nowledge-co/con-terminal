@@ -111,33 +111,32 @@ $arch = switch ($env:PROCESSOR_ARCHITECTURE) {
 
 # --- Resolve ----------------------------------------------------------------
 
+$pin = $env:CON_INSTALL_VERSION -creplace '^v', ''
+$versionPattern = '\A[0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|dev)\.[0-9]+)?\z'
+if ($env:CON_INSTALL_VERSION -and $pin -cnotmatch $versionPattern) {
+    Fail 'invalid CON_INSTALL_VERSION'
+}
+$endpoint = if ($pin) { "tags/v$pin" } else { 'latest' }
 try {
     $release = Invoke-RestMethod `
-        -Uri "https://api.github.com/repos/$Repo/releases/latest" `
+        -Uri "https://api.github.com/repos/$Repo/releases/$endpoint" `
         -Headers @{ 'User-Agent' = 'con-installer' } `
         -UseBasicParsing
 } catch {
     Fail 'could not reach GitHub'
 }
-
-$tag     = $release.tag_name
-$version = $tag -replace '^v', ''
-
+$tag = $release.tag_name
+$version = $tag -creplace '^v', ''
+if ($version -cnotmatch $versionPattern -or $tag -cne "v$version" -or ($pin -and $version -cne $pin)) {
+    Fail 'unexpected release tag'
+}
 $channel = switch -Regex ($version) {
     '-beta\.' { 'Beta' }
     '-dev\.'  { 'Dev' }
     default   { '' }
 }
-
-$zipAsset = $release.assets |
-    Where-Object { $_.name -like "*-windows-$arch.zip" } |
-    Select-Object -First 1
-
-if (-not $zipAsset) { Fail "no ZIP found for windows-$arch" }
-
-$sumAsset = $release.assets |
-    Where-Object { $_.name -eq 'SHA256SUMS-windows.txt' } |
-    Select-Object -First 1
+$zipName = "con-$version-windows-$arch.zip"
+$baseUrl = "https://github.com/$Repo/releases/download/$tag"
 
 if ($channel) {
     Pass "$BOLD`con $channel$RESET  $DIM$version $MID $arch$RESET"
@@ -145,77 +144,114 @@ if ($channel) {
     Pass "$BOLD`con$RESET  $DIM$version $MID $arch$RESET"
 }
 
-# --- Download ---------------------------------------------------------------
-
-$tmp = New-Item -ItemType Directory -Force `
-    -Path (Join-Path $env:TEMP "con-install-$([System.IO.Path]::GetRandomFileName())")
-$zipPath = Join-Path $tmp $zipAsset.name
-
-Write-Host -NoNewline "   $DIM$MID$RESET  downloading"
-try {
-    # Invoke-WebRequest is ~10x slower than raw WebClient on large files
-    # because it streams through PowerShell's progress pipeline; use
-    # WebClient directly for the binary download.
-    (New-Object System.Net.WebClient).DownloadFile($zipAsset.browser_download_url, $zipPath)
-} catch {
-    Write-Host "`r$(' ' * 80)`r" -NoNewline
-    Fail 'download failed'
-}
-$sizeMB = '{0:N1}M' -f ($zipAsset.size / 1MB)
-Write-Host "`r$(' ' * 40)`r" -NoNewline
-Pass "downloaded  $DIM$sizeMB$RESET"
-
-# --- Verify -----------------------------------------------------------------
-# Sparkle signs the ZIP for in-app update verification; the SHA256SUMS
-# file is the integrity guarantee for first-install. If it's missing
-# (older releases or manual upload), warn but don't abort.
-
-if ($sumAsset) {
-    $sumsPath = Join-Path $tmp 'SHA256SUMS-windows.txt'
-    try {
-        (New-Object System.Net.WebClient).DownloadFile($sumAsset.browser_download_url, $sumsPath)
-        $expected = (Select-String -Path $sumsPath -Pattern $zipAsset.name |
-            Select-Object -First 1).Line -split '\s+' | Select-Object -First 1
-        $actual = (Get-FileHash -Algorithm SHA256 $zipPath).Hash.ToLower()
-        if ($expected -and ($actual -ne $expected.ToLower())) {
-            Fail "checksum mismatch (expected $expected, got $actual)"
-        }
-        Pass "verified  $DIM`sha256$RESET"
-    } catch {
-        Write-Host "   $DIM$MID$RESET  checksum unavailable, skipping verify" -ForegroundColor Yellow
+function Confirm-Archive($zipPath, $sumsPath, $zipName) {
+    $lines = @(Get-Content -LiteralPath $sumsPath | Where-Object {
+        ($_ -split '\s+')[1] -ceq $zipName
+    })
+    if ($lines.Count -ne 1 -or $lines[0] -cnotmatch '^([a-fA-F0-9]{64})\s+\S+$') {
+        throw "Missing or invalid checksum for $zipName"
+    }
+    $expected = $Matches[1]
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash -ne $expected) {
+        throw "Checksum mismatch for $zipName"
     }
 }
 
-# --- Install ----------------------------------------------------------------
-
-Write-Host -NoNewline "   $DIM$MID$RESET  installing"
-
-# Kill any running instance so we can overwrite the exe. `Stop-Process`
-# is idempotent when the process isn't running.
-Get-Process -Name 'con-app' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-
-if (Test-Path $InstallRoot) {
-    Remove-Item -Path $InstallRoot -Recurse -Force -ErrorAction SilentlyContinue
+function Install-ConPair($source, $destination) {
+    $files = @('con-app.exe', 'con-cli.exe')
+    foreach ($name in $files) {
+        $item = Get-Item -LiteralPath (Join-Path $source $name)
+        if ($item.PSIsContainer -or !$item.Length -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Missing or invalid $name"
+        }
+    }
+    [IO.Directory]::CreateDirectory($destination) | Out-Null
+    if ((Get-Item -LiteralPath $destination).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw 'Installation is managed elsewhere'
+    }
+    $lockPath = Join-Path $destination '.con-update.lock'
+    try {
+        $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+    } catch {
+        throw 'Close con before reinstalling. No binaries were replaced.'
+    }
+    $stage = Join-Path $destination '.con-install'
+    $installed = @()
+    try {
+        if (Test-Path -LiteralPath $stage) { throw "Check for an unfinished installation at $stage" }
+        New-Item -ItemType Directory -Path $stage | Out-Null
+        $keep = $false
+        try {
+            foreach ($name in $files) {
+                $target = Join-Path $destination $name
+                if (Test-Path -LiteralPath $target) {
+                    $old = Get-Item -LiteralPath $target
+                    if ($old.PSIsContainer -or ($old.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                        throw "Existing $name is managed elsewhere"
+                    }
+                }
+                [IO.File]::Copy((Join-Path $source $name), (Join-Path $stage $name))
+            }
+            foreach ($name in $files) {
+                $target = Join-Path $destination $name
+                $new = Join-Path $stage $name
+                if ([IO.File]::Exists($target)) {
+                    [IO.File]::Replace($new, $target, "$new.old")
+                } else {
+                    [IO.File]::Move($new, $target)
+                }
+                $installed += $name
+            }
+        } catch {
+            $failure = $_
+            try {
+                [array]::Reverse($installed)
+                foreach ($name in $installed) {
+                    $target = Join-Path $destination $name
+                    $backup = Join-Path $stage "$name.old"
+                    if ([IO.File]::Exists($backup)) {
+                        [IO.File]::Replace($backup, $target, "$backup.failed")
+                    } else {
+                        [IO.File]::Delete($target)
+                    }
+                }
+            } catch {
+                $keep = $true
+                throw "Could not restore the previous binaries. Recovery files retained at $stage"
+            }
+            throw $failure
+        } finally {
+            if (!$keep) { Remove-Item -LiteralPath $stage -Recurse -Force }
+        }
+    } finally {
+        $lock.Dispose()
+    }
 }
-New-Item -ItemType Directory -Force -Path $InstallRoot | Out-Null
 
-# Expand-Archive creates a single top-level folder if the ZIP has one;
-# our packager stages files flat so extract directly into $InstallRoot.
-Expand-Archive -Path $zipPath -DestinationPath $InstallRoot -Force
-
+# --- Download and install ---------------------------------------------------
+$tmp = New-Item -ItemType Directory -Path (Join-Path $env:TEMP "con-install-$([IO.Path]::GetRandomFileName())")
+$client = New-Object System.Net.WebClient
+try {
+    $zipPath = Join-Path $tmp.FullName $zipName
+    $sumsPath = Join-Path $tmp.FullName 'SHA256SUMS-windows.txt'
+    $client.DownloadFile("$baseUrl/$zipName", $zipPath)
+    $client.DownloadFile("$baseUrl/SHA256SUMS-windows.txt", $sumsPath)
+    Confirm-Archive $zipPath $sumsPath $zipName
+    Pass "verified  $DIM`sha256$RESET"
+    $source = Join-Path $tmp.FullName 'extracted'
+    Expand-Archive -LiteralPath $zipPath -DestinationPath $source
+    Install-ConPair $source $InstallRoot
+} catch {
+    Fail "Installation stopped. $($_.Exception.Message)"
+} finally {
+    $client.Dispose()
+    Remove-Item -LiteralPath $tmp.FullName -Recurse -Force -ErrorAction SilentlyContinue
+}
 $exePath = Join-Path $InstallRoot 'con-app.exe'
-if (-not (Test-Path $exePath)) {
-    Fail 'con-app.exe missing from archive'
-}
-
-Write-Host "`r$(' ' * 40)`r" -NoNewline
-Pass "installed  $DIM$InstallRoot$RESET"
-
 $cliPath = Join-Path $InstallRoot 'con-cli.exe'
+Pass "installed  $DIM$InstallRoot$RESET"
 if (Test-Path $cliPath) {
     Pass "installed  $DIM$cliPath$RESET"
-} else {
-    Write-Host "   $DIM$MID$RESET  con-cli.exe is not bundled in this release artifact"
 }
 
 # --- PATH (HKCU) ------------------------------------------------------------

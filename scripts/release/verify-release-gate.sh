@@ -91,16 +91,24 @@ gh release download "$tag" \
   --pattern "SHA256SUMS-windows.txt" \
   --dir "$tmp" >/dev/null
 
-grep -F "${mac_prefix}-${version}-macos-arm64" "$tmp/SHA256SUMS-macos-arm64.txt" >/dev/null \
-  || fail "SHA256SUMS-macos-arm64.txt does not reference arm64 macOS artifacts"
-grep -F "${mac_prefix}-${version}-macos-x86_64" "$tmp/SHA256SUMS-macos-x86_64.txt" >/dev/null \
-  || fail "SHA256SUMS-macos-x86_64.txt does not reference x86_64 macOS artifacts"
+# Every installer and update archive needs one exact checksum entry.
+check_sum() {
+  awk -v name="$2" '
+    { sub(/\r$/, "") }
+    $2 == name {
+      count++
+      if (NF != 2 || length($1) != 64 || $1 ~ /[^0-9a-fA-F]/) exit 1
+    }
+    END { if (count != 1) exit 1 }
+  ' "$tmp/$1" || fail "$1 does not reference the $3 with one valid checksum"
+}
 for arch in x86_64 arm64; do
-  grep -F "con-${version}-linux-${arch}.tar.gz" "$tmp/SHA256SUMS-linux.txt" >/dev/null \
-    || fail "SHA256SUMS-linux.txt does not reference the Linux ${arch} tarball"
+  for ext in dmg zip; do
+    check_sum "SHA256SUMS-macos-$arch.txt" "$mac_prefix-$version-macos-$arch.$ext" "macOS $arch $ext"
+  done
+  check_sum SHA256SUMS-linux.txt "con-$version-linux-$arch.tar.gz" "Linux $arch tarball"
 done
-grep -F "con-${version}-windows-x86_64.zip" "$tmp/SHA256SUMS-windows.txt" >/dev/null \
-  || fail "SHA256SUMS-windows.txt does not reference the Windows ZIP"
+check_sum SHA256SUMS-windows.txt "con-$version-windows-x86_64.zip" "Windows ZIP"
 
 [[ -f "$pages_dir/install.sh" ]] || fail "gh-pages install.sh missing"
 [[ -f "$pages_dir/install.ps1" ]] || fail "gh-pages install.ps1 missing"
