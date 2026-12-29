@@ -312,3 +312,19 @@ Con now handles this in two places:
 Without that payload, Ghostty falls back to `TERM=xterm-256color` and disables parts of shell integration. That changes the behavior child processes see and can invalidate product comparisons against standalone Ghostty.
 
 If we need stronger pane observability in the future, the preferred path is to upstream or expose new libghostty C API surface area instead of growing another terminal runtime in this repo.
+
+### Verify the public docs mirror
+
+The website resolves the terminal repository to one immutable revision before
+reading any inputs. Its public [build record](https://con.nowledge.co/docs-revision.json)
+lists the revision plus the source and rendered Markdown hashes for each route.
+Local previews report no revision. A moving release branch or missing input
+fails a remote build before publication.
+
+The terminal workflow serializes rebuild requests without cancelling a deploy
+already in flight. It checks every public Markdown response, including the
+changelog, against one unchanged build record. A newer commit is acceptable
+only on the main ancestry path. After a timeout, compare the record with
+the deploy logs before rerunning the workflow from main. A successful hook
+request alone does not establish publication. Independently triggered site
+deployments can still race outside this workflow.

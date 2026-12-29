@@ -10,23 +10,35 @@ on:
       - "DESIGN.md"
       - "LICENSE"
       - "docs/**"
+      - "benchmarks/terminal-agent/README.md"
+      - "scripts/docs/verify_live.py"
+      - ".github/workflows/docs-website-rebuild.yml"
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-docs
+  cancel-in-progress: false
 
 jobs:
   trigger:
     name: trigger con.nowledge.co docs rebuild
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 10
     runs-on: ubuntu-latest
-    env:
-      CON_WEBSITE_VERCEL_DEPLOY_HOOK_URL: ${{ secrets.CON_WEBSITE_VERCEL_DEPLOY_HOOK_URL }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Validate docs manifest
         run: python3 scripts/docs/validate-manifest.py
       - name: Trigger Vercel deploy hook
-        if: env.CON_WEBSITE_VERCEL_DEPLOY_HOOK_URL != ''
-        run: curl -fsS -X POST "$CON_WEBSITE_VERCEL_DEPLOY_HOOK_URL"
-      - name: Explain missing deploy hook
-        if: env.CON_WEBSITE_VERCEL_DEPLOY_HOOK_URL == ''
+        env:
+          DEPLOY_HOOK: ${{ secrets.CON_WEBSITE_VERCEL_DEPLOY_HOOK_URL }}
         run: |
-          echo "Set CON_WEBSITE_VERCEL_DEPLOY_HOOK_URL to a Vercel Deploy Hook for nowledge-co/con-website."
-          echo "Docs were validated, but the website rebuild was not triggered."
+          test -n "$DEPLOY_HOOK" || { echo "::error::Docs deployment hook is missing"; exit 1; }
+          curl -fsS --max-time 30 -X POST "$DEPLOY_HOOK" >/dev/null
+      - name: Verify deployed revision, sources and public Markdown
+        run: python3 scripts/docs/verify_live.py
