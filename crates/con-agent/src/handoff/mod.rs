@@ -19,7 +19,7 @@ pub use binding::{
     kimi_session_not_started,
 };
 #[cfg(target_os = "macos")]
-pub use procinfo::process_start_secs;
+pub use procinfo::{process_open_paths, process_start_secs};
 #[cfg(not(target_os = "macos"))]
 pub fn process_start_secs(_pid: i32) -> Option<u64> {
     None

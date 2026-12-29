@@ -5,7 +5,10 @@ on:
     branches:
       - main
     tags:
-      - "v*"
+      # Unknown channels (including RC) must never fall through to stable.
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-dev.[0-9]+'
     # Path filters apply to branch pushes, not release tags. Documentation
     # bookkeeping must not compile/package both Flatpak architectures.
     paths:
@@ -58,11 +61,11 @@ jobs:
           if [[ "${{ github.event_name }}" == "schedule" ]]; then
             channel="nightly"
           elif [[ "${{ github.ref_type }}" == "tag" ]]; then
-            case "$GITHUB_REF_NAME" in
-              v*-beta.*) channel="beta" ;;
-              v*-dev.*) channel="dev" ;;
-              *)         channel="stable" ;;
-            esac
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(beta|dev)\.[0-9]+)?$ ]]; then
+              echo "Unsupported Flatpak release tag" >&2
+              exit 1
+            fi
+            channel="${BASH_REMATCH[2]:-stable}"
           elif [[ "${{ github.ref_name }}" == "main" ]]; then
             channel="unstable"
           else
@@ -105,12 +108,7 @@ jobs:
           elif [[ "${{ github.ref_type }}" == "tag" ]]; then
             # Extract version from tag (e.g., v0.1.2 -> 0.1.2)
             version="${GITHUB_REF_NAME#v}"
-            case "$GITHUB_REF_NAME" in
-              v*-beta.*) channel="beta" ;;
-              v*-dev.*)  channel="dev" ;;
-              *)         channel="stable" ;;
-            esac
-            echo "channel=$channel" >> "$GITHUB_OUTPUT"
+            echo "channel=${{ needs.release-channel.outputs.channel }}" >> "$GITHUB_OUTPUT"
             echo "version=$version" >> "$GITHUB_OUTPUT"
           elif [[ "${{ github.ref_name }}" == "main" ]]; then
             # Main branch build -> unstable

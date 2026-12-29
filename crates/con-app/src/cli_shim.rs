@@ -35,6 +35,10 @@ fn ensure_cli_shim_inner() -> Result<(), String> {
         return Ok(());
     };
     let bin_dir = home.join(".local/bin");
+    ensure_link(&bin_dir, &cli, is_installed_con_app_cli_target)
+}
+
+fn ensure_link(bin_dir: &Path, cli: &Path, managed: impl Fn(&Path) -> bool) -> Result<(), String> {
     let link = bin_dir.join("con-cli");
 
     match std::fs::symlink_metadata(&link) {
@@ -44,7 +48,7 @@ fn ensure_cli_shim_inner() -> Result<(), String> {
             if target == cli {
                 return Ok(());
             }
-            if !is_installed_con_app_cli_target(&target) {
+            if !managed(&target) {
                 log::info!(
                     "con-cli shim: preserving user-managed symlink at {} -> {}",
                     link.display(),
@@ -52,8 +56,29 @@ fn ensure_cli_shim_inner() -> Result<(), String> {
                 );
                 return Ok(());
             }
-            std::fs::remove_file(&link)
-                .map_err(|err| format!("could not replace {}: {err}", link.display()))?;
+            // Opening another channel is not consent to change the default CLI.
+            // A temporarily missing helper during an update is not an uninstall.
+            let Some(bundle) = target.ancestors().nth(3) else {
+                return Ok(());
+            };
+            if !matches!(bundle.try_exists(), Ok(false)) {
+                return Ok(());
+            }
+            let staged = bin_dir.join(format!(".con-cli-{}", uuid::Uuid::new_v4()));
+            unix_fs::symlink(cli, &staged)
+                .map_err(|err| format!("could not stage CLI link: {err}"))?;
+            let result = match std::fs::read_link(&link) {
+                Ok(current) if current == target => std::fs::rename(&staged, &link),
+                _ => {
+                    let _ = std::fs::remove_file(&staged);
+                    return Ok(());
+                }
+            };
+            if let Err(err) = result {
+                let _ = std::fs::remove_file(&staged);
+                return Err(format!("could not repair {}: {err}", link.display()));
+            }
+            return Ok(());
         }
         Ok(_) => {
             log::info!(
@@ -68,9 +93,9 @@ fn ensure_cli_shim_inner() -> Result<(), String> {
         }
     }
 
-    std::fs::create_dir_all(&bin_dir)
+    std::fs::create_dir_all(bin_dir)
         .map_err(|err| format!("could not create {}: {err}", bin_dir.display()))?;
-    symlink_file(&cli, &link).map_err(|err| {
+    unix_fs::symlink(cli, &link).map_err(|err| {
         format!(
             "could not link {} -> {}: {err}",
             link.display(),
@@ -147,11 +172,6 @@ fn is_installed_con_app_cli_target(target: &Path) -> bool {
             .unwrap_or(false)
 }
 
-#[cfg(target_family = "unix")]
-fn symlink_file(src: &Path, dst: &Path) -> std::io::Result<()> {
-    unix_fs::symlink(src, dst)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,5 +217,55 @@ mod tests {
         assert!(!is_installed_con_app_cli_target(Path::new(
             "/tmp/con Beta.app/Contents/MacOS/con-cli"
         )));
+    }
+
+    #[test]
+    fn launches_keep_the_installed_owner_until_its_bundle_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("bin");
+        let link = bin.join("con-cli");
+        let bundled = |name: &str| {
+            let cli = dir.path().join(name).join("Contents/MacOS/con-cli");
+            std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
+            std::fs::write(&cli, name).unwrap();
+            cli
+        };
+        let stable = bundled("con.app");
+        let beta = bundled("con Beta.app");
+        let dev = bundled("con Dev.app");
+        let launch = |cli: &Path| ensure_link(&bin, cli, is_con_app_cli_target).unwrap();
+        launch(&beta);
+        launch(&stable);
+        launch(&dev);
+        assert_eq!(std::fs::read_link(&link).unwrap(), beta);
+        std::fs::remove_file(&beta).unwrap();
+        launch(&stable);
+        assert_eq!(std::fs::read_link(&link).unwrap(), beta);
+        std::fs::remove_dir_all(dir.path().join("con Beta.app")).unwrap();
+        launch(&stable);
+        assert_eq!(std::fs::read_link(&link).unwrap(), stable);
+        assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn user_owned_cli_survives_launch_even_if_its_target_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path();
+        let link = bin.join("con-cli");
+        let launch = || {
+            ensure_link(
+                bin,
+                Path::new("/Applications/con.app/Contents/MacOS/con-cli"),
+                is_con_app_cli_target,
+            )
+            .unwrap()
+        };
+        unix_fs::symlink("my-cli", &link).unwrap();
+        launch();
+        assert_eq!(std::fs::read_link(&link).unwrap(), Path::new("my-cli"));
+        std::fs::remove_file(&link).unwrap();
+        std::fs::write(&link, "personal wrapper").unwrap();
+        launch();
+        assert_eq!(std::fs::read_to_string(link).unwrap(), "personal wrapper");
     }
 }

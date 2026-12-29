@@ -4,6 +4,44 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.254` - 2026-12-29
+
+### Added
+
+- **Mobile.** Hold a word in the terminal to select it, adjust the selection and copy it. Update the paired desktop and reopen the terminal to use this with your existing phone or tablet app. _(PR [#708](https://github.com/nowledge-co/con-terminal/pull/708) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **macOS.** Installing or opening a second channel preserves an existing `con-cli` link or custom wrapper. _(PR [#707](https://github.com/nowledge-co/con-terminal/pull/707) by [@wey-gu](https://github.com/wey-gu))_
+
+- **macOS.** Opening Stable, Beta or Dev no longer redirects automatic Codex, Claude Code or Antigravity launchers in another channel’s terminals. _(PR [#709](https://github.com/nowledge-co/con-terminal/pull/709) by [@wey-gu](https://github.com/wey-gu))_
+
+- **macOS.** The direct installer shows both paths when your shell finds another `con-cli` before the bundled one. _(PR [#710](https://github.com/nowledge-co/con-terminal/pull/710) by [@wey-gu](https://github.com/wey-gu))_
+
+## `v0.1.0-beta.253` - 2026-12-29
+
+### Added
+
+- **macOS.** In a new local zsh terminal, con can now link an Antigravity CLI conversation to its pane. Once linked, restarting con resumes that exact conversation with `agy --resume`. This requires a saved conversation in the default local store. _(PR [#706](https://github.com/nowledge-co/con-terminal/pull/706) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Windows and Linux.** The updater rejects releases from the wrong channel. Stale downloads no longer block newer updates, and an interrupted installation takes priority over new downloads. _(PR [#704](https://github.com/nowledge-co/con-terminal/pull/704) by [@wey-gu](https://github.com/wey-gu))_
+
+- **Homebrew.** The Stable and Beta casks check their own feeds and flag conflicts over the shared `con-cli` command. Newly generated casks keep shared settings when removed with `--zap`. _(PR [#705](https://github.com/nowledge-co/con-terminal/pull/705) by [@wey-gu](https://github.com/wey-gu))_
+
+### Changed
+
+- **Downloads.** Once Stable is available, subsequent Beta releases will stay off the default download path. _(PR [#703](https://github.com/nowledge-co/con-terminal/pull/703) by [@wey-gu](https://github.com/wey-gu))_
+
+## `v0.1.0-beta.252` - 2026-12-29
+
+### Fixed
+
+- **Windows.** A prompt or the last line of output could take more than a second to appear after a program stopped writing. con now requests another frame to finish displaying that output. _(PR [#702](https://github.com/nowledge-co/con-terminal/pull/702) by [@wey-gu](https://github.com/wey-gu))_
+
+- **CLI.** con-cli now rejects mismatched or contradictory replies from the desktop app. It reports the error without repeating the command. _(PR [#697](https://github.com/nowledge-co/con-terminal/pull/697) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.251` - 2026-12-28
 
 ### Changed

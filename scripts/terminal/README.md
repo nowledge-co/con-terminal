@@ -97,7 +97,14 @@ The fixture checks the process at screen center for each write. It cannot
 prove that every pixel is visible. The analyzer groups presents by their
 QPC timestamp between phase boundaries. It excludes unavailable values per
 metric and reports sample counts and nearest-rank percentiles in milliseconds.
-A presentation may contain multiple writes or none. For interpretation see
+New reports also include QPC ticks immediately before each measured write.
+`MsBetweenWrites` excludes the warmup and the final sleep. Compare it with
+`MsBetweenPresents` to check whether the producer itself missed a deadline.
+Older reports omit that distribution. A presentation may contain multiple
+writes or none. Do not pair them by index or infer key-to-display latency.
+The experimental Windows profile counts accepted GPU snapshots as
+`win_render_frame` outcomes named `surface`. They bypass CPU strip assembly.
+Acceptance does not prove an image reached the display. For interpretation see
 [the Windows release baseline](../../docs/impl/portable-frame-budgets.md#windows-visible-window-baseline).
 
 For a fixed-refresh display, add `--refresh-hz 60` to the analyzer command,
@@ -147,3 +154,22 @@ Older logs omit them. Each distribution has its own sample count.
   the next render attempt. A hidden or minimized view can delay that attempt.
 
 These are not per-keystroke measurements. Use a visible pane for pacing tests.
+
+## Last write before idle (Windows)
+
+Center a disposable con window on the primary screen. In that terminal run
+the following with the window's process ID and a new output path:
+
+```powershell
+python scripts/terminal/visible-frame-fixture.py 1234 idle.json --quiet-writes
+```
+
+This opt-in test alternates two muted fills. It samples one desktop pixel
+at screen center while the specified process owns that point. It stores
+only timings, PID, size and DPI. Keep the center over the terminal grid,
+away from overlays. After ten warmup writes it records fourteen intervals
+from immediately before writing to the first matching desktop color.
+Each marker must appear within two seconds without a subsequent write.
+The reader polls at roughly 2 ms plus capture cost. This is an observation
+of the desktop compositor, not hardware scanout or keyboard latency.
+Do not mix this report with streaming PresentMon captures.

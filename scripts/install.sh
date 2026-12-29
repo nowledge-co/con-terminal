@@ -15,11 +15,8 @@
 #
 # Both paths share the same one-liner UX: pretty banner, channel
 # detection from the GitHub `releases/latest` tag, no sudo unless the
-# install dir actually requires it. The Sparkle-shaped appcast feed
-# at https://con-releases.nowledge.co/appcast/{channel}-{platform}-{arch}.xml
-# is updated by the release CI for each platform; the in-app updater
-# polls it and re-runs this script via `apply_update_in_place()` when
-# the user clicks "Update" in Settings → Updates.
+# install dir actually requires it. In-app updates use signed appcasts
+# independently of this first-install script.
 
 set -eu
 
@@ -190,10 +187,17 @@ if [ "$os" = "macos" ]; then
   if [ -x "$cli_src" ]; then
     bin_dir="${HOME}/.local/bin"
     mkdir -p "$bin_dir"
-    ln -sf "$cli_src" "${bin_dir}/con-cli" \
-      || fail "could not install con-cli into ${bin_dir}"
-    pass "installed  ${DIM}${bin_dir}/con-cli${R}"
-    cli_installed=1
+    cli_link="${bin_dir}/con-cli"
+    if [ -L "$cli_link" ] && [ "$(readlink "$cli_link")" = "$cli_src" ]; then
+      cli_installed=1
+    elif [ -L "$cli_link" ] || [ -e "$cli_link" ]; then
+      pass "kept existing  ${DIM}${cli_link}${R}"
+    else
+      ln -s "$cli_src" "$cli_link" \
+        || fail "could not install con-cli into ${bin_dir}"
+      pass "installed  ${DIM}${cli_link}${R}"
+      cli_installed=1
+    fi
   else
     pass "${DIM}note:${R}  ${B}con-cli${R} ${DIM}is not bundled in this release artifact${R}"
   fi
@@ -210,8 +214,21 @@ if [ "$os" = "macos" ]; then
     esac
   fi
 
+  # Inspect PATH without running an unknown wrapper or changing shell preferences.
+  if [ -x "$cli_src" ]; then
+    active_cli=$(command -v con-cli 2>/dev/null || true)
+    if [ -z "$active_cli" ]; then
+      if [ "$cli_installed" != 1 ]; then
+        pass "con-cli is not available on the current PATH"
+      fi
+      pass "bundled CLI  ${DIM}${cli_src}${R}"
+    elif ! [ "$active_cli" -ef "$cli_src" ]; then
+      pass "con-cli on PATH  ${DIM}${active_cli}${R}"
+      pass "bundled CLI  ${DIM}${cli_src}${R}"
+    fi
+  fi
+
   # Launch
-  open_name="${app_name%.app}"
   printf "\n"
   if [ -t 1 ]; then
     printf '   \033[38;5;111m━━\033[38;5;105m━━\033[38;5;141m━━\033[38;5;177m━━\033[38;5;176m━━\033[38;5;170m━━\033[38;5;169m━━\033[38;5;205m━━\033[0m\n'
@@ -219,7 +236,7 @@ if [ "$os" = "macos" ]; then
     printf '   ────────────────\n'
   fi
   printf "\n"
-  open -a "$open_name" 2>/dev/null && pass "launched — enjoy!" || true
+  open "$target" 2>/dev/null && pass "launched — enjoy!" || true
   printf "\n"
   exit 0
 fi

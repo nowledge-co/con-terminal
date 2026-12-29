@@ -7,6 +7,7 @@ on:
       - '.github/workflows/release-macos.yml'
       - '.github/workflows/release-finalize.yml'
       - 'scripts/macos/**'
+      - 'scripts/install.sh'
   push:
     branches: [main]
     paths:
@@ -14,6 +15,7 @@ on:
       - '.github/workflows/release-macos.yml'
       - '.github/workflows/release-finalize.yml'
       - 'scripts/macos/**'
+      - 'scripts/install.sh'
 
 # Read-only checks: newer work supersedes older runs on the same PR/ref.
 concurrency:
@@ -38,6 +40,7 @@ jobs:
           bash scripts/macos/test-stapler-retry.sh
           bash scripts/macos/test-notary-status.sh
           bash scripts/macos/test-dmg.sh
+          bash scripts/macos/test-cli-install.sh
           bash scripts/macos/test-prebuilt-app.sh
           bash scripts/macos/test-dependencies.sh
       - name: Validate generated Homebrew casks

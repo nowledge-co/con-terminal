@@ -27,13 +27,14 @@ Scripts live in [`scripts/macos`](../../scripts/macos):
 `con-cli` exposure is deliberately layered:
 
 - Homebrew casks install a `con-cli` binary shim from the app bundle.
-- `install.sh` links `~/.local/bin/con-cli` to the bundled CLI after copying
-  the app into `/Applications`.
-- Sparkle updates replace only the app bundle, so the app also performs a
-  conservative launch-time self-heal: it creates or repairs
-  `~/.local/bin/con-cli` only when the path is missing or already points to a
-  Con `.app` bundle. It never overwrites a real user-managed binary or an
-  unrelated symlink.
+- `install.sh` adds `~/.local/bin/con-cli` only if absent and opens the exact
+  installed bundle. It reports an existing entry and the new bundled CLI path.
+- At launch, an installed con bundle can create a missing link or atomically
+  repair a managed link after its old bundle disappears. Opening another
+  channel cannot take over an installed bundle's link. Leave the link alone
+  if the old bundle exists but its helper is temporarily missing.
+- Check both channels with `bash scripts/macos/test-cli-install.sh` and
+  `cargo test -p con --bin con cli_shim`. These use temporary fixtures.
 
 GitHub Actions release workflow:
 
@@ -361,6 +362,22 @@ older clients keep polling the previous valid appcast entry.
 
 On macOS, the channel is read from `ConReleaseChannel` in the bundle's Info.plist.
 On other platforms, it falls back to the `CON_RELEASE_CHANNEL` environment variable.
+
+### Channel continuity rehearsal
+
+Run `bash scripts/macos/test-channel-continuity.sh` from the repository root
+on macOS with the normal app build prerequisites. The script signs temporary
+test bundles ad hoc by default. Set `APPLE_SIGNING_IDENTITY` to a local
+Developer ID identity to verify hardened runtime signing without timestamping.
+The test launches separate processes with a private home and a loopback server.
+It reads each bundle’s channel, checks shell launcher paths, reads a synthetic
+provider token and config, restores session and history edits in both channels,
+and verifies that an approved device stays paired until explicitly revoked.
+Returning to Beta must keep that revocation in force.
+
+Both bundles run the same revision. Before cutover, also exercise the real
+notarized builds across versions, including the installer, permission prompts,
+CLI ownership and failed launch recovery.
 
 ### Required Secrets for Auto-Update
 

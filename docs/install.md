@@ -34,7 +34,11 @@ This installs con and adds `con-cli` to your PATH for automation.
 curl -fsSL https://con-releases.nowledge.co/install.sh | sh
 ```
 
-This installs con into `/Applications` and links `con-cli` into `~/.local/bin`.
+This installs con into `/Applications`. The installer adds `~/.local/bin/con-cli`
+if that path is free. If another CLI takes precedence, the installer lists both
+paths without changing their order. Run `type -a con-cli` to check
+which one your shell uses. To run the Beta companion directly, use
+`"/Applications/con Beta.app/Contents/MacOS/con-cli" --version`.
 You can also download the DMG from
 [Releases](https://github.com/nowledge-co/con-terminal/releases).
 
@@ -129,6 +133,13 @@ Linux is in preview. Follow the
 current limits and fixes.
 
 ## Updates
+
+In **Settings → General → Updates**, **Installed channel** shows whether you
+are running Stable or Beta. Choose **Preview Stable** or **Preview Beta** to
+check the other channel for your platform and read its release notes. If no
+release is available yet or the other version is older, con tells you.
+Previewing never changes your channel, downloads an installer or schedules a
+restart. You can cancel a check while it runs.
 
 **Settings → General → Updates** includes **Automatically Check for Updates**.
 Turn it off to stop background checks; **Check for Updates…** remains available

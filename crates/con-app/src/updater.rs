@@ -437,3 +437,16 @@ pub fn status() -> UpdaterStatus {
         }
     })
 }
+
+pub(crate) async fn feed_text(response: reqwest::Response) -> anyhow::Result<String> {
+    let mut response = response.error_for_status()?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        anyhow::ensure!(
+            bytes.len() + chunk.len() <= 2 * 1024 * 1024,
+            "Update feed is too large"
+        );
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(String::from_utf8(bytes)?)
+}

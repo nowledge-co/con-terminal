@@ -52,11 +52,13 @@ pub fn process_open_paths(pid: i32) -> Result<Vec<PathBuf>> {
                 buffer.len() as i32,
             )
         };
-        if read as usize <= MAXPATHLEN {
+        if read <= MAXPATHLEN as i32 || read as usize > buffer.len() {
             continue;
         }
         let tail = read as usize - MAXPATHLEN;
-        let path = unsafe { std::ffi::CStr::from_ptr(buffer[tail..].as_ptr().cast()) };
+        let Ok(path) = std::ffi::CStr::from_bytes_until_nul(&buffer[tail..read as usize]) else {
+            continue;
+        };
         paths.push(PathBuf::from(path.to_string_lossy().into_owned()));
     }
     Ok(paths)

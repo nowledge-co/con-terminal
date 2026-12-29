@@ -757,7 +757,7 @@ fn resume_passes_exact_codex_id_and_preserves_claude_profile_selection() {
     for store in [&default_store, &fixture.profile] {
         fs::write(store.join(format!("{id}.jsonl")), "").unwrap();
     }
-    for agent in ["codex", "claude"] {
+    for agent in ["codex", "claude", "agy"] {
         let executable = fixture.native_bin.join(agent);
         fs::write(
             &executable,
@@ -814,6 +814,20 @@ printf 'arg=%s\n' "$@"
             output.replace("\r\n", "\n"),
         )
     };
+    let agy = fixture.home.join(".gemini/antigravity-cli");
+    let db = agy.join(format!("conversations/{id}.db"));
+    fs::create_dir_all(db.parent().unwrap()).unwrap();
+    fs::write(&db, "fixture").unwrap();
+    let path = db.canonicalize().unwrap();
+    let flags = ["--transcript-path", path.to_str().unwrap()];
+    let (ok, output) = run("antigravity", &agy, &flags, None);
+    assert!(
+        ok && output.contains(&format!("arg=--resume\narg={id}\n")),
+        "{output}"
+    );
+    fs::remove_file(db).unwrap();
+    let (ok, output) = run("antigravity", &agy, &flags, None);
+    assert!(!ok && !output.contains("arg=--resume"), "{output}");
     let (ok, output) = run("codex", &fixture.profile, &[], None);
     assert!(ok, "{output}");
     assert!(
@@ -954,4 +968,178 @@ exit 1
         }
     }
     fs::remove_dir_all(fixture.root).unwrap();
+}
+
+#[test]
+fn agy_links_only_the_launching_process_and_restores_exact_history() {
+    use std::{
+        io::{BufRead, BufReader},
+        os::unix::net::UnixListener,
+        time::{Duration, Instant},
+    };
+    let fixture = Fixture::new();
+    let cli = env!("CARGO_BIN_EXE_con-cli");
+    assert!(
+        Command::new(cli)
+            .args(["native-session", "prepare"])
+            .env("HOME", &fixture.home)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let store = fixture.home.join(".gemini/antigravity-cli");
+    let presence = store.join("presence");
+    let history = store.join("conversations");
+    fs::create_dir_all(&presence).unwrap();
+    fs::create_dir_all(&history).unwrap();
+    let id = uuid::Uuid::new_v4().to_string();
+    let other = uuid::Uuid::new_v4().to_string();
+    for name in [&id, &other] {
+        fs::write(history.join(format!("{name}.db")), b"fixture").unwrap();
+        fs::write(presence.join(format!("{name}.lock")), b"").unwrap();
+    }
+    // Use a native executable, not a shell script. The observer checks exec identity.
+    let fake = fixture.native_bin.join("agy");
+    let source = fixture.root.join("agy.c");
+    fs::write(
+        &source,
+        r#"
+#include <fcntl.h>
+#include <unistd.h>
+int main(void) {
+    if (open("presence.lock", O_RDONLY) < 0) return 2;
+    sleep(4);
+    return 0;
+}
+"#,
+    )
+    .unwrap();
+    assert!(
+        Command::new("cc")
+            .arg(&source)
+            .arg("-o")
+            .arg(&fake)
+            .status()
+            .unwrap()
+            .success()
+    );
+    symlink(
+        presence.join(format!("{id}.lock")),
+        fixture.root.join("presence.lock"),
+    )
+    .unwrap();
+    let origin = uuid::Uuid::new_v4().to_string();
+    let sock = PathBuf::from(format!("/tmp/{}.sock", uuid::Uuid::new_v4()));
+    let listener = UnixListener::bind(&sock).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let pair = native_pty_system().openpty(PtySize::default()).unwrap();
+    let mut cmd = CommandBuilder::new(fixture.launcher.with_file_name("agy"));
+    cmd.env("HOME", &fixture.home);
+    cmd.env("CON_NATIVE_SESSION_AUTO", "1");
+    cmd.env("CON_TERMINAL_CONTEXT", &origin);
+    cmd.env("CON_SOCKET_PATH", &sock);
+    cmd.env("PATH", &fixture.native_bin);
+    cmd.env_remove("SSH_CONNECTION");
+    cmd.cwd(&fixture.root);
+    let mut child = pair.slave.spawn_command(cmd).unwrap();
+    drop(pair.slave);
+    let start = Instant::now();
+    let stream = loop {
+        if let Ok((stream, _)) = listener.accept() {
+            break Some(stream);
+        }
+        if start.elapsed() > Duration::from_secs(6) {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    fs::remove_file(&sock).unwrap();
+    let Some(stream) = stream else {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("no native report");
+    };
+    stream
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(stream).read_line(&mut line).unwrap();
+    let _ = child.kill();
+    let _ = child.wait();
+    let report: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(report["params"]["origin"], origin);
+    let reference: con_core::native_session::NativeAgentSession =
+        serde_json::from_value(report["params"]["reference"].clone()).unwrap();
+    assert_eq!(reference.resume_argv().unwrap(), ["agy", "--resume", &id]);
+    assert_eq!(
+        reference.transcript_path.unwrap(),
+        history.join(format!("{id}.db")).canonicalize().unwrap()
+    );
+}
+
+#[test]
+fn bundled_channels_keep_their_launchers_and_hooks_after_another_channel_starts() {
+    let fixture = Fixture::new();
+    let base = fixture.launcher.parent().unwrap().parent().unwrap();
+    let original = fs::read(&fixture.rc).unwrap();
+    for (first, second) in [("con Beta.app", "con.app"), ("con.app", "con Beta.app")] {
+        let first_channel = if first == "con.app" { "stable" } else { "beta" };
+        let second_channel = if first_channel == "stable" {
+            "beta"
+        } else {
+            "stable"
+        };
+        for bundle in [first, second] {
+            let dir = fixture.root.join(bundle).join("Contents/MacOS");
+            fs::create_dir_all(&dir).unwrap();
+            let cli = dir.join("con-cli");
+            fs::copy(env!("CARGO_BIN_EXE_con-cli"), &cli).unwrap();
+            let result = Command::new(cli)
+                .env("HOME", &fixture.home)
+                .args(["--json", "native-session", "prepare"])
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{result:?}");
+        }
+        for (channel, bundle) in [("beta", "con Beta.app"), ("stable", "con.app")] {
+            let root = base.join("channels").join(channel);
+            for file in [
+                "bin/codex",
+                "bin/claude",
+                "bin/agy",
+                "runtime/claude-plugin/hooks/hooks.json",
+                "runtime/recover-history",
+            ] {
+                let body = fs::read_to_string(root.join(file)).unwrap();
+                assert!(
+                    body.contains(&format!("/{bundle}/Contents/MacOS/con-cli")),
+                    "{file}: {body}"
+                );
+            }
+            assert!(
+                fs::read_to_string(root.join("runtime/recover-history"))
+                    .unwrap()
+                    .contains("/native-session/runtime/zsh/.zsh_history")
+            );
+        }
+        // The original terminal must still work after the newer companion disappears,
+        // even if a nested shell inherited its launchers too.
+        fs::remove_file(fixture.root.join(second).join("Contents/MacOS/con-cli")).unwrap();
+        let bins = base.join("channels");
+        let first_bin = bins.join(first_channel).join("bin");
+        let second_bin = bins.join(second_channel).join("bin");
+        let output = Command::new(first_bin.join("codex"))
+            .env("HOME", &fixture.home)
+            .env(
+                "PATH",
+                std::env::join_paths([&first_bin, &second_bin, &fixture.native_bin]).unwrap(),
+            )
+            .arg("--version")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(7), "{output:?}");
+        assert!(output.stdout.ends_with(b"--version\n"));
+    }
+    assert!(!fixture.launcher.exists());
+    assert_eq!(original, fs::read(&fixture.rc).unwrap());
 }

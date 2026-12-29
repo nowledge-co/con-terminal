@@ -137,6 +137,10 @@ class PublicationTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.pages = Path(self.temp.name)
+        # Tests must also work in a checkout containing real stable tags.
+        tags = patch.object(p, "release_tags", return_value=[])
+        self.tags = tags.start()
+        self.addCleanup(tags.stop)
         self.stage = self.pages / "release-staging" / TAG / "appcast"
         self.stage.mkdir(parents=True)
         self.release = {"isDraft": True, "assets": []}
@@ -205,7 +209,7 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(run.call_count, 1)
         self.assertEqual(run.call_args.args[:3], ("gh", "release", "edit"))
 
-    def git_fixture(self):
+    def git_fixture(self, *, stable_feed=False):
         remote = self.pages.parent / f"{self.pages.name}-remote.git"
         self.addCleanup(lambda: shutil.rmtree(remote, ignore_errors=True))
         p.run("git", "init", "--bare", str(remote))
@@ -214,6 +218,9 @@ class PublicationTests(unittest.TestCase):
         p.run("git", "config", "user.email", "fixture@example.test", cwd=self.pages)
         p.run("git", "remote", "add", "origin", str(remote), cwd=self.pages)
         (self.pages / "appcast").mkdir()
+        if stable_feed:
+            for name in p.feed_names("stable"):
+                feed(500).write(self.pages / "appcast" / name)
         for name in p.feed_names("beta"):
             feed(159).write(self.pages / "appcast" / name)
         for name in ("install.sh", "install.ps1"):
@@ -225,8 +232,8 @@ class PublicationTests(unittest.TestCase):
         p.run("git", "push", "origin", "HEAD:gh-pages", cwd=self.pages)
         return remote
 
-    def finish_with_real_git(self, *, conflict=False):
-        remote = self.git_fixture()
+    def finish_with_real_git(self, *, conflict=False, stable=False, stable_feed=False):
+        remote = self.git_fixture(stable_feed=stable_feed)
         original_run = p.run
         original_subprocess = subprocess.run
         effects = []
@@ -238,6 +245,8 @@ class PublicationTests(unittest.TestCase):
             if args[:2] == ("git", "show") and args[2].endswith(":CHANGELOG.md"):
                 source_requests.append(args[2])
             if args[0] == "gh":
+                self.assertEqual("--latest=false" in args, stable)
+                self.assertEqual("--prerelease" in args, stable)
                 effects.append("promote")
                 self.release["isDraft"] = False
                 return ""
@@ -286,13 +295,39 @@ class PublicationTests(unittest.TestCase):
         expected = "concurrent deployment" if conflict else "unrelated deployment"
         self.assertEqual((self.pages / "flatpak" / "keep").read_text(), expected)
 
+    def test_only_final_tags_reserve_latest(self):
+        self.tags.return_value = ["v1.0.0-beta.1", "v1.0.0-rc.2", "v1.0.0-dev.3"]
+        self.assertFalse(p.stable_cutover(self.pages))
+        self.tags.return_value.append("v1.0.0")
+        self.assertTrue(p.stable_cutover(self.pages))
+
+    def test_stable_tag_protects_installers_during_first_stable_build(self):
+        self.tags.return_value = ["v1.0.0"]
+        with patch.object(p, "installers_at", return_value={
+            "install.sh": "beta shell", "install.ps1": "beta powershell"
+        }):
+            self.finish_with_real_git(stable=True, conflict=True)
+        for name in ("install.sh", "install.ps1"):
+            self.assertEqual((self.pages / name).read_bytes(), (ROOT / "scripts" / name).read_bytes())
+
+    def test_canonical_stable_feeds_protect_defaults_without_local_tags(self):
+        with patch.object(p, "installers_at", return_value={
+            "install.sh": "beta shell", "install.ps1": "beta powershell"
+        }):
+            self.finish_with_real_git(stable=True, stable_feed=True)
+        for name in p.feed_names("stable"):
+            self.assertEqual((self.pages / "appcast" / name).read_bytes(),
+                             ET.tostring(feed(500).getroot()))
+        for name in ("install.sh", "install.ps1"):
+            self.assertEqual((self.pages / name).read_bytes(), (ROOT / "scripts" / name).read_bytes())
+
     def test_real_git_publication_and_public_retry_are_idempotent(self):
         self.finish_with_real_git()
 
     def test_real_git_push_race_preserves_concurrent_flatpak_changes(self):
         self.finish_with_real_git(conflict=True)
 
-    def gate_result(self, *, draft, broken_checksum=None):
+    def gate_result(self, *, draft, broken_checksum=None, legacy_cli=False):
         release = copy.deepcopy(self.release)
         release["isDraft"] = draft
         manifests = {
@@ -314,6 +349,11 @@ class PublicationTests(unittest.TestCase):
             tree.write(path)
         for name in ("install.sh", "install.ps1"):
             (self.pages / name).write_text((ROOT / "scripts" / name).read_text())
+        if legacy_cli:
+            mac = self.pages / "install.sh"
+            mac.write_text(mac.read_text().replace('ln -s "$cli_src" "$cli_link"',
+                                                    'ln -sf "$cli_src" "${bin_dir}/con-cli"')
+                           .replace('open "$target"', 'open -a "$open_name"'))
         if broken_checksum:
             manifests["SHA256SUMS-linux.txt"] = broken_checksum
         binary = self.pages / "bin"
@@ -333,6 +373,11 @@ class PublicationTests(unittest.TestCase):
             ["bash", str(ROOT / "scripts/release/verify-release-gate.sh"),
              TAG, str(self.pages), str(self.stage)], text=True, capture_output=True,
             env={**os.environ, "PATH": f"{binary}{os.pathsep}{os.environ['PATH']}", "GH_REPO": REPO})
+
+    def test_legacy_beta_can_still_finalize_with_its_immutable_installer(self):
+        result = self.gate_result(draft=True, legacy_cli=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("legacy macOS CLI installer", result.stdout)
 
     def test_actual_gate_checks_staged_payload_for_public_resume(self):
         result = self.gate_result(draft=False)

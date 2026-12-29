@@ -1371,6 +1371,7 @@ body[data-phone-terminal] .single-surface .session { grid-template-columns: 32px
   outline-offset: -2px;
 }
 @media (pointer: coarse) {
+  .text-selection #selection-text:focus-visible { outline: 1px solid var(--rim); outline-offset: -1px; }
   .text-selection #selection-text:focus:not(:focus-visible) { outline: none; }
 }
 body[data-phone-terminal] .terminal-actions:has(#draft-editor:focus-visible) {
@@ -1835,6 +1836,12 @@ body[data-phone-terminal] #mobile-settings {
 /* Keep terminal edge gestures inside the terminal, including at the top of history. */
 html:has(.workspace:not([hidden])), body:has(.workspace:not([hidden])) { overscroll-behavior-y: none; }
 #screen { overscroll-behavior: none; }
+#screen, #screen canvas, .terminal-buffer {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#selection-text { -webkit-user-select: text; user-select: text; }
 
 #view-options-list {
   position: absolute; z-index: 3; inset-inline-end: 0; top: 100%;

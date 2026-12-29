@@ -36,8 +36,7 @@ fn prepare_integration(enabled: bool) -> Result<(), String> {
     SHELL_BRIDGE_READY.store(false, Ordering::Relaxed);
     // Recover beta.167 history even if the user disabled native agent resume
     // while troubleshooting it. This bridge keeps automatic hooks disabled.
-    let recovery_pending = con_paths::app_data_dir()
-        .join("native-session/runtime/zsh/.zsh_history")
+    let recovery_pending = con_paths::legacy_shell_history()
         .metadata()
         .is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0);
     if !enabled && !recovery_pending {
@@ -186,6 +185,17 @@ pub(crate) fn launch_environment(state: Option<&SharedNativeAgent>) -> Vec<(Stri
 
 #[cfg(target_os = "macos")]
 fn shell_integration_environment(shell: Option<&str>) -> Vec<(String, String)> {
+    let Ok(executable) = std::env::current_exe() else {
+        return Vec::new();
+    };
+    shell_environment_for(shell, &executable)
+}
+
+#[cfg(target_os = "macos")]
+fn shell_environment_for(
+    shell: Option<&str>,
+    executable: &std::path::Path,
+) -> Vec<(String, String)> {
     let command = shell
         .unwrap_or("")
         .split_whitespace()
@@ -196,9 +206,15 @@ fn shell_integration_environment(shell: Option<&str>) -> Vec<(String, String)> {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("");
-    let base = con_paths::app_data_dir().join("native-session");
+    let base = con_paths::native_session_root(executable);
     let runtime = base.join("runtime");
     let mut environment = vec![
+        (
+            "CON_NATIVE_HISTORY_SOURCE".into(),
+            con_paths::legacy_shell_history()
+                .to_string_lossy()
+                .into_owned(),
+        ),
         (
             "CON_NATIVE_SESSION_BIN".into(),
             base.join("bin").to_string_lossy().into_owned(),
@@ -231,4 +247,29 @@ fn shell_integration_environment(shell: Option<&str>) -> Vec<(String, String)> {
         _ => return Vec::new(),
     }
     environment
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn native_agent_shell_uses_bundle_channel_and_original_history_source() {
+    for (bundle, channel) in [
+        ("con.app", "stable"),
+        ("con Beta.app", "beta"),
+        ("con Dev.app", "dev"),
+    ] {
+        let exe = std::path::Path::new("/Applications")
+            .join(bundle)
+            .join("Contents/MacOS/con");
+        let vars: std::collections::HashMap<_, _> =
+            shell_environment_for(Some("/bin/zsh -l"), &exe)
+                .into_iter()
+                .collect();
+        let root = format!("/native-session/channels/{channel}");
+        assert!(vars["ZDOTDIR"].ends_with(&format!("{root}/runtime/zsh")));
+        assert!(vars["CON_NATIVE_SESSION_BIN"].ends_with(&format!("{root}/bin")));
+        assert!(
+            vars["CON_NATIVE_HISTORY_SOURCE"].ends_with("/native-session/runtime/zsh/.zsh_history")
+        );
+        assert!(shell_environment_for(Some("/bin/bash"), &exe).is_empty());
+    }
 }

@@ -176,6 +176,20 @@ def probe_downloads(feeds, attempts=6, delay=10):
                 time.sleep(delay)
 
 
+def release_tags():
+    return run("git", "tag", "--list", "v*.*.*", cwd=ROOT).splitlines()
+
+
+def stable_cutover(pages):
+    # The finalizer checks out main with full tag history. A stable tag
+    # reserves Latest even while the first stable builds are still staging.
+    # Canonical feeds protect retries from older or shallow checkouts.
+    return any((pages / "appcast" / name).is_file() for name in feed_names("stable")) or any(
+        re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", ref)
+        for ref in release_tags()
+    )
+
+
 def finish(repo, tag, sha, pages):
     release = gh_json("release", "view", tag, "--repo", repo, "--json", "isDraft,assets")
     feeds = staged_feeds(pages, repo, tag, release)
@@ -189,8 +203,10 @@ def finish(repo, tag, sha, pages):
         subprocess.run(["bash", str(ROOT / "scripts/release/verify-release-gate.sh"),
                         tag, str(candidate), str(pages / "release-staging" / tag / "appcast")],
                        check=True, env={**os.environ, "GH_REPO": repo})
+    beta = channel_for(tag) == "beta"
     if release["isDraft"]:
-        run("gh", "release", "edit", tag, "--repo", repo, "--draft=false")
+        flags = ["--prerelease", "--latest=false"] if beta and stable_cutover(pages) else []
+        run("gh", "release", "edit", tag, "--repo", repo, "--draft=false", *flags)
     # A public release alone does not prove anonymous CDN availability.
     probe_downloads(feeds)
     if not feeds:  # Dev releases never touch stable/beta updater endpoints.
@@ -224,7 +240,7 @@ def finish(repo, tag, sha, pages):
             path.parent.mkdir(parents=True, exist_ok=True)
             ET.indent(merged, space="  ")
             merged.write(path, encoding="utf-8", xml_declaration=True)
-        if current:
+        if current and not (beta and stable_cutover(pages)):
             for name, content in installers.items():
                 (pages / name).write_text(content)
         run("git", "add", "appcast", "install.sh", "install.ps1", cwd=pages)

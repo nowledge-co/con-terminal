@@ -128,6 +128,12 @@ jobs:
           CON_SPARKLE_PUBLIC_ED_KEY: Zs1gi5KLiOUODv6qM/rxxDzv4HKUsLh+n+CrpqPPdjM=
           CON_RELEASE_VERSION: 0.1.0-beta.173
         run: cargo run --locked -p con-update --example transaction_smoke
+      - name: Stable patch and rollback smoke
+        env:
+          # Disposable test key, deliberately unrelated to release signing.
+          CON_SPARKLE_PUBLIC_ED_KEY: Zs1gi5KLiOUODv6qM/rxxDzv4HKUsLh+n+CrpqPPdjM=
+          CON_RELEASE_VERSION: 1.0.0
+        run: cargo run --locked -p con-update --example transaction_smoke
       - name: State presentation layout tests
         run: |
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app updater::
@@ -205,6 +211,12 @@ jobs:
           # Disposable test key, deliberately unrelated to release signing.
           CON_SPARKLE_PUBLIC_ED_KEY: Zs1gi5KLiOUODv6qM/rxxDzv4HKUsLh+n+CrpqPPdjM=
           CON_RELEASE_VERSION: 0.1.0-beta.173
+        run: cargo run --locked -p con-update --example transaction_smoke
+      - name: Stable patch and rollback smoke
+        env:
+          # Disposable test key, deliberately unrelated to release signing.
+          CON_SPARKLE_PUBLIC_ED_KEY: Zs1gi5KLiOUODv6qM/rxxDzv4HKUsLh+n+CrpqPPdjM=
+          CON_RELEASE_VERSION: 1.0.0
         run: cargo run --locked -p con-update --example transaction_smoke
       - name: State presentation layout tests
         run: |

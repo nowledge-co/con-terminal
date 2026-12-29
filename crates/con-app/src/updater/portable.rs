@@ -65,15 +65,19 @@ pub fn init() {
                 return;
             }
         }
-        if let Ok(Some(prepared)) = con_update::pending(&root)
-            && (con_update::newer(&prepared.release.version, &crate::app_display_version())
-                || prepared.stage.join("journal").exists())
-        {
-            *RELEASE.lock().unwrap() = Some(prepared.release.clone());
-            state(CheckState::Ready {
-                version: prepared.release.version.clone(),
-            });
-            *PREPARED.lock().unwrap() = Some(prepared);
+        match con_update::pending(&root) {
+            Ok(Some(prepared)) => {
+                *RELEASE.lock().unwrap() = Some(prepared.release.clone());
+                state(CheckState::Ready {
+                    version: prepared.release.version.clone(),
+                });
+                *PREPARED.lock().unwrap() = Some(prepared);
+            }
+            Ok(None) => {}
+            Err(error) => {
+                state(CheckState::Error(error.to_string()));
+                return;
+            }
         }
         if let Ok(message) = fs::read_to_string(root.join(".con-update-result")) {
             if !message.starts_with("Update installed") {
@@ -127,17 +131,9 @@ pub fn check(manual: bool) {
                     con_core::release_channel::host_platform(),
                     con_core::release_channel::host_arch(),
                 );
-                let mut response = client.get(url).send().await?.error_for_status()?;
-                let mut bytes = Vec::new();
-                while let Some(chunk) = response.chunk().await? {
-                    anyhow::ensure!(
-                        bytes.len() + chunk.len() <= 2 * 1024 * 1024,
-                        "Update feed is too large"
-                    );
-                    bytes.extend_from_slice(&chunk);
-                }
+                let xml = super::feed_text(client.get(url).send().await?).await?;
                 let release = con_update::parse_feed(
-                    std::str::from_utf8(&bytes)?,
+                    &xml,
                     con_core::release_channel::host_platform(),
                     con_core::release_channel::host_arch(),
                 )?;
@@ -169,7 +165,11 @@ pub fn check(manual: bool) {
     });
 }
 fn candidate_state(release: &Release, running: &str, skipped: bool) -> CheckState {
-    if !con_update::newer(&release.version, running) {
+    let newer = match con_update::routine_upgrade(&release.version, running) {
+        Ok(newer) => newer,
+        Err(error) => return CheckState::Error(error.to_string()),
+    };
+    if !newer {
         CheckState::UpToDate
     } else if skipped {
         CheckState::Skipped {
@@ -581,6 +581,10 @@ mod tests {
             length: 1,
             notes: String::new(),
         };
+        assert!(matches!(
+            candidate_state(&release, "0.0.9", true),
+            CheckState::Error(_)
+        ));
         assert!(matches!(
             candidate_state(&release, "0.1.0-beta.173", true),
             CheckState::Skipped { .. }

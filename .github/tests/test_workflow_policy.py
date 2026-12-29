@@ -1,8 +1,11 @@
 """Exercise actual workflow filters, without building Rust or contacting GitHub.
 
-The matcher covers the literal/*/** subset used by these workflow filters;
+The matcher covers the literal/*/** and numeric tag subset used by these workflow filters;
 GitHub remains the event dispatcher. actionlint separately checks YAML/schema.
 """
+import os
+import subprocess
+import tempfile
 import re
 import unittest
 from pathlib import Path
@@ -20,12 +23,16 @@ def workflow(name):
 
 
 def matches(path, pattern):
-    if any(c in pattern for c in '?[]+!'):
+    digits = '[0-9]+'
+    if any(c in pattern.replace(digits, '') for c in '?[]+!'):
         raise AssertionError(f'Extend the test matcher for new pattern syntax: {pattern}')
     expression = ''
     index = 0
     while index < len(pattern):
-        if pattern[index:index + 3] == '**/':
+        if pattern.startswith(digits, index):
+            expression += digits
+            index += len(digits)
+        elif pattern[index:index + 3] == '**/':
             expression += '(?:.*/)?'
             index += 3
         elif pattern[index:index + 2] == '**':
@@ -95,6 +102,32 @@ class WorkflowPolicy(unittest.TestCase):
                      'scripts/release/test-flatpak-icon.py'):
             with self.subTest(path=path):
                 self.assertTrue(triggered('publish-flatpak.yml', [path]))
+
+    def test_unknown_channels_cannot_start_publishers(self):
+        for name in ('release-macos.yml', 'release-linux.yml', 'release-windows.yml',
+                     'publish-flatpak.yml'):
+            for tag in ('v1.0.0-rc.1', 'v1.0.0-preview', 'v1.0.0-beta.', 'v1.0',
+                        'v1x0x0', 'v1.0.0-dev.12-rc.1', 'version'):
+                with self.subTest(workflow=name, tag=tag):
+                    self.assertFalse(triggered(name, [], ref=tag, tag=True))
+
+    def test_flatpak_tag_resolution_including_manual_dispatch(self):
+        step = workflow('publish-flatpak.yml')['jobs']['release-channel']['steps'][0]
+        script = step['run'].replace('${{ github.event_name }}', 'workflow_dispatch')
+        script = script.replace('${{ github.ref_type }}', 'tag')
+        for tag, channel in [('v1.0.0', 'stable'), ('v0.1.0-beta.252', 'beta'),
+                             ('v10.11.12-dev.3', 'dev'), ('v1.0.0-rc.1', None)]:
+            with self.subTest(tag=tag), tempfile.TemporaryDirectory() as d:
+                output = Path(d) / 'output'
+                result = subprocess.run(['bash', '-c', script], capture_output=True,
+                                        env=dict(os.environ, GITHUB_REF_NAME=tag,
+                                                 GITHUB_OUTPUT=str(output)))
+                if channel:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(output.read_text().strip(), f'channel={channel}')
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(output.exists())
 
     def test_release_tags_are_never_filtered_by_changed_files(self):
         for name in ('release-macos.yml', 'release-windows.yml', 'release-linux.yml',

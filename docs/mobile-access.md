@@ -78,7 +78,10 @@ input, con sends it wheel events. In a shell, the same gesture reads local
 history. The history scrollbar appears at the edge while you scroll. Drag it
 to move through the buffer, or choose **Back to live** to return to the running
 terminal. Programs that use keyboard navigation keep their own keys. **Fit terminal width** changes how the grid is drawn on the phone
-and keeps the desktop terminal size. Use **Select text** to copy visible output.
+and keeps the desktop terminal size. Hold one finger on a terminal word to open
+the visible text with that word selected. Adjust the selection and tap **Copy
+selection**, or choose **Select text** from the terminal menu to copy the whole
+visible screen. Tap **Done** to return to the terminal.
 On phones, open **•••** for both actions. The terminal uses bundled OpenMono
 Nerd. **Sessions → Mobile settings → Appearance** follows the device by default,
 with **Paper Light** in light mode and **Flexoki Dark** in dark mode. Choose

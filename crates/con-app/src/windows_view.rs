@@ -2048,10 +2048,12 @@ impl Render for GhosttyView {
             ];
         }
         match self.sync_render(window) {
-            SyncRenderResult::Pending => cx.notify(),
-            SyncRenderResult::Rendered {
+            // Invalidating this view during its own render can be consumed by
+            // the current frame. A final PTY write has no later wake to drain it.
+            SyncRenderResult::Pending
+            | SyncRenderResult::Rendered {
                 needs_followup_prepaint: true,
-            } => cx.notify(),
+            } => window.request_animation_frame(),
             SyncRenderResult::Rendered {
                 needs_followup_prepaint: false,
             }
