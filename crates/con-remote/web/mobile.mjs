@@ -1187,6 +1187,16 @@ screen.addEventListener("wheel", event => {
 }, { passive: false });
 
 let swipe;
+let holdTimer;
+function cancelHold() {
+  clearTimeout(holdTimer);
+  holdTimer = undefined;
+}
+screen.addEventListener("contextmenu", event => {
+  if (touchPointer && !canvas.hidden) event.preventDefault();
+});
+document.addEventListener("visibilitychange", cancelHold);
+window.addEventListener("blur", cancelHold);
 let scrollGlide = 0;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -1233,6 +1243,7 @@ function suppressTouchTap() {
 }
 
 screen.addEventListener("touchstart", event => {
+  cancelHold();
   stopScrollGlide();
   swipe = undefined;
   const count = event.touches.length;
@@ -1245,6 +1256,17 @@ screen.addEventListener("touchstart", event => {
     target: terminalScrollTarget(origin.x, origin.y, true),
     scrollTop: screen.scrollTop, velocity: 0, lastTime: performance.now(),
   };
+  if (count === 1) {
+    const pan = swipe;
+    holdTimer = setTimeout(() => {
+      if (pan !== swipe || pan.session !== session || canvas.hidden || document.hidden) return;
+      const snapshot = session.renderer?.selectionAt(pan.x, pan.y);
+      if (!snapshot?.text) return;
+      pan.selecting = true;
+      suppressTouchTap();
+      openSelection(snapshot);
+    }, 480);
+  }
 }, { passive: true });
 screen.addEventListener("touchmove", event => {
   const pan = swipe;
@@ -1252,7 +1274,11 @@ screen.addEventListener("touchmove", event => {
   const point = touchGeometry(event.touches);
   const dx = point.x - pan.x;
   const dy = point.y - pan.y;
-  if (Math.hypot(dx, dy) >= 6) suppressTouchTap();
+  if (pan.selecting) return;
+  if (Math.hypot(dx, dy) >= 6) {
+    cancelHold();
+    suppressTouchTap();
+  }
   if (!event.cancelable || (!pan.target && screen.scrollHeight <= screen.clientHeight)) return;
   if (!pan.claimed) {
     if (Math.abs(point.spread - pan.spread) > 14 + Math.abs(dy) * .65) {
@@ -1277,11 +1303,14 @@ screen.addEventListener("touchmove", event => {
   pan.lastTime = time;
 }, { passive: false });
 screen.addEventListener("touchend", event => {
+  cancelHold();
+  if (swipe?.selecting) suppressTouchTap();
   if (swipe?.claimed && !event.touches?.length) glideHistory(swipe);
   if (swipe?.claimed || swipe?.count === 2 || suppressTapUntil > performance.now()) suppressTouchTap();
   swipe = undefined;
 }, { passive: true });
 screen.addEventListener("touchcancel", () => {
+  cancelHold();
   suppressTouchTap();
   swipe = undefined;
 }, { passive: true });
@@ -1808,18 +1837,41 @@ document.addEventListener("keydown", event => {
     event.preventDefault();
   }
 });
-ui["select-text"].addEventListener("click", () => {
+ui["select-text"].addEventListener("click", () => openSelection());
+function openSelection(snapshot) {
   if (!ui["text-selection"].hidden || !session?.renderer || canvas.hidden) return;
   viewOptions.open = false;
-  const text = session.renderer.visibleText();
-  ui["selection-text"].value = text;
+  const text = snapshot?.text ?? session.renderer.visibleText();
+  const field = ui["selection-text"];
+  field.value = text;
+  field.setSelectionRange(0, 0);
   ui["selection-copy"].disabled = !text;
   ui["selection-copy"].textContent = "Copy all";
   ui["selection-status"].textContent = text ? "Hold to select text" : "No visible text.";
   ui["text-selection"].hidden = false;
   ui["select-text"].setAttribute("aria-expanded", "true");
-  ui["selection-done"].focus();
-});
+  field.scrollTop = 0;
+  if (snapshot?.hit) {
+    // Mobile engines do not consistently reveal a programmatic selection.
+    // Measure with the actual wrapping, font and insets before the first paint.
+    let top = 0;
+    if (field.scrollHeight > field.clientHeight) {
+      const height = field.clientHeight;
+      field.value = text.slice(0, snapshot.hit.end);
+      field.style.flex = "0 0 1px";
+      const prefixHeight = field.scrollHeight;
+      field.style.removeProperty("flex");
+      field.value = text;
+      top = prefixHeight - height / 2 - parseFloat(getComputedStyle(field).lineHeight);
+    }
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(snapshot.hit.start, snapshot.hit.end);
+    field.scrollTop = top;
+    showSelectionAction();
+  } else {
+    ui["selection-done"].focus({ preventScroll: true });
+  }
+}
 ui["selection-done"].addEventListener("click", () => closeSelection(true));
 function showSelectionAction() {
   if (ui["text-selection"].hidden) return;
