@@ -373,7 +373,12 @@ The test launches separate processes with a private home and a loopback server.
 It reads each bundle’s channel, checks shell launcher paths, reads a synthetic
 provider token and config, restores session and history edits in both channels,
 and verifies that an approved device stays paired until explicitly revoked.
-Returning to Beta must keep that revocation in force.
+Returning to Beta must keep that revocation in force. The seed combines two
+synthetic windows with overlapping pane and surface numbers. Each has a
+selected shell and a hidden Codex or Claude session. Every subsequent launch
+compares saved tabs, including mobile IDs and native references, with the
+seed process’s snapshot. This verifies persisted identity without starting
+either agent or contacting a provider.
 
 Both bundles run the same revision. Before cutover, also exercise the real
 notarized builds across versions, including the installer, permission prompts,
