@@ -327,7 +327,7 @@ class PublicationTests(unittest.TestCase):
     def test_real_git_push_race_preserves_concurrent_flatpak_changes(self):
         self.finish_with_real_git(conflict=True)
 
-    def gate_result(self, *, draft, broken_checksum=None):
+    def gate_result(self, *, draft, broken_checksum=None, legacy_cli=False):
         release = copy.deepcopy(self.release)
         release["isDraft"] = draft
         manifests = {
@@ -349,6 +349,11 @@ class PublicationTests(unittest.TestCase):
             tree.write(path)
         for name in ("install.sh", "install.ps1"):
             (self.pages / name).write_text((ROOT / "scripts" / name).read_text())
+        if legacy_cli:
+            mac = self.pages / "install.sh"
+            mac.write_text(mac.read_text().replace('ln -s "$cli_src" "$cli_link"',
+                                                    'ln -sf "$cli_src" "${bin_dir}/con-cli"')
+                           .replace('open "$target"', 'open -a "$open_name"'))
         if broken_checksum:
             manifests["SHA256SUMS-linux.txt"] = broken_checksum
         binary = self.pages / "bin"
@@ -368,6 +373,11 @@ class PublicationTests(unittest.TestCase):
             ["bash", str(ROOT / "scripts/release/verify-release-gate.sh"),
              TAG, str(self.pages), str(self.stage)], text=True, capture_output=True,
             env={**os.environ, "PATH": f"{binary}{os.pathsep}{os.environ['PATH']}", "GH_REPO": REPO})
+
+    def test_legacy_beta_can_still_finalize_with_its_immutable_installer(self):
+        result = self.gate_result(draft=True, legacy_cli=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("legacy macOS CLI installer", result.stdout)
 
     def test_actual_gate_checks_staged_payload_for_public_resume(self):
         result = self.gate_result(draft=False)
