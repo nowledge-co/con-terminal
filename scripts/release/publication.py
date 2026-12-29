@@ -2,6 +2,7 @@
 """Reconcile release runs and publish updater feeds only after anonymous delivery."""
 
 import argparse
+import base64
 import copy
 import json
 import os
@@ -119,8 +120,14 @@ def staged_feeds(pages, repo, tag, release):
             raise ValueError(f"Unexpected staged enclosure URL: {name}")
         if int(enc.get("length", "0")) != asset["size"] or asset["size"] <= 0:
             raise ValueError(f"Staged size differs from release asset: {name}")
-        if not enc.get(f"{{{SPARKLE}}}edSignature"):
+        signature = enc.get(f"{{{SPARKLE}}}edSignature")
+        if not signature:
             raise ValueError(f"Missing signature: {name}")
+        if len(base64.b64decode(signature, validate=True)) != 64:
+            raise ValueError(f"Invalid signature length: {name}")
+        short = version.split("-")[0] if platform.startswith("macos") else version
+        if item.findtext(f"{{{SPARKLE}}}shortVersionString") != short:
+            raise ValueError(f"Wrong appcast version: {name}")
         build_number(item)
         feeds[name] = tree
     return feeds
