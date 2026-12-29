@@ -1021,6 +1021,14 @@ fn send_command(socket_path: &Path, command: ControlCommand) -> Result<Value> {
             socket_path.display()
         )
     })?;
+    #[cfg(target_os = "macos")]
+    if matches!(&command, ControlCommand::NativeSessionReport { .. }) {
+        // A suspended desktop must not strand a TUI observer or block a hook.
+        let ControlStream::Unix(socket) = &stream;
+        let timeout = Some(std::time::Duration::from_secs(3));
+        socket.set_read_timeout(timeout)?;
+        socket.set_write_timeout(timeout)?;
+    }
     let request = JsonRpcRequest {
         jsonrpc: JSON_RPC_VERSION.to_string(),
         id: Some(json!(request_id())),

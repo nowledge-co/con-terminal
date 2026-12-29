@@ -153,7 +153,7 @@ pub fn runtime_dir() -> PathBuf {
 /// Writes only con-owned resources. User shell startup files and native agent
 /// profiles are never read or modified by automatic preparation.
 pub fn prepare_automatic() -> Result<()> {
-    for agent in ["claude", "codex"] {
+    for agent in ["claude", "codex", "antigravity"] {
         let (path, script, _) = prepare_launcher(agent)?;
         write_runtime(&path, script.as_bytes(), true)?;
     }
@@ -486,6 +486,11 @@ pub fn run(agent: &str, args: Vec<OsString>, launcher_dir: Option<PathBuf>) -> R
             .and_then(|dir| std::fs::read(dir.join("hooks.json")).ok())
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
             .is_some_and(|settings| install::contains_own_hook(&settings, "codex"));
+    #[cfg(target_os = "macos")]
+    if automatic && agent == "antigravity" && agy::interactive(&args) && agy::default_environment()
+    {
+        agy::start(&executable);
+    }
     let mut command = Command::new(executable);
     if agent == "codex" && (enabled || automatic) && local && is_interactive(&args) {
         command.arg("--no-daemon");

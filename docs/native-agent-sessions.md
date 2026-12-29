@@ -15,6 +15,21 @@ Native hook and workspace trust prompts remain native. No setup command is
 required, and con does not edit their profiles, settings, authentication or
 history, or your shell startup files.
 
+For Antigravity CLI, run `agy` in a new local zsh terminal on macOS.
+After starting a conversation, check for **Native conversation linked**
+before quitting con. The launcher observes only that TUI process. It looks
+for a single open `presence/<UUID>.lock` and the matching
+`conversations/<UUID>.db` under `~/.gemini/antigravity-cli`. It does not read
+the database, modify settings or replace the status line. The restored terminal
+uses `agy --resume <UUID>` in the launch directory. con never uses
+`--continue` to guess which conversation belonged to a pane.
+
+This depends on agy's local presence-file layout and a saved conversation.
+A sign-in screen, a missing database, or ambiguous locks cannot establish a
+link. Remote, batch, custom project and non-default store launches are outside
+this integration. Sessions already running before the launcher was installed
+need to be reopened once through it.
+
 con keeps its launchers and shell bridge in its own application data directory.
 The bridge runs your ordinary zsh startup files and the installed
 Ghostty shell integration, then exposes the launchers only in that con terminal.
@@ -53,11 +68,12 @@ as a substitute.
 
 The native recovery registry also includes Cursor Agent, Qwen Code and GitHub
 Copilot. These additional adapters currently require explicitly installed native
-hooks; automatic profile-free launch integration covers Claude Code and Codex.
+hooks; automatic profile-free launch integration covers Claude Code, Codex and Antigravity.
 All adapters use exact native resume flags:
 
 | Agent | Install name | Native store override | Exact resume |
 |---|---|---|---|
+| Antigravity CLI | automatic only | default local store | `agy --resume ID` |
 | Claude Code | `claude` | `CLAUDE_CONFIG_DIR` | `claude --resume ID` |
 | Codex | `codex` | `CODEX_HOME` | `codex resume ID` (con selects local mode) |
 | Cursor Agent | `cursor` | `CURSOR_CONFIG_DIR` | `cursor-agent --resume ID` |

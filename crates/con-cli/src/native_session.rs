@@ -12,6 +12,8 @@ use std::{
 };
 
 #[cfg(target_os = "macos")]
+mod agy;
+#[cfg(target_os = "macos")]
 mod codex_restore;
 mod install;
 mod launch;
@@ -22,6 +24,9 @@ pub enum NativeSessionCommand {
     /// Prepare con-only native launchers before opening local terminals.
     #[command(hide = true)]
     Prepare,
+    #[cfg(target_os = "macos")]
+    #[command(hide = true)]
+    ObserveAgy { pid: u32, executable: PathBuf },
     #[command(hide = true)]
     RecoverShellHistory {
         #[arg(long)]
@@ -51,7 +56,7 @@ pub enum NativeSessionCommand {
     },
     /// Launch a native agent with terminal-local session integration.
     Launch {
-        #[arg(long, value_parser = ["claude", "codex"])]
+        #[arg(long, value_parser = ["claude", "codex", "antigravity"])]
         agent: String,
         #[arg(long, hide = true)]
         launcher_dir: Option<PathBuf>,
@@ -85,6 +90,13 @@ pub enum NativeSessionCommand {
 
 pub(super) fn config_dir(agent: &str) -> Result<PathBuf> {
     let adapter = native_agent_adapter(agent).context("Unsupported native agent")?;
+    if agent == "antigravity" {
+        return dirs::home_dir()
+            .context("Missing home directory")?
+            .join(adapter.default_directory)
+            .canonicalize()
+            .context("Antigravity history is unavailable");
+    }
     let path = std::env::var_os(adapter.config_env)
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
@@ -298,6 +310,10 @@ pub fn run(command: NativeSessionCommand, socket: &Path, json_output: bool) -> R
             }
             return Ok(());
         }
+        #[cfg(target_os = "macos")]
+        NativeSessionCommand::ObserveAgy { pid, executable } => {
+            return agy::observe(pid, &executable);
+        }
         NativeSessionCommand::Prepare => {
             ensure!(
                 cfg!(target_os = "macos"),
@@ -440,6 +456,20 @@ pub fn run(command: NativeSessionCommand, socket: &Path, json_output: bool) -> R
 }
 
 fn validate_resume_history(reference: &NativeAgentSession, store: &Path) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    if reference.agent == "antigravity" {
+        ensure!(
+            agy::default_environment() && config_dir("antigravity")? == store,
+            "Antigravity profile changed"
+        );
+        let db = agy::history(store, &reference.session_id)
+            .context("Antigravity conversation is unavailable")?;
+        ensure!(
+            reference.transcript_path.as_ref() == Some(&db),
+            "Antigravity history does not match this conversation"
+        );
+        return Ok(());
+    }
     let Some(transcript) = &reference.transcript_path else {
         // Codex can resolve a UUID from its native store without a rollout path.
         // Its explicit resume command fails if that UUID cannot be found.
@@ -482,6 +512,10 @@ fn configure_resume_store(
     reference: &NativeAgentSession,
     store: &Path,
 ) -> Result<()> {
+    if reference.agent == "antigravity" {
+        // HOME selects the entire user profile. Never redirect it to a history directory.
+        return Ok(());
+    }
     let key = reference.config_env().map_err(anyhow::Error::msg)?;
     if reference.agent == "claude" {
         let default_store =
