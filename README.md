@@ -113,6 +113,7 @@ as finished.
 - [Terminal workflows](docs/terminal-workflows.md) and [saved workspace layouts](docs/workspace-layout-profiles-guide.md)
 - [Configuration](docs/impl/configuration.md) and [custom slash commands](docs/skills-and-workflows.md)
 - [Build from source](HACKING.md), [architecture](DESIGN.md) and [documentation for agents](https://con.nowledge.co/llms.txt)
+- [Report a bug or security concern](SECURITY.md) and [review access to terminal data](SECURITY.md#what-has-access)
 - [Changelog](CHANGELOG.md) and [MIT license](LICENSE)
 
 ## Credits
