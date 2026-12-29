@@ -134,6 +134,13 @@ current limits and fixes.
 
 ## Updates
 
+In **Settings → General → Updates**, **Installed channel** shows whether you
+are running Stable or Beta. Choose **Preview Stable** or **Preview Beta** to
+check the other channel for your platform and read its release notes. If no
+release is available yet or the other version is older, con tells you.
+Previewing never changes your channel, downloads an installer or schedules a
+restart. You can cancel a check while it runs.
+
 **Settings → General → Updates** includes **Automatically Check for Updates**.
 Turn it off to stop background checks; **Check for Updates…** remains available
 when you want to check manually. This preference applies immediately and survives

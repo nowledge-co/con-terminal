@@ -397,3 +397,40 @@ fn pending_downloads_respect_installation_channel_and_prioritize_recovery() {
         assert!(path.join("archive").exists());
     }
 }
+
+#[test]
+fn preview_uses_the_tag_without_enabling_cross_channel_installation() {
+    let feed = |tag: &str, display: &str, suffix: &str| {
+        format!(
+            r#"<rss xmlns:s="{SPARKLE}"><channel><item><s:shortVersionString>{display}</s:shortVersionString><enclosure url="https://github.com/nowledge-co/con-terminal/releases/download/v{tag}/con-{tag}-{suffix}" length="123" s:edSignature="{}"/><description>New release</description></item></channel></rss>"#,
+            STANDARD.encode([0; 64])
+        )
+    };
+    let beta = feed("1.0.0-beta.10", "1.0.0", "macos-arm64.dmg");
+    let preview = preview_channel(&beta, "macos", "arm64", "1.0.0", "beta").unwrap();
+    assert!(!preview.newer);
+    assert_eq!(preview.version, "1.0.0-beta.10");
+    assert!(!preview.notes.is_empty());
+    assert!(parse_feed(&beta, "macos", "arm64").is_err());
+    assert!(preview_channel(&beta, "macos", "arm64", "0.9.0-beta.9", "stable").is_err());
+    assert!(preview_channel(&beta, "macos", "x86_64", "0.9.0", "beta").is_err());
+    assert!(
+        preview_channel(
+            &beta.replace(">1.0.0<", ">2.0.0<"),
+            "macos",
+            "arm64",
+            "0.9.0",
+            "beta"
+        )
+        .is_err()
+    );
+    for (os, ext) in [("linux", "tar.gz"), ("windows", "zip")] {
+        let stable = feed("1.0.0", "1.0.0", &format!("{os}-x86_64.{ext}"));
+        assert!(
+            preview_channel(&stable, os, "x86_64", "1.0.0-beta.10", "stable")
+                .unwrap()
+                .newer
+        );
+        assert!(routine_upgrade("1.0.0", "1.0.0-beta.10").is_err());
+    }
+}
