@@ -16,7 +16,9 @@ Settings navigation sits inside the window canvas with an 8-point inset and roun
 
 In mobile setup the monitor-and-phone illustration shows what will be connected. Reserve that illustration for the invitation entry, leaving QR codes on an uninterrupted white field. Use short permission labels, directional carets for disclosures and an outbound glyph for external destinations. Keep build metadata on its own baseline and retain keyboard focus feedback for destination actions.
 
-Use the same toolbar slot to show saved state or offer Save changes. Keep the configuration file action distinct. On a coloured group, an inset action uses a shallow vertical shift within a single theme hue, dark readable ink in light mode and light ink in dark mode. Its clipboard glyph changes to a tick after copying.
+At 840 points and above, align all eight Settings labels on one text axis. Below that width, use the existing icon rail with tooltips and accessible names. Group related destinations with space and two faint inset separators. Keep form fields and dropdowns at the same control size, including searchable font pickers.
+
+On Windows and Linux, the system window already names Settings. Use the leading toolbar space for the configuration file action. On macOS keep the title clear of the window controls and leave room for dragging. Use the same toolbar slot to show saved state or offer Save changes. Keep the configuration file action distinct. On a coloured group, an inset action uses a shallow vertical shift within a single theme hue, dark readable ink in light mode and light ink in dark mode. Its clipboard glyph changes to a tick after copying.
 
 Place view-only phone pairing beside the saved Mobile Access configuration. Both permission levels are available in the Workspace menu and terminal context menu. Present view-only and control invitations as distinct actions with the same approval flow as the command palette.
 

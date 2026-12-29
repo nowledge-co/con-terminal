@@ -206,6 +206,14 @@ impl ResponsiveMode {
         }
     }
 
+    fn columns(self, theme: &gpui_component::Theme) -> (Pixels, Pixels) {
+        match self {
+            Self::Mobile | Self::Narrow => (px(48.), px(14.)),
+            Self::Compact => (ui_px(theme, 158.).min(px(218.)), px(18.)),
+            Self::Regular => (ui_px(theme, 178.).min(px(240.)), px(24.)),
+        }
+    }
+
     fn is_mobile(self) -> bool {
         matches!(self, Self::Mobile)
     }
@@ -245,7 +253,7 @@ impl SettingsSection {
             Self::Ai => "phosphor/robot.svg",
             Self::Providers => "phosphor/plugs-connected.svg",
             Self::Keys => "phosphor/keyboard.svg",
-            Self::Experimental => "phosphor/magic-wand-duotone.svg",
+            Self::Experimental => "phosphor/magic-wand.svg",
             Self::Configuration => "phosphor/file-text.svg",
         }
     }
@@ -5342,38 +5350,20 @@ impl SettingsPanel {
         let viewport_w = window.viewport_size().width.as_f32();
         let mode = ResponsiveMode::from_width(viewport_w);
         let mobile = mode.is_mobile();
-        let compact = matches!(mode, ResponsiveMode::Compact);
-        let narrow = matches!(mode, ResponsiveMode::Narrow | ResponsiveMode::Mobile);
-        let settings_sidebar_w = if mobile {
-            0.0
-        } else if narrow {
-            48.0
-        } else if compact {
-            144.0
-        } else {
-            160.0
-        };
-        let settings_content_pad = if narrow {
-            14.0
-        } else if compact {
-            18.0
-        } else {
-            24.0
-        };
+        let (sidebar, padding) = mode.columns(theme);
         let settings_surface_w = if self.standalone {
             viewport_w
         } else {
             ((viewport_w * 0.76).clamp(680.0, 980.0)).min((viewport_w - 32.0).max(320.0))
         };
         let provider_content_w =
-            (settings_surface_w - settings_sidebar_w - settings_content_pad * 2.0)
-                .clamp(0.0, 840.0);
+            (settings_surface_w - sidebar.as_f32() - padding.as_f32() * 2.0).clamp(0.0, 840.0);
         let provider_sidebar_w = if mobile {
             px(0.0)
         } else if provider_content_w < 600.0 {
-            px(148.0)
+            px(162.0)
         } else {
-            px(180.0)
+            px(204.0)
         };
         let model_input = self.model_input.clone();
         let api_key_input = self.api_key_input.clone();
@@ -5491,9 +5481,7 @@ impl SettingsPanel {
                                 FontWeight::NORMAL
                             })
                             .text_color(label_color)
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
+                            .py(px(5.))
                             .child(label),
                     )
                     .child(div().size(px(6.0)).rounded_full().bg(status_color)),
@@ -5565,7 +5553,7 @@ impl SettingsPanel {
                     div()
                         .w_full()
                         .min_w_0()
-                        .child(Input::new(&model_input).small())
+                        .child(Input::new(&model_input))
                 } else {
                     div()
                         .w_full()
@@ -5576,15 +5564,14 @@ impl SettingsPanel {
                         .child(
                             div().w_full().min_w_0().child(
                                 Select::new(&model_select)
-                                    .placeholder("Select a known model…")
-                                    .small(),
+                                    .placeholder("Select a known model…"),
                             ),
                         )
                         .child(
                             div()
                                 .w_full()
                                 .min_w_0()
-                                .child(Input::new(&model_input).small()),
+                                .child(Input::new(&model_input)),
                         )
                 })
                 .children((self.selected_provider == ProviderKind::ChatGPT).then(|| self.subscription_controls(cx)))
@@ -5928,32 +5915,32 @@ impl SettingsPanel {
                 )
             ));
 
-        let provider_column = if mobile {
-            div().w_full().min_w_0().child(
-                card(theme, card_opacity).child(
-                    div().px(rems(1.0)).py(px(12.0)).child(
-                        Select::new(&self.provider_navigation_select)
-                            .placeholder("Select a provider…")
-                            .small(),
+        let provider_column =
+            if mobile {
+                div().w_full().min_w_0().child(
+                    card(theme, card_opacity).child(
+                        div().px(rems(1.0)).py(px(12.0)).child(
+                            Select::new(&self.provider_navigation_select)
+                                .placeholder("Select a provider…"),
+                        ),
                     ),
-                ),
-            )
-        } else {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.0))
-                .w(provider_sidebar_w)
-                .flex_shrink_0()
-                .child(
-                    card(theme, card_opacity)
-                        .child(div().px(px(4.0)).py(px(4.0)).child(provider_list)),
                 )
-        };
+            } else {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .w(provider_sidebar_w)
+                    .flex_shrink_0()
+                    .child(
+                        card(theme, card_opacity)
+                            .child(div().px(px(4.0)).py(px(4.0)).child(provider_list)),
+                    )
+            };
 
         section_content(
             "Providers",
-            "Manage credentials, endpoints, and provider-specific defaults independently from the app-wide AI behavior.",
+            "Set credentials, endpoints, and a default model for each provider.",
             theme,
         )
         .child(
@@ -6449,7 +6436,7 @@ impl SettingsPanel {
                                     .text_xs()
                                     .line_height(rems(1.125))
                                     .text_color(theme.muted_foreground)
-                                    .child("Use a low-conflict macOS shortcut. Cmd-Backslash matches the requested default."),
+                                    .child("Choose a shortcut that other apps don’t use."),
                             ),
                     )
                     .child(
@@ -6656,22 +6643,9 @@ impl Render for SettingsPanel {
         let viewport_h = viewport.height.as_f32();
         let mode = ResponsiveMode::from_width(viewport_w);
         let mobile = mode.is_mobile();
-        let compact = matches!(mode, ResponsiveMode::Compact);
         let narrow = matches!(mode, ResponsiveMode::Narrow | ResponsiveMode::Mobile);
-        let sidebar_w = if narrow {
-            px(48.0)
-        } else if compact {
-            ui_px(theme, 144.0)
-        } else {
-            ui_px(theme, 160.0)
-        };
-        let content_pad = if narrow {
-            px(14.0)
-        } else if compact {
-            px(18.0)
-        } else {
-            px(24.0)
-        };
+        let ink = crate::theme::interface_ink(theme);
+        let (sidebar_w, content_pad) = mode.columns(theme);
         // Uniform width for all sections — prevents position jumping when switching tabs
         let card_width = px(((viewport_w * 0.76).clamp(680.0, 980.0)).min(viewport_w - 32.0));
         // Keep the floating surface stationary while its contents change.
@@ -6689,9 +6663,7 @@ impl Render for SettingsPanel {
             .my(px(8.))
             .ml(px(8.))
             .rounded(px(12.))
-            .bg(theme
-                .foreground
-                .opacity(if theme.is_dark() { 0.035 } else { 0.025 }))
+            .bg(ink.opacity(if theme.is_dark() { 0.042 } else { 0.036 }))
             .pt(px(8.0))
             .pb(px(12.0))
             .px(if narrow { px(4.0) } else { px(8.0) })
@@ -6701,27 +6673,44 @@ impl Render for SettingsPanel {
             .flex_shrink_0();
 
         for (section_index, section) in ALL_SECTIONS.iter().enumerate() {
+            if matches!(section, SettingsSection::Ai | SettingsSection::Experimental) {
+                sidebar = sidebar.child(
+                    div()
+                        .flex_shrink_0()
+                        .h(px(1.))
+                        .my(px(6.))
+                        .mx(px(9.))
+                        .bg(ink.opacity(0.085)),
+                );
+            }
             let is_active = *section == active;
             let section_val = *section;
             let selection = self.navigation_motion[section_index].value(window, cx);
             let ink = crate::theme::navigation_ink(theme, is_active);
-            let fill = selection * if theme.is_dark() { 0.09 } else { 0.065 };
+            let face = if theme.is_dark() { ink } else { gpui::white() };
+            let fill = selection * if theme.is_dark() { 0.105 } else { 0.87 };
             let mut nav_item = Button::new(SharedString::from(format!("nav-{}", section.label())))
                 .accessibility_label(section.label())
                 .focus_ring(false)
                 .focus_visible(|style| style.border_1().border_color(theme.foreground))
                 .custom(
                     ButtonCustomVariant::new(cx)
-                        .color(theme.foreground.opacity(fill))
+                        .color(face.opacity(fill))
                         .foreground(ink)
-                        .hover(theme.foreground.opacity(fill.max(0.04)))
-                        .active(theme.foreground.opacity(0.12)),
+                        .hover(if is_active {
+                            face.opacity(fill)
+                        } else {
+                            ink.opacity(0.055)
+                        })
+                        .active(ink.opacity(0.11))
+                        .shadow(false),
                 )
                 .flex()
                 .items_center()
                 .justify_start()
                 .w_full()
                 .h(rems(2.25))
+                .flex_shrink_0()
                 .rounded(px(8.0))
                 .font_weight(if is_active {
                     FontWeight::MEDIUM
@@ -6782,7 +6771,15 @@ impl Render for SettingsPanel {
                                 .flex_shrink_0()
                                 .text_color(ink),
                         )
-                        .child(div().min_w_0().truncate().child(section.label())),
+                        .child(
+                            div()
+                                .debug_selector(move || {
+                                    format!("settings-nav-{}", section_val.label())
+                                })
+                                .min_w_0()
+                                .truncate()
+                                .child(section.label()),
+                        ),
                 );
             }
 
@@ -6817,6 +6814,24 @@ impl Render for SettingsPanel {
         } else {
             px(20.0)
         };
+        let native_title = self.standalone && !cfg!(target_os = "macos");
+        let config_button =
+            crate::dialog_style::action_button(Button::new("settings-open-config"), cx, false)
+                .small()
+                .accessibility_label("Open settings file")
+                .icon(
+                    Icon::default()
+                        .path("phosphor/file-code.svg")
+                        .text_color(theme.muted_foreground),
+                )
+                .when(!mobile, |button| button.label("Config file"))
+                .tooltip(format!("Open {}", con_paths::CONFIG_FILE_NAME))
+                .on_click(cx.listener(|this, _, _, cx| this.open_configuration_file(cx)));
+        let (left_action, right_action) = if native_title {
+            (Some(config_button), None)
+        } else {
+            (None, Some(config_button))
+        };
         let mut header_title_area = div()
             .id("settings-titlebar-drag-area")
             .debug_selector(|| "settings-titlebar-drag-area".into())
@@ -6828,16 +6843,19 @@ impl Render for SettingsPanel {
             .overflow_hidden()
             .pl(header_left_padding)
             .pr(px(12.0))
-            .child(
-                div()
-                    .debug_selector(|| "settings-window-title".into())
-                    .flex_shrink_0()
-                    .whitespace_nowrap()
-                    .text_size(ui_px(theme, 13.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.foreground)
-                    .child("Settings"),
-            );
+            .children(left_action)
+            .when(!native_title, |bar| {
+                bar.child(
+                    div()
+                        .debug_selector(|| "settings-window-title".into())
+                        .flex_shrink_0()
+                        .whitespace_nowrap()
+                        .text_size(ui_px(theme, 13.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(ink)
+                        .child("Settings"),
+                )
+            });
         if self.standalone && cfg!(target_os = "macos") {
             header_title_area = header_title_area
                 .window_control_area(WindowControlArea::Drag)
@@ -6863,6 +6881,7 @@ impl Render for SettingsPanel {
             })
             .rounded(surface_rounding)
             .bg(theme.title_bar)
+            .text_color(ink)
             .overflow_hidden()
             .flex()
             .flex_col()
@@ -6911,27 +6930,7 @@ impl Render for SettingsPanel {
                                     .gap(px(10.0))
                                     .flex_shrink_0()
                                     .pr(px(20.0))
-                                    .child(
-                                        crate::dialog_style::action_button(
-                                            Button::new("settings-open-config"),
-                                            cx,
-                                            false,
-                                        )
-                                        .small()
-                                        .accessibility_label("Open settings file")
-                                        .icon(
-                                            Icon::default()
-                                                .path("phosphor/file-code.svg")
-                                                .text_color(theme.muted_foreground),
-                                        )
-                                        .when(!mobile, |button| button.label("Config file"))
-                                        .tooltip(format!("Open {}", con_paths::CONFIG_FILE_NAME))
-                                        .on_click(
-                                            cx.listener(|this, _, _, cx| {
-                                                this.open_configuration_file(cx)
-                                            }),
-                                        ),
-                                    )
+                                    .children(right_action)
                                     .children(self.standalone.then(|| {
                                         if has_unsaved_changes {
                                             crate::dialog_style::inset_action(
@@ -6951,13 +6950,22 @@ impl Render for SettingsPanel {
                                                 .px(px(8.))
                                                 .text_xs()
                                                 .text_color(theme.muted_foreground)
+                                                .flex()
+                                                .items_center()
+                                                .gap(px(5.))
+                                                .child(
+                                                    svg()
+                                                        .path("phosphor/check.svg")
+                                                        .size(ui_icon_px(theme, 14.))
+                                                        .text_color(ink.opacity(0.72)),
+                                                )
                                                 .child("Saved")
                                                 .into_any_element()
                                         }
                                     })),
                             ),
                     )
-                    .child(div().h(px(1.0)).bg(theme.muted.opacity(0.10))),
+                    .child(div().h(px(1.0)).mx(px(16.)).bg(ink.opacity(0.07))),
             )
             .children(
                 (self.close_confirmation_visible && has_unsaved_changes).then(|| {
@@ -7337,8 +7345,8 @@ fn section_content_with_trailing(
         .child(
             div()
                 .min_w_0()
-                .text_size(rems(1.1875))
-                .line_height(rems(1.5))
+                .text_size(rems(1.3125))
+                .line_height(rems(1.75))
                 .text_color(crate::theme::interface_ink(theme))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title.to_string()),
@@ -7353,7 +7361,7 @@ fn section_content_with_trailing(
         .mx_auto()
         .flex()
         .flex_col()
-        .gap(rems(1.5))
+        .gap(rems(1.25))
         .child(
             div()
                 .flex()
@@ -7364,10 +7372,10 @@ fn section_content_with_trailing(
                 .child(title_row)
                 .child(
                     div()
-                        .max_w(px(520.0))
-                        .text_xs()
+                        .max_w(px(620.0))
+                        .text_size(rems(0.8125))
                         .line_height(rems(1.1875))
-                        .text_color(theme.muted_foreground)
+                        .text_color(crate::theme::interface_ink(theme).opacity(0.73))
                         .child(subtitle.to_string()),
                 ),
         )
@@ -7376,10 +7384,10 @@ fn section_content_with_trailing(
 fn group_label(text: &str, theme: &gpui_component::Theme) -> Div {
     div()
         .debug_selector(|| format!("settings-group-{text}"))
-        .text_xs()
+        .text_size(rems(0.8125))
         .line_height(rems(1.125))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme.foreground)
+        .text_color(crate::theme::interface_ink(theme).opacity(0.85))
         .px(rems(1.0))
         .pb(rems(0.125))
         .child(text.to_string())
@@ -7392,7 +7400,11 @@ fn card(theme: &gpui_component::Theme, opacity: f32) -> Div {
         .flex_shrink_0()
         .rounded(px(13.0))
         .overflow_hidden()
-        .bg(theme.secondary.opacity(opacity.clamp(0.35, 1.0)))
+        .bg(if theme.is_dark() {
+            crate::theme::interface_ink(theme).opacity(0.082 * opacity)
+        } else {
+            gpui::white().opacity(opacity)
+        })
 }
 
 fn row_separator(theme: &gpui_component::Theme) -> Div {
@@ -7417,7 +7429,7 @@ fn row_field(label: &str, input: &Entity<InputState>, mobile: bool) -> Div {
         .justify_between()
         .gap(rems(1.0))
         .px(rems(1.0))
-        .py(rems(0.625))
+        .py(px(12.0))
         .when(!mobile, |this| this.min_h(rems(2.875)))
         .child(
             div()
@@ -7449,7 +7461,7 @@ fn row_input_with_hint(
         .justify_between()
         .gap(rems(1.0))
         .px(rems(1.0))
-        .py(px(10.0))
+        .py(px(12.0))
         .child(
             div()
                 .flex()
@@ -7467,9 +7479,9 @@ fn row_input_with_hint(
                 )
                 .child(
                     div()
-                        .text_xs()
+                        .text_size(rems(0.8125))
                         .line_height(rems(1.125))
-                        .text_color(theme.muted_foreground)
+                        .text_color(crate::theme::interface_ink(theme).opacity(0.73))
                         .child(hint.to_string()),
                 ),
         )
@@ -7514,9 +7526,9 @@ fn slider_row(
                 .child(
                     div()
                         .debug_selector(|| format!("settings-hint-{label}"))
-                        .text_xs()
+                        .text_size(rems(0.8125))
                         .line_height(rems(1.125))
-                        .text_color(theme.muted_foreground)
+                        .text_color(crate::theme::interface_ink(theme).opacity(0.73))
                         .child(hint.to_string()),
                 ),
         )
@@ -7534,10 +7546,10 @@ fn slider_row(
                             .py(px(4.0))
                             .rounded(px(999.0))
                             .bg(theme.muted.opacity(0.10))
-                            .text_xs()
+                            .text_size(rems(0.8125))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_align(TextAlign::Center)
-                            .text_color(theme.foreground)
+                            .text_color(crate::theme::interface_ink(theme).opacity(0.85))
                             .child(format!("{:.0}%", value * 100.0)),
                     ),
                 )
@@ -7569,8 +7581,8 @@ fn font_select_row(
         )
         .child(
             div()
-                .text_xs()
-                .text_color(theme.muted_foreground)
+                .text_size(rems(0.8125))
+                .text_color(crate::theme::interface_ink(theme).opacity(0.73))
                 .child(hint.to_string()),
         )
         .child(
@@ -7586,9 +7598,9 @@ fn font_select_row(
                     .debug_selector(|| format!("settings-selected-font-{label}"))
                     .w_full()
                     .min_w_0()
-                    .text_xs()
+                    .text_size(rems(0.8125))
                     .line_height(rems(1.125))
-                    .text_color(theme.muted_foreground)
+                    .text_color(crate::theme::interface_ink(theme).opacity(0.73))
                     .child(selected),
             )
         })
@@ -7628,20 +7640,16 @@ fn searchable_select_row(
                 .child(
                     div()
                         .debug_selector(|| format!("settings-hint-{label}"))
-                        .text_xs()
+                        .text_size(rems(0.8125))
                         .line_height(rems(1.125))
-                        .text_color(theme.muted_foreground)
+                        .text_color(crate::theme::interface_ink(theme).opacity(0.73))
                         .child(hint.to_string()),
                 ),
         )
         .child(
             settings_control(mobile)
                 .debug_selector(|| format!("settings-control-{label}"))
-                .child(
-                    Select::new(select)
-                        .placeholder(placeholder.to_string())
-                        .small(),
-                ),
+                .child(Select::new(select).placeholder(placeholder.to_string())),
         )
 }
 
@@ -7677,16 +7685,16 @@ fn select_row(
                 .child(
                     div()
                         .debug_selector(|| format!("settings-hint-{label}"))
-                        .text_xs()
+                        .text_size(rems(0.8125))
                         .line_height(rems(1.125))
-                        .text_color(theme.muted_foreground)
+                        .text_color(crate::theme::interface_ink(theme).opacity(0.73))
                         .child(hint.to_string()),
                 ),
         )
         .child(
             settings_control(mobile)
                 .debug_selector(|| format!("settings-control-{label}"))
-                .child(Select::new(select).small()),
+                .child(Select::new(select)),
         )
 }
 
@@ -7723,9 +7731,9 @@ fn toggle_row(
                 .child(
                     div()
                         .debug_selector(|| format!("settings-toggle-{label}-hint"))
-                        .text_xs()
+                        .text_size(rems(0.8125))
                         .line_height(rems(1.125))
-                        .text_color(theme.muted_foreground)
+                        .text_color(crate::theme::interface_ink(theme).opacity(0.73))
                         .child(hint.to_string()),
                 ),
         )
@@ -8417,17 +8425,37 @@ mod tests {
             assert_eq!(navigation.top(), body.top() + gpui::px(8.0));
             assert_eq!(navigation.bottom(), body.bottom() - gpui::px(8.0));
 
-            let title = view
-                .debug_bounds("settings-window-title")
-                .expect("window title");
             let title_area = view
                 .debug_bounds("settings-titlebar-drag-area")
                 .expect("title area");
-            assert!(
-                title.right() <= title_area.right(),
-                "title clipped at {font_size}px / {width}px"
-            );
-
+            let title = view.debug_bounds("settings-window-title");
+            assert_eq!(title.is_some(), cfg!(target_os = "macos"));
+            if let Some(title) = title {
+                assert!(title.right() <= title_area.right());
+            }
+            let mut label_left = None;
+            for name in [
+                "settings-nav-General",
+                "settings-nav-Mobile",
+                "settings-nav-Appearance",
+                "settings-nav-AI",
+                "settings-nav-Providers",
+                "settings-nav-Keys",
+                "settings-nav-Experimental",
+                "settings-nav-Config",
+            ] {
+                let bounds = view.debug_bounds(name);
+                assert_eq!(bounds.is_some(), width >= 840.0);
+                if let Some(label) = bounds {
+                    assert_eq!(*label_left.get_or_insert(label.left()), label.left());
+                    assert!(
+                        label.size.width > gpui::px(0.)
+                            && label.right() <= navigation.right()
+                            && label.bottom() <= navigation.bottom(),
+                        "{name} {font_size} {width}: {label:?}"
+                    );
+                }
+            }
             let http_label = view
                 .debug_bounds("settings-field-HTTP Proxy-label")
                 .expect("HTTP proxy label");
