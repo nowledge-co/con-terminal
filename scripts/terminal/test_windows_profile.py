@@ -47,6 +47,18 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(timings["win_output_wake.queue_ms"]["n"], 1)
         self.assertEqual(timings["win_render_start.dispatch_ms"]["p95"], 10.0)
 
+    def test_direct_texture_is_an_image_without_strip_assembly(self):
+        result = summarize([
+            event("conpty_read since_prev_ms=16"),
+            event("win_render_frame outcome=surface total_ms=1.0"),
+            event("conpty_read since_prev_ms=17"),
+            event("win_render_frame outcome=pending total_ms=0.2"),
+            event("win_renderer outcome=surface total_ms=0.1"),
+        ])
+        self.assertEqual(result["outcomes"]["win_render_frame"], {"surface": 1, "pending": 1})
+        self.assertNotIn("win_renderer", result["outcomes"])
+        self.assertEqual(result["trailing_reads_without_image"], 1)
+
     def test_reject_unrelated_log(self):
         with self.assertRaisesRegex(ValueError, "No usable"):
             summarize([event("win_renderer total_ms=-0.5"), "unrelated"])

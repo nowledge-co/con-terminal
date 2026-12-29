@@ -67,6 +67,7 @@ def run(pid, frames, hz):
     )
     for mode in ("sparse", "scroll", "redraw"):
         sys.stdout.write("\033[2J\033[H")
+        writes_qpc = []
         start = time.perf_counter()
         warmup = hz
         for i in range(frames + warmup):
@@ -77,12 +78,15 @@ def run(pid, frames, hz):
                 before = clock()
             if window(pid) != dpi or os.get_terminal_size() != size:
                 raise RuntimeError("Window geometry changed during capture")
-            sys.stdout.write(frame(mode, i, *size))
+            output = frame(mode, i, *size)
+            if i >= warmup:
+                writes_qpc.append(clock())
+            sys.stdout.write(output)
             sys.stdout.flush()
         # Include the final write's frame interval before switching workloads.
         time.sleep(max(0, start + (frames + warmup) / hz - time.perf_counter()))
         report["phases"].append(
-            dict(mode=mode, start=before, end=clock(), writes=frames)
+            dict(mode=mode, start=before, end=clock(), writes=frames, writes_qpc=writes_qpc)
         )
     return report
 

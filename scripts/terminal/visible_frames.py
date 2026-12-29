@@ -57,6 +57,18 @@ def summarize(report, rows, refresh_hz=None):
             "presents": len(sample),
             "writes_per_second": round(phase["writes"] / seconds, 2),
         }
+        if "writes_qpc" in phase:
+            ticks = phase["writes_qpc"]
+            if (len(ticks) != phase["writes"] or len(ticks) < 2
+                    or not start <= ticks[0] <= ticks[-1] < end):
+                raise ValueError("Invalid PTY write timestamps")
+            intervals = [(b - a) * 1000 / report["frequency"]
+                         for a, b in zip(ticks, ticks[1:])]
+            result["MsBetweenWrites"] = percentiles(intervals)
+            if refresh_hz is not None:
+                result["long_write_intervals"] = sum(
+                    ms >= 1500 / refresh_hz for ms in intervals
+                )
         for key in ("MsBetweenDisplayChange", "MsUntilDisplayed", "MsGPUBusy"):
             result[key] = percentiles(row[key] for row in sample)
         if refresh_hz is not None:
