@@ -8489,6 +8489,106 @@ mod tests {
         assert!(Arc::ptr_eq(&pixels, &second.kitty_placements[0].image));
     }
 
+    fn graphics_screen() -> VtScreen {
+        let screen =
+            VtScreen::new_with_write_pty(40, 12, None, Some(Arc::new(|_, _| Ok(())))).unwrap();
+        screen.resize(40, 12, 8, 16).unwrap();
+        screen
+    }
+
+    #[test]
+    fn kitty_graphics_chunked_rgb_waits_for_final_chunk_across_pty_reads() {
+        let screen = graphics_screen();
+        for part in b"\x1b_Ga=T,f=24,s=2,v=1,i=70,q=2,m=1;/wAA\x1b\\".chunks(3) {
+            screen.feed(part);
+        }
+        assert!(screen.snapshot().kitty_placements.is_empty());
+        for part in b"\x1b_Gm=0;AP8A\x1b\\".chunks(2) {
+            screen.feed(part);
+        }
+        let frame = screen.snapshot();
+        assert_eq!(frame.kitty_placements.len(), 1);
+        assert_eq!(
+            frame.kitty_placements[0].image.rgba.as_ref(),
+            &[255, 0, 0, 255, 0, 255, 0, 255]
+        );
+    }
+
+    #[test]
+    fn kitty_graphics_crop_and_destination_survive_cell_resize() {
+        let screen = graphics_screen();
+        screen.feed(b"\x1b_Ga=T,i=71,f=24,s=2,v=1,x=1,y=0,w=1,h=1,c=4,r=2,q=2;/wAAAP8A\x1b\\");
+        let first = screen.snapshot();
+        let p = &first.kitty_placements[0];
+        assert_eq!(
+            (p.source_x, p.source_y, p.source_width, p.source_height),
+            (1, 0, 1, 1)
+        );
+        assert_eq!((p.pixel_width, p.pixel_height), (32, 32));
+        screen.resize(40, 12, 10, 20).unwrap();
+        let resized = screen.snapshot();
+        let next = &resized.kitty_placements[0];
+        assert_eq!((next.pixel_width, next.pixel_height), (40, 40));
+        assert_eq!((next.source_x, next.source_width), (1, 1));
+        assert!(Arc::ptr_eq(&p.image, &next.image));
+    }
+
+    #[test]
+    fn kitty_graphics_same_id_replacement_preserves_previous_snapshot() {
+        let screen = graphics_screen();
+        screen.feed(b"\x1b_Ga=T,i=72,p=5,f=32,s=1,v=1,q=2;/wAAgA==\x1b\\");
+        let first = screen.snapshot();
+        screen.feed(b"\x1b_Ga=T,i=72,p=5,f=32,s=1,v=1,q=2;AAD//w==\x1b\\");
+        let next = screen.snapshot();
+        assert_eq!(next.kitty_placements.len(), 1);
+        assert_eq!(
+            first.kitty_placements[0].image.rgba.as_ref(),
+            &[255, 0, 0, 128]
+        );
+        assert_eq!(
+            next.kitty_placements[0].image.rgba.as_ref(),
+            &[0, 0, 255, 255]
+        );
+    }
+
+    #[test]
+    fn kitty_graphics_selective_delete_keeps_unrelated_pixels() {
+        let screen = graphics_screen();
+        screen.feed(
+            b"\x1b_Ga=T,i=73,f=24,s=1,v=1,q=2;/wAA\x1b\\\x1b_Ga=T,i=74,f=24,s=1,v=1,q=2;AP8A\x1b\\",
+        );
+        let before = screen.snapshot();
+        assert_eq!(before.kitty_placements.len(), 2);
+        screen.feed(b"\x1b_Ga=d,d=I,i=73,q=2\x1b\\");
+        let next = screen.snapshot();
+        assert_eq!(next.kitty_placements.len(), 1);
+        assert_eq!(next.kitty_placements[0].image.id, 74);
+        assert_eq!(
+            next.kitty_placements[0].image.rgba.as_ref(),
+            &[0, 255, 0, 255]
+        );
+    }
+
+    #[test]
+    fn kitty_graphics_alternate_screen_does_not_mix_image_namespaces() {
+        let screen = graphics_screen();
+        screen.feed(b"\x1b_Ga=T,i=75,f=24,s=1,v=1,q=2;/wAA\x1b\\");
+        let primary = screen.snapshot();
+        screen.feed(b"\x1b[?1049h");
+        assert!(screen.snapshot().kitty_placements.is_empty());
+        screen.feed(b"\x1b_Ga=T,i=75,f=24,s=1,v=1,q=2;AP8A\x1b\\");
+        assert_eq!(
+            screen.snapshot().kitty_placements[0].image.rgba.as_ref(),
+            &[0, 255, 0, 255]
+        );
+        screen.feed(b"\x1b[?1049l");
+        let restored = screen.snapshot();
+        assert_eq!(
+            restored.kitty_placements[0].image.rgba.as_ref(),
+            primary.kitty_placements[0].image.rgba.as_ref()
+        );
+    }
+
     type MouseWrites = Arc<Mutex<Vec<(Vec<u8>, PtyWriteClass)>>>;
 
     fn mouse_test_screen(cols: u16, rows: u16) -> (VtScreen, MouseWrites) {

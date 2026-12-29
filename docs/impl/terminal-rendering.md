@@ -183,6 +183,25 @@ Kitty image placements. The shared `snapshot_kitty_placements` skips virtual
 placements. Neither portable host schedules Kitty animation frames. Static
 placement support makes no guarantee about Sixel or OSC 1337.
 
+## Static image coverage
+
+The Ghostty migration in #526 and #530 shipped in beta.161. Use the
+[static image fixture](../../scripts/terminal/README.md#static-kitty-graphics)
+to check a specific build. Record the build, display scale and host with each result.
+
+| Path | What the check establishes | Remaining evidence |
+| --- | --- | --- |
+| macOS, embedded Ghostty | Running the fixture exercises native presentation | Repeat on each Mac architecture before claiming both |
+| Shared libghostty-vt | Linked tests check PNG reuse, partial RGB writes, crop geometry, RGBA replacement, scoped deletion and screen isolation | No compositor or monitor is involved |
+| Windows D3D11 | A local shell exercises the native renderer. A WSL shell in Windows con still uses D3D11 | Record scale changes, redraw and deletion on a visible desktop in #535 |
+| Linux GPUI | Run separately in native X11 and native Wayland sessions | Record fractional scaling and redraw on each backend in #536 |
+| WSLg | Exercises Linux con through the WSL compositor | Keep separate from native Linux and Windows results |
+
+On macOS run `cargo test --locked -p con-ghostty --features vt-tests --lib kitty_graphics`
+to exercise the portable VT independently of the embedded renderer. The portable
+CI jobs exercise the linked library on Windows and Linux. Animation timing and
+Unicode placeholder placement remain open in #534 even if every static check passes.
+
 ## Desktop acceptance evidence
 
 For [#668](https://github.com/nowledge-co/con-terminal/issues/668), use beta.250
