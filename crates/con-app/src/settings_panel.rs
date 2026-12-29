@@ -273,6 +273,7 @@ pub struct SettingsPanel {
     focus_handle: FocusHandle,
     active_section: SettingsSection,
     content_scroll_handle: ScrollHandle,
+    channel_preview: channel_preview::Preview,
     update_preference_error: Option<String>,
     #[cfg(target_os = "macos")]
     alerts: notifications::Alerts,
@@ -410,6 +411,8 @@ struct EndpointPreset {
     label: &'static str,
     base_url: &'static str,
 }
+
+mod channel_preview;
 
 impl SettingsPanel {
     pub(crate) fn show_mobile_setup(&mut self, cx: &mut Context<Self>) {
@@ -1943,6 +1946,7 @@ impl SettingsPanel {
             focus_handle: cx.focus_handle(),
             active_section: SettingsSection::General,
             content_scroll_handle: ScrollHandle::new(),
+            channel_preview: Default::default(),
             update_preference_error: None,
             #[cfg(target_os = "macos")]
             alerts: Default::default(),
@@ -3562,14 +3566,18 @@ impl SettingsPanel {
                                                                 theme
                                                                     .muted_foreground,
                                                             )
-                                                            .child("Channel"),
+                                                            .child("Installed channel"),
                                                     )
                                                     .child(
                                                         div()
                                                             .text_size(ui_px(theme, 13.0))
                                                             .line_height(ui_px(theme, 18.0))
                                                             .font_weight(FontWeight::MEDIUM)
-                                                            .child(channel.display_name()),
+                                                            .child(match channel {
+                                                                con_core::release_channel::ReleaseChannel::Stable => "Stable",
+                                                                con_core::release_channel::ReleaseChannel::Beta => "Beta",
+                                                                _ => channel.display_name(),
+                                                            }),
                                                     ),
                                             )
                                             .child(
@@ -3730,6 +3738,7 @@ impl SettingsPanel {
                                         }
                                     }),
                             )
+                            .child(self.channel_row(channel,cx))
                             .child(toggle_row(
                                 "Automatically Check for Updates",
                                 "Check for new releases in the background.",

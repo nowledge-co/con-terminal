@@ -36,6 +36,14 @@ pub struct Release {
 
 /// Parse fields from the same item, never combine a version with another item's URL.
 pub fn parse_feed(xml: &str, platform: &str, arch: &str) -> Result<Release> {
+    ensure!(
+        matches!(platform, "windows" | "linux"),
+        "Unsupported portable update platform"
+    );
+    read_item(xml, platform, arch)
+}
+
+fn read_item(xml: &str, platform: &str, arch: &str) -> Result<Release> {
     ensure!(xml.len() <= 2 * 1024 * 1024, "Update feed is too large");
     let document = roxmltree::Document::parse(xml)?;
     let channel = document
@@ -71,6 +79,7 @@ pub fn parse_feed(xml: &str, platform: &str, arch: &str) -> Result<Release> {
         "Update archive requires HTTPS"
     );
     let suffix = match platform {
+        "macos" => format!("-macos-{arch}.dmg"),
         "windows" => format!("-windows-{arch}.zip"),
         "linux" => format!("-linux-{arch}.tar.gz"),
         _ => bail!("Unsupported portable update platform"),
@@ -130,6 +139,57 @@ fn desktop_version(value: &str) -> Result<(semver::Version, &'static str)> {
         "beta"
     };
     Ok((version, channel))
+}
+
+/// A read-only comparison. Never return an installable release to this caller.
+#[derive(Debug)]
+pub struct ChannelPreview {
+    pub version: String,
+    pub newer: bool,
+    pub notes: Vec<NoteBlock>,
+}
+
+pub fn preview_channel(
+    xml: &str,
+    platform: &str,
+    arch: &str,
+    running: &str,
+    requested: &str,
+) -> Result<ChannelPreview> {
+    let item = read_item(xml, platform, arch)?;
+    // Sparkle shortVersionString omits the prerelease suffix on macOS.
+    // The release tag carries the full semver on every platform.
+    let url = reqwest::Url::parse(&item.url)?;
+    let (tag, file) = url
+        .path()
+        .strip_prefix("/nowledge-co/con-terminal/releases/download/v")
+        .and_then(|rest| rest.split_once('/'))
+        .context("Missing desktop release tag")?;
+    ensure!(
+        url.host_str() == Some("github.com")
+            && !file.contains('/')
+            && file.contains(&format!("-{tag}-{platform}-")),
+        "Unexpected release asset"
+    );
+    let (candidate, target) = desktop_version(tag)?;
+    let (current, installed) = desktop_version(running)?;
+    ensure!(
+        target == requested && installed != target,
+        "Unexpected preview channel"
+    );
+    let marketing = format!(
+        "{}.{}.{}",
+        candidate.major, candidate.minor, candidate.patch
+    );
+    ensure!(
+        item.version == tag || (platform == "macos" && item.version == marketing),
+        "Conflicting release versions"
+    );
+    Ok(ChannelPreview {
+        version: tag.to_owned(),
+        newer: candidate > current,
+        notes: notes_blocks(&item.notes),
+    })
 }
 
 /// A normal feed check never authorizes a channel migration.

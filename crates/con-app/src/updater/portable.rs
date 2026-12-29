@@ -131,17 +131,9 @@ pub fn check(manual: bool) {
                     con_core::release_channel::host_platform(),
                     con_core::release_channel::host_arch(),
                 );
-                let mut response = client.get(url).send().await?.error_for_status()?;
-                let mut bytes = Vec::new();
-                while let Some(chunk) = response.chunk().await? {
-                    anyhow::ensure!(
-                        bytes.len() + chunk.len() <= 2 * 1024 * 1024,
-                        "Update feed is too large"
-                    );
-                    bytes.extend_from_slice(&chunk);
-                }
+                let xml = super::feed_text(client.get(url).send().await?).await?;
                 let release = con_update::parse_feed(
-                    std::str::from_utf8(&bytes)?,
+                    &xml,
                     con_core::release_channel::host_platform(),
                     con_core::release_channel::host_arch(),
                 )?;
