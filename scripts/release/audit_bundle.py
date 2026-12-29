@@ -1,0 +1,144 @@
+"""Read-only audit of downloaded release assets. Never run an archive member."""
+
+import argparse
+import base64
+import hashlib
+import json
+import plistlib
+import tarfile
+import zipfile
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from publication import SPARKLE, channel_for, feed_names, build_number
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def audit(root, key):
+    release = json.loads((root / "release.json").read_bytes())
+    tag = release["tagName"]
+    version = tag[1:]
+    channel = channel_for(tag)
+    require(channel in {"stable", "beta"}, "Not an updater release")
+    public = Ed25519PublicKey.from_public_bytes(base64.b64decode(key, validate=True))
+    assets = {a["name"]: a for a in release["assets"]}
+    require(len(assets) == len(release["assets"]), "Duplicate release asset")
+    verified = {}
+    for name in feed_names(channel):
+        platform = name.removeprefix(channel + "-").removesuffix(".xml")
+        system, arch = platform.split("-")
+        mac = system == "macos"
+        prefix = "con-Beta" if mac and channel == "beta" else "con"
+        base = f"{prefix}-{version}-{platform}"
+        ext = "dmg" if mac else "zip" if system == "windows" else "tar.gz"
+        package = f"{base}.{ext}"
+        manifest = root / f"SHA256SUMS-{platform if mac else system}.txt"
+        for filename in [package, base + ".zip"] if mac else [package]:
+            entries = [
+                line.split()
+                for line in manifest.read_text().splitlines()
+                if line.split() and line.split()[-1] == filename
+            ]
+            path = root / filename
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            require(
+                len(entries) == 1
+                and len(entries[0]) == 2
+                and entries[0][0].lower() == digest,
+                f"Bad manifest: {filename}",
+            )
+            require(
+                assets[filename]["size"] == path.stat().st_size
+                and assets[filename]["digest"] == "sha256:" + digest,
+                f"GitHub digest mismatch: {filename}",
+            )
+        url = f"https://github.com/nowledge-co/con-terminal/releases/download/{tag}/{package}"
+        items = ET.parse(root / name).findall("./channel/item")
+        numbers = [build_number(item) for item in items]
+        require(
+            numbers and numbers == sorted(set(numbers), reverse=True),
+            f"Build order: {name}",
+        )
+        item = items[0]
+        enc = item.find("enclosure")
+        require(
+            enc is not None
+            and enc.get("url") == url
+            and int(enc.get("length")) == assets[package]["size"],
+            f"Wrong enclosure: {name}",
+        )
+        short = version.split("-")[0] if mac else version
+        require(
+            item.findtext(f"{{{SPARKLE}}}shortVersionString") == short,
+            f"Version mismatch: {name}",
+        )
+        require(
+            version in (item.findtext("description") or ""), f"Missing notes: {name}"
+        )
+        signature = base64.b64decode(
+            enc.attrib[f"{{{SPARKLE}}}edSignature"], validate=True
+        )
+        public.verify(signature, (root / package).read_bytes())
+        if mac:
+            app = prefix.replace("-", " ") + ".app/Contents/"
+            with zipfile.ZipFile(root / (base + ".zip")) as z:
+                info = plistlib.loads(z.read(app + "Info.plist"))
+                for exe in ["con", "con-cli"]:
+                    require(
+                        z.getinfo(app + "MacOS/" + exe).file_size > 0,
+                        "Missing Mac executable",
+                    )
+            expected = {
+                "CFBundleIdentifier": "co.nowledge.con"
+                + (".beta" if channel == "beta" else ""),
+                "ConReleaseChannel": channel,
+                "CFBundleVersion": str(numbers[0]),
+                "CFBundleShortVersionString": short,
+                "SUPublicEDKey": key,
+                "SUFeedURL": "https://con-releases.nowledge.co/appcast/" + name,
+            }
+            require(
+                all(info.get(k) == v for k, v in expected.items()),
+                f"Bundle identity mismatch: {name}",
+            )
+        else:
+            if system == "windows":
+                with zipfile.ZipFile(root / package) as z:
+                    for exe in ["con-app.exe", "con-cli.exe"]:
+                        require(
+                            z.getinfo(exe).file_size > 0, "Missing Windows executable"
+                        )
+                    identity = json.loads(z.read("update.json"))
+            else:
+                with tarfile.open(root / package) as t:
+                    for exe in ["con", "con-cli"]:
+                        entry = t.getmember(base + "/" + exe)
+                        require(
+                            entry.isfile() and entry.size > 0 and entry.mode & 0o111,
+                            "Invalid Linux executable",
+                        )
+                    identity = json.load(t.extractfile(base + "/update.json"))
+            require(
+                identity
+                == dict(protocol=1, version=version, platform=system, arch=arch),
+                f"Archive identity mismatch: {name}",
+            )
+        verified[platform] = numbers[0]
+    return verified
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument(
+        "--public-key",
+        required=True,
+        help="Trusted Sparkle public key from an existing installation",
+    )
+    args = parser.parse_args()
+    print(json.dumps(audit(args.directory, args.public_key), sort_keys=True))

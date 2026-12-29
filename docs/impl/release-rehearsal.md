@@ -1,0 +1,45 @@
+# Desktop release rehearsal
+
+Run the offline RC exercise from a checkout. It uses the shipping XML
+generator, notes renderer and feed merge with throwaway bytes, a temporary
+Ed25519 signing key and non-routable example links.
+
+```sh
+uv run --no-project --with cryptography python scripts/release/rehearse_rc.py v1.0.0-rc.1
+```
+
+The five filenames describe a proposed matrix. No app is compiled, no
+distribution credentials are used and no public tag, feed, cask, Flatpak,
+mobile build or installer is changed. Public finalization must still reject
+RC tags. Do not tag an RC until a separate staging and signing policy exists.
+
+## Audit actual downloads
+
+Use the release currently at the head of all five feeds. For an older release
+supply archived feed snapshots from that release instead. Use a trusted
+existing installation for the public key, independent of the files under test.
+The audit reads archives without launching any executable.
+
+```sh
+tag=v0.1.0-beta.254
+dir=$(mktemp -d)
+gh release view "$tag" --json tagName,assets > "$dir/release.json"
+gh release download "$tag" -D "$dir"
+for platform in linux-arm64 linux-x86_64 windows-x86_64 macos-arm64 macos-x86_64; do
+  curl -fsSL "https://con-releases.nowledge.co/appcast/beta-$platform.xml" -o "$dir/beta-$platform.xml"
+done
+key=$(/usr/libexec/PlistBuddy -c 'Print SUPublicEDKey' '/Applications/con Beta.app/Contents/Info.plist')
+uv run --no-project --with cryptography python scripts/release/audit_bundle.py "$dir" --public-key "$key"
+```
+
+Require all seven GitHub asset digests and release checksums, five signed
+enclosures, descending build numbers within each feed, matching release
+notes and paired executables. Compare Windows/Linux update identities and
+macOS ZIP bundle identifiers, feed URLs, versions and public keys. The DMG
+signature check here uses Sparkle. Check Apple code signing and notarization
+separately. Do not equate platform build counters or infer mobile build
+numbers from them. Delete the temporary directory after recording results.
+
+On 30 December the beta.254 audit found macOS build 264 on both architectures,
+Linux build 227 on both and Windows build 236. All signatures verified.
+Negative checks rejected changed versions, stale builds and bad signatures.

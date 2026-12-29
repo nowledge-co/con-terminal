@@ -1,5 +1,7 @@
 # macOS Release Pipeline
 
+See the [desktop release rehearsal](release-rehearsal.md) for offline RC and signed download checks.
+
 This repo now ships a first-pass macOS release pipeline for `con` that:
 
 - builds a native `.app` bundle without depending on `cargo-bundle`

@@ -11,8 +11,8 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
-TAG = re.compile(r"v\d+\.\d+\.\d+(?:-(?:beta|dev)\.\d+)?\Z")
-HEADING = re.compile(r"^##\s+`?(v\d+\.\d+\.\d+(?:-(?:beta|dev)\.\d+)?)`?(?=\s|$)(.*)$")
+TAG = re.compile(r"v\d+\.\d+\.\d+(?:-(?:beta|dev|rc)\.\d+)?\Z")
+HEADING = re.compile(r"^##\s+`?(v\d+\.\d+\.\d+(?:-(?:beta|dev|rc)\.\d+)?)`?(?=\s|$)(.*)$")
 INLINE = re.compile(r"`([^`]+)`|\[([^\]\n]+)\]\(([^\s)]+)\)|\*\*([^*]+)\*\*")
 CHANGELOG = "https://con.nowledge.co/changelog/"
 

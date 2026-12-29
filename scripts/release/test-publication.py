@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline regression tests for publication ordering and Actions reconciliation."""
 
+import base64
 import copy
 import importlib.util
 import json
@@ -35,7 +36,7 @@ def feed(number=160, url="https://example.test/release.dmg"):
     item = ET.SubElement(channel, "item")
     ET.SubElement(item, f"{{{p.SPARKLE}}}version").text = str(number)
     ET.SubElement(item, "enclosure", {"url": url, "length": "42",
-                                      f"{{{p.SPARKLE}}}edSignature": "signed"})
+                                      f"{{{p.SPARKLE}}}edSignature": base64.b64encode(bytes(64)).decode()})
     return ET.ElementTree(root)
 
 
@@ -155,8 +156,37 @@ class PublicationTests(unittest.TestCase):
                 "zip" if platform.startswith("windows") else "tar.gz")
             asset = f"{prefix}-{TAG[1:]}-{platform}.{suffix}"
             tree = feed(url=f"https://github.com/{REPO}/releases/download/{TAG}/{asset}")
+            ET.SubElement(tree.find("./channel/item"), f"{{{p.SPARKLE}}}shortVersionString").text = (
+                "0.1.0" if "macos" in name else TAG[1:])
             tree.write(self.stage / name)
             self.release["assets"].append({"name": asset, "size": 42})
+
+    def test_staged_version_must_match_immutable_tag(self):
+        path = self.stage / "beta-linux-arm64.xml"
+        tree = ET.parse(path)
+        tree.find(f"./channel/item/{{{p.SPARKLE}}}shortVersionString").text = "1.0.0"
+        tree.write(path)
+        with self.assertRaisesRegex(ValueError, "Wrong appcast version"):
+            p.staged_feeds(self.pages, REPO, TAG, self.release)
+
+    def test_truncated_signature_is_not_a_signed_feed(self):
+        path = self.stage / "beta-windows-x86_64.xml"
+        tree = ET.parse(path)
+        tree.find("./channel/item/enclosure").set(f"{{{p.SPARKLE}}}edSignature", "YQ==")
+        tree.write(path)
+        with self.assertRaisesRegex(ValueError, "signature length"):
+            p.staged_feeds(self.pages, REPO, TAG, self.release)
+
+    def test_appcast_defaults_reach_generator(self):
+        from email.utils import parsedate_to_datetime
+        path = self.pages / "generated.xml"
+        env = dict(PATH=os.environ["PATH"], APPCAST_FILE=str(path), APPCAST_TITLE="con",
+                   APPCAST_LINK="https://example.org", ITEM_TITLE="Example", ITEM_VERSION="1",
+                   ITEM_SHORT_VERSION="1.0.0", ITEM_URL="https://example.org/pkg", ITEM_LENGTH="1",
+                   ITEM_SIGNATURE="fixture")
+        subprocess.run(["bash", str(ROOT / "scripts/sparkle/update-appcast.sh")], env=env, check=True)
+        date = parsedate_to_datetime(ET.parse(path).findtext("./channel/item/pubDate"))
+        self.assertEqual(date.utcoffset().total_seconds(), 0)
 
     def test_all_five_feeds_are_prepared(self):
         self.assertEqual(len(p.staged_feeds(self.pages, REPO, TAG, self.release)), 5)
@@ -340,13 +370,6 @@ class PublicationTests(unittest.TestCase):
             release["assets"].append({"name": f"con-Beta-{TAG[1:]}-macos-{arch}.zip", "size": 42})
         for name in manifests:
             release["assets"].append({"name": name, "size": 42})
-        for name in p.feed_names("beta"):
-            path = self.stage / name
-            tree = ET.parse(path)
-            item = tree.find("./channel/item")
-            ET.SubElement(item, f"{{{p.SPARKLE}}}shortVersionString").text = (
-                "0.1.0" if "macos" in name else TAG[1:])
-            tree.write(path)
         for name in ("install.sh", "install.ps1"):
             (self.pages / name).write_text((ROOT / "scripts" / name).read_text())
         if legacy_cli:

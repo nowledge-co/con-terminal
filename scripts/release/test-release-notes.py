@@ -84,6 +84,13 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertNotIn('Future release only', html)
         self.assertNotIn('Keep the', html)
 
+    def test_rc_notes_do_not_consume_stable_or_another_candidate(self):
+        text = "## v1.0.0-rc.10\n- Newer\n## v1.0.0-rc.1\n- Candidate\n## v1.0.0\n- Final"
+        result = render(text, "v1.0.0-rc.1")
+        self.assertIn("Candidate", result)
+        self.assertNotIn("Newer", result)
+        self.assertNotIn("Final", result)
+
     def test_invalid_identity_cannot_be_a_release(self):
         for tag in ('../main', '<script>', 'v0.1.0-beta.172/extra'):
             with self.assertRaises(ValueError):

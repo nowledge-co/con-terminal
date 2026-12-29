@@ -32,8 +32,9 @@ set -euo pipefail
 : "${ITEM_SIGNATURE:?required}"
 
 ITEM_MIN_OS="${ITEM_MIN_OS:-10.15.7}"
-ITEM_PUB_DATE="${ITEM_PUB_DATE:-$(date -u '+%a, %d %b %Y %H:%M:%S +0000')}"
+ITEM_PUB_DATE="${ITEM_PUB_DATE:-$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')}"
 MAX_ITEMS="${MAX_ITEMS:-20}"
+export ITEM_PUB_DATE ITEM_MIN_OS MAX_ITEMS
 
 exec python3 - <<'PYTHON'
 import os, sys
