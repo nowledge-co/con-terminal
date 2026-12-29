@@ -335,6 +335,26 @@ The socket is local to the user session. It is not a remote API, and it does not
 change shell permissions. If a script can drive `con-cli`, it can drive the
 visible terminal you already opened.
 
+### Handling results in scripts
+
+Check the process status **and** the JSON result. Ignore additional fields.
+Treat diagnostics on stderr as human-readable text. Use the CLI bundled with
+the running desktop and check `con-cli --json capabilities` before relying on
+optional operations.
+
+| Outcome | What to do |
+| --- | --- |
+| Creation with `--wait` returns `status: timeout` | Keep the returned IDs. Wait on the same surface instead of creating a duplicate. |
+| `panes exec` exits nonzero with JSON | Read `exit_code` for the shell result. A null value means completion is unknown. The CLI process status does not encode the shell code. |
+| Owner check or live-agent close refused | Recheck the target in `tree`. Use the desktop to confirm closing a running agent. |
+| Lost connection, invalid reply or mismatched request ID | The action may already have happened. Inspect the workspace or command result before repeating a write. |
+
+Tab positions can change. Resolve pane and surface IDs within the chosen tab
+again after a move between layouts or windows, or after restarting con.
+An owner label helps avoid closing the wrong worker. It grants no additional
+authority. Third-party TUIs without a completion signal need an application-specific
+check before an automation can safely submit the next turn.
+
 ## Socket path
 
 Release builds use the default socket for the installed channel. Debug builds
