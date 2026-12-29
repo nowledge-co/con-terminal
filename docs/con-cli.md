@@ -335,6 +335,27 @@ The socket is local to the user session. It is not a remote API, and it does not
 change shell permissions. If a script can drive `con-cli`, it can drive the
 visible terminal you already opened.
 
+### Compatibility for worker scripts
+
+For a named worker, combine the creation options in one call. This works
+with `panes create`, `surfaces create`, and `surfaces split`.
+
+```sh
+con-cli --json panes create --tab 1 --background --title "Live log" --owner build-log --wait --timeout 15
+```
+
+Use `pane_id` and `surface_id` to address the worker in that tab. Branch on
+`status` before sending input. `focus_changed` describes the creation event
+only. During the wait the user can move focus or close the worker. If a
+required field is absent or the status is unfamiliar, inspect `tree` before
+continuing. Never substitute the focused terminal for a missing target.
+
+Keep integrations on the documented commands and JSON fields. Additional
+fields can appear in any release. Private helper commands beginning with
+`+`, display labels and the socket implementation can change independently.
+When upgrading, check the changelog for incompatible changes and migration
+instructions before enabling writes.
+
 ### Handling results in scripts
 
 Check the process status **and** the JSON result. Ignore additional fields.
