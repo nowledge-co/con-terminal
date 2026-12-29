@@ -97,7 +97,14 @@ The fixture checks the process at screen center for each write. It cannot
 prove that every pixel is visible. The analyzer groups presents by their
 QPC timestamp between phase boundaries. It excludes unavailable values per
 metric and reports sample counts and nearest-rank percentiles in milliseconds.
-A presentation may contain multiple writes or none. For interpretation see
+New reports also include QPC ticks immediately before each measured write.
+`MsBetweenWrites` excludes the warmup and the final sleep. Compare it with
+`MsBetweenPresents` to check whether the producer itself missed a deadline.
+Older reports omit that distribution. A presentation may contain multiple
+writes or none. Do not pair them by index or infer key-to-display latency.
+The experimental Windows profile counts accepted GPU snapshots as
+`win_render_frame` outcomes named `surface`. They bypass CPU strip assembly.
+Acceptance does not prove an image reached the display. For interpretation see
 [the Windows release baseline](../../docs/impl/portable-frame-budgets.md#windows-visible-window-baseline).
 
 For a fixed-refresh display, add `--refresh-hz 60` to the analyzer command,

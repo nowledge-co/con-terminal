@@ -200,6 +200,26 @@ separate those causes. In particular, these traces do not pair individual
 writes with pixels. Use the [local profile summary](../../scripts/terminal/README.md#share-a-windows-rendering-summary)
 to compare stage distributions before collecting a more invasive trace.
 
+### Profiled beta.251 capture, 2026-12-29
+
+One complete 121×34 capture on the same Windows host at 144 DPI and
+60 Hz, Balanced power, with optional profiling enabled. We discarded
+a separate trace that started after the sparse workload began. Values
+are p95 milliseconds across the five measured seconds of each phase.
+
+| Workload | Presents | Displayed samples | Present interval | Display interval | GPU busy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sparse | 284 | 244 | 29.04 | 33.61 | 2.39 |
+| Scroll | 297 | 234 | 26.99 | 33.42 | 3.68 |
+| Redraw | 282 | 237 | 28.77 | 33.48 | 3.62 |
+
+Across the entire profile, including warmup, p95 was 0.028 ms for
+1,806 VT ingests, 7.07 ms for 1,547 output wake queue waits, 15.09 ms
+for 1,041 dispatch waits and 3.05 ms for 1,049 sync render attempts.
+Logging adds overhead. These populations differ, so do not add their
+percentiles. The dispatch tail merits investigation alongside readback.
+An earlier unprofiled build is not a controlled comparison.
+
 ## Output wake budget
 
 Both portable views use a single pending notification per surface. PTY bytes

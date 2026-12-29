@@ -44,7 +44,8 @@ def summarize(lines, limit=2000):
         source = fields.get("source")
         recent.append((
             stage, times,
-            outcome if outcome in ("rendered", "pending", "unchanged") else None,
+            outcome if outcome in ("rendered", "pending", "unchanged")
+            or (stage == "win_render_frame" and outcome == "surface") else None,
             source if source in SOURCES else None,
             fields.get("backlog") == "true",
         ))
@@ -70,7 +71,8 @@ def summarize(lines, limit=2000):
                 sources[source] += 1
         if stage == "conpty_read":
             reads_since_image += 1
-        elif stage == "win_sync_render" and outcome == "rendered":
+        elif ((stage == "win_sync_render" and outcome == "rendered")
+              or (stage == "win_render_frame" and outcome == "surface")):
             reads_since_image = 0
     return {
         "truncated": count > len(recent),

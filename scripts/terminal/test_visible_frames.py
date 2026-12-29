@@ -67,6 +67,22 @@ class VisibleFrameTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 summarize(self.report, bad)
 
+    def test_writer_jitter_is_independent_of_present_count(self):
+        phase = self.report["phases"][0]
+        self.assertNotIn("MsBetweenWrites", summarize(self.report, self.rows)["scroll"])
+        for row in self.rows:
+            row.update(MsBetweenPresents="16", MsInPresentAPI="1", MsRenderPresentLatency="4")
+        phase["writes_qpc"] = [101, 117, 149, 151, 166, 182]
+        data = summarize(self.report, self.rows, 60)["scroll"]
+        self.assertEqual(data["MsBetweenWrites"], dict(n=5, p50=16, p95=32, p99=32))
+        self.assertEqual(data["long_write_intervals"], 1)
+        self.assertEqual(data["gaps"]["long_present"], 0)
+        for bad in ([], [99, 110, 120, 130, 140, 150], [101, 110, 120, 130, 140, 200],
+                    [101, 110, 109, 130, 140, 150]):
+            phase["writes_qpc"] = bad
+            with self.assertRaises(ValueError):
+                summarize(self.report, self.rows)
+
     def test_pair_intervals_on_the_same_present_only(self):
         for row, gap in zip(self.rows, ["50", "30", "33", "15", "99"]):
             row.update(MsBetweenPresents=gap, MsInPresentAPI="1", MsRenderPresentLatency="4")
