@@ -192,6 +192,12 @@ signed executable rejected at spawn. In both cases the restored application
 must run with the original companion, acquire the shared installation lock
 and report its own executable identity and working directory. It never
 uses a real installation, production signing key, updater endpoint or user data.
+Two additional cases exercise exit and recovery. Exiting without renewed
+consent must leave the pair unchanged, retain a retryable download and start
+no application. For an interruption after the first rename, the fixture seeds
+the exact on-disk intermediate state and blocks the next CLI backup. Rollback
+must restore the original pair, including the pre-interruption application.
+
 Run it in a shell-local environment with this disposable public key:
 
 ```sh
