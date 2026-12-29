@@ -215,3 +215,24 @@ GitHub release, and updates the Sparkle-shaped appcasts at
 - `docs/design` — design handoff set
 - `docs/impl` — implementation notes
 - `postmortem` — issue writeups and lessons learned
+
+## Review locked dependencies before a release
+
+From the workspace root, run these commands and compare the JSON with the
+inventory from the previous tag.
+
+```sh
+python3 scripts/release/test-dependency-inventory.py
+python3 scripts/release/dependency_inventory.py > cargo-inventory.json
+```
+
+Review new sources, changed Git revisions, license expressions and file
+digests. Read the upstream file for any entry with a null license expression.
+Check GPUI fork revisions against the [presentation notes](docs/design/native-terminal-presentation.md)
+and the Ghostty source pin in `crates/con-ghostty/build.rs` separately.
+
+This inventory includes development and platform-specific Cargo packages.
+Check each shipped artifact separately for required notices, including Zig
+dependencies, fonts, icons, mobile packages and bundled frameworks. This
+report cannot establish which dependencies a binary contains or replace a
+review of redistribution terms.
