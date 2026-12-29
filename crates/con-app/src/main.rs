@@ -63,6 +63,8 @@ mod ghostty_view;
 mod ghostty_view;
 
 mod activity_bar;
+#[cfg(all(test, target_os = "macos"))]
+mod channel_continuity;
 mod dialog_style;
 mod editor_browser;
 mod editor_buffer;
