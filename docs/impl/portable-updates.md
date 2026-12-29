@@ -122,6 +122,10 @@ re-verifies the archive and extracts fresh files; cached unpacked executables
 are not trusted. A shared installation lock remains held by every running new
 client. The helper waits for exclusive ownership with a deadline rather than
 killing another instance. An explicit commit token authorizes replacement.
+Before retrying, clear old acknowledgment, commit and error markers under the
+helper lock. Stop if any marker cannot be cleared. Both peers check marker
+contents. Only an installation or completed rollback in the current attempt
+can request relaunch. A journal left by an earlier attempt cannot.
 
 Save all current windows' tab snapshots to a con-owned pre-update recovery file
 before teardown. On the next launch, restore it through the normal Session

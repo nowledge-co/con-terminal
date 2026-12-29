@@ -35,6 +35,25 @@ fn validate(plan: &Prepared) -> Result<()> {
     Ok(())
 }
 
+fn reset_handoff(stage: &Path) -> Result<()> {
+    for token in ["ready", "commit", "helper-error"] {
+        match fs::remove_file(stage.join(token)) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(e).with_context(|| format!("Could not reset update marker {token}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn marker(path: &Path, expected: &[u8]) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|m| m.is_file() && m.len() == expected.len() as u64)
+        && fs::read(path).is_ok_and(|bytes| bytes == expected)
+}
+
 /// Launch a copy of the existing trusted companion, never code from an
 /// unverified download. The caller may quit only after the helper acknowledges.
 pub fn spawn_helper(plan: &Prepared) -> Result<()> {
@@ -52,9 +71,7 @@ pub fn spawn_helper(plan: &Prepared) -> Result<()> {
     guard
         .try_lock()
         .context("This update is already waiting for con to close")?;
-    for token in ["ready", "commit", "helper-error"] {
-        let _ = fs::remove_file(plan.stage.join(token));
-    }
+    reset_handoff(&plan.stage)?;
     drop(guard);
     let helper = plan.stage.join(if cfg!(windows) {
         "helper.exe"
@@ -82,7 +99,7 @@ pub fn spawn_helper(plan: &Prepared) -> Result<()> {
     let mut child = command.spawn().context("Could not start update helper")?;
     let started = Instant::now();
     loop {
-        if plan.stage.join("ready").exists() {
+        if marker(&plan.stage.join("ready"), b"ready") {
             return Ok(());
         }
         if let Some(status) = child.try_wait()? {
@@ -119,7 +136,8 @@ pub fn run_helper(path: &Path) -> Result<()> {
         eligible_plan(&plan, BUILD_VERSION)?,
         "Update no longer applies to the installed helper"
     );
-    let result = apply_after_exit(&plan, PUBLIC_KEY, Duration::from_secs(120));
+    let mut restart = false;
+    let result = apply_after_exit(&plan, PUBLIC_KEY, Duration::from_secs(120), &mut restart);
     let message = match &result {
         Ok(()) => "Update installed".to_owned(),
         Err(error) => format!(
@@ -130,13 +148,9 @@ pub fn run_helper(path: &Path) -> Result<()> {
         let _ = durable_write(&plan.stage.join("helper-error"), message.as_bytes());
     }
     let _ = durable_write(&plan.root.join(".con-update-result"), message.as_bytes());
-    // Relaunch after success or a completed rollback. No shell interpretation.
-    // A helper failure before acknowledgment must not launch a second app.
-    if plan.stage.join("ready").exists()
-        && plan.stage.join("commit").exists()
-        && plan.stage.join("journal").exists()
-        && !plan.stage.join("rollback-failed").exists()
-    {
+    // A prior interrupted attempt can leave a journal. Only this attempt's
+    // successful installation or completed rollback may request a restart.
+    if restart {
         if let Err(error) = launch_app(&plan.root) {
             // A failed replacement already rolled back. Never restore or
             // retry a second time if the original binary itself cannot run.
@@ -187,7 +201,7 @@ fn restore_after_launch_failure(root: &Path, stage: &Path, error: &anyhow::Error
     launch_app(root).context("Previous binaries restored. Open con manually")
 }
 
-fn apply_after_exit(plan: &Prepared, key: &str, wait: Duration) -> Result<()> {
+fn apply_after_exit(plan: &Prepared, key: &str, wait: Duration, restart: &mut bool) -> Result<()> {
     // Re-read and verify signed bytes after handoff; stage files are not trusted
     // just because a prior process verified them.
     let bytes = read_archive(plan)?;
@@ -222,18 +236,18 @@ fn apply_after_exit(plan: &Prepared, key: &str, wait: Duration) -> Result<()> {
     // Only the authenticated app exit authorizes replacement. A caller that
     // failed/cancelled handoff leaves no commit token.
     ensure!(
-        plan.stage.join("commit").is_file(),
+        marker(&plan.stage.join("commit"), b"apply"),
         "Update handoff was cancelled"
     );
     recover(&plan.root, &plan.stage)?;
     let _ = fs::remove_file(plan.stage.join("rollback-failed"));
-    replace_pair(&plan.root, &plan.stage, &verified)?;
+    replace_pair(&plan.root, &plan.stage, &verified, restart)?;
     Ok(())
 }
 
 /// Recoverable two-file transaction. The write-ahead marker and backups survive
 /// helper interruption. No unrelated installation files are removed.
-fn replace_pair(root: &Path, stage: &Path, verified: &Path) -> Result<()> {
+fn replace_pair(root: &Path, stage: &Path, verified: &Path, restart: &mut bool) -> Result<()> {
     durable_write(&stage.join("journal"), b"replacing")?;
     let result = (|| {
         for name in binary_names() {
@@ -262,6 +276,7 @@ fn replace_pair(root: &Path, stage: &Path, verified: &Path) -> Result<()> {
             "Could not restore installation; backups retained in update staging directory",
         ));
     }
+    *restart = true;
     result
 }
 
@@ -305,7 +320,7 @@ mod tests {
             fs::write(root.join(name), "old").unwrap();
             fs::write(verified.join(name), "new").unwrap();
         }
-        replace_pair(root, &stage, &verified).unwrap();
+        replace_pair(root, &stage, &verified, &mut false).unwrap();
         let running = hold_installation(root).unwrap();
         let error = restore_after_launch_failure(root, &stage, &anyhow::anyhow!("could not start"))
             .unwrap_err();
@@ -339,7 +354,7 @@ mod tests {
             fs::write(root.join(name), format!("old {name}")).unwrap();
         }
         fs::write(verified.join(binary_names()[0]), "new").unwrap();
-        assert!(replace_pair(root, &stage, &verified).is_err());
+        assert!(replace_pair(root, &stage, &verified, &mut false).is_err());
         for name in binary_names() {
             assert_eq!(
                 fs::read_to_string(root.join(name)).unwrap(),
@@ -370,7 +385,7 @@ mod tests {
             fs::read_to_string(root.join(binary_names()[0])).unwrap(),
             "old"
         );
-        replace_pair(root, &stage, &verified).unwrap();
+        replace_pair(root, &stage, &verified, &mut false).unwrap();
         assert_eq!(
             fs::read_to_string(root.join("preferences")).unwrap(),
             "keep"
@@ -414,6 +429,46 @@ mod handoff_tests {
     }
 
     #[test]
+    fn stale_markers_must_be_cleared_before_another_handoff() {
+        let (_dir, plan, _) = signed_fixture();
+        fs::create_dir(plan.stage.join("commit")).unwrap();
+        assert!(reset_handoff(&plan.stage).is_err());
+        fs::remove_dir(plan.stage.join("commit")).unwrap();
+        fs::write(plan.stage.join("ready"), b"").unwrap();
+        assert!(authorize_exit(&plan).is_err());
+        fs::write(plan.stage.join("commit"), b"apply").unwrap();
+        reset_handoff(&plan.stage).unwrap();
+        assert!(!plan.stage.join("commit").exists());
+        assert!(!plan.stage.join("ready").exists());
+    }
+
+    #[test]
+    fn cancelled_or_timed_out_retry_cannot_restart_from_a_previous_journal() {
+        let (_dir, plan, key) = signed_fixture();
+        fs::write(plan.stage.join("journal"), "replacing").unwrap();
+        let mut restart = false;
+        for token in [None, Some(""), Some("wrong")] {
+            if let Some(value) = token {
+                fs::write(plan.stage.join("commit"), value).unwrap();
+            }
+            let error = apply_after_exit(&plan, &key, Duration::ZERO, &mut restart).unwrap_err();
+            assert!(error.to_string().contains("cancelled"));
+            assert!(!restart);
+        }
+        let _running = hold_installation(&plan.root).unwrap();
+        authorize_exit(&plan).unwrap();
+        let error = apply_after_exit(&plan, &key, Duration::ZERO, &mut restart).unwrap_err();
+        assert!(error.to_string().contains("still open"));
+        assert!(!restart);
+        for name in binary_names() {
+            assert_eq!(
+                fs::read_to_string(plan.root.join(name)).unwrap(),
+                format!("old {name}")
+            );
+        }
+    }
+
+    #[test]
     fn signed_update_rolls_back_before_retrying_the_same_archive() {
         let (_dir, plan, key) = signed_fixture();
         let [app, cli] = binary_names();
@@ -421,7 +476,7 @@ mod handoff_tests {
         let obstacle = plan.stage.join(format!("{cli}.pending"));
         fs::create_dir(&obstacle).unwrap();
         durable_write(&plan.stage.join("commit"), b"apply").unwrap();
-        let error = apply_after_exit(&plan, &key, Duration::from_secs(5)).unwrap_err();
+        let error = apply_after_exit(&plan, &key, Duration::from_secs(5), &mut false).unwrap_err();
         assert!(
             error
                 .to_string()
@@ -436,7 +491,7 @@ mod handoff_tests {
             );
         }
         fs::remove_dir(obstacle).unwrap();
-        apply_after_exit(&plan, &key, Duration::from_secs(5)).unwrap();
+        apply_after_exit(&plan, &key, Duration::from_secs(5), &mut false).unwrap();
         assert!(plan.stage.join("complete").is_file());
         for name in [app, cli] {
             assert_eq!(
@@ -452,8 +507,9 @@ mod handoff_tests {
         let root = plan.root.clone();
         let stage = plan.stage.clone();
         let running = hold_installation(&root).unwrap();
-        let worker =
-            std::thread::spawn(move || apply_after_exit(&plan, &public, Duration::from_secs(5)));
+        let worker = std::thread::spawn(move || {
+            apply_after_exit(&plan, &public, Duration::from_secs(5), &mut false)
+        });
         let start = Instant::now();
         while !stage.join("ready").exists() {
             assert!(start.elapsed() < Duration::from_secs(3));
@@ -494,7 +550,13 @@ mod handoff_tests {
             },
         };
         assert!(
-            apply_after_exit(&plan, &STANDARD.encode([0; 32]), Duration::from_millis(1)).is_err()
+            apply_after_exit(
+                &plan,
+                &STANDARD.encode([0; 32]),
+                Duration::from_millis(1),
+                &mut false
+            )
+            .is_err()
         );
         assert!(!stage.join("ready").exists());
         assert!(!stage.join("journal").exists());
