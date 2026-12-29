@@ -17,6 +17,10 @@ fn asset_notices_survive_binary_only_installs_without_a_socket() {
         let structured =
             json_mode.then(|| serde_json::from_str::<serde_json::Value>(&body).unwrap());
         for (name, author, terms) in [
+            ("Ghostty", "Mitchell Hashimoto", "MIT License"),
+            ("GPUI", "Zed Industries", "END OF TERMS AND CONDITIONS"),
+            #[cfg(target_os = "macos")]
+            ("Sparkle", "Andy Matuschak", "Permission is hereby granted"),
             ("OpenMono", "Anomaly", "SIL OPEN FONT LICENSE"),
             ("Ioskeley Mono", "Renzhi Li", "SIL OPEN FONT LICENSE"),
             (

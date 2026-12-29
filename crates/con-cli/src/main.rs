@@ -42,7 +42,7 @@ enum Command {
         #[command(subcommand)]
         command: native_session::NativeSessionCommand,
     },
-    /// Print bundled font and icon notices offline.
+    /// Print bundled font, icon and desktop runtime notices offline.
     AssetNotices,
     /// Identify the connected con instance.
     Identify,
@@ -490,6 +490,16 @@ fn main() -> Result<()> {
         Command::NativeSession { command } => native_session::run(command, &socket_path, cli.json)?,
         Command::AssetNotices => {
             let notices = std::collections::BTreeMap::from([
+                (
+                    "Ghostty",
+                    include_str!("../../../assets/notices/Ghostty.txt"),
+                ),
+                ("GPUI", include_str!("../../../assets/notices/GPUI.txt")),
+                #[cfg(target_os = "macos")]
+                (
+                    "Sparkle",
+                    include_str!("../../../assets/notices/Sparkle.txt"),
+                ),
                 (
                     "OpenMono",
                     include_str!("../../../assets/fonts/openmono/OFL.txt"),
