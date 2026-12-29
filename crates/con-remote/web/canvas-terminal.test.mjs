@@ -138,6 +138,9 @@ try {
   assert.ok(grapheme, "Ghostty's whole cluster is sent to Canvas in one draw");
   assert.equal(adjacent[3] - grapheme[3], 16, "the adjacent cell keeps its native column");
   assert.match(mirror.visibleText(), /🧑🏽‍💻X/);
+  canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 400, height: 288 });
+  const emoji = mirror.selectionAt(15, 20 + 7 * 8 + 1);
+  assert.equal(emoji.text.slice(emoji.hit.start, emoji.hit.end), "🧑🏽‍💻");
   const maskedAndWrapped = new TextEncoder().encode(
     "\x1b[2J\x1b[H  你\x1b[8mhidden界\x1b[28mX\r\n" +
     "a".repeat(99) + "好Z",
@@ -145,6 +148,14 @@ try {
   assert.equal(await receive(encodeRecord(OUTPUT, 5n, maskedAndWrapped), "4"), "disconnected");
   assert.match(mirror.visibleText(), /🧑🏽‍💻X/, "selection reads the last painted frame");
   mirror.paint();
+  const wordAt = (x, y) => {
+    const { text, hit } = mirror.selectionAt(10 + x * 4 + 1, 20 + y * 8 + 1);
+    return hit && text.slice(hit.start, hit.end);
+  };
+  assert.equal(wordAt(3, 0), "你", "second cell of a wide glyph");
+  assert.equal(wordAt(5, 0), undefined, "hidden text stays hidden");
+  assert.equal(wordAt(2, 2), "Z", "soft-wrapped rows keep logical offsets");
+  assert.equal(mirror.selectionAt(9, 20), null);
   const selected = mirror.visibleText();
   assert.equal(selected, "  你        X\n" + "a".repeat(99) + "好Z");
   assert.equal(mirror.paint(), 0, "selection does not invalidate or consume dirty rows");
@@ -159,6 +170,7 @@ try {
   mirror.paint();
   assert.equal(mirror.viewport().offset, 0);
   assert.match(mirror.visibleText(), /history 0/);
+  assert.equal(wordAt(2, 0), "history", "scrollback is selectable without mouse reporting");
   assert.doesNotMatch(mirror.visibleText(), /history 74/);
   mirror.scrollToRow();
   mirror.paint();

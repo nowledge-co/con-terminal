@@ -532,8 +532,11 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     return painted;
   }
 
-  function visibleText() {
-    if (disposed || !terminal || fullPaint) return "";
+  // Offsets in a textarea are UTF-16, whereas a terminal column may be
+  // half a wide glyph or an entire multi-codepoint grapheme.
+  function textSnapshot(point) {
+    if (disposed || !terminal || fullPaint) return { text: "" };
+    let rowIndex = 0, offset = 0, hit;
     // Read the same render state as the canvas. Updating it here could consume
     // a pending dirty frame or take a snapshot newer than what's on screen.
     const cols = uint16(render.COLS);
@@ -553,16 +556,27 @@ export async function openCanvasTerminal(module, canvas, metrics) {
         if (width === SPACER_HEAD || width === SPACER_TAIL) continue;
         const low = view().getUint32(ptr + col * cellLayout.size, true);
         const value = low && !hasFlag(cellStyle(col), "invisible") ? cellText(low, tag(low)) : "";
+        if (value && value !== " " && point?.row === rowIndex &&
+            (point.column === col || (width === WIDE && point.column === col + 1))) {
+          hit = { start: offset + line.length, end: offset + line.length + value.length };
+        }
         line += value || (width === WIDE ? "  " : " ");
       }
+      rowIndex++;
       if (!wraps) {
         lines.push(line.replace(/ +$/, ""));
+        offset += lines.at(-1).length + 1;
         line = "";
       }
     }
     if (line) lines.push(line.replace(/ +$/, ""));
     while (lines.at(-1) === "") lines.pop();
-    return lines.join("\n");
+    const text = lines.join("\n");
+    if (hit && typeof Intl.Segmenter === "function") {
+      const word = new Intl.Segmenter(undefined, { granularity: "word" }).segment(text).containing(hit.start);
+      if (word?.isWordLike) hit = { start: word.index, end: word.index + word.segment.length };
+    }
+    return { text, hit };
   }
 
   function viewport() {
@@ -582,13 +596,17 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     check(api.ghostty_terminal_scroll_viewport(terminal, scratch));
   }
 
-  function hitTest(clientX, clientY) {
-    if (disposed || !hitGrid) return null;
+  function gridPoint(grid, clientX, clientY) {
+    if (disposed || !grid) return null;
     const { left, top, width, height } = canvas.getBoundingClientRect();
-    const column = Math.floor((clientX - left) / width * hitGrid.columns);
-    const row = Math.floor((clientY - top) / height * hitGrid.rows);
-    if (!(column >= 0 && column < hitGrid.columns && row >= 0 && row < hitGrid.rows)) return null;
-    return { column, row, ...hitGrid };
+    const column = Math.floor((clientX - left) / width * grid.columns);
+    const row = Math.floor((clientY - top) / height * grid.rows);
+    if (!(column >= 0 && column < grid.columns && row >= 0 && row < grid.rows)) return null;
+    return { column, row, ...grid };
+  }
+
+  function hitTest(x, y) {
+    return gridPoint(hitGrid, x, y);
   }
 
   return {
@@ -603,7 +621,11 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     paint,
     hostTheme,
     setFont,
-    visibleText,
+    visibleText: () => textSnapshot().text,
+    selectionAt(x, y) {
+      const point = gridPoint(paintedGrid, x, y);
+      return point ? textSnapshot(point) : null;
+    },
     viewport,
     scrollToRow,
     hitTest,
