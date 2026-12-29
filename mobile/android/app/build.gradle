@@ -10,6 +10,7 @@ def bundleTerminalAssets = tasks.register('bundleTerminalAssets', Exec) {
     inputs.dir(new File(repoRoot, 'assets/fonts/openmono'))
     inputs.dir(new File(repoRoot, 'assets/icons/agents'))
     inputs.dir(new File(repoRoot, 'assets/icons/phosphor'))
+    inputs.file(new File(repoRoot, 'assets/icons/providers/LICENSE.lobehub.txt'))
     outputs.dir(terminalAssetDir)
     commandLine 'python3', new File(repoRoot, 'mobile/scripts/bundle-terminal-assets.py'),
         terminalAssetDir.get().dir('terminal').asFile

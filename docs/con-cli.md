@@ -217,6 +217,12 @@ With `--json`, stdout still contains the result, including the command’s exact
 `exit_code` or `null` if the terminal did not report one.
 Use `con-cli --version` to report the companion build when filing an issue.
 
+Run `con-cli asset-notices` to read the bundled OpenMono, Ioskeley Mono,
+Phosphor, LobeHub and Magpie notices offline. `con-cli --json asset-notices`
+returns an object keyed by asset name. These notices travel with the CLI
+even when an installer copies only the two executables. They cover the named
+fonts and icons. See the separate dependency inventory for Rust packages.
+
 Use `pane_id` for follow-up automation. Pane indexes can change when a user
 splits, closes, or rearranges panes.
 

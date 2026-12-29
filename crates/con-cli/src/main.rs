@@ -42,6 +42,8 @@ enum Command {
         #[command(subcommand)]
         command: native_session::NativeSessionCommand,
     },
+    /// Print bundled font and icon notices offline.
+    AssetNotices,
     /// Identify the connected con instance.
     Identify,
     /// List supported socket methods.
@@ -486,6 +488,37 @@ fn main() -> Result<()> {
             }
         }
         Command::NativeSession { command } => native_session::run(command, &socket_path, cli.json)?,
+        Command::AssetNotices => {
+            let notices = std::collections::BTreeMap::from([
+                (
+                    "OpenMono",
+                    include_str!("../../../assets/fonts/openmono/OFL.txt"),
+                ),
+                (
+                    "Ioskeley Mono",
+                    include_str!("../../../assets/fonts/IoskeleyMono-OFL.txt"),
+                ),
+                (
+                    "Phosphor Icons",
+                    include_str!("../../../assets/icons/phosphor/LICENSE.txt"),
+                ),
+                (
+                    "LobeHub Icons",
+                    include_str!("../../../assets/icons/providers/LICENSE.lobehub.txt"),
+                ),
+                (
+                    "Magpie",
+                    include_str!("../../../assets/icons/providers/LICENSE.magpie.txt"),
+                ),
+            ]);
+            if cli.json {
+                println!("{}", serde_json::to_string(&notices)?);
+            } else {
+                for (name, text) in notices {
+                    println!("{name}\n{}", text.trim_end());
+                }
+            }
+        }
         Command::Identify => {
             let result = send_command(&socket_path, ControlCommand::SystemIdentify)?;
             print_result(&result, cli.json, render_identify)?;
