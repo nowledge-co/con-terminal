@@ -1,4 +1,5 @@
 import importlib.util
+import os
 from pathlib import Path
 import unittest
 
@@ -13,6 +14,16 @@ spec.loader.exec_module(fixture)
 
 
 class VisibleFrameTests(unittest.TestCase):
+    def test_quiet_markers_alternate_without_scrolling(self):
+        size = os.terminal_size((121, 34))
+        first, second = (fixture.marker(i, size) for i in range(2))
+        self.assertNotEqual(first, second)
+        self.assertEqual(first, fixture.marker(2, size))
+        self.assertIn("48;2;62;108;90m", first)
+        self.assertIn("48;2;119;73;90m", second)
+        self.assertEqual(first.count(" " * 120 + "\r\n"), 31)
+        self.assertNotIn(" " * 121, first)
+
     def test_full_redraw_moves_every_row_without_wrapping(self):
         first = fixture.frame("redraw", 0, 40, 10)
         second = fixture.frame("redraw", 1, 40, 10)
