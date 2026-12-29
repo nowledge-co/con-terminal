@@ -113,3 +113,44 @@ excludes dedicated GPU allocations. CPU use overlapped on full redraw.
 PresentMon gave no usable swap-chain events for these runs, so these
 counts measure application output only. Do not infer displayed FPS or
 input latency. Keep the experiment opt-in.
+
+## Destination-device recovery, 2026-12-30
+
+This branch now includes the shipping quiet-frame drain from #702. A
+transfer drops the imported texture, retained scene snapshot and the old
+window's rejection signal. Require a full strip baseline before retrying.
+Failed leases and rejected paints also back off for one second, then retry
+on demand. The launch opt-in remains immutable. Moving an idle terminal
+does not require a new PTY write to invalidate the old exported frame.
+
+On the AMD Windows host, the linked hardware probe switched between two
+independent destination devices on one adapter with unchanged VT contents.
+Both snapshots matched full CPU readbacks. Each rejected the other device
+and remained readable on its original device. The retry test covers both
+orders of repaint and cooldown. The 100-frame submission loop completed
+with a 1.121 ms median and 1.384 ms p95 in an unoptimized test build.
+These numbers exclude display time. This exercises device replacement,
+not forced driver removal, a cross-adapter copy or physical monitor changes.
+
+Use the four-run quiet marker procedure in scripts/terminal/README.md.
+Do not compare the previous experimental binary's strip results with
+this build. The older binary predates #702 and its quiet-write stall
+would inflate any estimated benefit.
+
+Same-executable quiet writes on the visible AMD desktop at 144 DPI,
+121 × 34 cells, in direct / strips / strips / direct order. Each process
+discarded ten warm-ups and retained fourteen markers. The development
+executable used a 32 MiB stack reserve for both modes after a debug startup
+stack overflow. Performance logging was enabled for both.
+
+| Path | Run medians (ms) | Pooled p95 (ms) | Over 100 ms |
+| --- | --- | --- | --- |
+| Direct | 27.301, 31.891 | 50.804 | 0/28 |
+| Strips | 78.605, 77.271 | 91.490 | 0/28 |
+
+The direct runs logged 40 and 34 surface outcomes plus two rendered
+baselines each. Both controls logged 26 rendered outcomes and no surfaces.
+Counts include startup and retries. This measures write to observed desktop
+pixel on one machine. Repeat with an optimized build and monitor transitions
+before considering a default change. Keystroke latency and physical scanout
+remain unmeasured.
