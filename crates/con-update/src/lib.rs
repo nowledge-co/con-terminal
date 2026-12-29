@@ -721,7 +721,7 @@ fn read_archive(plan: &Prepared) -> Result<Vec<u8>> {
 /// Only a successful session snapshot followed by explicit restart may commit.
 pub fn authorize_exit(plan: &Prepared) -> Result<()> {
     ensure!(
-        plan.stage.join("ready").is_file(),
+        transaction::marker(&plan.stage.join("ready"), b"ready"),
         "Update helper is not ready"
     );
     durable_write(&plan.stage.join("commit"), b"apply")
