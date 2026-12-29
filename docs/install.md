@@ -35,7 +35,8 @@ curl -fsSL https://con-releases.nowledge.co/install.sh | sh
 ```
 
 This installs con into `/Applications`. The installer adds `~/.local/bin/con-cli`
-if that path is free. If you already have a CLI, run `type -a con-cli` to check
+if that path is free. If another CLI takes precedence, the installer lists both
+paths without changing their order. Run `type -a con-cli` to check
 which one your shell uses. To run the Beta companion directly, use
 `"/Applications/con Beta.app/Contents/MacOS/con-cli" --version`.
 You can also download the DMG from
