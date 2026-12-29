@@ -106,8 +106,14 @@ grep -F "con-${version}-windows-x86_64.zip" "$tmp/SHA256SUMS-windows.txt" >/dev/
 [[ -f "$pages_dir/install.ps1" ]] || fail "gh-pages install.ps1 missing"
 require_line "$pages_dir/install.sh" 'cli_src="${target}/Contents/MacOS/con-cli"' \
   "macOS bundled con-cli source"
-require_line "$pages_dir/install.sh" 'ln -sf "$cli_src" "${bin_dir}/con-cli"' \
-  "macOS PATH symlink"
+# Finalization runs from main and may resume an older immutable beta.
+if [[ "$tag" =~ ^v0\.1\.0-beta\.([1-9][0-9]{0,2})$ ]] && (( BASH_REMATCH[1] <= 253 )) &&
+    grep -Fq 'ln -sf "$cli_src" "${bin_dir}/con-cli"' "$pages_dir/install.sh"; then
+  log "Checking legacy macOS CLI installer for $tag"
+else
+  require_line "$pages_dir/install.sh" 'ln -s "$cli_src" "$cli_link"' "macOS PATH symlink"
+  require_line "$pages_dir/install.sh" 'open "$target"' "macOS exact bundle launch"
+fi
 require_line "$pages_dir/install.sh" 'target_cli="${bin_dir}/con-cli"' \
   "Linux con-cli install target"
 require_line "$pages_dir/install.sh" 'mv -f "$tmp_cli" "$target_cli"' \
