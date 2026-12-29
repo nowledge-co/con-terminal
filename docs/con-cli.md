@@ -218,10 +218,11 @@ With `--json`, stdout still contains the result, including the command’s exact
 Use `con-cli --version` to report the companion build when filing an issue.
 
 Run `con-cli asset-notices` to read the bundled OpenMono, Ioskeley Mono,
-Phosphor, LobeHub and Magpie notices offline. `con-cli --json asset-notices`
+Phosphor, LobeHub, Magpie, Ghostty and GPUI notices offline. On macOS the
+command also includes Sparkle. `con-cli --json asset-notices`
 returns an object keyed by asset name. These notices travel with the CLI
 even when an installer copies only the two executables. They cover the named
-fonts and icons. See the separate dependency inventory for Rust packages.
+assets and runtimes. See the separate dependency inventory for Rust packages.
 
 Use `pane_id` for follow-up automation. Pane indexes can change when a user
 splits, closes, or rearranges panes.
