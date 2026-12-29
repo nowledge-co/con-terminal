@@ -422,7 +422,7 @@ impl Renderer {
     ///   copy remains in flight.
     /// * `Pending` — GPU work was submitted (or is still in flight)
     ///   but no frame is presentable on this call. Caller must
-    ///   schedule another prepaint (`cx.notify()`).
+    ///   schedule another prepaint on the next animation frame.
     /// * `Unchanged` — nothing to draw and nothing in flight; caller
     ///   keeps the previous image.
     ///
@@ -707,7 +707,7 @@ impl Renderer {
 
             // No prior readback ready yet — wait for the just-submitted
             // copy. The next prepaint (driven by the `Pending`
-            // `cx.notify()` in `GhosttyView::render`) will pick it up.
+            // animation-frame request in `GhosttyView::render`) will pick it up.
             let outcome = RenderOutcome::Pending;
             log_render_profile(
                 prof_started,
@@ -759,6 +759,11 @@ impl Renderer {
         // work outstanding. Ask the caller for another prepaint instead
         // of blocking the UI thread on Map().
         if ring.oldest_in_flight().is_some() {
+            // The terminal device does not Present. A quiet producer can
+            // leave its final copy buffered even while we poll DO_NOT_WAIT.
+            // Only flush on a missed drain without a new submission.
+            // SAFETY: this renderer owns the serialized immediate context.
+            unsafe { self.context.Flush() };
             let outcome = RenderOutcome::Pending;
             log_render_profile(
                 prof_started,

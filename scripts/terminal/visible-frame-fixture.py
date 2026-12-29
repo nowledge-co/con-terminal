@@ -91,12 +91,65 @@ def run(pid, frames, hz):
     return report
 
 
+def marker(index, size):
+    # Alternating muted fills, no cursor blink or further output until observed.
+    color = "119;73;90" if index % 2 else "62;108;90"
+    line = " " * (size.columns - 1) + "\r\n"
+    return f"\033[2;1H\033[48;2;{color}m" + line * (size.lines - 3) + "\033[0m"
+
+
+def quiet_writes(pid):
+    user, gdi = ctypes.windll.user32, ctypes.windll.gdi32
+    user.GetDC.restype = wintypes.HDC
+    user.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+    gdi.GetPixel.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+    gdi.GetPixel.restype = wintypes.DWORD
+    x, y = user.GetSystemMetrics(0) // 2, user.GetSystemMetrics(1) // 2
+    size, dpi = os.get_terminal_size(), window(pid)
+    if size.columns < 40 or size.lines < 10 or not dpi:
+        raise RuntimeError("Expected a visible terminal at least 40 × 10")
+    frequency = ctypes.c_longlong()
+    if not ctypes.windll.kernel32.QueryPerformanceFrequency(ctypes.byref(frequency)):
+        raise ctypes.WinError()
+    dc = user.GetDC(None)
+    if not dc:
+        raise ctypes.WinError()
+    samples = []
+    try:
+        for i in range(24):
+            if window(pid) != dpi or os.get_terminal_size() != size:
+                raise RuntimeError("Window geometry changed during capture")
+            data = marker(i, size)
+            start = clock()
+            sys.stdout.write(data)
+            sys.stdout.flush()
+            while True:
+                window(pid)
+                pixel = gdi.GetPixel(dc, x, y)
+                elapsed = (clock() - start) * 1000 / frequency.value
+                if pixel == 0xFFFFFFFF or elapsed > 2000:
+                    raise RuntimeError("Marker not observed within two seconds")
+                # COLORREF stores red in its least significant byte.
+                delta = (pixel & 255) - ((pixel >> 8) & 255)
+                if (delta if i % 2 else -delta) > 12:
+                    break
+                time.sleep(0.002)
+            if i >= 10:
+                samples.append(elapsed)
+            time.sleep(0.142 + (i * 7 % 19) / 1000)
+    finally:
+        user.ReleaseDC(None, dc)
+    return dict(pid=pid, size=list(size), dpi=dpi, write_to_pixel_ms=samples)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pid", type=int, help="visible con-app.exe process ID")
     parser.add_argument("report", type=Path)
     parser.add_argument("--frames", type=int, default=300)
     parser.add_argument("--hz", type=int, default=60)
+    parser.add_argument("--quiet-writes", action="store_true",
+                        help="wait for each marker at screen center instead of streaming")
     args = parser.parse_args()
     if not 2 <= args.frames <= 3600 or not 1 <= args.hz <= 240:
         parser.error("expected 2..3600 writes at 1..240 Hz")
@@ -105,7 +158,8 @@ def main():
     with args.report.open("x", encoding="utf-8") as output:
         try:
             sys.stdout.write("\033[?1049h\033[?25l")
-            json.dump(run(args.pid, args.frames, args.hz), output)
+            result = quiet_writes(args.pid) if args.quiet_writes else run(args.pid, args.frames, args.hz)
+            json.dump(result, output)
         finally:
             sys.stdout.write("\033[?25h\033[?1049l")
             sys.stdout.flush()

@@ -154,3 +154,22 @@ Older logs omit them. Each distribution has its own sample count.
   the next render attempt. A hidden or minimized view can delay that attempt.
 
 These are not per-keystroke measurements. Use a visible pane for pacing tests.
+
+## Last write before idle (Windows)
+
+Center a disposable con window on the primary screen. In that terminal run
+the following with the window's process ID and a new output path:
+
+```powershell
+python scripts/terminal/visible-frame-fixture.py 1234 idle.json --quiet-writes
+```
+
+This opt-in test alternates two muted fills. It samples one desktop pixel
+at screen center while the specified process owns that point. It stores
+only timings, PID, size and DPI. Keep the center over the terminal grid,
+away from overlays. After ten warmup writes it records fourteen intervals
+from immediately before writing to the first matching desktop color.
+Each marker must appear within two seconds without a subsequent write.
+The reader polls at roughly 2 ms plus capture cost. This is an observation
+of the desktop compositor, not hardware scanout or keyboard latency.
+Do not mix this report with streaming PresentMon captures.
