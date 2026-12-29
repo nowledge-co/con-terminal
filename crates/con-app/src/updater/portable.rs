@@ -495,6 +495,45 @@ pub fn seed_review() -> bool {
 }
 
 #[cfg(test)]
+pub(crate) fn native_window(root: &std::path::Path, agent: &str) -> con_core::session::Session {
+    use con_core::session::Session;
+    use serde_json::json;
+
+    let mut session = Session::default();
+    let tab = &mut session.tabs[0];
+    tab.conversation_id = Some(format!("conversation-{agent}"));
+    tab.focused_pane_id = Some(0);
+    // Both windows reuse local IDs. The selected shell hides each agent.
+    let layout = json!({
+        "kind": "leaf", "pane_id": 0, "active_surface_id": 1,
+        "surfaces": [
+            {
+                "surface_id": 0,
+                "mobile_id": uuid::Uuid::new_v4(),
+                "native_agent_session": {
+                    "agent": agent,
+                    "session_id": format!("native-{agent}"),
+                    "cwd": root.join(agent),
+                    "config_dir": root.join("config")
+                }
+            },
+            {"surface_id": 1, "title": "shell", "mobile_id": uuid::Uuid::new_v4()}
+        ]
+    });
+    tab.layout = Some(serde_json::from_value(layout).unwrap());
+    session
+}
+
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) fn channel_snapshot(root: &std::path::Path) -> con_core::session::Session {
+    merge_restart_sessions(vec![
+        native_window(root, "codex"),
+        native_window(root, "claude"),
+    ])
+    .unwrap()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]
@@ -636,31 +675,7 @@ mod tests {
         let target = dir.path().join("session.json");
         let journal = dir.path().join("history.json");
         fs::write(&journal, br#"{"input_history":["newer command"]}"#).unwrap();
-        let window = |agent: &str| {
-            let mut session = Session::default();
-            let tab = &mut session.tabs[0];
-            tab.conversation_id = Some(format!("conversation-{agent}"));
-            tab.focused_pane_id = Some(0);
-            // Both windows reuse local IDs. The selected shell hides each agent.
-            let layout = json!({
-                "kind": "leaf", "pane_id": 0, "active_surface_id": 1,
-                "surfaces": [
-                    {
-                        "surface_id": 0,
-                        "mobile_id": uuid::Uuid::new_v4(),
-                        "native_agent_session": {
-                            "agent": agent,
-                            "session_id": format!("native-{agent}"),
-                            "cwd": dir.path().join(agent),
-                            "config_dir": dir.path().join("config")
-                        }
-                    },
-                    {"surface_id": 1, "title": "shell", "mobile_id": uuid::Uuid::new_v4()}
-                ]
-            });
-            tab.layout = Some(serde_json::from_value(layout).unwrap());
-            session
-        };
+        let window = |agent| native_window(dir.path(), agent);
         let first = window("codex");
         let second = window("claude");
         let expected = json!([first.tabs[0], second.tabs[0]]);

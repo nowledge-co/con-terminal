@@ -42,8 +42,13 @@ async fn channel_boot() {
         fs::create_dir_all(token.parent().unwrap()).unwrap();
         fs::write(&token, br#"{"access_token":"fixture-only"}"#).unwrap();
         fs::write(&config, "con.version = 1\nfont-size = 19\n").unwrap();
-        let mut session = Session::default();
+        let mut session = crate::updater::portable::channel_snapshot(&home);
         session.tabs[0].title = "handoff".into();
+        fs::write(
+            root.join("expected-tabs.json"),
+            serde_json::to_vec(&session.tabs).unwrap(),
+        )
+        .unwrap();
         session.save().unwrap();
         GlobalHistoryState {
             input_history: vec!["before switch".into()],
@@ -62,6 +67,15 @@ async fn channel_boot() {
     );
     let mut session = Session::load().unwrap();
     assert_eq!(session.tabs[0].title, "handoff");
+    // The two original windows have identical local pane and surface IDs.
+    // Compare persisted identities with the seed process, never with values
+    // derived from the new process's potentially damaged session.
+    let mut expected: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("expected-tabs.json")).unwrap()).unwrap();
+    if matches!(phase.as_str(), "return" | "revoke" | "rollback") {
+        expected[0]["user_label"] = serde_json::json!("stable");
+    }
+    assert_eq!(serde_json::json!(session.tabs), expected);
     let mut history = GlobalHistoryState::load().unwrap();
     assert_eq!(history.input_history[0], "before switch");
     if phase == "switch" {
