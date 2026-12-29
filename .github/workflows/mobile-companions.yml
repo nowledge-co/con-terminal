@@ -25,15 +25,11 @@ on:
       channel:
         description: Distribution channel
         type: choice
-        options: [verify, android, testflight]
+        options: [verify, both, android, testflight]
         default: verify
       version:
         description: Marketing version
         default: "0.1.0"
-        required: true
-      build:
-        description: Positive build number above the last distributed build
-        default: "1"
         required: true
       notes:
         description: Android update prompt text
@@ -43,6 +39,26 @@ permissions:
   contents: read
 
 jobs:
+  reserve:
+    if: inputs.channel != 'verify' && inputs.channel != '' && inputs.source == '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    outputs:
+      build: ${{ steps.number.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: number
+        env:
+          RELEASE_KEY: manual-${{ github.run_id }}
+          SOURCE_SHA: ${{ github.sha }}
+          VERSION: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$CHANNEL" == testflight || -n "$NOTES" ]]
+          python3 .github/scripts/companion_build.py
+
   android:
     if: github.event_name == 'pull_request' || inputs.channel == 'verify'
     runs-on: ubuntu-latest
@@ -67,7 +83,10 @@ jobs:
           xcodebuild -scheme ConMobile -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 
   publish-android:
-    if: inputs.channel == 'android' && (inputs.source != '' || github.ref == 'refs/heads/main')
+    needs: reserve
+    if: >-
+      !cancelled() && (inputs.channel == 'android' || inputs.channel == 'both') &&
+      ((inputs.source != '' && inputs.build != '') || needs.reserve.outputs.build != '')
     runs-on: ubuntu-latest
     environment: mobile-android
     permissions: {contents: write}
@@ -83,7 +102,7 @@ jobs:
       - name: Sign APK and publish feed
         env:
           MOBILE_VERSION: ${{ inputs.version }}
-          BUILD_NUMBER: ${{ inputs.build }}
+          BUILD_NUMBER: ${{ inputs.build || needs.reserve.outputs.build }}
           SOURCE_SHA: ${{ inputs.source || github.sha }}
           UPDATE_NOTES: ${{ inputs.notes }}
           KEYSTORE_BASE64: ${{ secrets.CON_ANDROID_KEYSTORE_BASE64 }}
@@ -94,10 +113,13 @@ jobs:
         run: mobile/scripts/publish-android.sh
 
   testflight:
-    if: inputs.channel == 'testflight' && (inputs.source != '' || github.ref == 'refs/heads/main')
+    needs: reserve
+    if: >-
+      !cancelled() && (inputs.channel == 'testflight' || inputs.channel == 'both') &&
+      ((inputs.source != '' && inputs.build != '') || needs.reserve.outputs.build != '')
     runs-on: macos-26
     environment: mobile-testflight
-    concurrency: con-testflight-${{ inputs.version }}-${{ inputs.build }}
+    concurrency: con-testflight-${{ inputs.version }}-${{ inputs.build || needs.reserve.outputs.build }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -106,7 +128,7 @@ jobs:
       - name: Upload TestFlight build
         env:
           MOBILE_VERSION: ${{ inputs.version }}
-          BUILD_NUMBER: ${{ inputs.build }}
+          BUILD_NUMBER: ${{ inputs.build || needs.reserve.outputs.build }}
           IOS_DISTRIBUTION_P12: ${{ secrets.IOS_DISTRIBUTION_P12 }}
           IOS_DISTRIBUTION_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_PASSWORD }}
           IOS_DISTRIBUTION_PROFILE: ${{ secrets.IOS_DISTRIBUTION_PROFILE }}
@@ -117,10 +139,11 @@ jobs:
         run: mobile/scripts/testflight.sh
 
   distribute-testflight:
-    needs: testflight
+    needs: [reserve, testflight]
+    if: "!cancelled() && needs.testflight.result == 'success'"
     runs-on: ubuntu-latest
     timeout-minutes: 115
-    concurrency: con-public-beta-${{ inputs.version }}-${{ inputs.build }}
+    concurrency: con-public-beta-${{ inputs.version }}-${{ inputs.build || needs.reserve.outputs.build }}
     environment: mobile-testflight
     steps:
       - uses: actions/checkout@v4
@@ -132,7 +155,7 @@ jobs:
       - name: Reconcile Public Beta membership and review submission
         env:
           MOBILE_VERSION: ${{ inputs.version }}
-          BUILD_NUMBER: ${{ inputs.build }}
+          BUILD_NUMBER: ${{ inputs.build || needs.reserve.outputs.build }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_API_KEY_BASE64: ${{ secrets.ASC_API_KEY_BASE64 }}
