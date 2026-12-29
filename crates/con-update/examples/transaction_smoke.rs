@@ -30,6 +30,8 @@ enum Scenario {
     Success,
     CliBackupFailure,
     LaunchFailure,
+    Cancel,
+    InterruptedRetry,
 }
 
 fn main() -> Result<()> {
@@ -68,6 +70,8 @@ fn main() -> Result<()> {
         Scenario::Success,
         Scenario::CliBackupFailure,
         Scenario::LaunchFailure,
+        Scenario::Cancel,
+        Scenario::InterruptedRetry,
     ] {
         exercise(&exe, &key, scenario).with_context(|| format!("Smoke test {scenario:?}"))?;
         println!("PASS: {scenario:?} ({})", std::env::consts::OS);
@@ -152,6 +156,26 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
         !stage.join("ready").exists(),
         "Started an ineligible helper"
     );
+    if scenario == Scenario::InterruptedRetry {
+        // The previous helper stopped after swapping the app, before the CLI.
+        // Force the retry to fail on the second backup. Its rollback must
+        // restore the original pair, never the intermediate app.
+        fs::copy(root.join(app_name), stage.join(format!("{app_name}.old")))?;
+        fs::write(root.join(app_name), &replacement)?;
+        fs::write(stage.join("journal"), b"replacing")?;
+        fs::create_dir(stage.join(format!("{cli_name}.pending")))?;
+        ensure!(
+            con_update::pending(&root)?
+                .context("lost interrupted plan")?
+                .stage
+                == stage
+        );
+    }
+    if scenario == Scenario::Cancel {
+        // A previous helper got consent but never completed. Consent must
+        // not be reused when this process exits without confirming.
+        fs::write(stage.join("commit"), b"apply")?;
+    }
     let mut app = std::process::Command::new(root.join(con_update::binary_names()[0]))
         .arg("--hold-installation")
         .stdin(std::process::Stdio::null())
@@ -162,7 +186,13 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
     std::thread::sleep(Duration::from_millis(250));
     for name in con_update::binary_names() {
         ensure!(
-            fs::read(root.join(name))? == original,
+            fs::read(root.join(name))?
+                == if scenario == Scenario::InterruptedRetry && name == app_name {
+                    &replacement
+                } else {
+                    &original
+                }
+                .as_slice(),
             "replaced before exit"
         );
     }
@@ -170,7 +200,9 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
         !root.join("relaunched").exists(),
         "relaunched before authorization"
     );
-    con_update::authorize_exit(&plan)?;
+    if scenario != Scenario::Cancel {
+        con_update::authorize_exit(&plan)?;
+    }
     drop(running);
     std::thread::sleep(Duration::from_millis(250));
     ensure!(
@@ -179,21 +211,40 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
     );
     fs::write(root.join("exit-app"), b"exit normally")?;
     ensure!(app.wait()?.success(), "old app did not exit normally");
-    wait_for(|| root.join("relaunched").exists())?;
-    let expected = if scenario == Scenario::Success {
-        "new"
+    if scenario == Scenario::Cancel {
+        wait_for(|| root.join(".con-update-result").is_file() && helper_finished(&stage))?;
+        ensure!(
+            !root.join("relaunched").exists(),
+            "cancelled update relaunched"
+        );
+        ensure!(
+            !stage.join("journal").exists(),
+            "cancelled update started replacing"
+        );
+        ensure!(
+            con_update::pending(&root)?
+                .context("lost cancelled plan")?
+                .stage
+                == stage
+        );
     } else {
-        "old"
-    };
-    let observed = fs::read_to_string(root.join("relaunched"))?;
-    ensure!(
-        observed == expected,
-        "expected {expected} app, saw {observed}"
-    );
+        wait_for(|| root.join("relaunched").exists())?;
+        let expected = if scenario == Scenario::Success {
+            "new"
+        } else {
+            "old"
+        };
+        let observed = fs::read_to_string(root.join("relaunched"))?;
+        ensure!(
+            observed == expected,
+            "expected {expected} app, saw {observed}"
+        );
+    }
     let result = fs::read_to_string(root.join(".con-update-result"))?;
     let expected_message = match scenario {
         Scenario::Success => "Update installed",
-        Scenario::CliBackupFailure => "Could not back up",
+        Scenario::Cancel => "cancelled",
+        Scenario::InterruptedRetry | Scenario::CliBackupFailure => "Could not back up",
         Scenario::LaunchFailure => "previous binaries were restored",
     };
     ensure!(
@@ -222,4 +273,12 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
     // On Windows the copied helper is briefly still mapped after relaunch.
     wait_for(|| fs::remove_dir_all(&root).is_ok())?;
     Ok(())
+}
+
+fn helper_finished(stage: &Path) -> bool {
+    fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(stage.join("helper.lock"))
+        .is_ok_and(|file| file.try_lock().is_ok())
 }
