@@ -17,6 +17,14 @@ pub struct NativeAgentAdapter {
 
 pub const NATIVE_AGENT_ADAPTERS: &[NativeAgentAdapter] = &[
     NativeAgentAdapter {
+        agent: "antigravity",
+        label: "Antigravity",
+        config_env: "HOME",
+        default_directory: ".gemini/antigravity-cli",
+        executable: "agy",
+        resume_option: "--resume",
+    },
+    NativeAgentAdapter {
         agent: "claude",
         label: "Claude Code",
         config_env: "CLAUDE_CONFIG_DIR",
@@ -209,6 +217,7 @@ mod tests {
     #[test]
     fn adapters_select_exact_native_id_and_store() {
         for (agent, executable, env, expected) in [
+            ("antigravity", "agy", "HOME", "--resume"),
             ("cursor", "cursor-agent", "CURSOR_CONFIG_DIR", "--resume"),
             ("qwen", "qwen", "QWEN_HOME", "--resume"),
             ("copilot", "copilot", "COPILOT_HOME", "--resume"),
