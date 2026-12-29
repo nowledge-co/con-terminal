@@ -4,6 +4,22 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.253` - 2026-12-29
+
+### Added
+
+- **macOS.** In a new local zsh terminal, con can now link an Antigravity CLI conversation to its pane. Once linked, restarting con resumes that exact conversation with `agy --resume`. This requires a saved conversation in the default local store. _(PR [#706](https://github.com/nowledge-co/con-terminal/pull/706) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Windows and Linux.** The updater rejects releases from the wrong channel. Stale downloads no longer block newer updates, and an interrupted installation takes priority over new downloads. _(PR [#704](https://github.com/nowledge-co/con-terminal/pull/704) by [@wey-gu](https://github.com/wey-gu))_
+
+- **Homebrew.** The Stable and Beta casks check their own feeds and flag conflicts over the shared `con-cli` command. Newly generated casks keep shared settings when removed with `--zap`. _(PR [#705](https://github.com/nowledge-co/con-terminal/pull/705) by [@wey-gu](https://github.com/wey-gu))_
+
+### Changed
+
+- **Downloads.** Once Stable is available, subsequent Beta releases will stay off the default download path. _(PR [#703](https://github.com/nowledge-co/con-terminal/pull/703) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.252` - 2026-12-29
 
 ### Fixed
