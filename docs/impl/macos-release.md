@@ -363,6 +363,22 @@ older clients keep polling the previous valid appcast entry.
 On macOS, the channel is read from `ConReleaseChannel` in the bundle's Info.plist.
 On other platforms, it falls back to the `CON_RELEASE_CHANNEL` environment variable.
 
+### Channel continuity rehearsal
+
+Run `bash scripts/macos/test-channel-continuity.sh` from the repository root
+on macOS with the normal app build prerequisites. The script signs temporary
+test bundles ad hoc by default. Set `APPLE_SIGNING_IDENTITY` to a local
+Developer ID identity to verify hardened runtime signing without timestamping.
+The test launches separate processes with a private home and a loopback server.
+It reads each bundle’s channel, checks shell launcher paths, reads a synthetic
+provider token and config, restores session and history edits in both channels,
+and verifies that an approved device stays paired until explicitly revoked.
+Returning to Beta must keep that revocation in force.
+
+Both bundles run the same revision. Before cutover, also exercise the real
+notarized builds across versions, including the installer, permission prompts,
+CLI ownership and failed launch recovery.
+
 ### Required Secrets for Auto-Update
 
 In addition to the signing secrets, the updater needs:
