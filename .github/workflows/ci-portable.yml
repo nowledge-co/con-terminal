@@ -112,6 +112,9 @@ jobs:
             $errors | Format-List | Out-String | Write-Host
             throw "PowerShell parse errors in scripts/install.ps1"
           }
+      - name: Verify Windows installer replacement and rollback
+        shell: powershell
+        run: ./scripts/ci/test-installer.ps1
       - name: cargo check — portable crates
         run: cargo check --locked -p con-core -p con-cli -p con-agent -p con-terminal -p con-ghostty -p con-remote
       - name: cargo check — UI binary
@@ -177,6 +180,7 @@ jobs:
         run: |
           set -euo pipefail
           bash -n scripts/install.sh
+          bash scripts/ci/test-installer.sh
           bash -n scripts/linux/release.sh
           bash -n scripts/release/verify-artifacts.sh
           bash -n scripts/release/verify-release-gate.sh

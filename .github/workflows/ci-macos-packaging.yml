@@ -8,6 +8,7 @@ on:
       - '.github/workflows/release-finalize.yml'
       - 'scripts/macos/**'
       - 'scripts/install.sh'
+      - 'scripts/ci/test-installer.sh'
   push:
     branches: [main]
     paths:
@@ -16,6 +17,7 @@ on:
       - '.github/workflows/release-finalize.yml'
       - 'scripts/macos/**'
       - 'scripts/install.sh'
+      - 'scripts/ci/test-installer.sh'
 
 # Read-only checks: newer work supersedes older runs on the same PR/ref.
 concurrency:
@@ -41,6 +43,7 @@ jobs:
           bash scripts/macos/test-notary-status.sh
           bash scripts/macos/test-dmg.sh
           bash scripts/macos/test-cli-install.sh
+          bash scripts/ci/test-installer.sh
           bash scripts/macos/test-prebuilt-app.sh
           bash scripts/macos/test-dependencies.sh
       - name: Reject an unrelated signed binary before the upgrade rehearsal
