@@ -5,7 +5,7 @@ name: Release Windows
 # No installer or Authenticode signature. Signed per-user ZIP updates use
 # the portable updater; package-managed/custom installs retain their owner.
 #
-# macOS releases live in release-macos.yml and run on the same `v*`
+# macOS releases live in release-macos.yml and run on the same release
 # tag; this workflow piggybacks onto the same release the macOS job
 # creates so a single `git tag v0.X.Y && git push --tags` ships both
 # platforms.
@@ -13,7 +13,10 @@ name: Release Windows
 on:
   push:
     tags:
-      - "v*"
+      # Unknown channels (including RC) must never fall through to stable.
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-dev.[0-9]+'
 
 permissions:
   contents: write

@@ -2,7 +2,7 @@ name: Release Linux
 
 # v0 release pipeline for the Linux preview. Produces a self-contained
 # tarball per architecture, attaches them to the same GitHub release the macOS / Windows
-# jobs share (the `v*` tag triggers all three workflows), and publishes
+# jobs share (a supported release tag triggers all three workflows), and publishes
 # a Sparkle-shaped appcast to gh-pages so the in-app notify-only
 # updater can discover new builds.
 #
@@ -15,7 +15,10 @@ name: Release Linux
 on:
   push:
     tags:
-      - "v*"
+      # Unknown channels (including RC) must never fall through to stable.
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-dev.[0-9]+'
 
 permissions:
   contents: write
