@@ -4,6 +4,20 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.254` - 2026-12-29
+
+### Added
+
+- **Mobile.** Hold a word in the terminal to select it, adjust the selection and copy it. Update the paired desktop and reopen the terminal to use this with your existing phone or tablet app. _(PR [#708](https://github.com/nowledge-co/con-terminal/pull/708) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **macOS.** Installing or opening a second channel preserves an existing `con-cli` link or custom wrapper. _(PR [#707](https://github.com/nowledge-co/con-terminal/pull/707) by [@wey-gu](https://github.com/wey-gu))_
+
+- **macOS.** Opening Stable, Beta or Dev no longer redirects automatic Codex, Claude Code or Antigravity launchers in another channel’s terminals. _(PR [#709](https://github.com/nowledge-co/con-terminal/pull/709) by [@wey-gu](https://github.com/wey-gu))_
+
+- **macOS.** The direct installer shows both paths when your shell finds another `con-cli` before the bundled one. _(PR [#710](https://github.com/nowledge-co/con-terminal/pull/710) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.253` - 2026-12-29
 
 ### Added

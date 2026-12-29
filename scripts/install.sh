@@ -192,7 +192,6 @@ if [ "$os" = "macos" ]; then
       cli_installed=1
     elif [ -L "$cli_link" ] || [ -e "$cli_link" ]; then
       pass "kept existing  ${DIM}${cli_link}${R}"
-      pass "bundled CLI  ${DIM}${cli_src}${R}"
     else
       ln -s "$cli_src" "$cli_link" \
         || fail "could not install con-cli into ${bin_dir}"
@@ -213,6 +212,20 @@ if [ "$os" = "macos" ]; then
         printf "          ${DIM}export PATH=\"\$HOME/.local/bin:\$PATH\"${R}\n"
         ;;
     esac
+  fi
+
+  # Inspect PATH without running an unknown wrapper or changing shell preferences.
+  if [ -x "$cli_src" ]; then
+    active_cli=$(command -v con-cli 2>/dev/null || true)
+    if [ -z "$active_cli" ]; then
+      if [ "$cli_installed" != 1 ]; then
+        pass "con-cli is not available on the current PATH"
+      fi
+      pass "bundled CLI  ${DIM}${cli_src}${R}"
+    elif ! [ "$active_cli" -ef "$cli_src" ]; then
+      pass "con-cli on PATH  ${DIM}${active_cli}${R}"
+      pass "bundled CLI  ${DIM}${cli_src}${R}"
+    fi
   fi
 
   # Launch
