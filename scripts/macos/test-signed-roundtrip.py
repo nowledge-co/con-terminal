@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Exercise two trusted, unpacked macOS con bundles against disposable state."""
+"""Exercise trusted macOS con bundles or notarized disk images against disposable state."""
 
 import argparse
 from contextlib import ExitStack, contextmanager
 import json
+import platform
 import plistlib
 import re
 import subprocess as sp
@@ -337,6 +338,65 @@ def validate_transition(before, after, to_stable):
         )
 
 
+def install_dmg(image, root, channel, select_cli):
+    """Use the shipping installer with local artifacts and an isolated destination."""
+    prefix = "con-Beta" if channel == "beta" else "con"
+    suffix = r"-beta\.\d+" if channel == "beta" else ""
+    arch = platform.machine()
+    match = re.fullmatch(
+        rf"{prefix}-(\d+\.\d+\.\d+{suffix})-macos-{arch}\.dmg", image.name
+    )
+    check(match, f"expected a native {channel} DMG")
+    version = match[1]
+    sp.run(["xcrun", "stapler", "validate", image], check=True)
+    installer = Path(__file__).resolve().parents[1].joinpath("install.sh").read_text()
+    destination = 'install_dir="/Applications"'
+    check(
+        installer.count(destination) == 1 and installer.count("/Applications") == 2,
+        "review installer isolation before running",
+    )
+    installer = installer.replace(destination, 'install_dir="$HOME/Applications"')
+    tools = root / "fixtures"
+    tools.mkdir(exist_ok=True)
+    apps = root / "Applications"
+    apps.mkdir(exist_ok=True)
+    app = apps / ("con Beta.app" if channel == "beta" else "con.app")
+    # The caller drives the signed binary directly with an isolated socket.
+    for name, script in {
+        "sudo": "exit 1",
+        "open": 'test "$1" = "$EXPECTED_APP"',
+        "curl": r"""case "$2" in
+  */releases/tags/v"$CON_INSTALL_VERSION") printf '{"tag_name":"v%s"}\n' "$CON_INSTALL_VERSION";;
+  */"$IMAGE"|*/"$SUMS") cp "$SOURCE/${2##*/}" "$4";;
+  *) exit 1;;
+esac""",
+    }.items():
+        shim = tools / name
+        shim.write_text("#!/bin/sh\nset -eu\n" + script + "\n")
+        shim.chmod(0o700)
+    env = dict(
+        HOME=str(root),
+        CFFIXED_USER_HOME=str(root),
+        TMPDIR=str(root),
+        PATH=f"{tools}:{root}/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        CON_INSTALL_VERSION=version,
+        SOURCE=str(image.parent),
+        IMAGE=image.name,
+        SUMS=f"SHA256SUMS-macos-{arch}.txt",
+        EXPECTED_APP=str(app),
+    )
+    if select_cli:
+        env["CON_INSTALL_CLI"] = channel
+    sp.run(["/bin/sh"], input=installer, text=True, env=env, cwd=root, check=True)
+    build = verify(app, channel)
+    check(build.label == f"con-cli {version}", "installed version differs from DMG")
+    check(
+        (root / ".local/bin/con-cli").readlink() == app / "Contents/MacOS/con-cli",
+        "installer selected the wrong CLI",
+    )
+    return app, build
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("previous", "candidate"):
@@ -351,14 +411,26 @@ def main():
         action="store_true",
         help="also exercise simultaneous channels in both launch orders",
     )
+    parser.add_argument(
+        "--install-dmgs",
+        action="store_true",
+        help="install local DMGs with adjacent checksums in a disposable Applications folder",
+    )
     args = parser.parse_args()
+    if args.install_dmgs and args.overlap:
+        parser.error("--overlap requires separate unpacked bundles")
     old, new = args.previous.resolve(), args.candidate.resolve()
-    before = verify(old, "beta")
-    after = verify(new, "stable" if args.to_stable else "beta")
-    validate_transition(before, after, args.to_stable)
-    print(f"{before.label} -> {after.label} -> {before.label}")
+    channel = "stable" if args.to_stable else "beta"
     with tempfile.TemporaryDirectory(prefix="con-upgrade-", dir="/tmp") as temp:
-        root = Path(temp)
+        root = Path(temp).resolve()
+        if args.install_dmgs:
+            previous, candidate = old, new
+            old, before = install_dmg(previous, root, "beta", False)
+        else:
+            before = verify(old, "beta")
+            after = verify(new, channel)
+            validate_transition(before, after, args.to_stable)
+            print(f"{before.label} -> {after.label} -> {before.label}")
         conf = root / "Library/Application Support/con/con.conf"
         conf.parent.mkdir(parents=True)
         conf.write_text(
@@ -369,17 +441,27 @@ def main():
         history.write_text(json.dumps({"input_history": entries}))
         original_config = conf.read_bytes()
         link = root / ".local/bin/con-cli"
-        link.parent.mkdir(parents=True)
-        link.symlink_to(old / "Contents/MacOS/con-cli")
+        if not args.install_dmgs:
+            link.parent.mkdir(parents=True)
+            link.symlink_to(old / "Contents/MacOS/con-cli")
         expected = boot(old, root, "seed")
         records = seed_messages(
             root, json.loads((root / "session.json").read_text())["tabs"]
         )
         for phase, app in (("upgrade", new), ("rollback", old)):
+            if args.install_dmgs:
+                if phase == "upgrade":
+                    app, after = install_dmg(candidate, root, channel, args.to_stable)
+                    validate_transition(before, after, args.to_stable)
+                else:
+                    app, restored = install_dmg(previous, root, "beta", args.to_stable)
+                    check(restored == before, "rollback build changed")
             boot(app, root, phase, expected)
             check(conf.read_bytes() == original_config, "user config changed")
             check(
-                link.is_symlink() and link.readlink() == old / "Contents/MacOS/con-cli",
+                link.is_symlink()
+                and link.readlink()
+                == (app if args.install_dmgs else old) / "Contents/MacOS/con-cli",
                 "launch took ownership of the existing CLI link",
             )
             check(

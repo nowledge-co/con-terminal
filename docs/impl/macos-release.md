@@ -415,6 +415,25 @@ It does not exercise the installer, a Stable identity, native agent resumption
 or mobile authentication. Keep the separate channel rehearsal for those
 identity and revocation checks.
 
+### Notarized disk image rehearsal
+
+On an interactive Mac, put each trusted native DMG and its corresponding
+`SHA256SUMS-macos-<arch>.txt` in a separate directory. Run from the repo root.
+
+```sh
+python3 scripts/macos/test-signed-roundtrip.py --install-dmgs \
+  old/con-Beta-0.1.0-beta.254-macos-arm64.dmg \
+  new/con-Beta-0.1.0-beta.255-macos-arm64.dmg
+```
+
+This checks the stapled ticket and runs the installer against local downloads
+in a temporary home and Applications directory. It replaces Launch Services
+with direct isolated launches and disables elevation. The real checksums,
+mounts, signature checks, app swap and CLI link handling run on every pass.
+Add `--to-stable` with a Stable candidate as the second image to explicitly
+switch the private CLI link to Stable and back. Use unpacked bundles for
+`--overlap`. Test Gatekeeper prompts, credentials and device grants separately.
+
 ### Signed Beta to Stable rehearsal
 
 Use an unpacked, trusted Beta and Stable pair on an interactive Mac.
