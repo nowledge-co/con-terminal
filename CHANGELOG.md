@@ -4,6 +4,26 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.255` - 2026-12-30
+
+### Added
+
+- **Updates.** In Settings → General → Updates, preview the other channel’s version and release notes without switching channels or downloading an installer. _(PR [#712](https://github.com/nowledge-co/con-terminal/pull/712) by [@wey-gu](https://github.com/wey-gu))_
+
+- **Windows preview.** Set `CON_EXPERIMENTAL_D3D11=1` before launching con to try direct GPU transfer for opaque terminals. Unset it and restart to return to the default renderer. _(PR [#716](https://github.com/nowledge-co/con-terminal/pull/716) by [@wey-gu](https://github.com/wey-gu))_
+
+- **CLI.** Run `con-cli asset-notices` offline to read the bundled font, icon and runtime licenses. _(PR [#718](https://github.com/nowledge-co/con-terminal/pull/718) by [@wey-gu](https://github.com/wey-gu), PR [#727](https://github.com/nowledge-co/con-terminal/pull/727) by [@wey-gu](https://github.com/wey-gu))_
+
+### Changed
+
+- **Settings.** Navigation labels and form controls now line up across narrow and wide desktop windows. _(PR [#713](https://github.com/nowledge-co/con-terminal/pull/713) by [@wey-gu](https://github.com/wey-gu))_
+
+- **Direct installs.** The install scripts now require a matching SHA-256 checksum list and the companion CLI. Install older releases missing either file manually. Linux also requires `flock` from util-linux. If replacement fails, the scripts restore the previous binaries. _(PR [#720](https://github.com/nowledge-co/con-terminal/pull/720) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- **Windows and Linux.** Retrying an interrupted update while another window is still open no longer launches an extra instance after the wait times out. _(PR [#719](https://github.com/nowledge-co/con-terminal/pull/719) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.254` - 2026-12-29
 
 ### Added
