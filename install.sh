@@ -104,6 +104,16 @@ case "$version" in
   *-dev.*)   channel="Dev" ;;
 esac
 
+# Only a pinned direct macOS install can explicitly change CLI ownership.
+cli_choice="${CON_INSTALL_CLI:-}"
+if [ -n "$cli_choice" ]; then
+  [ -n "$install_version" ] || fail "CON_INSTALL_CLI requires CON_INSTALL_VERSION"
+  case "$os:$channel:$cli_choice" in
+    macos:Beta:beta|macos::stable) ;;
+    *) fail "CON_INSTALL_CLI must match a pinned macOS beta or stable release" ;;
+  esac
+fi
+
 base_url="https://github.com/$REPO/releases/download/$tag"
 if [ "$os" = macos ]; then
   asset="con${channel:+-$channel}-$version-macos-$art_arch.dmg"
@@ -196,8 +206,11 @@ if [ "$os" = "macos" ]; then
   }
   swap="$install_dir/.$app_name.install"
   install_cmd mkdir -m 755 "$swap" || fail "check for an unfinished installation at $swap"
+  # A missing staging directory is not proof that the new app was installed.
+  # Keep the backup until the destination has passed its own identity check.
+  committed=0
   finish_swap() {
-    if [ -d "$swap/previous.app" ] && [ -d "$swap/new.app" ]; then
+    if [ "$committed" = 0 ] && [ -d "$swap/previous.app" ]; then
       if [ -e "$target" ] || [ -L "$target" ]; then echo "Previous app retained at $swap" >&2; return; fi
       install_cmd mv "$swap/previous.app" "$target" || { echo "Previous app retained at $swap" >&2; return; }
     fi
@@ -211,7 +224,10 @@ if [ "$os" = "macos" ]; then
   if [ -d "$target" ]; then
     install_cmd mv "$target" "$swap/previous.app" || fail "could not move existing app"
   fi
+  if [ -e "$target" ] || [ -L "$target" ]; then fail "destination changed during installation"; fi
   install_cmd mv "$swap/new.app" "$target" || fail "could not install $app_name"
+  [ ! -L "$target" ] && verify_bundle "$target" || fail "installed app did not pass verification"
+  committed=1
   trap cleanup EXIT
   finish_swap
 
@@ -220,11 +236,31 @@ if [ "$os" = "macos" ]; then
 
   cli_src="${target}/Contents/MacOS/con-cli"
   cli_installed=0
+  switch_direct_cli() (
+    [ -n "$cli_choice" ] && [ -L "$cli_link" ] || exit 1
+    previous=$(readlink "$cli_link") || exit 1
+    case "$cli_choice:$previous" in
+      "stable:$install_dir/con Beta.app/Contents/MacOS/con-cli"|"beta:$install_dir/con.app/Contents/MacOS/con-cli") ;;
+      *) exit 1 ;;
+    esac
+    # Do not change a shadowed link when another installer owns PATH.
+    active=$(command -v con-cli 2>/dev/null || true)
+    [ "$active" = "$cli_link" ] || exit 1
+    scratch=$(mktemp -d "$bin_dir/.con-link.XXXXXXXX") || exit 1
+    trap 'rm -f "$scratch/next"; rmdir "$scratch"' EXIT
+    ln -s "$cli_src" "$scratch/next" || exit 1
+    [ "$(readlink "$cli_link")" = "$previous" ] || exit 1
+    mv -fh "$scratch/next" "$cli_link" || exit 1
+    [ "$(readlink "$cli_link")" = "$cli_src" ]
+  )
   if [ -x "$cli_src" ]; then
     bin_dir="${HOME}/.local/bin"
     mkdir -p "$bin_dir"
     cli_link="${bin_dir}/con-cli"
     if [ -L "$cli_link" ] && [ "$(readlink "$cli_link")" = "$cli_src" ]; then
+      cli_installed=1
+    elif switch_direct_cli; then
+      pass "selected  ${DIM}${cli_src}${R}"
       cli_installed=1
     elif [ -L "$cli_link" ] || [ -e "$cli_link" ]; then
       pass "kept existing  ${DIM}${cli_link}${R}"

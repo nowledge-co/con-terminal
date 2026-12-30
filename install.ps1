@@ -228,6 +228,26 @@ function Install-ConPair($source, $destination) {
     }
 }
 
+function Start-ConInstalledApp($path) {
+    # Process creation can succeed before Windows resolves imported DLLs.
+    $process = Start-Process -FilePath $path -PassThru -ErrorAction Stop
+    try {
+        if (-not $process.WaitForExit(3000)) {
+            Pass 'con is starting'
+            return
+        }
+        $code = $process.ExitCode
+        if ($code -eq 0) { return } # Normal quit or handoff.
+        $status = '0x{0:X8}' -f $code
+        if ($status -eq '0xC0000135') {
+            throw "Windows could not load a required DLL ($status). For VCRUNTIME140.dll, install Microsoft Visual C++ x64 from https://aka.ms/vc14/vc_redist.x64.exe and reopen con."
+        }
+        throw "con exited during startup ($status)."
+    } finally {
+        $process.Dispose()
+    }
+}
+
 # --- Download and install ---------------------------------------------------
 $tmp = New-Item -ItemType Directory -Path (Join-Path $env:TEMP "con-install-$([IO.Path]::GetRandomFileName())")
 $client = New-Object System.Net.WebClient
@@ -293,10 +313,9 @@ Write-Host "   $G0$HL$HL$G1$HL$HL$G2$HL$HL$G3$HL$HL$G4$HL$HL$G5$HL$HL$G6$HL$HL$G
 Write-Host ''
 
 try {
-    Start-Process -FilePath $exePath
-    Pass 'launched. enjoy!'
+    Start-ConInstalledApp $exePath
 } catch {
-    # Non-fatal: user can launch from Start Menu or by typing `con-app`.
+    throw "Installed con in $InstallRoot but could not start it. $($_.Exception.Message)"
 }
 
 Write-Host ''
