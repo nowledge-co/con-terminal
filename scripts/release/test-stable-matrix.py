@@ -45,7 +45,7 @@ class StableMatrix(unittest.TestCase):
         self.key = Ed25519PrivateKey.generate()
         self.public = encoded(self.key.public_key().public_bytes_raw())
 
-    def package(self, platform, version, build, wrong_identity):
+    def package(self, platform, version, build, wrong_identity, extra=None):
         system, arch = platform.split("-")
         base = f"con-{version}-{platform}"
         files = []
@@ -81,6 +81,8 @@ class StableMatrix(unittest.TestCase):
                     z.writestr(zipfile.ZipInfo("con-app.exe"), b"fixture")
                     z.writestr(zipfile.ZipInfo("con-cli.exe"), b"fixture")
                     z.writestr(zipfile.ZipInfo("update.json"), identity)
+                    if extra == "duplicate":
+                        z.writestr("extras/con-cli.exe", b"second copy")
             else:
                 bundle = self.root / (base + ".tar.gz")
                 with (
@@ -96,17 +98,24 @@ class StableMatrix(unittest.TestCase):
                         member.size = len(content)
                         member.mode = 0o644 if name == "update.json" else 0o755
                         tar.addfile(member, io.BytesIO(content))
+                    if extra == "link":
+                        link = tarfile.TarInfo(base + "/documentation")
+                        link.type = tarfile.SYMTYPE
+                        link.linkname = "README.md"
+                        tar.addfile(link)
         files.append(bundle)
         return files
 
-    def stage(self, patch, wrong_identity=None):
+    def stage(self, patch, wrong_identity=None, extra=None):
         version = f"1.0.{patch}"
         tag = "v" + version
         assets = []
         manifests = {}
         for platform, initial in BUILDS.items():
             build = initial + patch
-            files = self.package(platform, version, build, platform == wrong_identity)
+            files = self.package(
+                platform, version, build, platform == wrong_identity, extra
+            )
             group = platform if platform.startswith("macos") else platform.split("-")[0]
             for path in files:
                 data = path.read_bytes()
@@ -190,6 +199,13 @@ class StableMatrix(unittest.TestCase):
         self.stage(1)
         with self.assertRaisesRegex(ValueError, "Unexpected staged history"):
             audit(self.root, self.public, staged_tag="v1.0.1")
+
+    def test_signed_portable_package_must_be_installable(self):
+        for patch, case in enumerate(("duplicate", "link")):
+            with self.subTest(case=case):
+                self.stage(patch, extra=case)
+                with self.assertRaisesRegex(ValueError, "Portable archive"):
+                    audit(self.root, self.public)
 
     def test_wrong_platform_signature(self):
         self.stage(0)

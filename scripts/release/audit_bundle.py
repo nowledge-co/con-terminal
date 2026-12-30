@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import plistlib
+import stat
 import tarfile
 import zipfile
 from pathlib import Path
@@ -17,6 +18,42 @@ from publication import SPARKLE, channel_for, feed_names, build_number
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def portable_members(entries, binaries):
+    """Check con-update extraction limits before promoting a signed archive."""
+    seen = set()
+    expanded = 0
+    for count, entry in enumerate(entries, 1):
+        require(count <= 1024, "Portable archive has too many entries")
+        if isinstance(entry, zipfile.ZipInfo):
+            require(
+                not stat.S_ISLNK(entry.external_attr >> 16), "Portable archive link"
+            )
+            if entry.is_dir():
+                continue
+            path, size = entry.filename, entry.file_size
+        else:
+            if entry.isdir():
+                continue
+            require(entry.isfile(), "Portable archive contains a non-file")
+            path, size = entry.name, entry.size
+        expanded += size
+        require(expanded <= 2 * 1024**3, "Portable archive expansion limit")
+        parts = path.split("/")
+        require(
+            len(path.encode()) <= 1024
+            and "\\" not in path
+            and ":" not in path
+            and all(part not in ("", ".", "..") for part in parts),
+            "Portable archive has an invalid path",
+        )
+        name = parts[-1]
+        if name in binaries or name == "update.json":
+            require(name not in seen, f"Portable archive duplicate: {name}")
+            seen.add(name)
+            limit = 16384 if name == "update.json" else 1024**3
+            require(0 < size <= limit, f"Portable archive invalid size: {name}")
 
 
 def audit(root, key, *, staged_tag=None):
@@ -39,6 +76,11 @@ def audit(root, key, *, staged_tag=None):
         base = f"{prefix}-{version}-{platform}"
         ext = "dmg" if mac else "zip" if system == "windows" else "tar.gz"
         package = f"{base}.{ext}"
+        if not mac:
+            require(
+                (root / package).stat().st_size <= 1024**3,
+                "Portable archive download limit",
+            )
         manifest = root / f"SHA256SUMS-{platform if mac else system}.txt"
         for filename in [package, base + ".zip"] if mac else [package]:
             entries = [
@@ -116,14 +158,18 @@ def audit(root, key, *, staged_tag=None):
         else:
             if system == "windows":
                 with zipfile.ZipFile(root / package) as z:
-                    for exe in ["con-app.exe", "con-cli.exe"]:
+                    binaries = ("con-app.exe", "con-cli.exe")
+                    portable_members(z.infolist(), binaries)
+                    for exe in binaries:
                         require(
                             z.getinfo(exe).file_size > 0, "Missing Windows executable"
                         )
                     identity = json.loads(z.read("update.json"))
             else:
                 with tarfile.open(root / package) as t:
-                    for exe in ["con", "con-cli"]:
+                    binaries = ("con", "con-cli")
+                    portable_members(t, binaries)
+                    for exe in binaries:
                         entry = t.getmember(base + "/" + exe)
                         require(
                             entry.isfile() and entry.size > 0 and entry.mode & 0o111,
