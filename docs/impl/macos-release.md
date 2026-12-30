@@ -495,3 +495,20 @@ Sparkle's auto-updater downloads the DMG from GitHub Releases and handles instal
 ### Future: Linux
 
 The release channel enum and feed URL scheme are platform-agnostic.  On Linux, replace Sparkle with a lighter mechanism (e.g. checking the GitHub Releases API directly or a custom HTTP-based updater).  The appcast hosting infrastructure (GitHub Pages) can serve additional feed formats alongside the Sparkle XML.
+
+### Simultaneous signed channel processes
+
+Add `--to-stable --overlap` to the signed round trip with Beta and Stable
+bundles that support writer locks. Each launch uses a distinct local socket
+and the same disposable profile. The first process restores the saved tabs.
+The second starts with a fresh conversation. After the first exits, the
+surviving process must leave both writer locks free even after creating a tab.
+Reopening the first bundle must recover the original conversation order,
+focus and split while the secondary retains its three private tabs.
+Repeat in the opposite launch order.
+
+On Apple silicon, official beta.254 and a locally Developer ID signed
+development Stable fixture from 920b446d passed both orders on 30 December.
+These are separate processes terminated by the harness. This does not test
+the normal Quit path, two windows within one process, or a notarized Stable
+installation. Never substitute a user's live profile.
