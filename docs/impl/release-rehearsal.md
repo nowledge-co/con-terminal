@@ -13,6 +13,20 @@ distribution credentials are used and no public tag, feed, cask, Flatpak,
 mobile build or installer is changed. Public finalization must still reject
 RC tags. Do not tag an RC until a separate staging and signing policy exists.
 
+## Stable package gate
+
+Before promoting a final desktop tag, the finalizer downloads all seven
+packages and four checksum files to a temporary directory. It checks the
+draft tag, GitHub digests, archive identities, the five single-item staged
+feeds and their signatures against the configured public key. Release notes
+are added later. The public audit still requires them.
+
+Use `uv run --no-project --with cryptography python scripts/release/test-stable-matrix.py`
+to exercise a first release, patch and replay with disposable keys, test
+archives and placeholder executables. This cannot establish Apple
+notarization, OS launch behavior or public download availability. The
+extra download step runs only for Stable, leaving Beta and Dev unchanged.
+
 ## Audit actual downloads
 
 Use the release currently at the head of all five feeds. For an older release
@@ -43,17 +57,3 @@ numbers from them. Delete the temporary directory after recording results.
 On 30 December the beta.254 audit found macOS build 264 on both architectures,
 Linux build 227 on both and Windows build 236. All signatures verified.
 Negative checks rejected changed versions, stale builds and bad signatures.
-
-## Stable package gate
-
-Before promoting a final desktop tag, the finalizer downloads all seven
-packages and four checksum files to a temporary directory. It checks the
-draft tag, GitHub digests, archive identities, the five single-item staged
-feeds and their signatures against the configured public key. Release notes
-are added later. The public audit still requires them.
-
-Use `uv run --no-project --with cryptography python scripts/release/test-stable-matrix.py`
-to exercise a first release, patch and replay with disposable keys, test
-archives and placeholder executables. This cannot establish Apple
-notarization, OS launch behavior or public download availability. The
-extra download step runs only for Stable, leaving Beta and Dev unchanged.
