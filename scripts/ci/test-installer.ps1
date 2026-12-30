@@ -39,6 +39,8 @@ try {
     $env:CON_INSTALL_VERSION = '1.0.0'
     $expectedEndpoint = 'tags/v1.0.0'
     Reject { . $resolve } 'unexpected release'
+    $env:CON_INSTALL_VERSION = 'v1.0.0-rc.1'
+    Reject { . $resolve } 'invalid CON_INSTALL_VERSION'
     $env:CON_INSTALL_VERSION = 'v'
     Reject { . $resolve } 'invalid CON_INSTALL_VERSION'
     # Exercise the same launch function used by the piped installer.

@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import copy
 import json
 import os
 import re
@@ -32,8 +33,15 @@ def rehearse(tag):
     version, build = match.groups()
     key = Ed25519PrivateKey.generate()
     artifacts = []
+    expected = {
+        "rc-macos-arm64.xml", "rc-macos-x86_64.xml",
+        "rc-linux-arm64.xml", "rc-linux-x86_64.xml", "rc-windows-x86_64.xml",
+    }
+    feeds = feed_names("rc")
+    if set(feeds) != expected or len(feeds) != len(expected):
+        raise ValueError("RC feeds must be isolated and cover all desktop targets")
     with tempfile.TemporaryDirectory(prefix="con-rc-") as work:
-        for feed in feed_names("rc"):
+        for feed in feeds:
             platform = feed[3:-4]
             mac = platform.startswith("macos")
             suffix = (
@@ -65,6 +73,13 @@ def rehearse(tag):
             )
             tree = ET.parse(path)
             item = tree.find("./channel/item")
+            short = version if mac else tag[1:]
+            if (
+                item.findtext(f"{{{SPARKLE}}}version") != build
+                or item.findtext(f"{{{SPARKLE}}}shortVersionString") != short
+                or item.findtext("title") != tag
+            ):
+                raise ValueError("RC version mismatch")
             enc = item.find("enclosure")
             if enc.get("url") != url or int(enc.get("length")) != len(payload):
                 raise ValueError("Bad enclosure")
@@ -90,6 +105,17 @@ def rehearse(tag):
                 or "Adjacent entry" in notes
             ):
                 raise ValueError("Feed replay or notes mismatch")
+            # A replay with changed bytes must fail even with a valid signature.
+            conflicting = copy.deepcopy(tree)
+            other = conflicting.find("./channel/item/enclosure")
+            other.set(f"{{{SPARKLE}}}edSignature", base64.b64encode(key.sign(payload[::-1])).decode())
+            try:
+                merge_feed(merged, conflicting)
+            except ValueError as error:
+                if "Conflicting enclosure" not in str(error):
+                    raise
+            else:
+                raise ValueError("RC replay overwrote an existing build")
             artifacts.append(name)
     return artifacts
 
