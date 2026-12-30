@@ -318,7 +318,8 @@ jobs:
           $Zip = "dist\con-$Version-windows-x86_64.zip"
           Compress-Archive -Path "$StagingDir\*" -DestinationPath $Zip -Force
           $Sha = (Get-FileHash -Algorithm SHA256 $Zip).Hash.ToLower()
-          "$Sha  $(Split-Path -Leaf $Zip)" | Out-File "dist\SHA256SUMS-windows.txt" -Encoding ascii
+          # macOS shasum treats a Windows carriage return as part of the filename.
+          "$Sha  $(Split-Path -Leaf $Zip)`n" | Set-Content "dist\SHA256SUMS-windows.txt" -Encoding ascii -NoNewline
           "zip=$Zip"                          | Out-File $env:GITHUB_OUTPUT -Append
           "sha256=dist\SHA256SUMS-windows.txt" | Out-File $env:GITHUB_OUTPUT -Append
 
@@ -332,6 +333,10 @@ jobs:
           if (-not (Test-Path $Zip)) { throw "missing ZIP: $Zip" }
           if (-not (Test-Path $Sha)) { throw "missing checksum: $Sha" }
 
+          $Manifest = Get-Content -Raw -Encoding ascii $Sha
+          if ($Manifest -cnotmatch '\A[0-9a-f]{64}  [^\r\n]+\n\z') {
+              throw "expected a single LF-terminated checksum record"
+          }
           $Expected = (Select-String -Path $Sha -Pattern ([regex]::Escape((Split-Path -Leaf $Zip))) |
               Select-Object -First 1).Line -split '\s+' | Select-Object -First 1
           if (-not $Expected) { throw "checksum file does not reference $(Split-Path -Leaf $Zip)" }
