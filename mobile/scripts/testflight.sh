@@ -41,6 +41,7 @@ xcodegen generate
 xcodebuild -scheme ConMobile -configuration Release -destination 'generic/platform=iOS' \
   -archivePath "$stage/con.xcarchive" "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" "MARKETING_VERSION=$MOBILE_VERSION" \
   "CURRENT_PROJECT_VERSION=$BUILD_NUMBER" CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=Apple Distribution" "PROVISIONING_PROFILE_SPECIFIER=$profile_name" archive
+python3 ../scripts/check-ios-archive.py "$stage/con.xcarchive"
 python3 - "$stage/export.plist" <<'PY'
 import os, plistlib, sys
 with open(sys.argv[1], "wb") as f:

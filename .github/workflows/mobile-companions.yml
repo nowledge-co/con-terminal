@@ -72,7 +72,7 @@ jobs:
       - run: gradle -p mobile/android :app:assembleDebug
   ios:
     if: github.event_name == 'pull_request' || inputs.channel == 'verify'
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
       - run: command -v xcodegen || brew install xcodegen
@@ -80,7 +80,10 @@ jobs:
       - working-directory: mobile/ios
         run: |
           xcodegen generate
-          xcodebuild -scheme ConMobile -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+          archive="$RUNNER_TEMP/con.xcarchive"
+          xcodebuild -scheme ConMobile -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$archive" CODE_SIGNING_ALLOWED=NO archive
+          python3 ../scripts/check-ios-archive.py "$archive"
 
   publish-android:
     needs: reserve
@@ -117,7 +120,7 @@ jobs:
     if: >-
       !cancelled() && (inputs.channel == 'testflight' || inputs.channel == 'both') &&
       ((inputs.source != '' && inputs.build != '') || needs.reserve.outputs.build != '')
-    runs-on: macos-26
+    runs-on: xcode-27
     environment: mobile-testflight
     concurrency: con-testflight-${{ inputs.version }}-${{ inputs.build || needs.reserve.outputs.build }}
     steps:

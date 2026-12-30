@@ -80,6 +80,16 @@ class PublicBetaDistribution
     @pause = pause
   end
 
+  # Upload success or review submission alone does not establish availability.
+  def available?
+    build = @api.request("builds?#{@build_query}").first
+    return false unless build&.dig('attributes', 'processingState') == 'VALID'
+    return false if build.dig('attributes', 'expired')
+
+    id = build.fetch('id')
+    member?(id) && external_state(id) == 'IN_BETA_TESTING'
+  end
+
   def run
     deadline = @clock.call + BUDGET
     interval = 15
@@ -212,6 +222,7 @@ class PublicBetaDistribution
 end
 
 if $PROGRAM_NAME == __FILE__
+  abort 'Expected --probe, --available or no arguments' unless [[], ['--probe'], ['--available']].include?(ARGV)
   api = AppStoreConnect.new
   version = ENV.fetch('MOBILE_VERSION')
   number = ENV.fetch('BUILD_NUMBER')
@@ -232,6 +243,13 @@ if $PROGRAM_NAME == __FILE__
   end
   abort 'Public Beta group with an enabled public link is missing' unless group
 
+  distribution = PublicBetaDistribution.new(api, group.fetch('id'), query)
+  if ARGV == ['--available']
+    abort "TestFlight #{version} (#{number}) is not available to Public Beta" unless distribution.available?
+    puts "TestFlight #{version} (#{number}) is available to Public Beta."
+    exit 0
+  end
+
   puts "Reconciling TestFlight #{version} (#{number}) with Public Beta."
-  PublicBetaDistribution.new(api, group.fetch('id'), query).run
+  distribution.run
 end
