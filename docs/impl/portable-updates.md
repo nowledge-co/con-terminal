@@ -172,7 +172,13 @@ can be resumed after restarting con. A failed process launch restores originals
 when exclusive ownership can be obtained. Clear the completion marker before
 trying to reacquire the lock so startup cleanup retains the backups on
 contention. Restart either version from the home directory with detached
-standard streams. A successful spawn does not certify application readiness.
+standard streams. After replacement the detached helper retains its stage lock
+for up to three seconds while watching the new process. An observed nonzero
+exit or signal in that interval follows the same recovery path as a failed
+spawn. Normal exit (including a handoff), loss of observation and a process
+still running at the deadline never trigger rollback. This catches early
+startup failures without claiming readiness or monitoring later crashes.
+Cleanup skips any completed stage whose helper lock cannot be opened or acquired.
 
 The helper relaunches the app without shell interpolation. Results survive in
 .con-update-result for Settings on the next start. Successful stage cleanup
@@ -215,7 +221,9 @@ signs a ZIP/tar containing a paired replacement, launches the actual copied
 helper, holds a live-instance lock, authorizes exit, and checks executable
 relaunch, both replacement bytes, unrelated-file retention and cleanup.
 It also blocks the CLI backup after replacing the application and tests a
-signed executable rejected at spawn. In both cases the restored application
+signed executable rejected at spawn. A third case launches a replacement
+that locks the installation, scans pending updates and exits with code 42.
+In all three cases the restored application
 must run with the original companion, acquire the shared installation lock
 and report its own executable identity and working directory. It never
 uses a real installation, production signing key, updater endpoint or user data.
