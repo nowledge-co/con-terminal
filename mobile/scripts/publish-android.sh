@@ -22,6 +22,7 @@ if [[ -n "$sha" ]]; then
     exit 0
   fi
 fi
+create=false
 if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
   published_sha=$(gh api "repos/$repo/commits/$tag" --jq .sha)
   [[ "$published_sha" = "$source_sha" ]] || { echo "Existing Android tag points to another commit."; exit 1; }
@@ -29,12 +30,14 @@ if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
 else
   gradle -p mobile/android :app:assembleRelease "-PbuildNumber=$BUILD_NUMBER" "-PmobileVersion=$MOBILE_VERSION"
   cp mobile/android/app/build/outputs/apk/release/app-release.apk "$stage/con-mobile.apk"
-  "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$stage/con-mobile.apk"
+  create=true
+fi
+python3 mobile/scripts/android-feed.py "$stage/con-mobile.apk" "$MOBILE_VERSION" "$BUILD_NUMBER" "$UPDATE_NOTES" > "$stage/feed"
+if [[ "$create" == true ]]; then
   printf '%s\n' "$UPDATE_NOTES" > "$stage/notes"
   gh release create "$tag" "$stage/con-mobile.apk" --repo "$repo" --target "$source_sha" --latest=false --prerelease \
     --title "con for Android $MOBILE_VERSION ($BUILD_NUMBER)" --notes-file "$stage/notes"
 fi
-python3 mobile/scripts/android-feed.py "$stage/con-mobile.apk" "$MOBILE_VERSION" "$BUILD_NUMBER" "$UPDATE_NOTES" > "$stage/feed"
 # Only point clients at a published, immutable asset with the expected digest.
 digest=$(gh api "repos/$repo/releases/tags/$tag" --jq '.assets[] | select(.name=="con-mobile.apk") | .digest')
 [[ "$digest" = "sha256:$(jq -r .sha256 "$stage/feed")" ]]
