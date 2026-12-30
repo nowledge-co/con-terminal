@@ -83,6 +83,28 @@ jobs:
           git -C gh-pages config user.name "github-actions[bot]"
           git -C gh-pages config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+      - name: Prepare Stable audit environment
+        if: steps.gate.outputs.ready == 'true' && !contains(steps.ctx.outputs.tag, '-')
+        run: |
+          python3 -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/python" -m pip install --only-binary=:all: cryptography==45.0.3
+
+      - name: Verify signed Stable packages before publication
+        if: steps.gate.outputs.ready == 'true' && !contains(steps.ctx.outputs.tag, '-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ctx.outputs.tag }}
+          PUBLIC_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          gh release view "$TAG" --json tagName,assets > "$work/release.json"
+          gh release download "$TAG" --dir "$work" --pattern 'SHA256SUMS-*.txt' \
+            --pattern 'con-*.zip' --pattern 'con-*.tar.gz' --pattern 'con-*.dmg'
+          cp gh-pages/release-staging/"$TAG"/appcast/stable-*.xml "$work/"
+          "$RUNNER_TEMP/audit/bin/python" scripts/release/audit_bundle.py "$work" --public-key "$PUBLIC_KEY" --staged-tag "$TAG"
+
       - name: Verify payload, publish release, then notify updater clients
         if: steps.gate.outputs.ready == 'true'
         env:
