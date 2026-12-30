@@ -4,7 +4,7 @@
 
 con now ships a real local control plane:
 
-- the app listens on a Unix domain socket
+- the app listens on a Unix domain socket or a Windows named pipe
 - requests use newline-delimited JSON-RPC 2.0
 - `con-cli` is the first client on top of that socket
 
@@ -27,12 +27,19 @@ The result in con is a hybrid:
 
 ## Socket path
 
-- Release default: `/tmp/con.sock`
-- Debug default: `/tmp/con-debug.sock`
+Beta and Stable share the release endpoint. The bundled CLI uses the same
+resolver as the desktop unless the caller passes `--socket`.
+
+| Platform | Release | Debug |
+| --- | --- | --- |
+| Unix with a nonblank XDG_RUNTIME_DIR | `$XDG_RUNTIME_DIR/con/con.sock` | `$XDG_RUNTIME_DIR/con/con-debug.sock` |
+| Other Unix | `/tmp/con.sock` | `/tmp/con-debug.sock` |
+| Windows | `\\.\pipe\con` | `\\.\pipe\con-debug` |
+
 - Override: `CON_SOCKET_PATH`
 - CLI override: `con-cli --socket /custom/path ...`
 
-The app removes stale socket files on startup and creates the live socket with
+On Unix, the app removes stale socket files on startup and creates the live socket with
 user-only permissions. When Con must create the socket's parent directory, it
 creates that directory with mode `0700`. Existing parents such as `/tmp`,
 `XDG_RUNTIME_DIR`, or a directory supplied through `CON_SOCKET_PATH` retain
@@ -43,7 +50,7 @@ treat the dev process as another window for the production app.
 
 ## Protocol
 
-JSON-RPC 2.0 over a Unix domain socket, one JSON request per line and one JSON response per line.
+JSON-RPC 2.0 over the local endpoint, one JSON request per line and one JSON response per line.
 
 ### Request
 
