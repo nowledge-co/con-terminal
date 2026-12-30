@@ -363,6 +363,11 @@ fields can appear in any release. Private helper commands beginning with
 When upgrading, check the changelog for incompatible changes and migration
 instructions before enabling writes.
 
+When changing channels, check both `con-cli --version`
+and the [shared settings](settings.md#upgrading-or-switching-channels).
+Application state files, including saved sessions and history, are internal.
+Use the CLI for automation instead of editing those files.
+
 ### Handling results in scripts
 
 Check the process status **and** the JSON result. Ignore additional fields.
@@ -399,8 +404,12 @@ con-cli --socket /tmp/con-alt.sock identify
 
 ## Resume after app or machine restart
 
-On macOS, install the explicit native agent hooks, then use exact native
-conversation links per surface. Automatic resume is off by default and can be
-enabled under General → Continuity. After Codex integration setup, open a new con terminal and run `codex` normally.
-See [native agent sessions](native-agent-sessions.md) for setup, failure recovery,
-privacy boundaries and the `surfaces resume-agent` / `forget-agent` commands.
+On macOS with the default zsh integration, start `claude`, `codex` or `agy`
+normally. Check for **Native conversation linked** before quitting. Starting
+a CLI alone may leave nothing to resume.
+
+con resumes linked conversations by default. To keep the layout and resume
+manually, turn off **Settings → General → Continuity → Resume Agent Sessions**.
+An explicit opt-out survives upgrades. See [native agent sessions](native-agent-sessions.md)
+for supported agents, privacy boundaries and the `surfaces resume-agent` and
+`surfaces forget-agent` commands.

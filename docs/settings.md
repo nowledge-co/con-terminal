@@ -28,7 +28,7 @@ General contains app-level behavior:
 - manual update check when the current channel supports it
 - default shell command for new panes
 - saved terminal text privacy
-- opt-in native agent conversation recovery on macOS
+- native agent conversation recovery on macOS
 - skill source folders
 
 **Default Shell** overrides the command Con starts in new panes. Leave it blank
@@ -42,10 +42,27 @@ If you prefer con not to save terminal text between launches, turn off
 text. To wipe terminal text already saved on disk, run **Clear Restored Terminal
 History** from Command Palette.
 
-On macOS, **Resume Agent Sessions** reopens explicitly linked Claude Code and
-Codex conversations after restart. It is off by default, requires native session
-hooks, and is independent of terminal text replay. See [native agent sessions](native-agent-sessions.md)
-for setup and manual recovery.
+On macOS, **Continuity → Resume Agent Sessions** is on by default. When you
+reopen con, it can relaunch a linked conversation in its original terminal.
+Turn this off and save Settings to restore the layout without starting agents.
+**Restore Terminal Text** controls screen replay separately. You can still
+[resume a linked conversation manually](native-agent-sessions.md#choose-how-to-restore).
+
+## Upgrading or switching channels
+
+Beta and Stable share your settings. Before trying an older build, keep a copy
+of your current file. An older build may reject a newer `con.*` key even when
+both use `con.version = 1`. If that happens, reopen the newer build or correct
+the reported setting. Keep the original file until you have checked the result.
+
+con reads `con.conf` on macOS and Linux, or `con-terminal.conf` on Windows.
+Only if that file is missing does con copy a nearby `config.ghostty` verbatim.
+If both are missing, con can migrate `config.toml`. The originals stay in
+place. A malformed file stops the lookup.
+
+[Project layouts](workspace-layout-profiles-guide.md#open-a-project-profile)
+have their own version. Save new layouts as `.con/workspace.ghostty` (v2).
+con can still open a legacy `.con/workspace.toml` (v1) without rewriting it.
 
 ## Command Palette
 
