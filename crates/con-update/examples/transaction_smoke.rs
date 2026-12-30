@@ -32,6 +32,7 @@ enum Scenario {
     LaunchFailure,
     Cancel,
     InterruptedRetry,
+    MixedRetry,
 }
 
 fn main() -> Result<()> {
@@ -43,6 +44,18 @@ fn main() -> Result<()> {
         );
     }
     let exe = std::env::current_exe()?;
+    if args.get(1).is_some_and(|s| s == "--retry-interrupted") {
+        // Match Installation::Direct, including Windows verbatim paths.
+        let root = fs::canonicalize(exe.parent().unwrap())?;
+        let _lock = con_update::hold_installation(&root)?;
+        let plan = con_update::pending(&root)?.context("missing interrupted plan")?;
+        ensure!(
+            plan.release.version == con_update::BUILD_VERSION,
+            "wrong app version"
+        );
+        con_update::spawn_helper(&plan)?;
+        return con_update::authorize_exit(&plan);
+    }
     if exe.file_name() == Some(std::ffi::OsStr::new(con_update::binary_names()[0])) {
         if args.get(1).is_some_and(|s| s == "--hold-installation") {
             let root = exe.parent().unwrap();
@@ -69,6 +82,18 @@ fn main() -> Result<()> {
         con_update::PUBLIC_KEY == STANDARD.encode(key.verifying_key().to_bytes()),
         "Build this example with the disposable fixture public key; never a production key"
     );
+    if let Some(path) = args.get(1) {
+        ensure!(con_update::BUILD_VERSION == "0.1.0-beta.173");
+        exercise(
+            &exe,
+            &key,
+            Scenario::MixedRetry,
+            true,
+            Some(Path::new(path)),
+        )?;
+        println!("PASS: interrupted Stable app with Beta helper");
+        return Ok(());
+    }
     for switching in [false, true] {
         for scenario in [
             Scenario::Success,
@@ -77,7 +102,7 @@ fn main() -> Result<()> {
             Scenario::Cancel,
             Scenario::InterruptedRetry,
         ] {
-            exercise(&exe, &key, scenario, switching)
+            exercise(&exe, &key, scenario, switching, None)
                 .with_context(|| format!("Smoke test {scenario:?}"))?;
             println!(
                 "PASS: {scenario:?} ({}, switching={switching})",
@@ -88,13 +113,20 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario, switching: bool) -> Result<()> {
+fn exercise(
+    exe: &Path,
+    key: &SigningKey,
+    scenario: Scenario,
+    switching: bool,
+    destination: Option<&Path>,
+) -> Result<()> {
     let (target, other_channel) = match con_update::BUILD_VERSION {
         "0.1.0-beta.173" => ("0.1.0-beta.174", "1.0.0"),
         "1.0.0" => ("1.0.1", "1.1.0-beta.1"),
         _ => anyhow::bail!("Use a documented fixture version"),
     };
     let target = if switching { other_channel } else { target };
+    let installed = matches!(scenario, Scenario::Success | Scenario::MixedRetry);
     let temp = tempfile::Builder::new()
         .prefix("con-update-smoke-")
         .tempdir()?;
@@ -102,7 +134,7 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario, switching: bool) -
     let stage = root.join(format!(".con-update-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&stage)?;
     let original = fs::read(exe)?;
-    let mut replacement = original.clone();
+    let mut replacement = fs::read(destination.unwrap_or(exe))?;
     replacement.extend_from_slice(NEW_BINARY);
     let mut entries = Vec::new();
     let [app_name, cli_name] = con_update::binary_names();
@@ -166,14 +198,16 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario, switching: bool) -
         !stage.join("ready").exists(),
         "Started an ineligible helper"
     );
-    if scenario == Scenario::InterruptedRetry {
+    if matches!(scenario, Scenario::InterruptedRetry | Scenario::MixedRetry) {
         // The previous helper stopped after swapping the app, before the CLI.
         // Force the retry to fail on the second backup. Its rollback must
         // restore the original pair, never the intermediate app.
         fs::copy(root.join(app_name), stage.join(format!("{app_name}.old")))?;
         fs::write(root.join(app_name), &replacement)?;
         fs::write(stage.join("journal"), b"replacing")?;
-        fs::create_dir(stage.join(format!("{cli_name}.pending")))?;
+        if scenario == Scenario::InterruptedRetry {
+            fs::create_dir(stage.join(format!("{cli_name}.pending")))?;
+        }
         if switching {
             ensure!(
                 con_update::pending(&root).is_err(),
@@ -199,7 +233,15 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario, switching: bool) -
         .spawn()?;
     wait_for(|| root.join("live-app").exists())?;
     let running = con_update::hold_installation(&root)?;
-    if switching {
+    if scenario == Scenario::MixedRetry {
+        ensure!(
+            std::process::Command::new(root.join(app_name))
+                .arg("--retry-interrupted")
+                .status()?
+                .success(),
+            "new app failed to resume with old CLI"
+        );
+    } else if switching {
         if scenario != Scenario::InterruptedRetry {
             ensure!(
                 con_update::pending(&root)?.is_none(),
@@ -214,7 +256,9 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario, switching: bool) -
     for name in con_update::binary_names() {
         ensure!(
             fs::read(root.join(name))?
-                == if scenario == Scenario::InterruptedRetry && name == app_name {
+                == if matches!(scenario, Scenario::MixedRetry | Scenario::InterruptedRetry)
+                    && name == app_name
+                {
                     &replacement
                 } else {
                     &original
@@ -227,7 +271,7 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario, switching: bool) -
         !root.join("relaunched").exists(),
         "relaunched before authorization"
     );
-    if scenario != Scenario::Cancel {
+    if !matches!(scenario, Scenario::Cancel | Scenario::MixedRetry) {
         con_update::authorize_exit(&plan)?;
     }
     drop(running);
@@ -263,11 +307,7 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario, switching: bool) -
         }
     } else {
         wait_for(|| root.join("relaunched").exists())?;
-        let expected = if scenario == Scenario::Success {
-            "new"
-        } else {
-            "old"
-        };
+        let expected = if installed { "new" } else { "old" };
         let observed = fs::read_to_string(root.join("relaunched"))?;
         ensure!(
             observed == expected,
@@ -276,7 +316,7 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario, switching: bool) -
     }
     let result = fs::read_to_string(root.join(".con-update-result"))?;
     let expected_message = match scenario {
-        Scenario::Success => "Update installed",
+        Scenario::Success | Scenario::MixedRetry => "Update installed",
         Scenario::Cancel => "cancelled",
         Scenario::InterruptedRetry | Scenario::CliBackupFailure => "Could not back up",
         Scenario::LaunchFailure => "previous binaries were restored",
@@ -286,15 +326,11 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario, switching: bool) -
         "unexpected result: {result}"
     );
     ensure!(
-        stage.join("complete").exists() == (scenario == Scenario::Success),
+        stage.join("complete").exists() == installed,
         "incorrect completion marker"
     );
     for name in [app_name, cli_name] {
-        let expected = if scenario == Scenario::Success {
-            &replacement
-        } else {
-            &original
-        };
+        let expected = if installed { &replacement } else { &original };
         ensure!(
             &fs::read(root.join(name))? == expected,
             "unexpected bytes for {name}"
@@ -304,7 +340,7 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario, switching: bool) -
         fs::read(root.join("preferences"))? == b"untouched",
         "unrelated data changed"
     );
-    if switching && scenario != Scenario::Success {
+    if switching && !installed {
         ensure!(
             con_update::pending(&root)?.is_none(),
             "failed channel choice leaked into routine updates"

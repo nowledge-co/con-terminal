@@ -229,7 +229,14 @@ cargo run -p con-update --example transaction_smoke
 ```
 
 Repeat with `CON_RELEASE_VERSION=1.0.0` to exercise a synthetic 1.0.1 patch.
-Both runs check that a different channel is rejected before helper launch.
+Both runs check that a routine update rejects a different channel. Save the
+first executable before rebuilding. Run that Beta executable with the path
+to the Stable executable as its only argument to test an interrupted switch.
+The new app discovers the journal and requests a retry from the old CLI.
+The copied helper checks the exact version, signature and unfinished journal
+before acknowledging. An explicit restart is still required. Both binaries
+must implement this protocol. A legacy helper can refuse the retry, in which
+case the app stays open and the backups remain available.
 
 On PowerShell, set the two environment variables for the command's process before
 running the same cargo command. Portable CI runs this on both Windows and Linux.
