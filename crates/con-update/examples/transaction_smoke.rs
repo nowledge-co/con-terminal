@@ -248,7 +248,9 @@ fn exercise(
                 "unexpected automatic channel change"
             );
         }
-        con_update::spawn_channel_helper(&plan, &plan.release)?;
+        let recovered = con_update::recover_channel_switch(&root, &plan.release)?;
+        ensure!(recovered.is_some() == (scenario == Scenario::InterruptedRetry));
+        con_update::spawn_channel_helper(recovered.as_ref().unwrap_or(&plan), &plan.release)?;
     } else {
         con_update::spawn_helper(&plan)?;
     }

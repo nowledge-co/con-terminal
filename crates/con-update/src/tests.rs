@@ -136,7 +136,7 @@ fn interrupted_update_can_retry_only_the_same_channel_without_downgrading() {
     assert!(eligible_plan(&plan, "0.1.0-beta.173").unwrap());
     assert!(!eligible_plan(&plan, "0.1.0-beta.175").unwrap());
     assert!(eligible_plan(&plan, "0.0.9").is_err());
-    fs::write(plan.stage.join("complete"), "done").unwrap();
+    fs::write(plan.stage.join("complete"), "complete").unwrap();
     assert!(!eligible_plan(&plan, target).unwrap());
 }
 #[test]
@@ -196,9 +196,17 @@ async fn cancellation_never_creates_staging_or_touches_live_files() {
     let (release, key) = signed(b"payload");
     let cancel = AtomicBool::new(true);
     assert!(
-        prepare_with_key(root.path(), release, &cancel, |_, _| {}, &key)
-            .await
-            .is_err()
+        prepare_with_key(
+            root.path(),
+            release,
+            &cancel,
+            |_, _| {},
+            &key,
+            BUILD_VERSION,
+            false
+        )
+        .await
+        .is_err()
     );
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
 }
@@ -252,6 +260,8 @@ async fn real_download_verifies_stages_and_never_replaces_live_binaries() {
         &AtomicBool::new(false),
         |received, _| count = received,
         &key,
+        BUILD_VERSION,
+        false,
     )
     .await
     .unwrap();
@@ -278,7 +288,9 @@ async fn truncated_network_download_keeps_old_installation_and_removes_stage() {
             release,
             &AtomicBool::new(false),
             |_, _| {},
-            &key
+            &key,
+            BUILD_VERSION,
+            false
         )
         .await
         .is_err()
@@ -433,4 +445,74 @@ fn preview_uses_the_tag_without_enabling_cross_channel_installation() {
         );
         assert!(routine_upgrade("1.0.0", "1.0.0-beta.10").is_err());
     }
+}
+
+#[test]
+fn interrupted_switch_requires_new_matching_selection_and_intact_recovery_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let bytes = archive(false);
+    let (release, key) = signed(&bytes);
+    let stage = root.join(format!(".con-update-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&stage).unwrap();
+    let plan = Prepared {
+        root: root.into(),
+        stage: stage.clone(),
+        release: release.clone(),
+    };
+    fs::write(stage.join("plan.json"), serde_json::to_vec(&plan).unwrap()).unwrap();
+    fs::write(stage.join("archive"), &bytes).unwrap();
+    let recover = |r| recover_switch_for(root, r, "0.0.9", &key);
+    assert!(recover(&release).unwrap().is_none());
+    fs::write(stage.join("journal"), b"replacing").unwrap();
+    fs::write(stage.join("con.old"), b"original").unwrap();
+    assert!(pending_for(root, "0.0.9", &key).is_err());
+    assert_eq!(recover(&release).unwrap().unwrap().stage, stage);
+    let mut changed = release.clone();
+    changed.signature.push('A');
+    assert!(recover(&changed).is_err());
+    assert!(recover_switch_for(root, &release, "1.0.0", &key).is_err());
+    assert!(recover_switch_for(root, &release, "0.1.0-beta.173", &key).is_err());
+    fs::write(stage.join("complete"), b"").unwrap();
+    assert!(recover(&release).is_err());
+    fs::remove_file(stage.join("complete")).unwrap();
+    fs::write(stage.join("archive"), b"truncated").unwrap();
+    assert!(recover(&release).is_err());
+    assert!(pending_for(root, "0.0.9", &key).is_err());
+    assert_eq!(fs::read(stage.join("con.old")).unwrap(), b"original");
+    assert!(!stage.join("ready").exists());
+}
+
+#[tokio::test]
+async fn explicit_switch_download_and_recovery_never_approve_a_restart() {
+    let root = tempfile::tempdir().unwrap();
+    let bytes = archive(false);
+    let (mut release, key) = signed(&bytes);
+    let (url, server) = serve(bytes, release.length as usize);
+    release.url = url;
+    let cancel = AtomicBool::new(false);
+    let prepare = |running| {
+        prepare_with_key(
+            root.path(),
+            release.clone(),
+            &cancel,
+            |_, _| {},
+            &key,
+            running,
+            true,
+        )
+    };
+    assert!(prepare("0.1.0-beta.173").await.is_err());
+    assert!(prepare("1.0.0").await.is_err());
+    let first = prepare("0.0.9").await.unwrap();
+    server.join().unwrap();
+    assert!(pending_for(root.path(), "0.0.9", &key).unwrap().is_none());
+    fs::write(first.stage.join("journal"), b"replacing").unwrap();
+    cancel.store(true, Ordering::Relaxed);
+    assert!(prepare("0.0.9").await.is_err());
+    cancel.store(false, Ordering::Relaxed);
+    let retry = prepare("0.0.9").await.unwrap();
+    assert_eq!(first.stage, retry.stage);
+    assert!(!retry.stage.join("ready").exists());
+    assert!(!retry.stage.join("commit").exists());
 }
