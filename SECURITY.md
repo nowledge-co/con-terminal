@@ -29,6 +29,19 @@ Deleting the post alone cannot invalidate it.
   to omit automatic context from new requests. Your message and prior
   conversation still go to that provider. Programs running in a terminal,
   including other agents, have their own settings.
+- **Tool access.** Review the workspace path and command before approving
+  access. Local file reads, listings and searches can expose project contents
+  to the built-in agent even if they leave every file unchanged. Keep
+  automatic tool approval off for unfamiliar workspaces.
+- **Session recovery.** On macOS, [native resume](docs/native-agent-sessions.md)
+  can reopen a linked conversation on startup using the installed agent and
+  your current credentials. To restore the layout without restarting those
+  agents, set `con.appearance.resume_agent_sessions = false`. This leaves the
+  agent's own history intact.
+- **Agent Handoff.** Check the preview before passing work to another agent.
+  It can contain commands, file paths and excerpts from a conversation.
+  Filtering recognizes some common credential formats. Review the remaining
+  text for sensitive information before sharing it with another provider.
 - **Updates.** Include the release channel and installation method in update
   reports. [Direct installs and package managers](docs/install.md#updates)
   can have different update paths.
