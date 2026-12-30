@@ -310,7 +310,36 @@ pub async fn prepare(
         routine_upgrade(&release.version, BUILD_VERSION)?,
         "Update is already installed or older"
     );
-    prepare_with_key(root, release, cancel, progress, PUBLIC_KEY).await
+    prepare_with_key(
+        root,
+        release,
+        cancel,
+        progress,
+        PUBLIC_KEY,
+        BUILD_VERSION,
+        false,
+    )
+    .await
+}
+
+/// Explicitly stage a selected newer release on the other channel. Download
+/// consent does not authorize restart or replacement.
+pub async fn prepare_channel_switch(
+    root: &Path,
+    selected: Release,
+    cancel: &AtomicBool,
+    progress: impl FnMut(u64, u64),
+) -> Result<Prepared> {
+    prepare_with_key(
+        root,
+        selected,
+        cancel,
+        progress,
+        PUBLIC_KEY,
+        BUILD_VERSION,
+        true,
+    )
+    .await
 }
 
 async fn prepare_with_key(
@@ -319,6 +348,8 @@ async fn prepare_with_key(
     cancel: &AtomicBool,
     mut progress: impl FnMut(u64, u64),
     key: &str,
+    running: &str,
+    switching: bool,
 ) -> Result<Prepared> {
     ensure!(
         !key.is_empty(),
@@ -334,10 +365,18 @@ async fn prepare_with_key(
     download_lock
         .try_lock()
         .context("Another con instance is downloading an update")?;
-    ensure!(
-        pending(root)?.is_none(),
-        "An update is already prepared; reopen con to finish it"
-    );
+    if switching {
+        transaction::allow_switch(&release, running)?;
+        if let Some(plan) = recover_switch_for(root, &release, running, key)? {
+            ensure!(!cancel.load(Ordering::Relaxed), "Download cancelled");
+            return Ok(plan);
+        }
+    } else {
+        ensure!(
+            pending_for(root, running, key)?.is_none(),
+            "An update is already prepared; reopen con to finish it"
+        );
+    }
     let stage = root.join(format!(".con-update-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&stage).context("Installation is not writable")?;
     #[cfg(unix)]
@@ -606,6 +645,45 @@ pub fn pending(root: &Path) -> Result<Option<Prepared>> {
 }
 
 fn pending_for(root: &Path, running: &str, key: &str) -> Result<Option<Prepared>> {
+    match scan_pending(root, running, key)? {
+        Pending::Routine(plan) => Ok(plan),
+        Pending::Switch(_) => {
+            bail!("Interrupted channel switch. Review the same release again before continuing.")
+        }
+    }
+}
+
+enum Pending {
+    Routine(Option<Prepared>),
+    Switch(Prepared),
+}
+
+/// Resolve an interrupted switch only against the destination selected anew.
+/// Never return a routine download or turn a cached plan into consent.
+pub fn recover_channel_switch(root: &Path, selected: &Release) -> Result<Option<Prepared>> {
+    recover_switch_for(root, selected, BUILD_VERSION, PUBLIC_KEY)
+}
+
+fn recover_switch_for(
+    root: &Path,
+    selected: &Release,
+    running: &str,
+    key: &str,
+) -> Result<Option<Prepared>> {
+    match scan_pending(root, running, key)? {
+        Pending::Switch(plan) => {
+            ensure!(
+                &plan.release == selected,
+                "The interrupted switch requires its original release. Recovery files retained."
+            );
+            Ok(Some(plan))
+        }
+        Pending::Routine(None) => Ok(None),
+        Pending::Routine(Some(_)) => bail!("Finish the existing update before switching channels"),
+    }
+}
+
+fn scan_pending(root: &Path, running: &str, key: &str) -> Result<Pending> {
     let mut candidates = Vec::new();
     let mut interrupted = None;
     for entry in fs::read_dir(root)? {
@@ -628,13 +706,22 @@ fn pending_for(root: &Path, running: &str, key: &str) -> Result<Option<Prepared>
         if plan.root != root || plan.stage != stage {
             continue;
         }
-        let Ok(archive) = read_archive(&plan) else {
-            continue;
-        };
-        if verify(&archive, &plan.release, key).is_err() {
+        let journal = stage.join("journal");
+        let complete = stage.join("complete");
+        let recovering = journal.try_exists()?;
+        if let Err(error) = read_archive(&plan).and_then(|bytes| verify(&bytes, &plan.release, key))
+        {
+            if recovering {
+                return Err(error
+                    .context("Interrupted update could not be verified. Recovery files retained"));
+            }
             continue;
         }
-        if stage.join("complete").exists() {
+        if complete.try_exists()? {
+            ensure!(
+                transaction::marker(&complete, b"complete"),
+                "Invalid update completion marker. Recovery files retained."
+            );
             if let Ok(guard) = OpenOptions::new()
                 .read(true)
                 .write(true)
@@ -650,12 +737,17 @@ fn pending_for(root: &Path, running: &str, key: &str) -> Result<Option<Prepared>
             }
             continue;
         }
-        if stage.join("journal").exists() {
+        if recovering {
             ensure!(
-                eligible_plan(&plan, running).unwrap_or(false) && interrupted.is_none(),
+                transaction::marker(&journal, b"replacing") && interrupted.is_none(),
                 "Conflicting interrupted update. Recovery files retained. Check the installation before updating."
             );
-            interrupted = Some(plan);
+            interrupted = Some(if eligible_plan(&plan, running).unwrap_or(false) {
+                Pending::Routine(Some(plan))
+            } else {
+                transaction::allow_switch(&plan.release, running)?;
+                Pending::Switch(plan)
+            });
         } else if eligible_plan(&plan, running).unwrap_or(false) {
             candidates.push(plan);
         }
@@ -665,7 +757,7 @@ fn pending_for(root: &Path, running: &str, key: &str) -> Result<Option<Prepared>
             .ok()
             .cmp(&semver::Version::parse(b.release.version.trim_start_matches('v')).ok())
     });
-    Ok(interrupted.or_else(|| candidates.pop()))
+    Ok(interrupted.unwrap_or_else(|| Pending::Routine(candidates.pop())))
 }
 
 #[cfg(test)]

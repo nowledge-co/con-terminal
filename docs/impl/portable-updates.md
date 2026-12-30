@@ -21,8 +21,7 @@ journals block replacement and retain the backups for recovery.
 ### Switching channels (#671)
 
 Settings currently previews the other channel. The portable helper has a
-separate entry point for a future explicit choice. Only the isolated
-transaction rehearsal uses that entry point. The installed app still uses
+separate entry point for a future explicit choice. Only isolated rehearsals use that entry point. The installed app still uses
 the routine same-channel download and restart path.
 
 For a switch, the parent compares the entire selected release with the
@@ -37,8 +36,11 @@ not an authorization boundary against other programs running as that user.
 A cancelled switch never becomes a routine download. After rollback, remove
 the journal only once restoration has succeeded. An unresolved interruption
 from another channel blocks automatic installation and requires the explicit
-choice again. Before shipping the control, expose recovery for that case and
-check mixed app/CLI versions against a real destination package.
+choice again. After a new selection, `recover_channel_switch` looks for a single
+interrupted transaction matching that exact release. A normal download, a
+different selection, a malformed marker or a failed signature check cannot
+authorize recovery. The app still needs to wire this into Settings. Preserve
+the original app and CLI backups when recovery cannot proceed.
 
 ### User-facing switch requirements
 
@@ -249,3 +251,24 @@ and 3 path tests and the real subprocess smoke, including another running
 installed executable holding the lock, paired replacement and executable
 relaunch. This certifies the native filesystem/process transaction on those
 hosts, not the full Windows/Linux graphical Settings-to-update lifecycle.
+
+
+### Cancel a real package before replacement
+
+For a host-native check on Windows or Linux, use an isolated target directory,
+set `CON_SPARKLE_PUBLIC_ED_KEY` from a trusted installed release and set
+`CON_RELEASE_VERSION` to an earlier fixture version on the opposite channel
+(for example `0.0.9` for a 0.1.0 Beta archive). Use an appcast whose first
+item corresponds to the downloaded host archive. The command reads local
+files and creates a temporary installation.
+
+```sh
+cargo run --release --locked -p con-update --example cancel_signed_package -- feed.xml archive
+```
+
+Use an optimized build. Unoptimized archive decoding can exceed the normal
+15-second handoff deadline on a full Windows package. The test verifies the signature and signed identity, starts a copy of the
+test helper, then withholds the commit receipt. Both installed files must
+remain unchanged. No executable in the release archive runs. This checks
+the pre-restart path only. Test replacement and rollback with the disposable
+fixtures above.

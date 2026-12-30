@@ -82,7 +82,7 @@ pub fn spawn_channel_helper(plan: &Prepared, approved: &Release) -> Result<()> {
     spawn(plan, Some(approved))
 }
 
-fn allow_switch(release: &Release, running: &str) -> Result<()> {
+pub(super) fn allow_switch(release: &Release, running: &str) -> Result<()> {
     let (current, installed) = desktop_version(running)?;
     let (next, target) = desktop_version(&release.version)?;
     ensure!(
