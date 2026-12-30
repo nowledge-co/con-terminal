@@ -196,8 +196,11 @@ if [ "$os" = "macos" ]; then
   }
   swap="$install_dir/.$app_name.install"
   install_cmd mkdir -m 755 "$swap" || fail "check for an unfinished installation at $swap"
+  # A missing staging directory is not proof that the new app was installed.
+  # Keep the backup until the destination has passed its own identity check.
+  committed=0
   finish_swap() {
-    if [ -d "$swap/previous.app" ] && [ -d "$swap/new.app" ]; then
+    if [ "$committed" = 0 ] && [ -d "$swap/previous.app" ]; then
       if [ -e "$target" ] || [ -L "$target" ]; then echo "Previous app retained at $swap" >&2; return; fi
       install_cmd mv "$swap/previous.app" "$target" || { echo "Previous app retained at $swap" >&2; return; }
     fi
@@ -211,7 +214,10 @@ if [ "$os" = "macos" ]; then
   if [ -d "$target" ]; then
     install_cmd mv "$target" "$swap/previous.app" || fail "could not move existing app"
   fi
+  if [ -e "$target" ] || [ -L "$target" ]; then fail "destination changed during installation"; fi
   install_cmd mv "$swap/new.app" "$target" || fail "could not install $app_name"
+  [ ! -L "$target" ] && verify_bundle "$target" || fail "installed app did not pass verification"
+  committed=1
   trap cleanup EXIT
   finish_swap
 
