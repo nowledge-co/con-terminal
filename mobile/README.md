@@ -8,7 +8,7 @@ On iPhone or iPad, scan the desktop QR code or paste the invitation. On Android,
 
 ## Build
 
-- **iOS / iPadOS** — With Xcode and XcodeGen, run `cd mobile/ios && xcodegen generate && open ConMobile.xcodeproj`. Select an iOS 17 or newer simulator. For an unsigned device archive use the command in the Mobile companions workflow with `archive`.
+- **iOS / iPadOS** — With Xcode 27 or later and XcodeGen, run `cd mobile/ios && xcodegen generate && open ConMobile.xcodeproj`. Select an iOS 17 or newer simulator. For an unsigned device archive use the command in the Mobile companions workflow with `archive`.
 - **Android** — With JDK 17, Android SDK 36 and Gradle 8.14.3, run `gradle -p mobile/android :app:assembleDebug`. Install `mobile/android/app/build/outputs/apk/debug/app-debug.apk` on Android 9 or newer. The development package ID ends in `.debug` and uses the development signer. It keeps the production update prompt hidden. To exercise the verifier and install a two-build upgrade, set `ANDROID_SERIAL` to a clean emulator and run `mobile/scripts/test-android-update.sh`.
 
 ## Release automation
@@ -47,3 +47,16 @@ Register `co.nowledge.terminal.mobile` on the intended Apple Developer team and 
 Dispatch **Mobile companions → testflight** on main with a numeric marketing version such as `0.1.0`. The job archives, signs and uploads a build eligible for internal and external testing. After Apple processes the upload, a separate job adds the build to the public-link-enabled **Public Beta** group, supplies What to Test when needed, enables automatic tester notifications, and submits it to TestFlight App Review. Apple controls when the approved build becomes available to external testers. The App Store Connect key must have permission to manage builds, beta groups, and beta review submissions. The distribution job allows up to 110 minutes for processing and external availability, including the period when a build is listed as valid but Apple still returns a build-specific 404 for group assignment. It rechecks membership and review state before repeating either write. If the job exhausts its retry budget, rerun the failed job with the same build number. Distribution credentials are scoped to the respective release environments.
 
 [Desktop setup and pairing](../docs/mobile-access.md) · [Android system updates](https://developer.android.com/reference/android/content/pm/PackageInstaller) · [Apple TestFlight](https://developer.apple.com/testflight/)
+
+### Verify iOS delivery
+
+Both iOS jobs use GitHub’s hosted `xcode-27` image. Before export,
+`python3 mobile/scripts/check-ios-archive.py /path/to/con.xcarchive`
+checks the archived device SDK, bundle ID, minimum OS and device families.
+
+With the same App Store Connect environment as the distribution job, run
+`MOBILE_VERSION=0.1.0 BUILD_NUMBER=252 ruby mobile/scripts/distribute-testflight.rb --available`
+from the repository root, replacing the version and build as needed. This
+read-only check succeeds only for a valid, unexpired build in the public
+group with active external testing. The upload probe and a successful review
+submission do not establish that testers can install the build.

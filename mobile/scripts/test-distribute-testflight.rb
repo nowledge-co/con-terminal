@@ -86,4 +86,17 @@ rescue AppStoreConnect::RequestError => error
   raise unless error.status == 404 && missing_group.time.zero?
 end
 
+fixture = Fixture.new
+distribution = PublicBetaDistribution.new(fixture, 'public', 'query')
+raise 'Unassigned build reported live' if distribution.available? || fixture.assignments.positive?
+fixture.run
+raise 'Waiting for Apple is not live' if distribution.available?
+def fixture.request(path, payload = nil)
+  raise 'Read-only status attempted a write' if payload
+  return { 'attributes' => { 'externalBuildState' => 'IN_BETA_TESTING' } } if path.end_with?('/buildBetaDetail')
+
+  super
+end
+raise 'Live public build not detected' unless distribution.available?
+
 puts 'Public Beta reconciliation checks passed'
