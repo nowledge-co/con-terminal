@@ -72,17 +72,16 @@ esac
 
 # ── Resolve ─────────────────────────────────────────────────────────────────
 #
-# `CON_INSTALL_VERSION` lets the in-app `apply_update_in_place` path
-# pin the installer to the exact version the appcast advertised.
-# Without that pin, GitHub's `/releases/latest` silently skips
-# prereleases — a beta-channel user clicking through to "Update
-# now" would otherwise risk getting a stable downgrade. Treat
-# `0.1.0-beta.32`, `v0.1.0-beta.32`, and a stray-whitespace mix of
-# either as equivalent.
-
+# Explicit pins never fall back to Latest. Keep the URL relative to this repo.
+valid_version() {
+  case "$1" in ''|*[!0-9a-z.-]*) return 1 ;; esac
+  printf '%s\n' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-(beta|dev)\.[0-9]+)?$'
+}
 install_version="${CON_INSTALL_VERSION:-}"
-install_version="$(printf '%s' "$install_version" | tr -d '[:space:]')"
-install_version="${install_version#v}"
+if [ -n "$install_version" ]; then
+  install_version="${install_version#v}"
+  valid_version "$install_version" || fail "invalid CON_INSTALL_VERSION"
+fi
 
 if [ -n "$install_version" ]; then
   release_api="https://api.github.com/repos/${REPO}/releases/tags/v${install_version}"
@@ -96,6 +95,8 @@ release_json="$(curl -fsSL "$release_api" 2>/dev/null)" \
 tag="$(printf '%s' "$release_json" | grep '"tag_name"' | head -1 | sed 's/.*: *"//;s/".*//')"
 [ -n "$tag" ] || fail "could not determine release${install_version:+ for v${install_version}}"
 version="${tag#v}"
+valid_version "$version" && [ "$tag" = "v$version" ] || fail "unsupported release tag"
+[ -z "$install_version" ] || [ "$install_version" = "$version" ] || fail "release does not match the requested version"
 
 channel=""
 case "$version" in
@@ -103,24 +104,15 @@ case "$version" in
   *-dev.*)   channel="Dev" ;;
 esac
 
-# Asset name pattern depends on the OS — the macOS pipeline emits
-# `con-<version>-macos-<arch>.dmg`, the Linux pipeline emits
-# `con-<version>-linux-<arch>.tar.gz`. Pull the matching enclosure URL
-# straight out of the releases JSON so we don't have to guess the tag
-# format here.
-if [ "$os" = "macos" ]; then
-  asset_pattern="macos-${art_arch}\\.dmg"
+base_url="https://github.com/$REPO/releases/download/$tag"
+if [ "$os" = macos ]; then
+  asset="con${channel:+-$channel}-$version-macos-$art_arch.dmg"
+  sums="SHA256SUMS-macos-$art_arch.txt"
 else
-  asset_pattern="linux-${art_arch}\\.tar\\.gz"
+  asset="con-$version-linux-$art_arch.tar.gz"
+  sums="SHA256SUMS-linux.txt"
 fi
-
-asset_url="$(printf '%s' "$release_json" \
-  | grep '"browser_download_url"' \
-  | grep "$asset_pattern" \
-  | head -1 \
-  | sed 's/.*: *"//;s/".*//')"
-
-[ -n "$asset_url" ] || fail "no ${os} ${art_arch} artifact found in latest release ($tag)"
+asset_url="$base_url/$asset"
 
 if [ -n "$channel" ]; then
   pass "${B}con ${channel}${R}  ${DIM}${version} · ${os} · ${art_arch}${R}"
@@ -131,7 +123,15 @@ fi
 # ── Download ────────────────────────────────────────────────────────────────
 
 tmpdir="$(mktemp -d)"
-trap 'rm -rf "$tmpdir"' EXIT
+mount_point=""
+cleanup() {
+  if [ -n "$mount_point" ]; then
+    hdiutil detach -quiet "$mount_point" 2>/dev/null || return
+  fi
+  rm -rf "$tmpdir"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 
 if [ "$os" = "macos" ]; then
   archive_path="${tmpdir}/con.dmg"
@@ -142,6 +142,22 @@ fi
 printf "   ${DIM}·${R}  downloading"
 curl -fSL "$asset_url" -o "$archive_path" 2>/dev/null \
   || fail "download failed"
+curl -fsSL "$base_url/$sums" -o "$tmpdir/sums" || fail "could not download $sums"
+expected=$(awk -v name="$asset" '
+  { sub(/\r$/, "") }
+  $2 == name {
+    count++
+    if (NF != 2 || length($1) != 64 || $1 ~ /[^0-9a-fA-F]/) exit 1
+    hash = tolower($1)
+  }
+  END { if (count != 1) exit 1; print hash }
+' "$tmpdir/sums") || fail "missing or invalid checksum for $asset"
+if command -v sha256sum >/dev/null 2>&1; then
+  digest=$(sha256sum < "$archive_path") || fail "could not verify download"
+else
+  digest=$(shasum -a 256 < "$archive_path") || fail "could not verify download"
+fi
+[ "$expected" = "${digest%% *}" ] || fail "checksum mismatch for $asset"
 size="$(du -h "$archive_path" | cut -f1 | tr -d ' ')"
 printf "\r\033[K"
 pass "downloaded  ${DIM}${size}${R}"
@@ -152,32 +168,52 @@ if [ "$os" = "macos" ]; then
   install_dir="/Applications"
   printf "   ${DIM}·${R}  installing"
 
-  mount_point="${tmpdir}/con-volume"
-  mkdir -p "$mount_point"
-  hdiutil attach -quiet -nobrowse -mountpoint "$mount_point" "$archive_path" \
+  mkdir -p "$tmpdir/con-volume"
+  hdiutil attach -quiet -nobrowse -mountpoint "$tmpdir/con-volume" "$archive_path" \
     || fail "could not mount disk image"
+  mount_point="$tmpdir/con-volume"
 
-  app_src=""
-  for f in "$mount_point"/*.app; do
-    [ -d "$f" ] && app_src="$f" && break
-  done
-  [ -n "$app_src" ] || {
-    hdiutil detach -quiet "$mount_point" 2>/dev/null
-    fail "no .app found in disk image"
+  app_name="con${channel:+ $channel}.app"
+  app_src="$mount_point/$app_name"
+  target="$install_dir/$app_name"
+  bundle_id=co.nowledge.con
+  case "$channel" in
+    Beta) bundle_id=co.nowledge.con.beta ;;
+    Dev) bundle_id=co.nowledge.con.dev ;;
+  esac
+  verify_bundle() {
+    [ -x "$1/Contents/MacOS/con" ] && [ -x "$1/Contents/MacOS/con-cli" ] &&
+      codesign --verify --deep --strict "-R=anchor apple generic and certificate leaf[subject.OU] = JMU55RJW2K and identifier \"$bundle_id\"" "$1"
   }
-
-  app_name="$(basename "$app_src")"
-  target="${install_dir}/${app_name}"
-
-  if [ -d "$target" ]; then
-    rm -rf "$target" 2>/dev/null \
-      || sudo rm -rf "$target"
+  verify_bundle "$app_src" || fail "unexpected or incomplete $app_name"
+  [ ! -L "$target" ] || fail "existing app is a symlink. Use its original installer."
+  if [ -e "$target" ]; then
+    verify_bundle "$target" || fail "existing app has a different identity. Move it aside first."
   fi
-
-  cp -R "$app_src" "${install_dir}/" 2>/dev/null \
-    || sudo cp -R "$app_src" "${install_dir}/"
-
-  hdiutil detach -quiet "$mount_point" 2>/dev/null
+  # Copy and verify on the destination volume before moving the live app.
+  install_cmd() {
+    if [ -w "$install_dir" ]; then "$@"; else sudo "$@"; fi
+  }
+  swap="$install_dir/.$app_name.install"
+  install_cmd mkdir -m 755 "$swap" || fail "check for an unfinished installation at $swap"
+  finish_swap() {
+    if [ -d "$swap/previous.app" ] && [ -d "$swap/new.app" ]; then
+      if [ -e "$target" ] || [ -L "$target" ]; then echo "Previous app retained at $swap" >&2; return; fi
+      install_cmd mv "$swap/previous.app" "$target" || { echo "Previous app retained at $swap" >&2; return; }
+    fi
+    install_cmd rm -rf "$swap"
+  }
+  trap 'finish_swap; cleanup' EXIT
+  install_cmd ditto "$app_src" "$swap/new.app" || fail "could not stage $app_name"
+  verify_bundle "$swap/new.app" || fail "copied app did not pass verification"
+  hdiutil detach -quiet "$mount_point"
+  mount_point=""
+  if [ -d "$target" ]; then
+    install_cmd mv "$target" "$swap/previous.app" || fail "could not move existing app"
+  fi
+  install_cmd mv "$swap/new.app" "$target" || fail "could not install $app_name"
+  trap cleanup EXIT
+  finish_swap
 
   printf "\r\033[K"
   pass "installed  ${DIM}${install_dir}/${app_name}${R}"
@@ -283,48 +319,55 @@ mkdir -p "$bin_dir" "$apps_dir" "$icons_dir"
 printf "   ${DIM}·${R}  installing"
 
 target_bin="${bin_dir}/con"
-# Atomic replace, not rm-then-cp:
-#
-#   1. Stage the new binary to a sibling tempfile in the same dir
-#      (so `mv` is atomic — same filesystem).
-#   2. chmod +x the temp.
-#   3. `mv -f` swaps the directory entry to point at the new
-#      inode in one step.
-#
-# Why not `rm + cp + chmod`? If `cp` or `chmod` fails partway, the
-# user is left without a runnable `~/.local/bin/con` — the in-app
-# updater would have just bricked the install.
-#
-# Why mv works under self-update: when `con` is currently running,
-# the kernel keeps the OLD exe inode alive (mapped pages reference
-# the inode, not the directory entry). `mv -f` only swaps the
-# directory entry; the running con keeps painting on the old
-# inode and the next launch picks up the new binary.
-tmp_bin="${bin_dir}/.con.tmp.$$"
-# Keep one EXIT trap that removes the download staging dir and any
-# partially staged binary. If con-cli is present below, the trap is
-# replaced once with the same cleanup plus tmp_cli.
-trap 'rm -rf "$tmpdir"; rm -f "$tmp_bin"' EXIT
-cp "$staged_root/con" "$tmp_bin" \
-  || fail "could not copy con binary"
-chmod +x "$tmp_bin" \
-  || fail "could not mark con binary executable"
-mv -f "$tmp_bin" "$target_bin" \
-  || fail "could not install con binary"
-
-if [ -f "$staged_root/con-cli" ]; then
-  target_cli="${bin_dir}/con-cli"
-  tmp_cli="${bin_dir}/.con-cli.tmp.$$"
-  trap 'rm -rf "$tmpdir"; rm -f "$tmp_bin" "$tmp_cli"' EXIT
-  cp "$staged_root/con-cli" "$tmp_cli" \
-    || fail "could not copy con-cli binary"
-  chmod +x "$tmp_cli" \
-    || fail "could not mark con-cli binary executable"
-  mv -f "$tmp_cli" "$target_cli" \
-    || fail "could not install con-cli binary"
-else
-  target_cli=""
+target_cli="${bin_dir}/con-cli"
+for file in con con-cli; do
+  [ -f "$staged_root/$file" ] && [ -s "$staged_root/$file" ] && [ ! -L "$staged_root/$file" ] ||
+    fail "missing or invalid $file in archive"
+  [ ! -L "$bin_dir/$file" ] && { [ ! -e "$bin_dir/$file" ] || [ -f "$bin_dir/$file" ]; } ||
+    fail "existing $file is managed elsewhere"
+done
+# Share the updater lock with the running Linux application.
+if command -v flock >/dev/null 2>&1; then
+  [ ! -L "$bin_dir/.con-update.lock" ] || fail "unexpected installation lock"
+  exec 9>> "$bin_dir/.con-update.lock"
+  flock -n 9 || fail "close con before reinstalling"
+elif [ -e "$target_bin" ] || [ -e "$target_cli" ]; then
+  fail "install util-linux (flock) before replacing con"
 fi
+# Keep both originals on the same filesystem until the pair is committed.
+swap="$bin_dir/.con-install"
+mkdir -m 700 "$swap" || fail "check for an unfinished installation at $swap"
+tmp_bin="$swap/con"
+tmp_cli="$swap/con-cli"
+finish_pair() {
+  if [ -f "$swap/applying" ]; then
+    for file in con-cli con; do
+      if [ ! -e "$swap/$file" ]; then
+        if [ -e "$swap/$file.old" ]; then
+          mv -f "$swap/$file.old" "$bin_dir/$file" || { echo "Previous files retained at $swap" >&2; return; }
+        else
+          rm -f "$bin_dir/$file" || return
+        fi
+      fi
+    done
+  fi
+  rm -rf "$swap"
+}
+trap 'finish_pair; cleanup' EXIT
+for file in con con-cli; do
+  cp "$staged_root/$file" "$swap/$file"
+  chmod +x "$swap/$file"
+  if [ -e "$bin_dir/$file" ]; then
+    ln "$bin_dir/$file" "$swap/$file.old"
+  fi
+done
+touch "$swap/applying"
+mv -f "$tmp_bin" "$target_bin" || fail "could not install con binary"
+mv -f "$tmp_cli" "$target_cli" || fail "could not install con-cli binary"
+rm "$swap/applying"
+trap cleanup EXIT
+finish_pair
+exec 9>&-
 
 # Desktop entry — handles "con shows up in the launcher" and
 # "double-clicking a `con://` URL". The desktop-file basename must match the
