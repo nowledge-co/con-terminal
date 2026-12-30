@@ -4,6 +4,22 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.256` - 2026-12-30
+
+### Fixed
+
+- **Windows.** The app and CLI now include the Visual C++ runtime they need. Fresh PCs can start con without installing the redistributable separately. The installer also reports early launch failures. _(PR [#745](https://github.com/nowledge-co/con-terminal/pull/745) by [@wey-gu](https://github.com/wey-gu))_
+
+- **Windows and Linux.** If an update fails during startup, con can restore the previous app and CLI together. You can also retry an interrupted channel switch with the previous CLI. _(PR [#741](https://github.com/nowledge-co/con-terminal/pull/741) by [@wey-gu](https://github.com/wey-gu), PR [#730](https://github.com/nowledge-co/con-terminal/pull/730) by [@wey-gu](https://github.com/wey-gu))_
+
+### Added
+
+- **Updates.** Direct per-user installs on Windows and Linux can switch channels in Settings → General → Updates when a newer build is available. Review the release notes, download the build, then confirm the restart or discard it. Stable is not available yet. _(PR [#729](https://github.com/nowledge-co/con-terminal/pull/729) by [@wey-gu](https://github.com/wey-gu), PR [#736](https://github.com/nowledge-co/con-terminal/pull/736) by [@wey-gu](https://github.com/wey-gu), PR [#738](https://github.com/nowledge-co/con-terminal/pull/738) by [@wey-gu](https://github.com/wey-gu))_
+
+- **CLI.** Use `con-cli surfaces send-text --submit` to send a single line and press Enter in one command. _(PR [#734](https://github.com/nowledge-co/con-terminal/pull/734) by [@wey-gu](https://github.com/wey-gu))_
+
+- **macOS.** When installing a specific version, set `CON_INSTALL_CLI=beta` to point the direct installer’s CLI link at that Beta build. Existing Homebrew links and custom wrappers stay in place. _(PR [#737](https://github.com/nowledge-co/con-terminal/pull/737) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v0.1.0-beta.255` - 2026-12-30
 
 ### Added
