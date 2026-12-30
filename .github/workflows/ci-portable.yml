@@ -65,6 +65,9 @@ jobs:
     env:
       CON_CHECKOUT_DIR: C:\src\repo
       ZIG_GLOBAL_CACHE_DIR: C:\zc
+      # Scope static CRT linkage to shipped target code, never host proc macros.
+      CARGO_BUILD_TARGET: x86_64-pc-windows-msvc
+      RUSTFLAGS: -D warnings -C target-feature=+crt-static
     defaults:
       run:
         working-directory: C:\src\repo
@@ -135,7 +138,7 @@ jobs:
         run: |
           cargo run --locked -p con-update --example transaction_smoke
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item target\debug\examples\transaction_smoke.exe "$env:RUNNER_TEMP\beta-smoke.exe"
+          Copy-Item target\x86_64-pc-windows-msvc\debug\examples\transaction_smoke.exe "$env:RUNNER_TEMP\beta-smoke.exe"
       - name: Stable patch and rollback smoke
         env:
           # Disposable test key, deliberately unrelated to release signing.
@@ -144,7 +147,7 @@ jobs:
         run: |
           cargo run --locked -p con-update --example transaction_smoke
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & "$env:RUNNER_TEMP\beta-smoke.exe" target\debug\examples\transaction_smoke.exe
+          & "$env:RUNNER_TEMP\beta-smoke.exe" target\x86_64-pc-windows-msvc\debug\examples\transaction_smoke.exe
       - name: State presentation layout tests
         run: |
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app updater::
@@ -163,6 +166,12 @@ jobs:
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app input_bar::tests
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app editor_
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app pane_tree::tests::surface_rename_renders_in_its_pane_and_restores_ordinary_chrome
+      - name: Check clean Windows runtime dependencies
+        shell: pwsh
+        run: |
+          cargo wbuild --locked -p con -p con-cli
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./scripts/ci/check-windows-runtime.ps1 target\x86_64-pc-windows-msvc\debug
       - name: Program status acceptance fixture tests
         run: |
           python -m unittest discover -s scripts/terminal -p 'test_*.py'

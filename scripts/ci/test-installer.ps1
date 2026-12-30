@@ -41,6 +41,26 @@ try {
     Reject { . $resolve } 'unexpected release'
     $env:CON_INSTALL_VERSION = 'v'
     Reject { . $resolve } 'invalid CON_INSTALL_VERSION'
+    # Exercise the same launch function used by the piped installer.
+    function Start-Process($FilePath, [switch]$PassThru, $ErrorAction) {
+        if (-not $PassThru -or $FilePath -ne 'fixture.exe') { throw 'wrong launch' }
+        $fake = [pscustomobject]@{ ExitCode = $exitStatus }
+        $fake | Add-Member ScriptMethod WaitForExit {
+            param($ms)
+            if ($ms -ne 3000) { throw 'unexpected startup timeout' }
+            return $null -ne $this.ExitCode
+        }
+        $fake | Add-Member ScriptMethod Dispose {}
+        return $fake
+    }
+    $exitStatus = -1073741515
+    Reject { Start-ConInstalledApp 'fixture.exe' } '0xC0000135.*VCRUNTIME140.*vc_redist.x64.exe'
+    $exitStatus = 42
+    Reject { Start-ConInstalledApp 'fixture.exe' } '0x0000002A'
+    $exitStatus = 0
+    Start-ConInstalledApp 'fixture.exe'
+    $exitStatus = $null
+    Start-ConInstalledApp 'fixture.exe'
     $null = [IO.Directory]::CreateDirectory($src)
     $zip = Join-Path $root $zipName
     $sums = Join-Path $root 'sums'
