@@ -722,15 +722,18 @@ fn scan_pending(root: &Path, running: &str, key: &str) -> Result<Pending> {
                 transaction::marker(&complete, b"complete"),
                 "Invalid update completion marker. Recovery files retained."
             );
-            if let Ok(guard) = OpenOptions::new()
+            let Ok(guard) = OpenOptions::new()
                 .read(true)
                 .write(true)
                 .open(stage.join("helper.lock"))
-            {
-                if guard.try_lock().is_err() {
-                    continue;
-                }
+            else {
+                continue;
+            };
+            if guard.try_lock().is_err() {
+                continue;
             }
+            // Release the handle before renaming the completed stage on Windows.
+            drop(guard);
             let garbage = root.join(format!(".con-cleanup-{}", uuid::Uuid::new_v4()));
             if fs::rename(&stage, &garbage).is_ok() {
                 let _ = fs::remove_dir_all(garbage);

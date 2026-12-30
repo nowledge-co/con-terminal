@@ -30,6 +30,7 @@ enum Scenario {
     Success,
     CliBackupFailure,
     LaunchFailure,
+    EarlyFailure,
     Cancel,
     InterruptedRetry,
     MixedRetry,
@@ -70,6 +71,11 @@ fn main() -> Result<()> {
         let status = if fs::canonicalize(std::env::current_dir()?)? != fs::canonicalize(home)? {
             "unexpected working directory"
         } else if fs::read(&exe)?.ends_with(NEW_BINARY) {
+            if root.join("fail-startup").exists() {
+                con_update::pending(root)?;
+                fs::write(root.join("started-new"), b"started")?;
+                std::process::exit(42);
+            }
             "new"
         } else {
             "old"
@@ -99,6 +105,7 @@ fn main() -> Result<()> {
             Scenario::Success,
             Scenario::CliBackupFailure,
             Scenario::LaunchFailure,
+            Scenario::EarlyFailure,
             Scenario::Cancel,
             Scenario::InterruptedRetry,
         ] {
@@ -282,6 +289,9 @@ fn exercise(
         !root.join("relaunched").exists(),
         "ignored another live instance"
     );
+    if scenario == Scenario::EarlyFailure {
+        fs::write(root.join("fail-startup"), b"fail")?;
+    }
     fs::write(root.join("exit-app"), b"exit normally")?;
     ensure!(app.wait()?.success(), "old app did not exit normally");
     if scenario == Scenario::Cancel {
@@ -308,7 +318,16 @@ fn exercise(
             );
         }
     } else {
-        wait_for(|| root.join("relaunched").exists())?;
+        if scenario == Scenario::EarlyFailure {
+            wait_for(|| {
+                root.join("started-new").exists() && (!stage.exists() || helper_finished(&stage))
+            })?;
+            ensure!(
+                stage.exists() && !stage.join("complete").exists(),
+                "startup failure counted as success"
+            );
+        }
+        wait_for(|| root.join("relaunched").exists() && helper_finished(&stage))?;
         let expected = if installed { "new" } else { "old" };
         let observed = fs::read_to_string(root.join("relaunched"))?;
         ensure!(
@@ -321,7 +340,7 @@ fn exercise(
         Scenario::Success | Scenario::MixedRetry => "Update installed",
         Scenario::Cancel => "cancelled",
         Scenario::InterruptedRetry | Scenario::CliBackupFailure => "Could not back up",
-        Scenario::LaunchFailure => "previous binaries were restored",
+        Scenario::LaunchFailure | Scenario::EarlyFailure => "previous binaries were restored",
     };
     ensure!(
         result.contains(expected_message),

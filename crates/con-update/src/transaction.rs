@@ -256,7 +256,13 @@ fn run_helper_with_choice(path: &Path, choice: Option<Choice<'_>>) -> Result<()>
     // A prior interrupted attempt can leave a journal. Only this attempt's
     // successful installation or completed rollback may request a restart.
     if restart {
-        if let Err(error) = launch_app(&plan.root) {
+        let launch = launch_app(&plan.root).and_then(|mut child| {
+            if result.is_ok() {
+                check_initial_exit(&mut child)?;
+            }
+            Ok(())
+        });
+        if let Err(error) = launch {
             // A failed replacement already rolled back. Never restore or
             // retry a second time if the original binary itself cannot run.
             let recovery = if result.is_ok() {
@@ -276,15 +282,32 @@ fn run_helper_with_choice(path: &Path, choice: Option<Choice<'_>>) -> Result<()>
     result
 }
 
-fn launch_app(root: &Path) -> Result<()> {
+// Only the detached helper waits, retaining helper.lock so the app's
+// startup scan cannot discard the originals during this interval.
+fn check_initial_exit(child: &mut std::process::Child) -> Result<()> {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(3) {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                ensure!(status.success(), "con exited during startup ({status})");
+                break;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            // A failed observation does not establish that the app exited.
+            Err(_) => break,
+        }
+    }
+    Ok(())
+}
+
+fn launch_app(root: &Path) -> Result<std::process::Child> {
     Command::new(root.join(binary_names()[0]))
         .current_dir(dirs::home_dir().unwrap_or_else(|| root.to_owned()))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .context("Could not launch con")?;
-    Ok(())
+        .context("Could not launch con")
 }
 
 fn restore_after_launch_failure(root: &Path, stage: &Path, error: &anyhow::Error) -> Result<()> {
@@ -304,7 +327,9 @@ fn restore_after_launch_failure(root: &Path, stage: &Path, error: &anyhow::Error
     );
     let _ = durable_write(&root.join(".con-update-result"), message.as_bytes());
     drop(lock);
-    launch_app(root).context("Previous binaries restored. Open con manually")
+    launch_app(root)
+        .map(|_| ())
+        .context("Previous binaries restored. Open con manually")
 }
 
 fn apply_after_exit(plan: &Prepared, key: &str, wait: Duration, restart: &mut bool) -> Result<()> {
