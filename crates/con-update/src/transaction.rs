@@ -129,6 +129,13 @@ fn spawn(plan: &Prepared, approved: Option<&Release>) -> Result<()> {
         .stderr(Stdio::null());
     if let Some(approved) = approved {
         command.arg(&approved.version).arg(&approved.signature);
+    } else if desktop_version(&plan.release.version)? == desktop_version(BUILD_VERSION)? {
+        // The app was replaced first. The installed CLI can still belong to
+        // the previous channel, so identify this exact interrupted target.
+        command
+            .arg("retry")
+            .arg(&plan.release.version)
+            .arg(&plan.release.signature);
     }
     #[cfg(windows)]
     {
@@ -164,22 +171,53 @@ pub fn run_helper(path: &Path) -> Result<()> {
     run_helper_with_choice(path, None)
 }
 
+enum Choice<'a> {
+    Switch(&'a str, &'a str),
+    Retry(&'a str, &'a str),
+}
+
+fn check_choice(plan: &Prepared, running: &str, choice: Choice<'_>) -> Result<()> {
+    let (Choice::Switch(version, signature) | Choice::Retry(version, signature)) = choice;
+    ensure!(
+        plan.release.version == version && plan.release.signature == signature,
+        "Update does not match the selected release"
+    );
+    if matches!(choice, Choice::Retry(..)) {
+        ensure!(
+            marker(&plan.stage.join("journal"), b"replacing")
+                && !plan.stage.join("complete").exists(),
+            "No interrupted update to retry"
+        );
+        if eligible_plan(plan, running).unwrap_or(false) {
+            return Ok(());
+        }
+    }
+    allow_switch(&plan.release, running)
+}
+
 /// Parse only the private helper arguments following the plan path.
 pub fn run_helper_args(path: &Path, args: &[std::ffi::OsString]) -> Result<()> {
     match args {
         [] => run_helper(path),
         [version, signature] => run_helper_with_choice(
             path,
-            Some((
+            Some(Choice::Switch(
                 version.to_str().context("Invalid target version")?,
                 signature.to_str().context("Invalid target signature")?,
+            )),
+        ),
+        [mode, version, signature] if mode == "retry" => run_helper_with_choice(
+            path,
+            Some(Choice::Retry(
+                version.to_str().context("Invalid retry version")?,
+                signature.to_str().context("Invalid retry signature")?,
             )),
         ),
         _ => bail!("Invalid update helper arguments"),
     }
 }
 
-fn run_helper_with_choice(path: &Path, choice: Option<(&str, &str)>) -> Result<()> {
+fn run_helper_with_choice(path: &Path, choice: Option<Choice<'_>>) -> Result<()> {
     let plan: Prepared = serde_json::from_slice(&fs::read(path)?)?;
     validate(&plan)?;
     ensure!(
@@ -195,12 +233,8 @@ fn run_helper_with_choice(path: &Path, choice: Option<(&str, &str)>) -> Result<(
     guard
         .try_lock()
         .context("Another helper owns this update")?;
-    if let Some((version, signature)) = choice {
-        ensure!(
-            plan.release.version == version && plan.release.signature == signature,
-            "Update does not match the selected release"
-        );
-        allow_switch(&plan.release, BUILD_VERSION)?;
+    if let Some(choice) = choice {
+        check_choice(&plan, BUILD_VERSION, choice)?;
     } else {
         ensure!(
             eligible_plan(&plan, BUILD_VERSION)?,
@@ -503,6 +537,23 @@ mod handoff_tests {
             release,
         };
         (dir, plan, public)
+    }
+
+    #[test]
+    fn mixed_retry_requires_an_interruption_and_never_downgrades() {
+        let (_dir, mut plan, _) = signed_fixture();
+        plan.release.version = "1.0.0".into();
+        let retry = || Choice::Retry("1.0.0", &plan.release.signature);
+        let beta = "0.1.0-beta.173";
+        assert!(check_choice(&plan, beta, retry()).is_err());
+        fs::write(plan.stage.join("journal"), "replacing").unwrap();
+        assert!(check_choice(&plan, beta, retry()).is_ok());
+        assert!(check_choice(&plan, "1.0.0", retry()).is_ok());
+        assert!(check_choice(&plan, "1.1.0-beta.1", retry()).is_err());
+        assert!(check_choice(&plan, "1.0.1", retry()).is_err());
+        assert!(check_choice(&plan, beta, Choice::Retry("1.0.0", "changed")).is_err());
+        fs::write(plan.stage.join("complete"), "complete").unwrap();
+        assert!(check_choice(&plan, beta, retry()).is_err());
     }
 
     #[test]
