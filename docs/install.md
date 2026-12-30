@@ -70,6 +70,21 @@ if that path is free. If another CLI takes precedence, the installer lists both
 paths without changing their order. Run `type -a con-cli` to check
 which one your shell uses. To run the Beta companion directly, use
 `"/Applications/con Beta.app/Contents/MacOS/con-cli" --version`.
+Installing another channel keeps your existing CLI. To move a direct
+installer link to a specific release, set both `CON_INSTALL_VERSION` and
+`CON_INSTALL_CLI` on the installer process. Use `beta` for a Beta version or
+`stable` for a published Stable version. For example, with the exact Beta
+version in `$VERSION`:
+
+```sh
+curl -fsSL https://con-releases.nowledge.co/install.sh | CON_INSTALL_VERSION="$VERSION" CON_INSTALL_CLI=beta sh
+```
+
+This reinstalls that app version. It can switch an active direct link between
+the two apps. It leaves custom wrappers and Homebrew links alone. To switch
+back, repeat with the previous version and its channel. Check `con-cli --version`
+before sending commands.
+
 You can also download the DMG from
 [Releases](https://github.com/nowledge-co/con-terminal/releases).
 
