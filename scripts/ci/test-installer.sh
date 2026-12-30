@@ -81,6 +81,7 @@ for file in con con-cli; do
   echo new > "$root/pkg/$file"
 done
 tar czf "$root/archive" -C "$root" pkg
+CON_INSTALL_VERSION=v1.0.0-rc.1 run normal 'invalid CON_INSTALL_VERSION'
 CON_INSTALL_VERSION=bad run normal 'invalid CON_INSTALL_VERSION'
 CON_INSTALL_VERSION=1.0.0 run normal 'does not match'
 run missing 'could not download'

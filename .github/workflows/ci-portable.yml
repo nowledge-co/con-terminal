@@ -191,6 +191,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/audit"
           "$RUNNER_TEMP/audit/bin/python" -m pip install --only-binary=:all: cryptography==45.0.3
           "$RUNNER_TEMP/audit/bin/python" scripts/release/test-stable-matrix.py
+          "$RUNNER_TEMP/audit/bin/python" scripts/release/rehearse_rc.py v1.0.0-rc.1
       - name: Program status acceptance fixture tests
         run: python3 -m unittest discover -s scripts/terminal -p 'test_*.py'
       - name: Release script syntax checks

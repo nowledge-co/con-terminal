@@ -8,6 +8,12 @@ Ed25519 signing key and non-routable example links.
 uv run --no-project --with cryptography python scripts/release/rehearse_rc.py v1.0.0-rc.1
 ```
 
+Portable CI runs this check on Linux. It checks all five target names,
+version fields, signatures, release notes and conflicting replays. The
+installer fixtures reject explicit RC pins. Workflow policy tests check
+that pushing an RC tag cannot trigger public delivery, including Flatpak,
+mobile and website rebuilds.
+
 The five filenames describe a proposed matrix. No app is compiled, no
 distribution credentials are used and no public tag, feed, cask, Flatpak,
 mobile build or installer is changed. Public finalization must still reject

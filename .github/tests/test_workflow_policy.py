@@ -111,6 +111,13 @@ class WorkflowPolicy(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(triggered('publish-flatpak.yml', [path]))
 
+    def test_rc_push_cannot_trigger_public_delivery(self):
+        for name in ('docs-website-rebuild.yml', 'release-finalize.yml', 'mobile-companions.yml',
+                     'release-macos.yml', 'release-windows.yml', 'release-linux.yml',
+                     'publish-flatpak.yml'):
+            with self.subTest(workflow=name):
+                self.assertFalse(triggered(name, [], ref='v1.0.0-rc.1', tag=True))
+
     def test_unknown_channels_cannot_start_publishers(self):
         for name in ('release-macos.yml', 'release-linux.yml', 'release-windows.yml',
                      'publish-flatpak.yml'):
