@@ -19,9 +19,11 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def audit(root, key):
+def audit(root, key, *, staged_tag=None):
     release = json.loads((root / "release.json").read_bytes())
     tag = release["tagName"]
+    if staged_tag is not None:
+        require(tag == staged_tag, "Unexpected staged release")
     version = tag[1:]
     channel = channel_for(tag)
     require(channel in {"stable", "beta"}, "Not an updater release")
@@ -64,6 +66,8 @@ def audit(root, key):
             numbers and numbers == sorted(set(numbers), reverse=True),
             f"Build order: {name}",
         )
+        if staged_tag is not None:
+            require(len(items) == 1, f"Unexpected staged history: {name}")
         item = items[0]
         enc = item.find("enclosure")
         require(
@@ -77,9 +81,12 @@ def audit(root, key):
             item.findtext(f"{{{SPARKLE}}}shortVersionString") == short,
             f"Version mismatch: {name}",
         )
-        require(
-            version in (item.findtext("description") or ""), f"Missing notes: {name}"
-        )
+        # Publication injects the exact-tag changelog after draft promotion.
+        if staged_tag is None:
+            require(
+                version in (item.findtext("description") or ""),
+                f"Missing notes: {name}",
+            )
         signature = base64.b64decode(
             enc.attrib[f"{{{SPARKLE}}}edSignature"], validate=True
         )
@@ -140,5 +147,13 @@ if __name__ == "__main__":
         required=True,
         help="Trusted Sparkle public key from an existing installation",
     )
+    parser.add_argument(
+        "--staged-tag", help="Check a single-item feed before notes are injected"
+    )
     args = parser.parse_args()
-    print(json.dumps(audit(args.directory, args.public_key), sort_keys=True))
+    print(
+        json.dumps(
+            audit(args.directory, args.public_key, staged_tag=args.staged_tag),
+            sort_keys=True,
+        )
+    )
