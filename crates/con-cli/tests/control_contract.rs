@@ -166,3 +166,64 @@ fn background_worker_creation_keeps_ownership_and_readiness_in_one_request() {
         );
     }
 }
+
+#[test]
+fn submit_resolves_one_explicit_destination_and_preserves_literal_text() {
+    for submit in [false, true] {
+        let mut args = vec!["surfaces", "send-text", "--tab", "2", "--surface-id", "0"];
+        if submit {
+            args.push("--submit");
+        }
+        args.extend(["--", "--submit", "测试  "]);
+        let (out, request) = exchange(&args, json!({"result":{"status":"sent"}}));
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(request["method"], "surfaces.send_text");
+        let params = &request["params"];
+        assert_eq!(params["tab_index"], 2);
+        assert_eq!(params["surface_id"], 0);
+        assert_eq!(
+            params["text"],
+            if submit {
+                "--submit 测试  \n"
+            } else {
+                "--submit 测试  "
+            }
+        );
+    }
+}
+
+#[test]
+fn submit_rejects_implicit_targets_and_control_input_before_connecting() {
+    for (args, reason) in [
+        (vec!["--tab", "2", "hello"], "both --tab and --surface-id"),
+        (
+            vec!["--surface-id", "0", "hello"],
+            "both --tab and --surface-id",
+        ),
+        (
+            vec!["--tab", "2", "--surface-id", "0", "  "],
+            "one nonblank line",
+        ),
+        (
+            vec!["--tab", "2", "--surface-id", "0", "hi\nbye"],
+            "one nonblank line",
+        ),
+        (
+            vec!["--tab", "2", "--surface-id", "0", "hi\r"],
+            "one nonblank line",
+        ),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_con-cli"))
+            .arg("--socket")
+            .arg(std::env::temp_dir().join(uuid::Uuid::new_v4().to_string()))
+            .args(["surfaces", "send-text", "--submit"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(reason),
+            "{out:?}"
+        );
+    }
+}
