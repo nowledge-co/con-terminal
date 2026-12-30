@@ -390,15 +390,24 @@ check before an automation can safely submit the next turn.
 
 ## Socket path
 
-Release builds use the default socket for the installed channel. Debug builds
-use a separate debug socket so a local development build can run beside the
-installed app.
+Beta and Stable share the same default control address. Replacing the
+`con-cli` link changes the executable, but commands still reach the process
+listening there. Before sending input, use `con-cli --json identify` and
+`con-cli --json tree` to confirm the target. Stop if the workspace is unclear.
+Debug builds have a separate default address.
 
-Set `CON_SOCKET_PATH` only when you intentionally run con on a custom endpoint:
+For an independent instance, set `CON_SOCKET_PATH` at launch and use the same
+address with `--socket`. This selects the control endpoint only. A second
+process sharing a session file can still open a temporary workspace.
+
+On macOS or Linux, use a directory private to your account.
 
 ```sh
-CON_SOCKET_PATH=/tmp/con-alt.sock con
-con-cli --socket /tmp/con-alt.sock identify
+# In one terminal
+CON_SOCKET_PATH="$HOME/.con-alt.sock" con
+
+# In another terminal
+con-cli --socket "$HOME/.con-alt.sock" --json identify
 ```
 
 
