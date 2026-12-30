@@ -1,5 +1,7 @@
 import unittest
-from compare_quiet import compare
+import tempfile
+from pathlib import Path
+from compare_quiet import compare, renderer_evidence, capture_lines
 
 
 class QuietComparison(unittest.TestCase):
@@ -27,3 +29,29 @@ class QuietComparison(unittest.TestCase):
         ):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 compare([*self.runs[:3], self.runs[3] | change])
+
+    def test_renderer_evidence_excludes_midrun_fallback(self):
+        def frame(outcome):
+            return f"[INFO  con::perf] win_render_frame outcome={outcome} total_ms=2.5"
+
+        strips = [frame("rendered")] * 14
+        direct = [frame("surface")] * 14
+        mixed = strips[:2] + [frame("pending")] + direct
+        self.assertEqual(renderer_evidence(direct, "surface"), {"surface": 14, "rendered": 0})
+        self.assertEqual(renderer_evidence(strips, "rendered")["rendered"], 14)
+        for lines, expected in [
+            (direct + strips[:1], "surface"), (mixed, "rendered"),
+            (strips, "surface"), (direct[1:], "surface"),
+            (strips + [frame("private")], "rendered"),
+        ]:
+            with self.assertRaises(ValueError):
+                renderer_evidence(lines, expected)
+
+    def test_excludes_setup_and_transparent_teardown(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "run.log"
+            path.write_bytes(b"setup\r\nsurface\r\nteardown")
+            self.assertEqual(capture_lines(path, {"profile_bytes": [7, 16]}), ["surface"])
+            for offsets in (None, [-1, 16], [16, 7], [7, 500], [True, 16]):
+                with self.assertRaises(ValueError):
+                    capture_lines(path, {"profile_bytes": offsets})

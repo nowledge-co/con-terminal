@@ -6,6 +6,51 @@ from pathlib import Path
 from statistics import median
 
 from visible_frames import percentiles
+from windows_profile import EVENT, MILLIS
+
+
+def capture_lines(path, report):
+    offsets = report.get("profile_bytes")
+    if not isinstance(offsets, list) or len(offsets) != 2 or any(type(n) is not int for n in offsets):
+        raise ValueError("Capture again with --profile to record the marker interval")
+    start, end = offsets
+    if not 0 <= start < end <= path.stat().st_size or end - start > 16 * 1024 * 1024:
+        raise ValueError("Invalid or truncated marker interval")
+    with path.open("rb") as stream:
+        stream.seek(start)
+        data = stream.read(end - start)
+    if len(data) != end - start:
+        raise ValueError("Profile changed during analysis")
+    return data.decode("utf-8-sig", errors="replace").splitlines()
+
+
+def renderer_evidence(lines, expected):
+    """Reject mixed paths within the measured interval."""
+    if expected not in ("surface", "rendered"):
+        raise ValueError("Unknown renderer")
+    surfaces = strips = 0
+    for line in lines:
+        match = EVENT.match(line)
+        if not match or match[1] != "win_render_frame":
+            continue
+        fields = dict(token.split("=", 1) for token in match[2].split() if "=" in token)
+        if not MILLIS.fullmatch(fields.get("total_ms", "")):
+            raise ValueError("Incomplete frame timing in profile")
+        outcome = fields.get("outcome")
+        if outcome == "surface":
+            if expected != "surface":
+                raise ValueError("Unexpected direct frame in compatibility run")
+            surfaces += 1
+        elif outcome == "rendered":
+            if expected == "surface":
+                raise ValueError("Unexpected strip during direct capture")
+            strips += 1
+        elif outcome not in ("pending", "unchanged"):
+            raise ValueError("Unknown frame outcome in profile")
+    if (surfaces if expected == "surface" else strips) < 14:
+        raise ValueError("Insufficient frame evidence for 14 marker writes")
+    return {"surface": surfaces, "rendered": strips}
+
 
 
 def compare(reports):
@@ -40,10 +85,24 @@ def compare(reports):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", nargs=4, type=Path)
-    paths = parser.parse_args().reports
-    print(
-        json.dumps(
-            compare([json.loads(p.read_text(encoding="utf-8")) for p in paths]),
-            indent=2,
-        )
-    )
+    parser.add_argument("--profiles", nargs=4, type=Path, help="fresh con logs in report order")
+    parser.add_argument("--direct", choices=("A", "B"), help="which group tried direct transfer")
+    args = parser.parse_args()
+    if bool(args.profiles) != bool(args.direct):
+        parser.error("Supply --profiles and --direct together")
+    paths = args.reports
+    reports = [json.loads(p.read_text(encoding="utf-8")) for p in paths]
+    result = compare(reports)
+    if args.profiles:
+        if len({path.resolve() for path in args.profiles}) != 4:
+            parser.error("Each process needs a separate profile")
+        for group, path, report in zip("ABBA", args.profiles, reports):
+            expected = "surface" if group == args.direct else "rendered"
+            try:
+                counts = renderer_evidence(capture_lines(path, report), expected)
+            except OSError:
+                parser.error("Cannot read profile")
+            except ValueError as error:
+                parser.error(f"Run {group}: {error}")
+            result[group].setdefault("frame_counts", []).append(counts)
+    print(json.dumps(result, indent=2))
