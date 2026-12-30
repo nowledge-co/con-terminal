@@ -37,13 +37,14 @@
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 #[path = "windows_bands.rs"]
 mod bands;
 #[path = "windows_surface.rs"]
 mod surface;
+#[path = "windows_transfer.rs"]
+mod transfer;
 
 use crate::terminal_find::{TerminalFind, TerminalFindDismissed, TerminalFindUpdated};
 use crate::terminal_wake::OutputWake;
@@ -166,9 +167,9 @@ pub struct GhosttyView {
     cached_images: Vec<Option<Arc<RenderImage>>>,
     gpu_frame: Option<gpui::D3d11Surface>,
     gpu_bridge: surface::Bridge,
-    gpu_enabled: bool,
-    gpu_rejected: Arc<AtomicBool>,
-    gpu_retry: surface::Retry,
+    gpu_mode: transfer::Mode,
+    gpu_paint: Arc<transfer::Feedback>,
+    gpu_retry: transfer::Retry,
     cached_image_size: Option<(u32, u32)>,
     /// `GHOSTTY_TERMINAL_DATA_SCROLLBAR` is an expensive VT query.
     /// Cache it by VT generation so render can draw the scrollbar
@@ -293,9 +294,9 @@ impl GhosttyView {
             cached_images: Vec::new(),
             gpu_frame: None,
             gpu_bridge: surface::Bridge::default(),
-            gpu_enabled: std::env::var_os("CON_EXPERIMENTAL_D3D11").is_some_and(|v| v == "1"),
-            gpu_rejected: Arc::default(),
-            gpu_retry: surface::Retry::default(),
+            gpu_mode: transfer::mode(),
+            gpu_paint: Arc::default(),
+            gpu_retry: transfer::Retry::default(),
             cached_image_size: None,
             scrollbar_cache: None,
             images_to_drop: Vec::new(),
@@ -510,7 +511,7 @@ impl GhosttyView {
             self.gpu_retry.require_baseline();
         }
         self.gpu_bridge = surface::Bridge::default();
-        self.gpu_rejected = Arc::default();
+        self.gpu_paint = Arc::default();
         self.terminal_find = None;
         self.cursor_subscriptions.clear();
         self.cursor_blink_task = None;
@@ -799,10 +800,16 @@ impl GhosttyView {
 
         let render_started = perf_trace_enabled().then(Instant::now);
         let focused = self.focus_handle.is_focused(window) && window.is_window_active();
-        let device = self.gpu_enabled.then(|| window.d3d11_device()).flatten();
-        if self.gpu_rejected.swap(false, Ordering::Relaxed) {
-            self.gpu_retry.reject(Instant::now());
+        match self.gpu_paint.take() {
+            Some(false) => self.gpu_retry.reject(Instant::now(), "paint"),
+            Some(true) => self.gpu_retry.painted(),
+            _ => {}
         }
+        let device = self
+            .gpu_mode
+            .enabled()
+            .then(|| window.d3d11_device())
+            .flatten();
         if self.gpu_frame.as_ref().is_some_and(|frame| {
             device
                 .as_ref()
@@ -823,7 +830,10 @@ impl GhosttyView {
                 Some(&mut |handle| {
                     imported = self.gpu_bridge.import(&device, handle);
                     if imported.is_none() {
-                        self.gpu_retry.reject(Instant::now());
+                        self.gpu_retry.reject(
+                            Instant::now(),
+                            if handle.is_some() { "import" } else { "export" },
+                        );
                     }
                     imported.is_some()
                 }),
@@ -996,7 +1006,7 @@ impl GhosttyView {
         let scale = self.scale_factor.max(f32::EPSILON);
         let logical = size(px(width as f32 / scale), px(height as f32 / scale));
         let gpu = self.gpu_frame.clone();
-        let rejected = self.gpu_rejected.clone();
+        let paint = self.gpu_paint.clone();
         let images = self.cached_images.clone();
         let base = self.cached_base.clone();
         // Derive both edges from the same physical coordinates. Never
@@ -1007,8 +1017,9 @@ impl GhosttyView {
                 let edge = |y: u32| bounds.origin.y + px(y as f32 / scale);
                 let full = Bounds::new(bounds.origin, logical);
                 if let Some(frame) = &gpu {
-                    if !window.paint_d3d11_surface(full, Default::default(), frame) {
-                        rejected.store(true, Ordering::Relaxed);
+                    let accepted = window.paint_d3d11_surface(full, Default::default(), frame);
+                    paint.report(accepted);
+                    if !accepted {
                         window.request_animation_frame();
                     }
                     return;
