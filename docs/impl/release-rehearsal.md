@@ -32,10 +32,14 @@ extra download step runs only for Stable, leaving Beta and Dev unchanged.
 Use the release currently at the head of all five feeds. For an older release
 supply archived feed snapshots from that release instead. Use a trusted
 existing installation for the public key, independent of the files under test.
-The audit reads archives without launching any executable.
+Run the audit from the release source revision. It reads the CLI inside each
+ZIP or tar archive and compares embedded notices with the source files,
+accepting LF or CRLF. It never launches an archive member. The CLI includes
+seven common notices and Sparkle on macOS. This test covers the named assets
+and runtimes only. Review the dependency inventory and DMG separately.
 
 ```sh
-tag=v0.1.0-beta.254
+tag=v0.1.0-beta.255
 dir=$(mktemp -d)
 gh release view "$tag" --json tagName,assets > "$dir/release.json"
 gh release download "$tag" -D "$dir"
@@ -53,6 +57,12 @@ macOS ZIP bundle identifiers, feed URLs, versions and public keys. The DMG
 signature check here uses Sparkle. Check Apple code signing and notarization
 separately. Do not equate platform build counters or infer mobile build
 numbers from them. Delete the temporary directory after recording results.
+
+On 30 December the beta.255 downloads passed with the published feed source
+at `1b6b0fab`. Both macOS builds were 265, both Linux builds were 228 and
+Windows was 237. The public endpoint briefly served older feeds during the
+check. Confirm the public responses separately before announcing availability
+through automatic updates.
 
 On 30 December the beta.254 audit found macOS build 264 on both architectures,
 Linux build 227 on both and Windows build 236. All signatures verified.

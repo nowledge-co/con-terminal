@@ -18,7 +18,7 @@ from xml.etree import ElementTree as ET
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from audit_bundle import audit
+from audit_bundle import audit, notice_texts
 from publication import ROOT, SPARKLE, feed_names, merge_feed
 from release_notes import render
 
@@ -48,6 +48,14 @@ class StableMatrix(unittest.TestCase):
     def package(self, platform, version, build, wrong_identity, extra=None):
         system, arch = platform.split("-")
         base = f"con-{version}-{platform}"
+        notices = notice_texts(system)
+        if extra == platform:
+            del notices[
+                "notices/Sparkle.txt" if system == "macos" else "notices/Ghostty.txt"
+            ]
+        cli = b"\0".join(notices.values())
+        if system == "windows":
+            cli = cli.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
         files = []
         if system == "macos":
             info = dict(
@@ -65,7 +73,10 @@ class StableMatrix(unittest.TestCase):
             with zipfile.ZipFile(bundle, "w") as z:
                 z.writestr("con.app/Contents/Info.plist", plistlib.dumps(info))
                 for exe in ("con", "con-cli"):
-                    z.writestr("con.app/Contents/MacOS/" + exe, b"fixture")
+                    z.writestr(
+                        "con.app/Contents/MacOS/" + exe,
+                        cli if exe == "con-cli" else b"fixture",
+                    )
         else:
             identity = json.dumps(
                 dict(
@@ -79,7 +90,7 @@ class StableMatrix(unittest.TestCase):
                 bundle = self.root / (base + ".zip")
                 with zipfile.ZipFile(bundle, "w") as z:
                     z.writestr(zipfile.ZipInfo("con-app.exe"), b"fixture")
-                    z.writestr(zipfile.ZipInfo("con-cli.exe"), b"fixture")
+                    z.writestr(zipfile.ZipInfo("con-cli.exe"), cli)
                     z.writestr(zipfile.ZipInfo("update.json"), identity)
                     if extra == "duplicate":
                         z.writestr("extras/con-cli.exe", b"second copy")
@@ -91,7 +102,7 @@ class StableMatrix(unittest.TestCase):
                 ):
                     for name, content in (
                         ("con", b"fixture"),
-                        ("con-cli", b"fixture"),
+                        ("con-cli", cli),
                         ("update.json", identity),
                     ):
                         member = tarfile.TarInfo(base + "/" + name)
@@ -205,6 +216,13 @@ class StableMatrix(unittest.TestCase):
             with self.subTest(case=case):
                 self.stage(patch, extra=case)
                 with self.assertRaisesRegex(ValueError, "Portable archive"):
+                    audit(self.root, self.public)
+
+    def test_signed_package_missing_a_runtime_notice(self):
+        for patch, platform in enumerate(BUILDS):
+            with self.subTest(platform=platform):
+                self.stage(patch, extra=platform)
+                with self.assertRaisesRegex(ValueError, "CLI notices"):
                     audit(self.root, self.public)
 
     def test_wrong_platform_signature(self):
