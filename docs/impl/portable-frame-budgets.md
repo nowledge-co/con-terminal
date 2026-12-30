@@ -172,10 +172,10 @@ Next, trace VT damage through invalidation and GPUI submission on sparse
 updates. PresentMon observes display changes but cannot identify the write
 that produced each frame. These numbers do not measure keyboard latency.
 
-**Decision for #667:** retain strips in production. Compare both modes
+**Decision for #667:** retain strips in Stable. Compare both modes
 in the same optimized [experimental build](https://github.com/nowledge-co/con-terminal/blob/7fdc6c17/docs/impl/windows-surface-experiment.md)
-before considering a switch. Set CON_EXPERIMENTAL_D3D11=1 only for the
-prototype process. Unset it and relaunch to return to strips. Require
+before considering a switch. Compare `CON_EXPERIMENTAL_D3D11=1` with
+`CON_EXPERIMENTAL_D3D11=0` in separate processes, including in Beta. Require
 confirmed texture acceptance, rejection counts and full-frame fallback
 after device loss. Measure input latency, resizing, occlusion and
 cross-adapter moves separately. The private GPUI import and scene code

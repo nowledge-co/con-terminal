@@ -10,31 +10,6 @@ use gpu_windows::{
     core::Interface,
 };
 
-// A rejected paint must be followed by a complete strip baseline, even
-// if no new PTY bytes arrive. Retry on demand only, never spin on a bad
-// adapter or schedule a timer for an idle terminal.
-#[derive(Default)]
-pub(super) struct Retry {
-    needs_baseline: bool,
-    after: Option<std::time::Instant>,
-}
-
-impl Retry {
-    pub(super) fn require_baseline(&mut self) {
-        self.needs_baseline = true;
-    }
-    pub(super) fn reject(&mut self, now: std::time::Instant) {
-        self.require_baseline();
-        self.after = Some(now + std::time::Duration::from_secs(1));
-    }
-    pub(super) fn baseline_ready(&mut self) {
-        self.needs_baseline = false;
-    }
-    pub(super) fn can_import(&self, now: std::time::Instant) -> bool {
-        !self.needs_baseline && self.after.is_none_or(|after| now >= after)
-    }
-}
-
 // Retain the opened resource, never the keyed lease. Keeping a strong
 // reference also keeps its non-NT shared handle alive until replacement.
 #[derive(Default)]
@@ -141,22 +116,6 @@ mod tests {
             ctx.Unmap(&dst, 0);
             Ok(out)
         }
-    }
-
-    #[test]
-    fn rejected_surface_needs_both_repaint_and_cooldown() {
-        let mut retry = Retry::default();
-        let now = std::time::Instant::now();
-        let later = now + std::time::Duration::from_secs(2);
-        retry.reject(now);
-        assert!(!retry.can_import(later));
-        retry.baseline_ready();
-        assert!(!retry.can_import(now));
-        assert!(retry.can_import(later));
-        retry.require_baseline();
-        assert!(!retry.can_import(later));
-        retry.baseline_ready();
-        assert!(retry.can_import(later));
     }
 
     fn hardware_device() -> anyhow::Result<ID3D11Device> {

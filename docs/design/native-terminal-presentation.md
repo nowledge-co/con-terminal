@@ -400,7 +400,7 @@ transparent transitions, rejected leases, device replacement, multi-pane
 replay and the visible marker comparison on the replacement first.
 The existing Apple presentation requirements still apply independently.
 
-Keep strips as the default. To roll back the opt-in, remove
-`CON_EXPERIMENTAL_D3D11` and restart. No persisted setting or session
+Keep strips as the Stable default. To disable direct transfer in Beta, set
+`CON_EXPERIMENTAL_D3D11=0` and restart. No persisted setting or session
 migration is involved. To remove the integration completely, revert the
 app and renderer handoff alongside the Windows and core dependency pins.

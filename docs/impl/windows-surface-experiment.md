@@ -1,20 +1,33 @@
 # Windows terminal surface experiment
 
-The opt-in path uses [the GPUI scene prototype](https://github.com/wey-gu/zed/commit/ba843df867dea1927158f9e36354277a7c1aecfc).
-The macOS and Apple implementations retain their existing pins. The Windows
-application still defaults to the strip renderer. Set
-`CON_EXPERIMENTAL_D3D11=1` for a test process only. Remove the variable
-and start a new process to revert. Do not set it globally. An unset variable, 0 or any other value selects strips.
+The direct path uses [the GPUI scene prototype](https://github.com/wey-gu/zed/commit/ba843df867dea1927158f9e36354277a7c1aecfc).
+The macOS and Apple implementations retain their existing pins. Windows Beta builds
+try direct transfer on opaque frames. Stable and unbranded builds retain
+strips by default. The channel comes from the build, not the shell.
+
+Set `CON_EXPERIMENTAL_D3D11` before starting a new process:
+
+- `0` or `compatibility` keeps strips. Unknown values also select strips.
+- `auto` tries direct transfer when the destination device is available.
+- `1` or `direct` preserves the original opt-in with the same safety checks as Auto.
+
+Each failed export, import or paint requires a complete strip baseline and
+a one-second cooldown. After three failures in a single view without an
+accepted GPU paint, the process stops attempting direct transfer until
+restart. Other panes return to strips on their next render. A strip frame
+does not reset the failure count. A rejected paint takes precedence over a
+later scene replay before the next prepaint. Check the log for the last
+failing stage. No screen content is logged.
 
 ## 1.0 default decision
 
-Keep strips as the default for 1.0. The [release measurements](#release-profile-verification-2026-12-30)
+Keep strips as the default for Stable. The [release measurements](#release-profile-verification-2026-12-30)
 show a substantial improvement on one adapter for a write-to-visible-pixel
 workload. They do not establish key-to-display latency, sustained power use or
 driver recovery across adapters. A failed or unavailable experiment should
 leave the supported renderer usable.
 
-Track broader enablement separately in #667. Before changing the default,
+Track broader enablement separately in #667. Before changing Stable,
 compare sustained scrolling, input, memory and power on the same builds and
 power settings. Exercise mixed DPI, adapter moves, sleep, occlusion and device
 loss. Confirm the last frame returns without requiring a fresh PTY write.
@@ -185,6 +198,6 @@ of the controls did. The test build compiled concurrently on this host.
 | Strips | 74.667, 72.671, 72.094, 73.364 | 73.159 | 89.048 | 1/56 |
 
 This measures a PTY writer to a changed desktop pixel for isolated writes.
-It excludes keystroke dispatch and physical display latency. Keep direct
-transfer opt-in until hardware coverage extends beyond this adapter,
+It excludes keystroke dispatch and physical display latency. Keep Stable on
+strips until hardware coverage extends beyond this adapter,
 including device removal, mixed DPI moves, sustained power and memory.

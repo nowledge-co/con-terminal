@@ -58,14 +58,13 @@ Build-time env vars for `con-ghostty`:
 | `CON_SKIP_GHOSTTY_VT=1` | Skip both. `cargo build` will fail at link. Only useful for `cargo check`. |
 | `ZIG_GLOBAL_CACHE_DIR` | Optional Zig cache override. On Windows, `con-ghostty` now defaults this to a short path (`C:\zc`, then `%TEMP%\zc` fallback) when unset so Ghostty/uucode helper spawns stay under `MAX_PATH`. |
 
-### Optional Windows frame transfer
+### Windows frame transfer
 
-Set `CON_EXPERIMENTAL_D3D11=1` for a single launch to try
-[direct GPU transfer](windows-surface-experiment.md) for opaque terminal
-frames. Transparent frames use the normal strip path. If content is missing
-or stale, unset the variable and restart. Include your adapter, driver,
-display scale, and whether the issue persists with the default renderer
-when reporting it in [#667](https://github.com/nowledge-co/con-terminal/issues/667).
+Windows Beta tries [direct GPU transfer](windows-surface-experiment.md)
+for opaque frames. Transparent frames use strips. To isolate a redraw issue,
+set `CON_EXPERIMENTAL_D3D11=0` and restart con. Stable defaults to strips.
+Include your adapter, driver, display scale and whether forcing strips
+helped in [#667](https://github.com/nowledge-co/con-terminal/issues/667).
 
 ### Zig troubleshooting
 
