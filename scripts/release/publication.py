@@ -197,6 +197,20 @@ def stable_cutover(pages):
     )
 
 
+def prepare_feeds(pages, feeds):
+    # Check every architecture before publishing a draft or writing any XML.
+    # A later push race still requires rechecking the latest remote snapshot.
+    merged = {}
+    current = True
+    for name, incoming in feeds.items():
+        path = pages / "appcast" / name
+        merged[path], is_current = merge_feed(
+            ET.parse(path) if path.exists() else None, incoming
+        )
+        current &= is_current
+    return merged, current
+
+
 def finish(repo, tag, sha, pages):
     release = gh_json("release", "view", tag, "--repo", repo, "--json", "isDraft,assets")
     feeds = staged_feeds(pages, repo, tag, release)
@@ -210,9 +224,15 @@ def finish(repo, tag, sha, pages):
         subprocess.run(["bash", str(ROOT / "scripts/release/verify-release-gate.sh"),
                         tag, str(candidate), str(pages / "release-staging" / tag / "appcast")],
                        check=True, env={**os.environ, "GH_REPO": repo})
-    beta = channel_for(tag) == "beta"
     if release["isDraft"]:
-        flags = ["--prerelease", "--latest=false"] if beta and stable_cutover(pages) else []
+        _, current = prepare_feeds(pages, feeds)
+        channel = channel_for(tag)
+        flags = []
+        if channel == "dev" or (channel == "beta" and stable_cutover(pages)):
+            flags = ["--prerelease", "--latest=false"]
+        elif not current:
+            # A late draft may fill a gap without taking over fresh installs.
+            flags = ["--latest=false"]
         run("gh", "release", "edit", tag, "--repo", repo, "--draft=false", *flags)
     # A public release alone does not prove anonymous CDN availability.
     probe_downloads(feeds)
@@ -239,15 +259,12 @@ def finish(repo, tag, sha, pages):
         current_release = gh_json("release", "view", tag, "--repo", repo, "--json", "isDraft")
         if current_release["isDraft"]:
             raise RuntimeError("Release became private; refusing updater publication")
-        current = True
-        for name, incoming in feeds.items():
-            path = pages / "appcast" / name
-            merged, is_current = merge_feed(ET.parse(path) if path.exists() else None, incoming)
-            current &= is_current
+        prepared, current = prepare_feeds(pages, feeds)
+        for path, merged in prepared.items():
             path.parent.mkdir(parents=True, exist_ok=True)
             ET.indent(merged, space="  ")
             merged.write(path, encoding="utf-8", xml_declaration=True)
-        if current and not (beta and stable_cutover(pages)):
+        if current and not (channel_for(tag) == "beta" and stable_cutover(pages)):
             for name, content in installers.items():
                 (pages / name).write_text(content)
         run("git", "add", "appcast", "install.sh", "install.ps1", cwd=pages)

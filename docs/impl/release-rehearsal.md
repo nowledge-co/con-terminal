@@ -43,3 +43,17 @@ numbers from them. Delete the temporary directory after recording results.
 On 30 December the beta.254 audit found macOS build 264 on both architectures,
 Linux build 227 on both and Windows build 236. All signatures verified.
 Negative checks rejected changed versions, stale builds and bad signatures.
+
+## Rehearse first Stable and delayed patches
+
+Run `python3 scripts/release/test-publication.py` with Git, Bash and jq.
+The cutover test publishes fixtures into a temporary bare Git repository
+in this order: 1.0.0, 1.0.2, delayed 1.0.1 and 1.1.0-beta.1. It repeats each
+finalization. Check that both installers and five Stable feeds stay on
+1.0.2, the five Beta feeds advance independently and the late draft cannot
+request Latest. GitHub and download responses are simulated.
+
+For the live cutover, finish any earlier publication first. Check GitHub
+Latest, both installer scripts and the five signed downloads after the
+first Stable and again after the following Beta. A concurrent release can
+change remote state between the draft check and GitHub publication.

@@ -142,24 +142,95 @@ class PublicationTests(unittest.TestCase):
         tags = patch.object(p, "release_tags", return_value=[])
         self.tags = tags.start()
         self.addCleanup(tags.stop)
-        self.stage = self.pages / "release-staging" / TAG / "appcast"
-        self.stage.mkdir(parents=True)
-        self.release = {"isDraft": True, "assets": []}
         installer_patch = patch.object(p, "installers_at", return_value={
             name: (ROOT / "scripts" / name).read_text() for name in ("install.sh", "install.ps1")})
         installer_patch.start()
         self.addCleanup(installer_patch.stop)
-        for name in p.feed_names("beta"):
-            platform = name.removeprefix("beta-").removesuffix(".xml")
-            prefix = "con-Beta" if platform.startswith("macos") else "con"
+        self.stage_release(TAG, 160)
+
+    def stage_release(self, tag, build):
+        channel = p.channel_for(tag)
+        self.stage = self.pages / "release-staging" / tag / "appcast"
+        self.stage.mkdir(parents=True)
+        self.release = {"isDraft": True, "assets": []}
+        for name in p.feed_names(channel):
+            platform = name.removeprefix(channel + "-").removesuffix(".xml")
+            prefix = "con-Beta" if channel == "beta" and platform.startswith("macos") else "con"
             suffix = "dmg" if platform.startswith("macos") else (
                 "zip" if platform.startswith("windows") else "tar.gz")
-            asset = f"{prefix}-{TAG[1:]}-{platform}.{suffix}"
-            tree = feed(url=f"https://github.com/{REPO}/releases/download/{TAG}/{asset}")
+            asset = f"{prefix}-{tag[1:]}-{platform}.{suffix}"
+            tree = feed(build, url=f"https://github.com/{REPO}/releases/download/{tag}/{asset}")
             ET.SubElement(tree.find("./channel/item"), f"{{{p.SPARKLE}}}shortVersionString").text = (
-                "0.1.0" if "macos" in name else TAG[1:])
+                tag[1:].split("-")[0] if "macos" in name else tag[1:])
             tree.write(self.stage / name)
             self.release["assets"].append({"name": asset, "size": 42})
+
+    def test_conflicting_last_architecture_blocks_draft_before_promotion(self):
+        root = self.pages / "appcast"
+        root.mkdir()
+        name = p.feed_names("beta")[-1]
+        feed(160).write(root / name)
+        with patch.object(p, "gh_json", return_value=self.release), \
+                patch.object(p.subprocess, "run"), patch.object(p, "run") as run:
+            with self.assertRaisesRegex(ValueError, "Conflicting"):
+                p.finish(REPO, TAG, SHA, self.pages)
+        run.assert_not_called()
+        self.assertEqual(list(root.iterdir()), [root / name])
+
+    def test_first_stable_patch_late_draft_and_following_beta(self):
+        stable = "v1.0.0"
+        patch_tag = "v1.0.2"
+        late = "v1.0.1"
+        beta = "v1.1.0-beta.1"
+        releases = {}
+        for tag, number in [(stable, 161), (patch_tag, 163), (late, 162), (beta, 164)]:
+            self.stage_release(tag, number)
+            releases[tag] = self.release
+        self.git_fixture()
+        original = p.run
+        promotions = []
+
+        def execute(*args, **kwargs):
+            if args[0] == "gh":
+                self.assertEqual(args[:3], ("gh", "release", "edit"))
+                promotions.append((args[3], args[7:]))
+                self.release["isDraft"] = False
+                return ""
+            if args[:2] == ("git", "show"):
+                return f"## {tag}\n- Notes for {tag}"
+            return original(*args, **kwargs)
+
+        real = subprocess.run
+
+        def gate(args, **kwargs):
+            if args[0] == "bash":
+                return subprocess.CompletedProcess(args, 0)
+            return real(args, **kwargs)
+
+        with patch.object(p, "run", side_effect=execute), \
+                patch.object(p, "gh_json", side_effect=lambda *a: copy.deepcopy(self.release)), \
+                patch.object(p.subprocess, "run", side_effect=gate), \
+                patch.object(p, "probe_downloads"):
+            for tag in (stable, patch_tag, late, beta):
+                self.release = releases[tag]
+                with patch.object(p, "installers_at", return_value={
+                    name: tag for name in ("install.sh", "install.ps1")
+                }):
+                    p.finish(REPO, tag, SHA, self.pages)
+                    p.finish(REPO, tag, SHA, self.pages)
+                for name in ("install.sh", "install.ps1"):
+                    self.assertEqual((self.pages / name).read_text(),
+                                     stable if tag == stable else patch_tag)
+        self.assertEqual(promotions, [
+            (stable, ()), (patch_tag, ()), (late, ("--latest=false",)),
+            (beta, ("--prerelease", "--latest=false")),
+        ])
+        for channel, numbers in [("stable", [163, 162, 161]), ("beta", [164, 159])]:
+            for name in p.feed_names(channel):
+                items = ET.parse(self.pages / "appcast" / name).findall("./channel/item")
+                self.assertEqual([p.build_number(i) for i in items], numbers)
+                self.assertIn(patch_tag if channel == "stable" else beta,
+                              items[0].findtext("description"))
 
     def test_staged_version_must_match_immutable_tag(self):
         path = self.stage / "beta-linux-arm64.xml"
@@ -238,6 +309,7 @@ class PublicationTests(unittest.TestCase):
             p.finish(REPO, "v0.1.0-dev.149", SHA, self.pages)
         self.assertEqual(run.call_count, 1)
         self.assertEqual(run.call_args.args[:3], ("gh", "release", "edit"))
+        self.assertEqual(run.call_args.args[-2:], ("--prerelease", "--latest=false"))
 
     def git_fixture(self, *, stable_feed=False):
         remote = self.pages.parent / f"{self.pages.name}-remote.git"
@@ -357,17 +429,18 @@ class PublicationTests(unittest.TestCase):
     def test_real_git_push_race_preserves_concurrent_flatpak_changes(self):
         self.finish_with_real_git(conflict=True)
 
-    def gate_result(self, *, draft, broken_checksum=None, legacy_cli=False):
+    def gate_result(self, *, draft, broken_checksum=None, legacy_cli=False, tag=TAG):
+        prefix = "con-Beta" if p.channel_for(tag) == "beta" else "con"
         release = copy.deepcopy(self.release)
         release["isDraft"] = draft
         manifests = {
-            "SHA256SUMS-macos-arm64.txt": [f"con-Beta-{TAG[1:]}-macos-arm64.{ext}" for ext in ("dmg", "zip")],
-            "SHA256SUMS-macos-x86_64.txt": [f"con-Beta-{TAG[1:]}-macos-x86_64.{ext}" for ext in ("dmg", "zip")],
-            "SHA256SUMS-linux.txt": [f"con-{TAG[1:]}-linux-{arch}.tar.gz" for arch in ("x86_64", "arm64")],
-            "SHA256SUMS-windows.txt": [f"con-{TAG[1:]}-windows-x86_64.zip"],
+            "SHA256SUMS-macos-arm64.txt": [f"{prefix}-{tag[1:]}-macos-arm64.{ext}" for ext in ("dmg", "zip")],
+            "SHA256SUMS-macos-x86_64.txt": [f"{prefix}-{tag[1:]}-macos-x86_64.{ext}" for ext in ("dmg", "zip")],
+            "SHA256SUMS-linux.txt": [f"con-{tag[1:]}-linux-{arch}.tar.gz" for arch in ("x86_64", "arm64")],
+            "SHA256SUMS-windows.txt": [f"con-{tag[1:]}-windows-x86_64.zip"],
         }
         for arch in ("arm64", "x86_64"):
-            release["assets"].append({"name": f"con-Beta-{TAG[1:]}-macos-{arch}.zip", "size": 42})
+            release["assets"].append({"name": f"{prefix}-{tag[1:]}-macos-{arch}.zip", "size": 42})
         for name in manifests:
             release["assets"].append({"name": name, "size": 42})
         for name in ("install.sh", "install.ps1"):
@@ -394,8 +467,16 @@ class PublicationTests(unittest.TestCase):
         gh.chmod(0o755)
         return subprocess.run(
             ["bash", str(ROOT / "scripts/release/verify-release-gate.sh"),
-             TAG, str(self.pages), str(self.stage)], text=True, capture_output=True,
+             tag, str(self.pages), str(self.stage)], text=True, capture_output=True,
             env={**os.environ, "PATH": f"{binary}{os.pathsep}{os.environ['PATH']}", "GH_REPO": REPO})
+
+    def test_actual_gate_for_stable_uses_unsuffixed_mac_bundles(self):
+        tag = "v1.0.0"
+        self.stage_release(tag, 161)
+        result = self.gate_result(draft=True, tag=tag)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("con-1.0.0-macos-arm64.dmg", result.stdout)
+        self.assertNotIn("con-Beta-", result.stdout)
 
     def test_legacy_beta_can_still_finalize_with_its_immutable_installer(self):
         result = self.gate_result(draft=True, legacy_cli=True)
