@@ -12,7 +12,7 @@ use std::{
 };
 
 mod transaction;
-pub use transaction::{run_helper, spawn_helper};
+pub use transaction::{run_helper, run_helper_args, spawn_channel_helper, spawn_helper};
 
 pub const PUBLIC_KEY: &str = match option_env!("CON_SPARKLE_PUBLIC_ED_KEY") {
     Some(key) => key,
@@ -721,8 +721,14 @@ fn read_archive(plan: &Prepared) -> Result<Vec<u8>> {
 /// Only a successful session snapshot followed by explicit restart may commit.
 pub fn authorize_exit(plan: &Prepared) -> Result<()> {
     ensure!(
-        transaction::marker(&plan.stage.join("ready"), b"ready"),
+        transaction::marker(
+            &plan.stage.join("ready"),
+            &transaction::receipt(plan, "ready")?
+        ),
         "Update helper is not ready"
     );
-    durable_write(&plan.stage.join("commit"), b"apply")
+    durable_write(
+        &plan.stage.join("commit"),
+        &transaction::receipt(plan, "apply")?,
+    )
 }

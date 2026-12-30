@@ -37,7 +37,10 @@ enum Scenario {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().collect();
     if args.get(1).is_some_and(|s| s == "+update-helper") {
-        return con_update::run_helper(Path::new(args.get(2).context("missing plan")?));
+        return con_update::run_helper_args(
+            Path::new(args.get(2).context("missing plan")?),
+            &args[3..],
+        );
     }
     let exe = std::env::current_exe()?;
     if exe.file_name() == Some(std::ffi::OsStr::new(con_update::binary_names()[0])) {
@@ -66,25 +69,32 @@ fn main() -> Result<()> {
         con_update::PUBLIC_KEY == STANDARD.encode(key.verifying_key().to_bytes()),
         "Build this example with the disposable fixture public key; never a production key"
     );
-    for scenario in [
-        Scenario::Success,
-        Scenario::CliBackupFailure,
-        Scenario::LaunchFailure,
-        Scenario::Cancel,
-        Scenario::InterruptedRetry,
-    ] {
-        exercise(&exe, &key, scenario).with_context(|| format!("Smoke test {scenario:?}"))?;
-        println!("PASS: {scenario:?} ({})", std::env::consts::OS);
+    for switching in [false, true] {
+        for scenario in [
+            Scenario::Success,
+            Scenario::CliBackupFailure,
+            Scenario::LaunchFailure,
+            Scenario::Cancel,
+            Scenario::InterruptedRetry,
+        ] {
+            exercise(&exe, &key, scenario, switching)
+                .with_context(|| format!("Smoke test {scenario:?}"))?;
+            println!(
+                "PASS: {scenario:?} ({}, switching={switching})",
+                std::env::consts::OS
+            );
+        }
     }
     Ok(())
 }
 
-fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
+fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario, switching: bool) -> Result<()> {
     let (target, other_channel) = match con_update::BUILD_VERSION {
         "0.1.0-beta.173" => ("0.1.0-beta.174", "1.0.0"),
         "1.0.0" => ("1.0.1", "1.1.0-beta.1"),
         _ => anyhow::bail!("Use a documented fixture version"),
     };
+    let target = if switching { other_channel } else { target };
     let temp = tempfile::Builder::new()
         .prefix("con-update-smoke-")
         .tempdir()?;
@@ -164,12 +174,19 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
         fs::write(root.join(app_name), &replacement)?;
         fs::write(stage.join("journal"), b"replacing")?;
         fs::create_dir(stage.join(format!("{cli_name}.pending")))?;
-        ensure!(
-            con_update::pending(&root)?
-                .context("lost interrupted plan")?
-                .stage
-                == stage
-        );
+        if switching {
+            ensure!(
+                con_update::pending(&root).is_err(),
+                "interrupted switch ignored"
+            );
+        } else {
+            ensure!(
+                con_update::pending(&root)?
+                    .context("lost interrupted plan")?
+                    .stage
+                    == stage
+            );
+        }
     }
     if scenario == Scenario::Cancel {
         // A previous helper got consent but never completed. Consent must
@@ -182,7 +199,17 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
         .spawn()?;
     wait_for(|| root.join("live-app").exists())?;
     let running = con_update::hold_installation(&root)?;
-    con_update::spawn_helper(&plan)?;
+    if switching {
+        if scenario != Scenario::InterruptedRetry {
+            ensure!(
+                con_update::pending(&root)?.is_none(),
+                "unexpected automatic channel change"
+            );
+        }
+        con_update::spawn_channel_helper(&plan, &plan.release)?;
+    } else {
+        con_update::spawn_helper(&plan)?;
+    }
     std::thread::sleep(Duration::from_millis(250));
     for name in con_update::binary_names() {
         ensure!(
@@ -221,12 +248,19 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
             !stage.join("journal").exists(),
             "cancelled update started replacing"
         );
-        ensure!(
-            con_update::pending(&root)?
-                .context("lost cancelled plan")?
-                .stage
-                == stage
-        );
+        if switching {
+            ensure!(
+                con_update::pending(&root)?.is_none(),
+                "consent survived cancellation"
+            );
+        } else {
+            ensure!(
+                con_update::pending(&root)?
+                    .context("lost cancelled plan")?
+                    .stage
+                    == stage
+            );
+        }
     } else {
         wait_for(|| root.join("relaunched").exists())?;
         let expected = if scenario == Scenario::Success {
@@ -270,6 +304,13 @@ fn exercise(exe: &Path, key: &SigningKey, scenario: Scenario) -> Result<()> {
         fs::read(root.join("preferences"))? == b"untouched",
         "unrelated data changed"
     );
+    if switching && scenario != Scenario::Success {
+        ensure!(
+            con_update::pending(&root)?.is_none(),
+            "failed channel choice leaked into routine updates"
+        );
+        ensure!(!stage.join("journal").exists(), "stale migration journal");
+    }
     // On Windows the copied helper is briefly still mapped after relaunch.
     wait_for(|| fs::remove_dir_all(&root).is_ok())?;
     Ok(())

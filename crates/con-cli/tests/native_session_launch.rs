@@ -1079,10 +1079,12 @@ int main(void) {
 
 #[test]
 fn bundled_channels_keep_their_launchers_and_hooks_after_another_channel_starts() {
-    let fixture = Fixture::new();
-    let base = fixture.launcher.parent().unwrap().parent().unwrap();
-    let original = fs::read(&fixture.rc).unwrap();
     for (first, second) in [("con Beta.app", "con.app"), ("con.app", "con Beta.app")] {
+        // Never overwrite a previously executed Mach-O in place. macOS can
+        // still have its code signature cached for the original inode.
+        let fixture = Fixture::new();
+        let base = fixture.launcher.parent().unwrap().parent().unwrap();
+        let original = fs::read(&fixture.rc).unwrap();
         let first_channel = if first == "con.app" { "stable" } else { "beta" };
         let second_channel = if first_channel == "stable" {
             "beta"
@@ -1139,9 +1141,9 @@ fn bundled_channels_keep_their_launchers_and_hooks_after_another_channel_starts(
             .unwrap();
         assert_eq!(output.status.code(), Some(7), "{output:?}");
         assert!(output.stdout.ends_with(b"--version\n"));
+        assert!(!fixture.launcher.exists());
+        assert_eq!(original, fs::read(&fixture.rc).unwrap());
     }
-    assert!(!fixture.launcher.exists());
-    assert_eq!(original, fs::read(&fixture.rc).unwrap());
 }
 
 #[test]
