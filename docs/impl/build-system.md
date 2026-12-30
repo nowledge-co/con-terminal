@@ -282,6 +282,26 @@ runtime code is `cfg`-gated:
   device name.
 - Linux keeps the normal `con` binary name.
 
+### Windows portable runtime
+
+The installer and in-app updater replace only the executable pair. Windows
+CI and release jobs build for an explicit target so the static CRT flag
+applies to target code while Cargo builds host proc macros normally.
+To check a release locally in a fresh PowerShell session, run:
+
+```powershell
+$env:CARGO_BUILD_TARGET = 'x86_64-pc-windows-msvc'
+$env:RUSTFLAGS = '-C target-feature=+crt-static'
+cargo wbuild --locked -p con --release
+cargo build --locked -p con-cli --release
+./scripts/ci/check-windows-runtime.ps1 target\x86_64-pc-windows-msvc\release
+```
+
+The check uses Visual Studio's dumpbin to reject direct and delay-loaded
+Visual C++ runtime imports. Windows system libraries including the Universal
+CRT are expected. A successful launch on a development machine alone cannot
+demonstrate portability.
+
 ## Per-user app paths
 
 Use `con-paths` for all user config, data, auth, theme, and skill storage paths.

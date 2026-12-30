@@ -98,6 +98,10 @@ irm https://con-releases.nowledge.co/install.ps1 | iex
 
 This installs `con-app.exe` and `con-cli.exe` into the same PATH directory.
 
+If an older package such as beta.255 reports a missing `VCRUNTIME140.dll`,
+install the [Microsoft Visual C++ x64 Redistributable](https://aka.ms/vc14/vc_redist.x64.exe)
+and reopen con from the Start menu. You can keep your existing installation.
+
 ### Scoop
 
 Scoop users can install Con from the community-maintained `jam` bucket:

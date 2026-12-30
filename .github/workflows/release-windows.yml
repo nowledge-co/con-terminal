@@ -47,6 +47,9 @@ jobs:
     env:
       CON_CHECKOUT_DIR: C:\src\repo
       ZIG_GLOBAL_CACHE_DIR: C:\zc
+      # Scope static CRT linkage to shipped target code, never host proc macros.
+      CARGO_BUILD_TARGET: x86_64-pc-windows-msvc
+      RUSTFLAGS: -C target-feature=+crt-static
 
     defaults:
       run:
@@ -202,6 +205,10 @@ jobs:
         run: |
           cargo build -p con-cli --release
 
+      - name: Check clean Windows runtime dependencies
+        shell: pwsh
+        run: ./scripts/ci/check-windows-runtime.ps1 target\x86_64-pc-windows-msvc\release
+
       - name: Diagnose build failure
         if: failure() && (steps.build.conclusion == 'failure' || steps.build_cli.conclusion == 'failure')
         shell: pwsh
@@ -307,8 +314,8 @@ jobs:
           $Version = "${{ steps.meta.outputs.version }}"
           $StagingDir = "dist\con-$Version-windows-x86_64"
           New-Item -ItemType Directory -Force -Path $StagingDir | Out-Null
-          Copy-Item "target\release\con-app.exe" "$StagingDir\con-app.exe"
-          Copy-Item "target\release\con-cli.exe" "$StagingDir\con-cli.exe"
+          Copy-Item "target\x86_64-pc-windows-msvc\release\con-app.exe" "$StagingDir\con-app.exe"
+          Copy-Item "target\x86_64-pc-windows-msvc\release\con-cli.exe" "$StagingDir\con-cli.exe"
           @{ protocol = 1; version = $Version; platform = 'windows'; arch = 'x86_64' } |
             ConvertTo-Json -Compress | Set-Content "$StagingDir\update.json" -Encoding utf8NoBOM
           if (Test-Path "README.md")  { Copy-Item "README.md"  $StagingDir }
