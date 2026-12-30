@@ -11,7 +11,37 @@ use std::{
 };
 static REVISION: AtomicU64 = AtomicU64::new(0);
 static RELEASE: Mutex<Option<Release>> = Mutex::new(None);
-static PREPARED: Mutex<Option<Prepared>> = Mutex::new(None);
+#[derive(Clone)]
+struct Download {
+    plan: Prepared,
+    // Only set from an explicit, in-memory preview selection.
+    selection: Option<Release>,
+    recovering: bool,
+}
+
+static PREPARED: Mutex<Option<Download>> = Mutex::new(None);
+
+pub fn switch_selection() -> Option<Release> {
+    PREPARED.lock().ok()?.as_ref()?.selection.clone()
+}
+
+pub fn recovering() -> bool {
+    PREPARED
+        .lock()
+        .is_ok_and(|slot| slot.as_ref().is_some_and(|d| d.recovering))
+}
+
+pub fn can_select_channel() -> bool {
+    enabled()
+        && managed().is_none()
+        && !BUSY.load(Ordering::SeqCst)
+        && PREPARED.lock().is_ok_and(|p| p.is_none())
+}
+
+fn matches_selection(download: &Download, approved: Option<&Release>) -> bool {
+    download.selection.as_ref() == approved
+        && approved.is_none_or(|release| release == &download.plan.release)
+}
 static CANCEL: AtomicBool = AtomicBool::new(false);
 static AUTOMATIC_CHECK_CANCEL: Mutex<Option<tokio::sync::oneshot::Sender<()>>> = Mutex::new(None);
 static BUSY: AtomicBool = AtomicBool::new(false);
@@ -71,7 +101,11 @@ pub fn init() {
                 state(CheckState::Ready {
                     version: prepared.release.version.clone(),
                 });
-                *PREPARED.lock().unwrap() = Some(prepared);
+                *PREPARED.lock().unwrap() = Some(Download {
+                    recovering: prepared.stage.join("journal").exists(),
+                    plan: prepared,
+                    selection: None,
+                });
             }
             Ok(None) => {}
             Err(error) => {
@@ -102,13 +136,14 @@ pub fn check(manual: bool) {
     if !manual && !super::preferences::enabled() {
         return;
     }
-    if let Some(prepared) = PREPARED.lock().ok().and_then(|p| p.clone()) {
-        state(CheckState::Ready {
-            version: prepared.release.version,
-        });
+    if BUSY.swap(true, Ordering::SeqCst) {
         return;
     }
-    if BUSY.swap(true, Ordering::SeqCst) {
+    if let Some(prepared) = PREPARED.lock().ok().and_then(|p| p.clone()) {
+        state(CheckState::Ready {
+            version: prepared.plan.release.version,
+        });
+        BUSY.store(false, Ordering::SeqCst);
         return;
     }
     let (sender, cancel) = tokio::sync::oneshot::channel();
@@ -183,13 +218,50 @@ fn candidate_state(release: &Release, running: &str, skipped: bool) -> CheckStat
     }
 }
 pub fn download() {
+    start_download(None);
+}
+
+pub fn select_channel(selected: Release) {
+    if can_select_channel() {
+        start_download(Some(selected));
+    }
+}
+
+fn start_download(selection: Option<Release>) {
     if BUSY.swap(true, Ordering::SeqCst) {
         return;
     }
-    let Some(release) = RELEASE.lock().ok().and_then(|r| r.clone()) else {
+    if PREPARED.lock().unwrap().is_some() {
+        BUSY.store(false, Ordering::SeqCst);
+        return;
+    }
+    let Some(release) = selection
+        .clone()
+        .or_else(|| RELEASE.lock().ok().and_then(|r| r.clone()))
+    else {
         BUSY.store(false, Ordering::SeqCst);
         return;
     };
+    if review_enabled() {
+        #[cfg(debug_assertions)]
+        if selection.is_some() {
+            let version = release.version.clone();
+            let plan = Prepared {
+                release: release.clone(),
+                root: Default::default(),
+                stage: Default::default(),
+            };
+            *PREPARED.lock().unwrap() = Some(Download {
+                plan,
+                selection,
+                recovering: false,
+            });
+            *RELEASE.lock().unwrap() = Some(release);
+            state(CheckState::Ready { version });
+        }
+        BUSY.store(false, Ordering::SeqCst);
+        return;
+    }
     if LOCK.get().is_none() {
         state(CheckState::Error(
             "This installation is not ready for in-app updates.".into(),
@@ -203,24 +275,37 @@ pub fn download() {
     };
     CANCEL.store(false, Ordering::SeqCst);
     let version = release.version.clone();
+    *RELEASE.lock().unwrap() = Some(release.clone());
     state(CheckState::Downloading {
         version: version.clone(),
         received: 0,
         total: release.length,
     });
     runtime().spawn(async move {
-        let result = con_update::prepare(&root, release, &CANCEL, |received, total| {
+        let progress = |received, total| {
             state(CheckState::Downloading {
                 version: version.clone(),
                 received,
                 total,
             })
-        })
-        .await;
+        };
+        let result = if selection.is_some() {
+            con_update::prepare_channel_switch(&root, release, &CANCEL, progress).await
+        } else {
+            con_update::prepare(&root, release, &CANCEL, progress).await
+        };
         match result {
             Ok(prepared) => {
-                *PREPARED.lock().unwrap() = Some(prepared);
+                *PREPARED.lock().unwrap() = Some(Download {
+                    recovering: prepared.stage.join("journal").exists(),
+                    plan: prepared,
+                    selection,
+                });
                 state(CheckState::Ready { version });
+            }
+            Err(_) if CANCEL.load(Ordering::SeqCst) => {
+                *RELEASE.lock().unwrap() = None;
+                state(CheckState::Idle);
             }
             Err(error) => {
                 state(CheckState::Error(error.to_string()));
@@ -257,7 +342,10 @@ fn owns_update_snapshot() -> bool {
             == con_paths::app_data_dir().join("session.json")
 }
 
-pub fn restart() {
+pub fn restart(approved: Option<&Release>) {
+    if review_enabled() || !matches!(super::latest_check(), CheckState::Ready { .. }) {
+        return;
+    }
     if !owns_update_snapshot() {
         state(CheckState::Error(
             "Restart to update from the con instance that owns the default session.".into(),
@@ -271,11 +359,20 @@ pub fn restart() {
         BUSY.store(false, Ordering::SeqCst);
         return;
     };
+    if !matches_selection(&prepared, approved) {
+        BUSY.store(false, Ordering::SeqCst);
+        return;
+    }
     state(CheckState::Installing);
     runtime().spawn_blocking(move || {
-        match con_update::spawn_helper(&prepared) {
+        let result = match &prepared.selection {
+            Some(selected) => con_update::spawn_channel_helper(&prepared.plan, selected),
+            None => con_update::spawn_helper(&prepared.plan),
+        };
+        match result {
             Ok(()) => {
                 EXIT.store(true, Ordering::SeqCst);
+                return;
             }
             Err(error) => {
                 state(CheckState::Error(error.to_string()));
@@ -314,7 +411,8 @@ pub fn observe(cx: &mut gpui::App) {
                     let Some(prepared) = PREPARED.lock().ok().and_then(|p| p.clone()) else {
                         return;
                     };
-                    if let Err(error) = save_restart_snapshot(cx, &prepared) {
+                    if let Err(error) = save_restart_snapshot(cx, &prepared.plan) {
+                        BUSY.store(false, Ordering::SeqCst);
                         state(CheckState::Error(format!(
                             "Could not prepare restart. con remains open. {error}"
                         )));
@@ -452,7 +550,7 @@ fn restore_session_at(backup: &std::path::Path, target: &std::path::Path) -> any
 pub fn enabled() -> bool {
     !cfg!(target_os = "macos") || review_enabled()
 }
-fn review_enabled() -> bool {
+pub(crate) fn review_enabled() -> bool {
     #[cfg(debug_assertions)]
     {
         return std::env::var_os("CON_PORTABLE_UPDATE_REVIEW").is_some();
@@ -469,6 +567,10 @@ pub fn seed_review() -> bool {
     #[cfg(debug_assertions)]
     {
         let mode = std::env::var("CON_PORTABLE_UPDATE_REVIEW").unwrap_or_default();
+        if mode == "switch" {
+            state(CheckState::UpToDate);
+            return true;
+        }
         let release=Release{version:"0.1.0-beta.174".into(),url:"https://con.nowledge.co/changelog/".into(),signature:String::new(),length:96_000_000,
             notes:r#"<article><h2>Fixed</h2><h3>Terminal continuity</h3><ul><li>Keep native agent sessions linked when restarting con.<span class="credit">con community</span></li></ul><h2>Changed</h2><h3>Updates</h3><ul><li>Download verified updates while you work. Restart when you’re ready.</li></ul></article>"#.into()};
         *RELEASE.lock().unwrap() = Some(release);
@@ -612,6 +714,34 @@ mod tests {
     }
 
     #[test]
+    fn restart_consent_cannot_move_between_channels_or_packages() {
+        let approved = Release {
+            version: "1.0.0".into(),
+            url: "https://example.invalid/con".into(),
+            signature: "first".into(),
+            length: 17,
+            notes: String::new(),
+        };
+        let mut pending = Download {
+            recovering: false,
+            plan: Prepared {
+                release: approved.clone(),
+                stage: Default::default(),
+                root: Default::default(),
+            },
+            selection: None,
+        };
+        assert!(matches_selection(&pending, None));
+        assert!(!matches_selection(&pending, Some(&approved)));
+        pending.selection = Some(approved.clone());
+        assert!(!matches_selection(&pending, None));
+        assert!(matches_selection(&pending, Some(&approved)));
+        pending.plan.release.signature = "second".into();
+        assert!(!matches_selection(&pending, Some(&approved)));
+        assert!(!matches_selection(&pending, Some(&pending.plan.release)));
+    }
+
+    #[test]
     fn skipped_version_does_not_hide_that_it_is_already_installed() {
         let release = Release {
             version: "0.1.0-beta.174".into(),
@@ -718,16 +848,32 @@ mod tests {
     }
 }
 
-pub fn discard() {
+pub fn discard(approved: Option<&Release>) {
     if !matches!(super::latest_check(), CheckState::Ready { .. })
         || BUSY.swap(true, Ordering::SeqCst)
     {
+        return;
+    }
+    if !PREPARED.lock().is_ok_and(|p| {
+        p.as_ref()
+            .is_some_and(|d| matches_selection(d, approved) && !d.recovering)
+    }) {
+        BUSY.store(false, Ordering::SeqCst);
+        return;
+    }
+    if review_enabled() {
+        *PREPARED.lock().unwrap() = None;
+        *RELEASE.lock().unwrap() = None;
+        state(CheckState::Idle);
+        BUSY.store(false, Ordering::SeqCst);
         return;
     }
     let result = (|| -> anyhow::Result<()> {
         let Some(prepared) = PREPARED.lock().ok().and_then(|p| p.clone()) else {
             return Ok(());
         };
+        let switching = prepared.selection.is_some();
+        let prepared = prepared.plan;
         anyhow::ensure!(
             !prepared.stage.join("journal").exists(),
             "Recover this interrupted update before discarding its backups"
@@ -742,6 +888,11 @@ pub fn discard() {
         drop(guard);
         fs::remove_dir_all(&prepared.stage)?;
         *PREPARED.lock().unwrap() = None;
+        if switching {
+            *RELEASE.lock().unwrap() = None;
+            state(CheckState::Idle);
+            return Ok(());
+        }
         state(CheckState::UpdateAvailable {
             version: prepared.release.version,
             url: prepared.release.url,

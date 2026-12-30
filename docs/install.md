@@ -172,6 +172,14 @@ release is available yet or the other version is older, con tells you.
 Previewing never changes your channel, downloads an installer or schedules a
 restart. You can cancel a check while it runs.
 
+On direct per-user Windows and Linux installs, a newer release on the other
+channel offers **Download Stable** or **Download Beta**. After verification,
+choose **Restart into Stable** or **Restart into Beta** to switch. **Discard**
+keeps your current channel. Recovery from an interrupted replacement keeps
+the backups and does not offer Discard. If the other channel is behind, check
+again later. No change is scheduled. macOS and package-managed installations
+only preview the other channel here.
+
 **Settings → General → Updates** includes **Automatically Check for Updates**.
 Turn it off to stop background checks; **Check for Updates…** remains available
 when you want to check manually. This preference applies immediately and survives
