@@ -12,12 +12,47 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from publication import SPARKLE, channel_for, feed_names, build_number
+from publication import ROOT, SPARKLE, channel_for, feed_names, build_number
 
 
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def notice_texts(system):
+    paths = [
+        "notices/Ghostty.txt",
+        "notices/GPUI.txt",
+        "fonts/openmono/OFL.txt",
+        "fonts/IoskeleyMono-OFL.txt",
+        "icons/phosphor/LICENSE.txt",
+        "icons/providers/LICENSE.lobehub.txt",
+        "icons/providers/LICENSE.magpie.txt",
+    ]
+    if system == "macos":
+        paths.append("notices/Sparkle.txt")
+    return {path: (ROOT / "assets" / path).read_bytes() for path in paths}
+
+
+def check_notices(stream, system):
+    """Check the shipped CLI without executing it, including Windows CRLF builds."""
+    missing = {}
+    for path, content in notice_texts(system).items():
+        lf = content.replace(b"\r\n", b"\n")
+        require(lf.strip(), f"Empty asset notice: {path}")
+        missing[path] = (lf, lf.replace(b"\n", b"\r\n"))
+    overlap = max(len(crlf) for _, crlf in missing.values()) - 1
+    tail = b""
+    while missing and (chunk := stream.read(1024 * 1024)):
+        data = tail + chunk
+        missing = {
+            path: variants
+            for path, variants in missing.items()
+            if not any(text in data for text in variants)
+        }
+        tail = data[-overlap:]
+    require(not missing, f"Missing {system} CLI notices: {', '.join(missing)}")
 
 
 def portable_members(entries, binaries):
@@ -142,6 +177,8 @@ def audit(root, key, *, staged_tag=None):
                         z.getinfo(app + "MacOS/" + exe).file_size > 0,
                         "Missing Mac executable",
                     )
+                with z.open(app + "MacOS/con-cli") as cli:
+                    check_notices(cli, system)
             expected = {
                 "CFBundleIdentifier": "co.nowledge.con"
                 + (".beta" if channel == "beta" else ""),
@@ -164,6 +201,8 @@ def audit(root, key, *, staged_tag=None):
                         require(
                             z.getinfo(exe).file_size > 0, "Missing Windows executable"
                         )
+                    with z.open("con-cli.exe") as cli:
+                        check_notices(cli, system)
                     identity = json.loads(z.read("update.json"))
             else:
                 with tarfile.open(root / package) as t:
@@ -175,6 +214,8 @@ def audit(root, key, *, staged_tag=None):
                             entry.isfile() and entry.size > 0 and entry.mode & 0o111,
                             "Invalid Linux executable",
                         )
+                    with t.extractfile(base + "/con-cli") as cli:
+                        check_notices(cli, system)
                     identity = json.load(t.extractfile(base + "/update.json"))
             require(
                 identity
