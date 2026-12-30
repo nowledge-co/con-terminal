@@ -205,10 +205,6 @@ jobs:
         run: |
           cargo build -p con-cli --release
 
-      - name: Check clean Windows runtime dependencies
-        shell: pwsh
-        run: ./scripts/ci/check-windows-runtime.ps1 target\x86_64-pc-windows-msvc\release
-
       - name: Diagnose build failure
         if: failure() && (steps.build.conclusion == 'failure' || steps.build_cli.conclusion == 'failure')
         shell: pwsh
@@ -360,7 +356,14 @@ jobs:
           $Cli = Join-Path $Extract 'con-cli.exe'
           if (-not (Test-Path $App)) { throw 'con-app.exe missing from Windows ZIP' }
           if (-not (Test-Path $Cli)) { throw 'con-cli.exe missing from Windows ZIP' }
+          ./scripts/ci/check-windows-runtime.ps1 $Extract
           & $Cli --help | Out-Null
+          if ($LASTEXITCODE) { throw "Packaged CLI failed to start" }
+          $ExpectedVersion = "con-cli ${{ steps.meta.outputs.version }}"
+          $Reported = & $Cli --version
+          if ($LASTEXITCODE -or $Reported -isnot [string] -or $Reported -cne $ExpectedVersion) {
+              throw "Expected $ExpectedVersion, got $Reported"
+          }
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v5

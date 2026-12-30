@@ -18,6 +18,14 @@ log() {
   printf '[release-verify] %s\n' "$*"
 }
 
+verify_cli() {
+  local cli="$1" expected="$2" actual
+  "$cli" --help >/dev/null
+  actual="$("$cli" --version)" || fail "$cli --version failed"
+  [[ "$actual" == "con-cli $expected" ]] \
+    || fail "expected con-cli $expected, got $actual in $cli"
+}
+
 require_file() {
   local path="$1"
   [[ -f "$path" ]] || fail "missing file: $path"
@@ -57,10 +65,10 @@ verify_macos_app_contract() {
   require_executable "$app/Contents/MacOS/con"
   require_executable "$app/Contents/MacOS/con-cli"
   require_symlink_target "$app/Contents/MacOS/ghostty" con-cli
-  "$app/Contents/MacOS/con-cli" --help >/dev/null
+  verify_cli "$app/Contents/MacOS/con-cli" "${CON_APP_VERSION:?missing macOS release version}"
 }
 
-verify_linux() {
+verify_linux() (
   local tarball="$1"
   local checksum="$2"
 
@@ -92,7 +100,7 @@ verify_linux() {
 
   local tmp
   tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' RETURN
+  trap 'rm -rf "$tmp"' EXIT
 
   tar -xzf "$tarball" -C "$tmp"
   local root_count
@@ -111,9 +119,9 @@ verify_linux() {
   require_desktop_entry "$root/co.nowledge.con.desktop" "TryExec=con"
   require_desktop_entry "$root/co.nowledge.con.desktop" "Icon=co.nowledge.con"
   verify_terminal_desktop_contract "$root/co.nowledge.con.desktop"
-  "$root/con-cli" --help >/dev/null
+  verify_cli "$root/con-cli" "${CON_RELEASE_VERSION:?missing Linux release version}"
   log "Linux artifact OK: $tarball_name"
-}
+)
 
 # Scope the EXIT trap to this verification, including failed bundle checks.
 verify_macos() (

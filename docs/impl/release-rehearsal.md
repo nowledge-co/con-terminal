@@ -39,7 +39,7 @@ seven common notices and Sparkle on macOS. This test covers the named assets
 and runtimes only. Review the dependency inventory and DMG separately.
 
 ```sh
-tag=v0.1.0-beta.255
+tag=v0.1.0-beta.256
 dir=$(mktemp -d)
 gh release view "$tag" --json tagName,assets > "$dir/release.json"
 gh release download "$tag" -D "$dir"
@@ -57,6 +57,18 @@ macOS ZIP bundle identifiers, feed URLs, versions and public keys. The DMG
 signature check here uses Sparkle. Check Apple code signing and notarization
 separately. Do not equate platform build counters or infer mobile build
 numbers from them. Delete the temporary directory after recording results.
+
+On 30 December all seven beta.256 packages passed the public audit. Both
+macOS builds were 266, both Linux builds were 229 and Windows was 238.
+Both DMGs passed code signing and stapling checks. Their app and CLI
+executables matched the ZIPs. On Windows x64, the downloaded app and CLI
+had 31 and 9 DLL imports respectively, with no dynamic VC runtime dependency.
+
+Before upload, run the packaged CLI with `--help` and compare `--version`
+with the release version. Test the extracted Windows ZIP for runtime imports.
+The published beta.256 CLI passed on Windows x64, Ubuntu 24.04 x64 under
+WSL and macOS arm64. All three rejected a beta.255 version expectation.
+These checks cover loader and version errors. They do not exercise GUI startup.
 
 On 30 December the beta.255 downloads passed with the published feed source
 at `1b6b0fab`. Both macOS builds were 265, both Linux builds were 228 and
