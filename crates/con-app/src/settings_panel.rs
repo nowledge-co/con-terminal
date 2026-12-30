@@ -3539,6 +3539,14 @@ impl SettingsPanel {
         if show_updates {
             let updater_status = crate::updater::status();
             let latest_state = crate::updater::latest_check();
+            let selection = crate::updater::portable::switch_selection();
+            let discard_selection = selection.clone();
+            let recovering = crate::updater::portable::recovering();
+            let destination = if channel == con_core::release_channel::ReleaseChannel::Beta {
+                "Stable"
+            } else {
+                "Beta"
+            };
 
             container = container.child(
                 div()
@@ -3708,7 +3716,7 @@ impl SettingsPanel {
                                             }),
                                     )
                                     .child({
-                                        let actions = div().flex().flex_wrap().items_center().gap(px(6.0));
+                                        let actions = div().flex().flex_wrap().justify_end().items_center().gap(px(6.0));
 
                                         let actions = match &latest_state {
                                             crate::updater::CheckState::UpdateAvailable { .. }
@@ -3721,10 +3729,11 @@ impl SettingsPanel {
                                                 Button::new("cancel-update").small().dialog_secondary(cx).label("Cancel")
                                                     .on_click(|_, _, _| crate::updater::portable::cancel())),
                                             crate::updater::CheckState::Ready { .. } => actions.child(
-                                                Button::new("restart-update").small().dialog_primary(cx).label("Restart and update")
-                                                    .on_click(|_, _, _| crate::updater::portable::restart()))
-                                                .child(Button::new("discard-update").small().dialog_secondary(cx).label("Discard download")
-                                                    .on_click(|_, _, _| crate::updater::portable::discard())),
+                                                Button::new("restart-update").small().dialog_primary(cx)
+                                                    .label(if selection.is_some() { format!("Restart into {destination}") } else { "Restart and update".to_owned() })
+                                                    .on_click(move |_, _, _| crate::updater::portable::restart(selection.as_ref())))
+                                                .when(!recovering, |row| row.child(Button::new("discard-update").small().dialog_secondary(cx).label("Discard")
+                                                    .on_click(move |_, _, _| crate::updater::portable::discard(discard_selection.as_ref())))),
                                             _ => actions,
                                         };
 
@@ -3746,7 +3755,7 @@ impl SettingsPanel {
                                         }
                                     }),
                             )
-                            .child(self.channel_row(channel,cx))
+                            .when(!matches!(&latest_state, crate::updater::CheckState::Downloading { .. } | crate::updater::CheckState::Ready { .. } | crate::updater::CheckState::Installing), |card| card.child(self.channel_row(channel,cx)))
                             .child(toggle_row(
                                 "Automatically Check for Updates",
                                 "Check for new releases in the background.",
@@ -7182,13 +7191,25 @@ fn update_summary_and_detail(
             format!("Update available: {version}"),
             "A newer build has been published.".to_string(),
         ),
-        CheckState::Downloading { version, received, total } => (
+        CheckState::Downloading {
+            version,
+            received,
+            total,
+        } => (
             format!("Downloading {version}"),
-            format!("{:.1} / {:.1} MB", *received as f64 / 1_000_000.0, *total as f64 / 1_000_000.0),
+            format!(
+                "{:.1} / {:.1} MB",
+                *received as f64 / 1_000_000.0,
+                *total as f64 / 1_000_000.0
+            ),
         ),
         CheckState::Ready { version } => (
             format!("{version} is ready"),
-            "Verified and ready to install. Restarting closes running terminals and agents; native sessions resume according to your recovery settings.".to_string(),
+            if crate::updater::portable::recovering() {
+                "Restart to finish the interrupted update. Backups are kept until recovery finishes. Running terminals and agents will close.".to_string()
+            } else {
+                "Restarting closes terminals and agents. Your recovery settings determine which sessions reopen.".to_string()
+            },
         ),
         CheckState::Installing => (
             "Preparing to restart…".to_string(),
@@ -7200,10 +7221,7 @@ fn update_summary_and_detail(
         ),
         CheckState::UpToDate => (
             "Up to date".to_string(),
-            format!(
-                "Running {}",
-                crate::app_display_version()
-            ),
+            format!("Running {}", crate::app_display_version()),
         ),
         CheckState::Error(e) => ("Update couldn’t finish".to_string(), e.clone()),
         CheckState::Idle => (status.summary().to_string(), status.detail().to_string()),

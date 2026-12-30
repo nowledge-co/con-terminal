@@ -20,9 +20,13 @@ journals block replacement and retain the backups for recovery.
 
 ### Switching channels (#671)
 
-Settings currently previews the other channel. The portable helper has a
-separate entry point for a future explicit choice. Only isolated rehearsals use that entry point. The installed app still uses
-the routine same-channel download and restart path.
+Settings offers a switch only to a strictly newer release from the other
+channel on a direct portable installation with a verification key and an
+installation lock. Parse both the notes and the candidate from the same
+appcast response. Store the selection in memory alongside the prepared
+download. Bind both Restart and Discard to the displayed selection so a
+stale window cannot approve a different channel. Never infer user intent
+from a saved plan. macOS and package-managed installs retain previews only.
 
 For a switch, the parent compares the entire selected release with the
 prepared one and passes its version and public signature to the copied CLI.
@@ -39,7 +43,7 @@ from another channel blocks automatic installation and requires the explicit
 choice again. After a new selection, `recover_channel_switch` looks for a single
 interrupted transaction matching that exact release. A normal download, a
 different selection, a malformed marker or a failed signature check cannot
-authorize recovery. The app still needs to wire this into Settings. Preserve
+authorize recovery. Hide Discard during recovery. Preserve
 the original app and CLI backups when recovery cannot proceed.
 
 ### User-facing switch requirements
@@ -49,8 +53,7 @@ release, default new installs to Stable and keep existing Beta users on Beta
 until they choose otherwise. In Settings, show the installed channel and
 version separately from a requested change. Preview the actual destination
 version, release notes and restart consequences before confirmation. If Stable
-is behind, offer to wait for a qualifying release and let the user cancel the
-request. Never silently downgrade or let a scheduled check approve a migration.
+is behind, show its version and allow another manual preview later. Never silently downgrade or let a scheduled check approve a migration.
 
 A channel change must verify the signed destination and preserve the previous
 installation until the new one launches. Check CLI resolution, credentials,

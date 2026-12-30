@@ -12,11 +12,16 @@ pub(super) enum Preview {
     },
     Unpublished,
     Failed,
-    Ready(ChannelPreview),
+    Ready(ChannelPreview, Option<con_update::Release>),
 }
 
 async fn fetch(target: ReleaseChannel) -> anyhow::Result<Preview> {
-    let url = target.feed_url(host_platform(), host_arch());
+    let platform = if crate::updater::portable::review_enabled() {
+        "linux"
+    } else {
+        host_platform()
+    };
+    let url = target.feed_url(platform, host_arch());
     let response = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
         .build()?
@@ -27,13 +32,19 @@ async fn fetch(target: ReleaseChannel) -> anyhow::Result<Preview> {
         return Ok(Preview::Unpublished);
     }
     let xml = crate::updater::feed_text(response).await?;
-    Ok(Preview::Ready(con_update::preview_channel(
+    let preview = con_update::preview_channel(
         &xml,
-        host_platform(),
+        platform,
         host_arch(),
         con_update::BUILD_VERSION,
         target.name(),
-    )?))
+    )?;
+    let selected = if preview.newer && matches!(platform, "windows" | "linux") {
+        Some(con_update::parse_feed(&xml, platform, host_arch())?)
+    } else {
+        None
+    };
+    Ok(Preview::Ready(preview, selected))
 }
 
 impl SettingsPanel {
@@ -58,9 +69,9 @@ impl SettingsPanel {
                 format!("Couldn’t verify the {name} release. Your channel hasn’t changed."),
                 "Done".to_owned(),
             ),
-            Preview::Ready(info) => {
+            Preview::Ready(info, _) => {
                 let message = if info.newer {
-                    "Switching would require a restart. Nothing has been installed."
+                    "Switching requires a restart."
                 } else {
                     "This release is older than your installed version."
                 };
@@ -126,7 +137,7 @@ impl SettingsPanel {
                             })),
                     ),
             );
-        if let Preview::Ready(info) = &self.channel_preview {
+        if let Preview::Ready(info, selected) = &self.channel_preview {
             let mut notes = div()
                 .id("preview-notes")
                 .flex()
@@ -149,6 +160,36 @@ impl SettingsPanel {
                 );
             }
             row = row.child(notes);
+            if let Some(selected) = selected
+                .as_ref()
+                .filter(|_| crate::updater::portable::can_select_channel())
+            {
+                let selected = selected.clone();
+                let action = Button::new("download-channel")
+                    .small()
+                    .dialog_secondary(cx)
+                    .label(format!("Download {name}"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        crate::updater::portable::select_channel(selected.clone());
+                        this.channel_preview = Preview::Closed;
+                        cx.notify();
+                    }));
+                let hint = div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .text_size(ui_px(theme, 12.))
+                    .line_height(ui_px(theme, 17.))
+                    .text_color(theme.muted_foreground)
+                    .child("Your channel changes only after you confirm the restart.");
+                row = row.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .child(hint)
+                        .child(action),
+                );
+            }
         }
         row
     }
