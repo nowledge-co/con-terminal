@@ -45,9 +45,10 @@ fn main() -> Result<()> {
     }
     let exe = std::env::current_exe()?;
     if args.get(1).is_some_and(|s| s == "--retry-interrupted") {
-        let root = exe.parent().unwrap();
-        let _lock = con_update::hold_installation(root)?;
-        let plan = con_update::pending(root)?.context("missing interrupted plan")?;
+        // Match Installation::Direct, including Windows verbatim paths.
+        let root = fs::canonicalize(exe.parent().unwrap())?;
+        let _lock = con_update::hold_installation(&root)?;
+        let plan = con_update::pending(&root)?.context("missing interrupted plan")?;
         ensure!(
             plan.release.version == con_update::BUILD_VERSION,
             "wrong app version"
@@ -325,7 +326,7 @@ fn exercise(
         "unexpected result: {result}"
     );
     ensure!(
-        stage.join("complete").exists() == (installed),
+        stage.join("complete").exists() == installed,
         "incorrect completion marker"
     );
     for name in [app_name, cli_name] {
