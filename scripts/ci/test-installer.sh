@@ -40,6 +40,9 @@ cat >"$root/bin/mv" <<'SH'
 case "$MODE:$*" in
   fail:*".con-install/con-cli "*) exit 1;;
   fail:*".app.install/new.app "*) exit 1;;
+  vanished:*".app.install/new.app "*) /bin/mv "$1" "$FIX/vanished.app"; exit 1;;
+  conflict:*".app.install/new.app "*) mkdir "$2"; echo other > "$2/foreign"; exit 1;;
+  incomplete:*".app.install/new.app "*) /bin/mv "$1" "$2"; rm "$2/Contents/MacOS/con-cli"; exit 0;;
 esac
 exec /bin/mv "$@"
 SH
@@ -111,6 +114,18 @@ done
 run unsigned 'unexpected or incomplete'
 run fail 'could not install con Beta.app'
 [[ $(cat "$app/Contents/MacOS/con") == old ]]
+run vanished 'could not install con Beta.app'
+for file in con con-cli; do [[ $(cat "$app/Contents/MacOS/$file") == old ]]; done
+swap="$root/Applications/.con Beta.app.install"
+for mode in conflict incomplete; do
+  run "$mode" 'Previous app retained'
+  [[ $(cat "$swap/previous.app/Contents/MacOS/con-cli") == old ]]
+  if [[ $mode == conflict ]]; then [[ $(cat "$app/foreign") == other ]]; fi
+  rm -rf "$app"
+  mv "$swap/previous.app" "$app"
+  rm -rf "$swap"
+done
 run normal ok
+[[ ! -e "$swap" ]]
 [[ $(cat "$app/Contents/MacOS/con-cli") == new ]]
 echo "PASS installer resolution, integrity and rollback"

@@ -37,6 +37,10 @@ Scripts live in [`scripts/macos`](../../scripts/macos):
   if the old bundle exists but its helper is temporarily missing.
 - Check both channels with `bash scripts/macos/test-cli-install.sh` and
   `cargo test -p con --bin con cli_shim`. These use temporary fixtures.
+- Run `bash scripts/ci/test-installer.sh` for rename failures and destination
+  conflicts. Only discard the previous app after verifying the final bundle.
+  If the installer reports a retained backup, inspect the reported folder and
+  the current destination before moving either app.
 
 GitHub Actions release workflow:
 
