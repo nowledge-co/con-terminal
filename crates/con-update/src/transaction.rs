@@ -54,14 +54,55 @@ pub(super) fn marker(path: &Path, expected: &[u8]) -> bool {
         && fs::read(path).is_ok_and(|bytes| bytes == expected)
 }
 
+// Both processes derive these independently. A different signed archive or
+// a different version must not inherit approval for the original download.
+pub(super) fn receipt(plan: &Prepared, phase: &str) -> Result<Vec<u8>> {
+    Ok(serde_json::to_vec(&(
+        phase,
+        &plan.stage,
+        &plan.release.version,
+        &plan.release.signature,
+        plan.release.length,
+    ))?)
+}
+
 /// Launch a copy of the existing trusted companion, never code from an
 /// unverified download. The caller may quit only after the helper acknowledges.
 pub fn spawn_helper(plan: &Prepared) -> Result<()> {
-    validate(plan)?;
+    spawn(plan, None)
+}
+
+/// Only an explicit choice of the exact release from the opposite channel
+/// can take this path. The consent is never read from a saved plan.
+pub fn spawn_channel_helper(plan: &Prepared, approved: &Release) -> Result<()> {
     ensure!(
-        eligible_plan(plan, BUILD_VERSION)?,
-        "Update no longer applies"
+        plan.release == *approved,
+        "The selected release has changed"
     );
+    spawn(plan, Some(approved))
+}
+
+fn allow_switch(release: &Release, running: &str) -> Result<()> {
+    let (current, installed) = desktop_version(running)?;
+    let (next, target) = desktop_version(&release.version)?;
+    ensure!(
+        installed != target && next > current,
+        "Expected a newer release on the other channel"
+    );
+    Ok(())
+}
+
+fn spawn(plan: &Prepared, approved: Option<&Release>) -> Result<()> {
+    validate(plan)?;
+    if let Some(release) = approved {
+        allow_switch(release, BUILD_VERSION)?;
+    } else {
+        ensure!(
+            eligible_plan(plan, BUILD_VERSION)?,
+            "Update no longer applies"
+        );
+    }
+    let expected = receipt(plan, "ready")?;
     let guard = OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -86,6 +127,9 @@ pub fn spawn_helper(plan: &Prepared) -> Result<()> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    if let Some(approved) = approved {
+        command.arg(&approved.version).arg(&approved.signature);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -99,7 +143,7 @@ pub fn spawn_helper(plan: &Prepared) -> Result<()> {
     let mut child = command.spawn().context("Could not start update helper")?;
     let started = Instant::now();
     loop {
-        if marker(&plan.stage.join("ready"), b"ready") {
+        if marker(&plan.stage.join("ready"), &expected) {
             return Ok(());
         }
         if let Some(status) = child.try_wait()? {
@@ -117,6 +161,25 @@ pub fn spawn_helper(plan: &Prepared) -> Result<()> {
 }
 
 pub fn run_helper(path: &Path) -> Result<()> {
+    run_helper_with_choice(path, None)
+}
+
+/// Parse only the private helper arguments following the plan path.
+pub fn run_helper_args(path: &Path, args: &[std::ffi::OsString]) -> Result<()> {
+    match args {
+        [] => run_helper(path),
+        [version, signature] => run_helper_with_choice(
+            path,
+            Some((
+                version.to_str().context("Invalid target version")?,
+                signature.to_str().context("Invalid target signature")?,
+            )),
+        ),
+        _ => bail!("Invalid update helper arguments"),
+    }
+}
+
+fn run_helper_with_choice(path: &Path, choice: Option<(&str, &str)>) -> Result<()> {
     let plan: Prepared = serde_json::from_slice(&fs::read(path)?)?;
     validate(&plan)?;
     ensure!(
@@ -132,10 +195,18 @@ pub fn run_helper(path: &Path) -> Result<()> {
     guard
         .try_lock()
         .context("Another helper owns this update")?;
-    ensure!(
-        eligible_plan(&plan, BUILD_VERSION)?,
-        "Update no longer applies to the installed helper"
-    );
+    if let Some((version, signature)) = choice {
+        ensure!(
+            plan.release.version == version && plan.release.signature == signature,
+            "Update does not match the selected release"
+        );
+        allow_switch(&plan.release, BUILD_VERSION)?;
+    } else {
+        ensure!(
+            eligible_plan(&plan, BUILD_VERSION)?,
+            "Update no longer applies to the installed helper"
+        );
+    }
     let mut restart = false;
     let result = apply_after_exit(&plan, PUBLIC_KEY, Duration::from_secs(120), &mut restart);
     let message = match &result {
@@ -193,6 +264,7 @@ fn restore_after_launch_failure(root: &Path, stage: &Path, error: &anyhow::Error
     lock.try_lock()
         .context("Could not lock installation for launch-failure recovery")?;
     rollback(root, stage).context("Could not restore the previous binaries")?;
+    fs::remove_file(stage.join("journal")).context("Could not finish launch recovery")?;
     let message = format!(
         "The new application could not start ({error:#}). The previous binaries were restored."
     );
@@ -219,7 +291,7 @@ fn apply_after_exit(plan: &Prepared, key: &str, wait: Duration, restart: &mut bo
         .read(true)
         .write(true)
         .open(plan.root.join(".con-update.lock"))?;
-    durable_write(&plan.stage.join("ready"), b"ready")?;
+    durable_write(&plan.stage.join("ready"), &receipt(plan, "ready")?)?;
     let started = Instant::now();
     loop {
         match lock.try_lock() {
@@ -236,7 +308,7 @@ fn apply_after_exit(plan: &Prepared, key: &str, wait: Duration, restart: &mut bo
     // Only the authenticated app exit authorizes replacement. A caller that
     // failed/cancelled handoff leaves no commit token.
     ensure!(
-        marker(&plan.stage.join("commit"), b"apply"),
+        marker(&plan.stage.join("commit"), &receipt(plan, "apply")?),
         "Update handoff was cancelled"
     );
     recover(&plan.root, &plan.stage)?;
@@ -275,6 +347,11 @@ fn replace_pair(root: &Path, stage: &Path, verified: &Path, restart: &mut bool) 
         return Err(error.context(
             "Could not restore installation; backups retained in update staging directory",
         ));
+    }
+    if result.is_err() {
+        // Rollback consumed all backups. A stale journal would now block
+        // normal checks in the restored installation on the other channel.
+        fs::remove_file(stage.join("journal")).context("Could not finish rollback")?;
     }
     *restart = true;
     result
@@ -429,6 +506,42 @@ mod handoff_tests {
     }
 
     #[test]
+    fn consent_is_bound_to_an_exact_newer_opposite_channel_release() {
+        let (_dir, mut plan, _) = signed_fixture();
+        plan.release.version = "1.0.0".into();
+        assert!(allow_switch(&plan.release, "1.0.0-beta.9").is_ok());
+        for running in ["1.1.0-beta.1", "0.9.0", "0.9.0-rc.1"] {
+            assert!(allow_switch(&plan.release, running).is_err());
+        }
+        let approved = plan.release.clone();
+        durable_write(&plan.stage.join("ready"), &receipt(&plan, "ready").unwrap()).unwrap();
+        plan.release.signature = STANDARD.encode([12; 64]);
+        assert!(spawn_channel_helper(&plan, &approved).is_err());
+        assert!(authorize_exit(&plan).is_err());
+        assert!(!plan.stage.join("commit").exists());
+    }
+
+    #[test]
+    fn another_signed_payload_cannot_reuse_a_commit() {
+        let (_dir, plan, key) = signed_fixture();
+        let mut other = plan.clone();
+        other.release.signature = STANDARD.encode([12; 64]);
+        durable_write(
+            &plan.stage.join("commit"),
+            &receipt(&other, "apply").unwrap(),
+        )
+        .unwrap();
+        let mut restart = false;
+        assert!(
+            apply_after_exit(&plan, &key, Duration::ZERO, &mut restart)
+                .unwrap_err()
+                .to_string()
+                .contains("cancelled")
+        );
+        assert!(!restart && !plan.stage.join("journal").exists());
+    }
+
+    #[test]
     fn stale_markers_must_be_cleared_before_another_handoff() {
         let (_dir, plan, _) = signed_fixture();
         fs::create_dir(plan.stage.join("commit")).unwrap();
@@ -475,14 +588,18 @@ mod handoff_tests {
         // The app has been replaced by the time the helper tries to back up the CLI.
         let obstacle = plan.stage.join(format!("{cli}.pending"));
         fs::create_dir(&obstacle).unwrap();
-        durable_write(&plan.stage.join("commit"), b"apply").unwrap();
+        durable_write(
+            &plan.stage.join("commit"),
+            &receipt(&plan, "apply").unwrap(),
+        )
+        .unwrap();
         let error = apply_after_exit(&plan, &key, Duration::from_secs(5), &mut false).unwrap_err();
         assert!(
             error
                 .to_string()
                 .contains(&format!("Could not back up {cli}"))
         );
-        assert!(plan.stage.join("journal").is_file());
+        assert!(!plan.stage.join("journal").exists());
         assert!(!plan.stage.join("complete").exists());
         for name in [app, cli] {
             assert_eq!(
@@ -507,6 +624,7 @@ mod handoff_tests {
         let root = plan.root.clone();
         let stage = plan.stage.clone();
         let running = hold_installation(&root).unwrap();
+        let approved = plan.clone();
         let worker = std::thread::spawn(move || {
             apply_after_exit(&plan, &public, Duration::from_secs(5), &mut false)
         });
@@ -521,7 +639,7 @@ mod handoff_tests {
                 format!("old {name}")
             );
         }
-        durable_write(&stage.join("commit"), b"apply").unwrap();
+        authorize_exit(&approved).unwrap();
         drop(running);
         worker.join().unwrap().unwrap();
         for name in binary_names() {

@@ -469,7 +469,7 @@ fn main() -> Result<()> {
     }
     if raw_args.get(1).is_some_and(|arg| arg == "+update-helper") {
         let plan = raw_args.get(2).context("Missing update plan")?;
-        return con_update::run_helper(Path::new(plan));
+        return con_update::run_helper_args(Path::new(plan), &raw_args[3..]);
     }
     #[cfg(any(unix, windows))]
     if raw_args.get(1).is_some_and(|arg| arg == "+program-resume") {

@@ -18,7 +18,29 @@ transaction takes priority over newer downloads. Its exact version may be
 retried because the app and CLI can be at different replacement steps. Conflicting
 journals block replacement and retain the backups for recovery.
 
-### Switching channels (planned, #671)
+### Switching channels (#671)
+
+Settings currently previews the other channel. The portable helper has a
+separate entry point for a future explicit choice. Only the isolated
+transaction rehearsal uses that entry point. The installed app still uses
+the routine same-channel download and restart path.
+
+For a switch, the parent compares the entire selected release with the
+prepared one and passes its version and public signature to the copied CLI.
+The CLI checks both fields against the staged plan, rejects same-channel or
+older targets and verifies the archive and signed identity before acknowledging.
+Both sides derive the acknowledgment and exit markers from the stage, version,
+signature, byte count and phase. This detects a changed plan across handoff.
+The markers coordinate local processes under the same account. They are
+not an authorization boundary against other programs running as that user.
+
+A cancelled switch never becomes a routine download. After rollback, remove
+the journal only once restoration has succeeded. An unresolved interruption
+from another channel blocks automatic installation and requires the explicit
+choice again. Before shipping the control, expose recovery for that case and
+check mixed app/CLI versions against a real destination package.
+
+### User-facing switch requirements
 
 Keep the channel local to the installation. After the first public stable
 release, default new installs to Stable and keep existing Beta users on Beta
