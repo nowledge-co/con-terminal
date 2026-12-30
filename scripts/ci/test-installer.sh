@@ -6,7 +6,7 @@ trap 'rm -rf "$root"' EXIT
 export HOME="$root/home with spaces" TMPDIR="$root/tmp" FIX="$root"
 mkdir -p "$HOME/.local/bin" "$root/bin" "$TMPDIR" "$root/Applications" "$root/pkg"
 export PATH="$root/bin:/usr/bin:/bin"
-unset CON_INSTALL_VERSION
+unset CON_INSTALL_VERSION CON_INSTALL_CLI
 sed 's|install_dir="/Applications"|install_dir="$FIX/Applications"|' scripts/install.sh > "$root/install"
 grep -Fq 'install_dir="$FIX/Applications"' "$root/install"
 cat >"$root/bin/uname" <<'SH'
@@ -111,6 +111,8 @@ for file in con con-cli; do
   done
   echo new > "$root/con Beta.app/Contents/MacOS/$file"
 done
+CON_INSTALL_CLI=beta run normal 'requires CON_INSTALL_VERSION'
+CON_INSTALL_CLI=stable CON_INSTALL_VERSION=0.1.0-beta.254 run normal 'must match'
 run unsigned 'unexpected or incomplete'
 run fail 'could not install con Beta.app'
 [[ $(cat "$app/Contents/MacOS/con") == old ]]
