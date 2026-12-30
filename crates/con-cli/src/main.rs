@@ -129,6 +129,7 @@ enum SurfacesCommand {
     Rename(SurfaceRenameArgs),
     Close(SurfaceCloseArgs),
     Read(SurfaceReadArgs),
+    /// Write literal text. Use --submit for a single line followed by Enter.
     SendText(SurfaceSendTextArgs),
     SendKey(SurfaceSendKeyArgs),
     /// Wait for a live terminal and shell integration, or for the PTY alone with --pty-only.
@@ -374,6 +375,9 @@ struct SurfaceReadArgs {
 
 #[derive(Args, Clone)]
 struct SurfaceSendTextArgs {
+    /// Append Enter in the same write. Requires --tab and --surface-id.
+    #[arg(long)]
+    submit: bool,
     #[command(flatten)]
     target: SurfaceTargetArgs,
     #[arg(required = true, trailing_var_arg = true)]
@@ -817,12 +821,23 @@ fn main() -> Result<()> {
                 print_result(&result, cli.json, render_content_only)?;
             }
             SurfacesCommand::SendText(args) => {
+                let mut text = join_words(args.text);
+                if args.submit {
+                    if args.target.pane.tab.tab.is_none() || args.target.surface_id.is_none() {
+                        bail!("--submit requires both --tab and --surface-id");
+                    }
+                    if text.trim().is_empty() || text.chars().any(char::is_control) {
+                        bail!("--submit requires one nonblank line without control characters");
+                    }
+                    // Match surfaces send-key enter, resolving the destination only once.
+                    text.push('\n');
+                }
                 let result = send_command(
                     &socket_path,
                     ControlCommand::SurfacesSendText {
                         tab_index: args.target.pane.tab.tab,
                         target: args.target.target(),
-                        text: join_words(args.text),
+                        text,
                     },
                 )?;
                 print_result(&result, cli.json, render_status_only)?;

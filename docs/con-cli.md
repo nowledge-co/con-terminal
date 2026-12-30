@@ -197,8 +197,21 @@ interactive program has reached its input prompt.
 Use `--pty-only` for a live PTY without requiring shell integration. Inspect
 the returned `status`; a timeout does not close the surface. For an interactive
 TUI, follow this with a bounded check for the program's actual input prompt
-using `surfaces read`. Send the message with `surfaces send-text`, then submit
-with `surfaces send-key … enter`. If the program emits OSC 7501, take a
+using `surfaces read`. For a confirmed line-oriented prompt, send one line
+and Enter in a single write to an explicit target.
+
+```sh
+con-cli --json surfaces send-text --tab 1 --surface-id 7 --submit -- 'Review the test results'
+```
+
+`--submit` requires a nonblank line without control characters. Put literal
+arguments after `--`. Check the target first because tab numbers can change.
+This resolves the destination once and appends the same LF as `send-key enter`.
+For TUIs that treat rapid input as a paste, use plain `send-text`, inspect
+the draft, then issue `send-key enter` separately if needed. Never retry a
+submission blindly.
+
+If the program emits OSC 7501, take a
 baseline before submission and use `surfaces wait-status`. Otherwise use a
 program-defined completion marker or result artifact. A quiet screen alone
 does not establish that a turn finished.

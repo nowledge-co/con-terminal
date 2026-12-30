@@ -77,7 +77,10 @@ con-cli --json surfaces send-key --tab "$TAB" \
 ```
 
 `send-text` writes literal bytes; `send-key enter` is a separate operation.
-Their success proves delivery to the terminal, not acceptance by the agent.
+For a verified line-oriented prompt, `send-text --tab "$TAB" --surface-id
+"$WORKER_SURFACE" --submit -- "message"` combines a single line and Enter
+in one write. Keep the separate steps for TUIs with paste detection.
+A successful write does not prove acceptance by the agent.
 Do not resend a task after a timeout until observation establishes whether the
 first submission was accepted. For multiline prompts prefer a brief file;
 raw newlines can submit unexpectedly in different TUIs. Prefix text arguments
