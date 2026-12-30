@@ -98,7 +98,7 @@ def marker(index, size):
     return f"\033[2;1H\033[48;2;{color}m" + line * (size.lines - 3) + "\033[0m"
 
 
-def quiet_writes(pid):
+def quiet_writes(pid, profile=None):
     user, gdi = ctypes.windll.user32, ctypes.windll.gdi32
     user.GetDC.restype = wintypes.HDC
     user.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
@@ -119,6 +119,8 @@ def quiet_writes(pid):
         for i in range(24):
             if window(pid) != dpi or os.get_terminal_size() != size:
                 raise RuntimeError("Window geometry changed during capture")
+            if i == 10 and profile:
+                start_offset = profile.stat().st_size
             data = marker(i, size)
             start = clock()
             sys.stdout.write(data)
@@ -136,10 +138,15 @@ def quiet_writes(pid):
                 time.sleep(0.002)
             if i >= 10:
                 samples.append(elapsed)
+            if i == 23 and profile:
+                end_offset = profile.stat().st_size
             time.sleep(0.142 + (i * 7 % 19) / 1000)
     finally:
         user.ReleaseDC(None, dc)
-    return dict(pid=pid, size=list(size), dpi=dpi, write_to_pixel_ms=samples)
+    result = dict(pid=pid, size=list(size), dpi=dpi, write_to_pixel_ms=samples)
+    if profile:
+        result["profile_bytes"] = [start_offset, end_offset]
+    return result
 
 
 def main():
@@ -148,17 +155,20 @@ def main():
     parser.add_argument("report", type=Path)
     parser.add_argument("--frames", type=int, default=300)
     parser.add_argument("--hz", type=int, default=60)
+    parser.add_argument("--profile", type=Path, help="record log offsets around quiet markers")
     parser.add_argument("--quiet-writes", action="store_true",
                         help="wait for each marker at screen center instead of streaming")
     args = parser.parse_args()
     if not 2 <= args.frames <= 3600 or not 1 <= args.hz <= 240:
         parser.error("expected 2..3600 writes at 1..240 Hz")
+    if args.profile and not args.quiet_writes:
+        parser.error("--profile requires --quiet-writes")
     if sys.platform != "win32" or not sys.stdout.isatty():
         parser.error("run inside a disposable con terminal on Windows")
     with args.report.open("x", encoding="utf-8") as output:
         try:
             sys.stdout.write("\033[?1049h\033[?25l")
-            result = quiet_writes(args.pid) if args.quiet_writes else run(args.pid, args.frames, args.hz)
+            result = quiet_writes(args.pid, args.profile) if args.quiet_writes else run(args.pid, args.frames, args.hz)
             json.dump(result, output)
         finally:
             sys.stdout.write("\033[?25h\033[?1049l")

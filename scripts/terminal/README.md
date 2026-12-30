@@ -183,6 +183,25 @@ each run so a fallback cannot masquerade as a direct frame. Then run:
 python3 scripts/terminal/compare_quiet.py a1.json b1.json b2.json a2.json
 ```
 
+For Windows Auto versus compatibility, use one fresh profiling log per
+process. Add `--profile path/to/a1.log` to the quiet fixture command inside
+each terminal, using that process’s log. Only the byte offsets around the
+14 measured writes are added to the report. Keep original logs local.
+Record A with Auto on an opaque pane and B with
+`CON_EXPERIMENTAL_D3D11=0`. Reverse the roles with `--direct B` for the
+second batch. Supply logs from the same processes in report order.
+
+```sh
+python3 scripts/terminal/compare_quiet.py a1.json b1.json b2.json a2.json \
+  --direct A --profiles a1.log b1.log b2.log a2.log
+```
+
+The optional check requires at least 14 frame outcomes on the expected path.
+Mixed frame paths inside the capture invalidate the run. Warmup and
+exit from the alternate screen are outside the measured interval. Use one opaque, fixed-size
+pane per process. Only counts are emitted. This catches mixed paths but
+cannot associate individual log records with pixels or verify log ownership.
+
 The report keeps both medians visible to expose ordering effects. P95 and
 the count above 100 ms pool 28 observations per mode. The script checks
 the PID, grid, DPI and marker samples. The operator must verify the flags
