@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>con</title>
+    <link>https://con-releases.nowledge.co</link>
+    <description>Most recent changes</description>
+    <language>en</language>
+    <item>
+      <title>Version 0.1.0-beta.255</title>
+      <pubDate>Wed, 30 Dec 2026 03:07:55 +0000</pubDate>
+      <sparkle:version>228</sparkle:version>
+      <sparkle:shortVersionString>0.1.0-beta.255</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>0.0.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/nowledge-co/con-terminal/releases/download/v0.1.0-beta.255/con-0.1.0-beta.255-linux-x86_64.tar.gz" length="64961786" type="application/octet-stream" sparkle:edSignature="CYUuVoLUIg6XbkY8+G1h6EpUxscGdz6NG1a2h0dKSeDxWIC3BYMoUocqFQ6zK7cXuuezCn1VC7ZJa08y6OE1Bg=="/>
+    </item>
+  </channel>
+</rss>
