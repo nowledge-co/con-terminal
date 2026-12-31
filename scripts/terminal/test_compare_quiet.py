@@ -30,6 +30,18 @@ class QuietComparison(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 compare([*self.runs[:3], self.runs[3] | change])
 
+    def test_inline_proof_cannot_silently_degrade_to_timing_only(self):
+        for group, run in zip("ABBA", self.runs):
+            run["frame_counts"] = dict(surface=14 if group=="B" else 0, rendered=14 if group=="A" else 0)
+        self.assertEqual(compare(self.runs, "B")["B"]["frame_counts"][1]["surface"], 14)
+        for direct in (None, "A"):
+            with self.assertRaises(ValueError):
+                compare(self.runs, direct)
+        for bad in (None, {}, {"surface":1, "rendered":14}, {"surface":0, "rendered":13}):
+            self.runs[0]["frame_counts"] = bad
+            with self.assertRaises(ValueError):
+                compare(self.runs, "B")
+
     def test_renderer_evidence_excludes_midrun_fallback(self):
         def frame(outcome):
             return f"[INFO  con::perf] win_render_frame outcome={outcome} total_ms=2.5"
