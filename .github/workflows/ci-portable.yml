@@ -235,6 +235,10 @@ jobs:
         run: cargo check --locked -p con-core -p con-cli -p con-agent -p con-terminal -p con-ghostty -p con-remote
       - name: cargo check — UI binary
         run: cargo check --locked -p con
+      - name: Check bundled Rust notices against locked sources
+        run: |
+          python3 scripts/release/test-dependency-inventory.py
+          python3 scripts/release/dependency_inventory.py --check-notices
       - name: cargo test — portable crates
         run: cargo test --locked -p con-update -p con-core -p con-cli -p con-agent -p con-terminal -p con-ghostty -p con-remote
       - name: Portable updater subprocess smoke

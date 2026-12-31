@@ -3,7 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dependency_inventory import inventory
+from unittest.mock import patch
+
+from dependency_inventory import inventory, rust_notices
 
 
 class InventoryTest(unittest.TestCase):
@@ -25,6 +27,49 @@ class InventoryTest(unittest.TestCase):
         self.package["source"] = "git+https://example.org/pkg?branch=main"
         with self.assertRaisesRegex(ValueError, "revision"):
             self.report()
+
+    @patch("dependency_inventory.SOURCES", {"Unicode-3.0": ("icu", "LICENSE")})
+    def test_shared_terms_and_file_only_attributions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            packages = []
+            for name in ("icu", "other", "grammar"):
+                root = Path(directory) / name
+                root.mkdir()
+                standalone = name == "grammar"
+                (root / "LICENSE").write_text("Copyright author" if standalone else "Terms")
+                packages.append(dict(self.package, name=name, manifest_path=str(root / "Cargo.toml"),
+                                     source="registry+https://github.com/rust-lang/crates.io-index",
+                                     license=None if standalone else "Unicode-3.0",
+                                     license_file="LICENSE" if standalone else None))
+            metadata = {"packages": packages}
+            text = rust_notices(metadata)
+            self.assertEqual(text.count("Terms"), 1)
+            self.assertIn("Copyright author", text)
+            self.assertIn("https://crates.io/crates/other/1", text)
+            packages.reverse()
+            self.assertEqual(text, rust_notices(metadata))
+            (Path(directory) / "other/LICENSE").write_text("Additional attribution")
+            with self.assertRaisesRegex(ValueError, "shared license"):
+                rust_notices(metadata)
+
+    @patch("dependency_inventory.SOURCES", {})
+    def test_different_authors_are_not_lost_when_grouping_identical_terms(self):
+        with tempfile.TemporaryDirectory() as directory:
+            packages = []
+            for name, author in (("a", "First"), ("b", "Second"), ("c", "First")):
+                root = Path(directory) / name
+                root.mkdir()
+                (root / "LICENSE.txt").write_text(f"Copyright {author}")
+                packages.append(dict(self.package, name=name, manifest_path=str(root / "Cargo.toml"),
+                                     source="registry+https://github.com/rust-lang/crates.io-index",
+                                     license="ISC"))
+            text = rust_notices({"packages": packages})
+            self.assertEqual(text.count("Copyright First"), 1)
+            self.assertIn("Copyright Second", text)
+            self.assertEqual(text.count("https://crates.io/"), 3)
+            (root / "LICENSE-extra").write_text("Additional terms")
+            with self.assertRaisesRegex(ValueError, "license files"):
+                rust_notices({"packages": packages})
 
     def test_file_only_license(self):
         with tempfile.TemporaryDirectory() as directory:
