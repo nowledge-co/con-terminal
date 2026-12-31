@@ -127,6 +127,26 @@ class FeedTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conflicting"):
             p.merge_feed(feed(), feed(url="https://other.test/package"))
 
+    def test_size_limit_counts_final_bytes_and_drops_only_oldest_items(self):
+        def annotated(number):
+            tree = feed(number)
+            ET.SubElement(tree.find("./channel/item"), "description").text = "中&" * 20
+            return tree
+
+        first, _ = p.merge_feed(annotated(1), annotated(2))
+        exact = p.encode_feed(first)
+        with patch.object(p, "MAX_FEED_BYTES", len(exact)):
+            self.assertEqual(p.encode_feed(first), exact)
+            tree, _ = p.merge_feed(first, annotated(3))
+            data = p.encode_feed(tree)
+            self.assertEqual(len(data), len(exact))
+            items = ET.fromstring(data).findall("./channel/item")
+            self.assertEqual([p.build_number(item) for item in items], [3, 2])
+            self.assertTrue(all(item.findtext("description") == "中&" * 20 for item in items))
+            retry, current = p.merge_feed(tree, annotated(1))
+            self.assertFalse(current)
+            self.assertEqual(p.encode_feed(retry), data)
+
     def test_union_keeps_newest_twenty(self):
         tree = feed(1)
         for number in range(2, 23):
@@ -316,6 +336,17 @@ class PublicationTests(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 p.finish(REPO, TAG, SHA, self.pages)
         run.assert_not_called()
+
+    def test_oversized_newest_release_stays_private(self):
+        with patch.object(p, "gh_json", return_value=self.release), \
+                patch.object(p.subprocess, "run"), \
+                patch.object(p, "run", return_value=f"## {TAG}\n- " + "中" * 700000) as run, \
+                patch.object(p, "probe_downloads") as probe:
+            with self.assertRaisesRegex(ValueError, "client size limit"):
+                p.finish(REPO, TAG, SHA, self.pages)
+            run.assert_called_once_with("git", "show", f"{SHA}:CHANGELOG.md", cwd=ROOT)
+            probe.assert_not_called()
+            self.assertFalse((self.pages / "appcast").exists())
 
     def test_bad_notes_never_promote_or_change_pages(self):
         for tag in (TAG, "v1.0.0"):

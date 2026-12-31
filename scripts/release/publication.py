@@ -218,6 +218,26 @@ def check_stable_order(existing, incoming):
             raise ValueError("Stable version and build order disagree")
 
 
+# Both con_update::read_item and updater::feed_text reject larger feeds.
+MAX_FEED_BYTES = 2 * 1024 * 1024
+
+
+def encode_feed(tree):
+    """Keep the newest complete items that fit, including XML escaping."""
+    channel = tree.find("channel")
+    items = channel.findall("item")
+    while items:
+        ET.indent(tree, space="  ")
+        data = ET.tostring(tree.getroot(), encoding="utf-8", xml_declaration=True)
+        if len(data) <= MAX_FEED_BYTES:
+            ET.fromstring(data)
+            return data
+        if len(items) == 1:
+            raise ValueError("Newest appcast item exceeds client size limit")
+        channel.remove(items.pop())
+    raise ValueError("Missing appcast item")
+
+
 def prepare_feeds(pages, feeds):
     # Check every architecture before publishing a draft or writing any XML.
     # A later push race still requires rechecking the latest remote snapshot.
@@ -228,7 +248,8 @@ def prepare_feeds(pages, feeds):
         existing = ET.parse(path) if path.exists() else None
         if name.startswith("stable-"):
             check_stable_order(existing, incoming)
-        merged[path], is_current = merge_feed(existing, incoming)
+        tree, is_current = merge_feed(existing, incoming)
+        merged[path] = encode_feed(tree)
         current &= is_current
     return merged, current
 
@@ -247,8 +268,6 @@ def attach_notes(feeds, sha, tag):
                 item.remove(existing)
         ET.SubElement(item, "description").text = notes
         ET.SubElement(item, f"{{{SPARKLE}}}fullReleaseNotesLink").text = CHANGELOG
-        # Reject invalid XML before any public release or feed write.
-        ET.fromstring(ET.tostring(tree.getroot(), encoding="utf-8"))
 
 
 def finish(repo, tag, sha, pages):
@@ -289,10 +308,9 @@ def finish(repo, tag, sha, pages):
         if current_release["isDraft"]:
             raise RuntimeError("Release became private; refusing updater publication")
         prepared, current = prepare_feeds(pages, feeds)
-        for path, merged in prepared.items():
+        for path, data in prepared.items():
             path.parent.mkdir(parents=True, exist_ok=True)
-            ET.indent(merged, space="  ")
-            merged.write(path, encoding="utf-8", xml_declaration=True)
+            path.write_bytes(data)
         if current and not (channel_for(tag) == "beta" and stable_cutover(pages)):
             for name, content in installers.items():
                 (pages / name).write_text(content)
