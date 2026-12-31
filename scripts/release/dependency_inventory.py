@@ -90,6 +90,16 @@ def upstream_notice(pkg, root, index):
     return url, data.decode("utf-8").strip(), bool(status)
 
 
+def efi_terms(authors):
+    """Keep the r-efi license and copyright block, excluding contributor contacts."""
+    notice, marker, _ = authors.partition("\nAUTHORS: (ordered alphabetically)")
+    if (not marker or "AUTHORS-MIT:" not in notice
+            or "Permission is hereby granted" not in notice
+            or "Copyright (C)" not in notice):
+        raise ValueError("Review r-efi AUTHORS format")
+    return notice.rstrip()
+
+
 def rust_notices(metadata, upstream=None):
     groups = {key: [] for key in SOURCES}
     files = []
@@ -160,7 +170,10 @@ def rust_notices(metadata, upstream=None):
         paths = sorted(p for p in root.iterdir()
                        if p.name.lower().startswith(prefixes) and p.is_file())
         entry = f"{link(pkg)}  [{pkg['license']}]"
-        if not paths:
+        if pkg["name"] == "r-efi":
+            text = efi_terms(terms(pkg, "AUTHORS"))
+            texts.setdefault(text, []).append(f"{entry}  AUTHORS")
+        elif not paths:
             extra = upstream_notice(pkg, root, upstream or {})
             if extra:
                 url, text, partial = extra

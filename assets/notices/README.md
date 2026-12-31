@@ -41,6 +41,8 @@ attribution for each distinct text.
 For other packages the generator includes root files starting with LICENSE,
 LICENCE, COPYING, NOTICE, COPYRIGHT or UNLICENSE. It preserves alternatives
 and extra notices, including the nested JavaScript notice in mathjax-svg-rs.
+The r-efi archives publish terms and copyright holders in `AUTHORS`.
+Preserve these sections and omit the separate personal contact list.
 Matching texts share a section after whitespace normalization.
 
 When a published package lacks root terms, check its repository at the exact
