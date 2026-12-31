@@ -17,13 +17,22 @@ the package contents.
 ## Rust source and terms
 
 [Rust.txt](Rust.txt) lists exact crates.io source pages and the MPL-2.0,
-Unicode-3.0, CDLA-Permissive-2.0 and bzip2-1.0.6 texts. It includes build
+Unicode-3.0, CDLA-Permissive-2.0 and bzip2-1.0.6 texts. It also preserves standalone
+license files such as the tree-sitter-graphql MIT attribution. For packages
+declaring BSD-2-Clause,
+BSD-3-Clause, 0BSD, ISC or Zlib as their sole license, it preserves the
+individual license files and groups identical texts. This includes build
 tools and target-specific packages. Use the Download link on each package
 page to obtain its source. Cargo.lock pins the source archive checksums.
 
 After changing the lockfile, run
 `python3 scripts/release/dependency_inventory.py` and review additions.
-The four texts come from option-ext 0.2.0 (LICENSE.txt), icu_collections
+CI compares the embedded file with the locked sources. To review a diff,
+run `python3 scripts/release/dependency_inventory.py --print-notices`
+and compare its output with `assets/notices/Rust.txt`. Check changes in
+copyright, source and terms before accepting them.
+
+The four shared texts come from option-ext 0.2.0 (LICENSE.txt), icu_collections
 2.0.0, webpki-roots 1.0.9 and libbz2-rs-sys 0.2.2 (LICENSE). Keep complete
 attribution for each distinct text. This subset does not represent all
 transitive dependencies.

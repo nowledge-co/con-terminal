@@ -1,5 +1,6 @@
 """Emit a reproducible review inventory, never local Cargo paths or credentials."""
 
+import argparse
 import hashlib
 import json
 import subprocess
@@ -44,8 +45,88 @@ def inventory(metadata):
     )
 
 
+# Use one reviewed source per shared text. A version change must not
+# silently substitute a different license or drop an attribution.
+SOURCES = {
+    "MPL-2.0": ("option-ext", "LICENSE.txt"),
+    "Unicode-3.0": ("icu_collections", "LICENSE"),
+    "CDLA-Permissive-2.0": ("webpki-roots", "LICENSE"),
+    "bzip2-1.0.6": ("libbz2-rs-sys", "LICENSE"),
+}
+
+
+INDIVIDUAL = {"BSD-2-Clause", "BSD-3-Clause", "0BSD", "ISC", "Zlib"}
+
+
+def rust_notices(metadata):
+    groups = {key: [] for key in SOURCES}
+    files = []
+    for pkg in metadata["packages"]:
+        if not pkg["source"]:
+            continue
+        if pkg["license"] in groups:
+            groups[pkg["license"]].append(pkg)
+        if pkg["license_file"] or pkg["license"] in INDIVIDUAL:
+            files.append(pkg)
+
+    def link(pkg):
+        if pkg["source"] != "registry+https://github.com/rust-lang/crates.io-index":
+            raise ValueError(f"Review source for {pkg['name']}")
+        name, version = pkg["name"], pkg["version"]
+        return f"{name} {version}  https://crates.io/crates/{name}/{version}"
+
+    def terms(pkg, filename):
+        root = Path(pkg["manifest_path"]).parent.resolve()
+        path = (root / filename).resolve()
+        path.relative_to(root)
+        text = "\n".join(line.rstrip() for line in path.read_text(encoding="utf-8").splitlines()).strip()
+        if not text:
+            raise ValueError(f"Empty license for {pkg['name']}")
+        return text
+
+    sections = []
+    for license_id, packages in groups.items():
+        name, filename = SOURCES[license_id]
+        # MPL sources use different filenames and URL spellings. For the
+        # remaining groups verify every package still has identical terms.
+        texts = {terms(pkg, filename) for pkg in packages
+                 if license_id != "MPL-2.0" or pkg["name"] == name}
+        if len(texts) != 1:
+            raise ValueError(f"Review shared license source for {license_id}")
+        links = sorted(map(link, packages))
+        sections.append("\n".join([license_id, *links, "", texts.pop()]))
+    attributions = {}
+    for pkg in sorted(files, key=link):
+        filename = pkg["license_file"]
+        if not filename:
+            root = Path(pkg["manifest_path"]).parent
+            candidates = [p for p in root.iterdir() if p.is_file()
+                          and p.name.lower().startswith(("license", "licence", "copying"))]
+            if len(candidates) != 1:
+                raise ValueError(f"Review license files for {pkg['name']}")
+            filename = candidates[0].name
+        key = (pkg["license"] or "License file", terms(pkg, filename))
+        attributions.setdefault(key, []).append(link(pkg))
+    for (label, text), links in attributions.items():
+        sections.append("\n".join([label, *links, "", text]))
+    return "\n\n".join(sections) + "\n"
+
+
 if __name__ == "__main__":
-    metadata = subprocess.check_output(
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-notices", action="store_true")
+    mode.add_argument("--print-notices", action="store_true")
+    args = parser.parse_args()
+    metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--locked", "--format-version", "1"]
-    )
-    print(json.dumps(inventory(json.loads(metadata)), indent=2))
+    ))
+    rows = inventory(metadata)
+    if args.check_notices:
+        path = Path(__file__).resolve().parents[2] / "assets/notices/Rust.txt"
+        if path.read_text(encoding="utf-8") != rust_notices(metadata):
+            parser.error("Rust notices changed. Review --print-notices against assets/notices/Rust.txt")
+    elif args.print_notices:
+        print(rust_notices(metadata), end="")
+    else:
+        print(json.dumps(rows, indent=2))
