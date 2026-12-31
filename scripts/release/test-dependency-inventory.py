@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 import unittest
@@ -97,6 +98,34 @@ class InventoryTest(unittest.TestCase):
             fork["source"] = self.package["source"]
             with self.assertRaisesRegex(ValueError, "Review source"):
                 rust_notices({"packages": packages})
+
+    @patch("dependency_inventory.SOURCES", {})
+    def test_upstream_notice_tracks_the_published_commit_and_bytes(self):
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "dependency_inventory.UPSTREAM", Path(directory)
+        ):
+            root = Path(directory)
+            pkg = dict(self.package, repository="https://github.com/example/repo",
+                       manifest_path=str(root / "Cargo.toml"),
+                       source="registry+https://github.com/rust-lang/crates.io-index")
+            metadata = {"packages": [pkg]}
+            vcs = root / ".cargo_vcs_info.json"
+            rev = "a" * 40
+            vcs.write_text(json.dumps({"git": {"sha1": rev}}))
+            digest = hashlib.sha256(b"Attribution\n").hexdigest()
+            path = root / f"{digest}.txt"
+            path.write_bytes(b"Attribution\r\n")
+            url = f"https://raw.githubusercontent.com/example/repo/{rev}/LICENSE"
+            index = {"example 1": [url, digest]}
+            self.assertIn("Attribution", rust_notices(metadata, index))
+            path.write_text("changed")
+            with self.assertRaisesRegex(ValueError, "upstream notice"):
+                rust_notices(metadata, index)
+            vcs.write_text(json.dumps({"git": {"sha1": "b" * 40}}))
+            with self.assertRaisesRegex(ValueError, "upstream source"):
+                rust_notices(metadata, index)
+            with self.assertRaisesRegex(ValueError, "obsolete"):
+                rust_notices({"packages": []}, index)
 
     def test_file_only_license(self):
         with tempfile.TemporaryDirectory() as directory:

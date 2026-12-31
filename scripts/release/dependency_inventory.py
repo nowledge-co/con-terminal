@@ -58,7 +58,30 @@ SOURCES = {
 INDIVIDUAL = {"BSD-2-Clause", "BSD-3-Clause", "0BSD", "ISC", "Zlib"}
 
 
-def rust_notices(metadata):
+UPSTREAM = Path(__file__).resolve().parents[2] / "assets/notices/upstream"
+
+
+def upstream_notice(pkg, root, index):
+    key = f"{pkg['name']} {pkg['version']}"
+    if key not in index:
+        return None
+    url, digest = index[key]
+    vcs = json.loads((root / ".cargo_vcs_info.json").read_text(encoding="utf-8"))
+    revision = vcs["git"]["sha1"]
+    repo = pkg["repository"].removesuffix(".git").rstrip("/")
+    prefix = f"{repo}/{revision}/".replace("https://github.com/", "https://raw.githubusercontent.com/")
+    if (not prefix.startswith("https://raw.githubusercontent.com/")
+            or not url.startswith(prefix) or len(revision) != 40
+            or any(c not in "0123456789abcdef" for c in revision)
+            or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
+        raise ValueError(f"Review upstream source for {key}")
+    data = (UPSTREAM / f"{digest}.txt").read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f"Review upstream notice for {key}")
+    return url, data.decode("utf-8").strip()
+
+
+def rust_notices(metadata, upstream=None):
     groups = {key: [] for key in SOURCES}
     files = []
     remaining = []
@@ -122,18 +145,27 @@ def rust_notices(metadata):
     prefixes = ("license", "licence", "copying", "notice", "copyright", "unlicense")
     texts = {}
     unresolved = []
+    used = set()
     for pkg in sorted(remaining, key=link):
         root = Path(pkg["manifest_path"]).parent
         paths = sorted(p for p in root.iterdir()
                        if p.name.lower().startswith(prefixes) and p.is_file())
         entry = f"{link(pkg)}  [{pkg['license']}]"
         if not paths:
-            unresolved.append(entry)
+            extra = upstream_notice(pkg, root, upstream or {})
+            if extra:
+                url, text = extra
+                used.add(f"{pkg['name']} {pkg['version']}")
+                texts.setdefault(text, []).append(f"{entry}  {url}")
+            else:
+                unresolved.append(entry)
         if pkg["name"] == "mathjax-svg-rs":
             paths.append(root / "js/dist/NOTICE.txt")
         for path in paths:
             relative = path.relative_to(root).as_posix()
             texts.setdefault(terms(pkg, relative), []).append(f"{entry}  {relative}")
+    if used != set(upstream or {}):
+        raise ValueError(f"Review obsolete notices: {sorted(set(upstream) - used)}")
     for text, entries in texts.items():
         sections.append("\n".join([*entries, "", text]))
     if unresolved:
@@ -155,11 +187,14 @@ if __name__ == "__main__":
         ["cargo", "metadata", "--locked", "--format-version", "1"]
     ))
     rows = inventory(metadata)
+    if args.check_notices or args.print_notices:
+        index = json.loads((UPSTREAM / "index.json").read_text(encoding="utf-8"))
+        notices = rust_notices(metadata, index)
     if args.check_notices:
         path = Path(__file__).resolve().parents[2] / "assets/notices/Rust.txt"
-        if path.read_text(encoding="utf-8") != rust_notices(metadata):
+        if path.read_text(encoding="utf-8") != notices:
             parser.error("Rust notices changed. Review --print-notices against assets/notices/Rust.txt")
     elif args.print_notices:
-        print(rust_notices(metadata), end="")
+        print(notices, end="")
     else:
         print(json.dumps(rows, indent=2))

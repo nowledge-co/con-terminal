@@ -1,0 +1,330 @@
+{
+  "accesskit 0.24.1": [
+    "https://raw.githubusercontent.com/AccessKit/accesskit/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/LICENSE-MIT",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+  ],
+  "accesskit_atspi_common 0.19.1": [
+    "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+  ],
+  "accesskit_consumer 0.38.0": [
+    "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+  ],
+  "accesskit_macos 0.26.3": [
+    "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+  ],
+  "accesskit_unix 0.22.1": [
+    "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+  ],
+  "accesskit_windows 0.34.0": [
+    "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+  ],
+  "async-compression 0.4.41": [
+    "https://raw.githubusercontent.com/Nullus157/async-compression/269174b4be20e3cfcbb7e7fa4d7d9596183e287b/LICENSE-MIT",
+    "88d1e3160df48926ad3310a8ec5699b502889565908f1be7e77cd21282c7a709"
+  ],
+  "block2 0.5.1": [
+    "https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt",
+    "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+  ],
+  "boa_ast 0.21.1": [
+    "https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT",
+    "60d7cf4b66cef6bab24701e25f87829c4ce01fb734def53c41e5ed79ab434cb3"
+  ],
+  "boa_engine 0.21.1": [
+    "https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT",
+    "60d7cf4b66cef6bab24701e25f87829c4ce01fb734def53c41e5ed79ab434cb3"
+  ],
+  "boa_gc 0.21.1": [
+    "https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT",
+    "60d7cf4b66cef6bab24701e25f87829c4ce01fb734def53c41e5ed79ab434cb3"
+  ],
+  "boa_interner 0.21.1": [
+    "https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT",
+    "60d7cf4b66cef6bab24701e25f87829c4ce01fb734def53c41e5ed79ab434cb3"
+  ],
+  "boa_macros 0.21.1": [
+    "https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT",
+    "60d7cf4b66cef6bab24701e25f87829c4ce01fb734def53c41e5ed79ab434cb3"
+  ],
+  "boa_parser 0.21.1": [
+    "https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT",
+    "60d7cf4b66cef6bab24701e25f87829c4ce01fb734def53c41e5ed79ab434cb3"
+  ],
+  "boa_string 0.21.1": [
+    "https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT",
+    "60d7cf4b66cef6bab24701e25f87829c4ce01fb734def53c41e5ed79ab434cb3"
+  ],
+  "compression-codecs 0.4.37": [
+    "https://raw.githubusercontent.com/Nullus157/async-compression/9d848a02f13f3a56542e4123be8947a8da06097e/LICENSE-MIT",
+    "88d1e3160df48926ad3310a8ec5699b502889565908f1be7e77cd21282c7a709"
+  ],
+  "compression-core 0.4.31": [
+    "https://raw.githubusercontent.com/Nullus157/async-compression/2a28343998e67ea519b87005b9d295b134c00dd0/LICENSE-MIT",
+    "88d1e3160df48926ad3310a8ec5699b502889565908f1be7e77cd21282c7a709"
+  ],
+  "gl_generator 0.14.0": [
+    "https://raw.githubusercontent.com/brendanzab/gl-rs/ea503e8d5fb6d73c6030e6191ce738cd3bf3433e/LICENSE",
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  ],
+  "harfrust 0.5.2": [
+    "https://raw.githubusercontent.com/harfbuzz/harfrust/efdae3142ab76a2f1524d72cff9e3dfdc5afd7ca/LICENSE",
+    "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2"
+  ],
+  "include-zstd 0.1.0": [
+    "https://raw.githubusercontent.com/fawdlstty/include-zstd/257e583491de40185169c982e201708685633904/LICENSE",
+    "0d22ee5b4b1fc94073710aecc4284471d6a9660a3f6a8d760ddd4dc28d94fd24"
+  ],
+  "include-zstd-derive 0.1.0": [
+    "https://raw.githubusercontent.com/fawdlstty/include-zstd/257e583491de40185169c982e201708685633904/LICENSE",
+    "0d22ee5b4b1fc94073710aecc4284471d6a9660a3f6a8d760ddd4dc28d94fd24"
+  ],
+  "jni 0.22.4": [
+    "https://raw.githubusercontent.com/jni-rs/jni-rs/5ae9458a4ec44c5318f37ddc7569c1d4ae8a69e7/LICENSE-MIT",
+    "fea1d5bf3dd71605ce5d7d2ff695c1837e914c77195e523a86b5391716477960"
+  ],
+  "jni-macros 0.22.4": [
+    "https://raw.githubusercontent.com/jni-rs/jni-rs/33045a124105c939d1e2cbdcb5a39e5d868ffa03/LICENSE-MIT",
+    "fea1d5bf3dd71605ce5d7d2ff695c1837e914c77195e523a86b5391716477960"
+  ],
+  "jni-sys-macros 0.4.1": [
+    "https://raw.githubusercontent.com/jni-rs/jni-sys/64d77b7a5f119d7b55b4e2c169a4668067ff59e6/LICENSE-MIT",
+    "1d85bd754b04ceec93e98e890edd1fa3c6a22e81bcb32135806beeccefa51cd1"
+  ],
+  "khronos_api 3.1.0": [
+    "https://raw.githubusercontent.com/brendanzab/gl-rs/f150967b1c44ae888e6676f93f639ebc82771bdc/LICENSE",
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  ],
+  "lyon 1.0.19": [
+    "https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT",
+    "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e"
+  ],
+  "lyon_algorithms 1.0.19": [
+    "https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT",
+    "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e"
+  ],
+  "lyon_geom 1.0.19": [
+    "https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT",
+    "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e"
+  ],
+  "lyon_path 1.0.19": [
+    "https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT",
+    "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e"
+  ],
+  "lyon_tessellation 1.0.20": [
+    "https://raw.githubusercontent.com/nical/lyon/7fa75ea8eea36255cae2abcf709900b0c7a5c309/LICENSE-MIT",
+    "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e"
+  ],
+  "mac-notification-sys 0.6.15": [
+    "https://raw.githubusercontent.com/h4llow3En/mac-notification-sys/deb559683962d314a7693478476bf8d052efa84e/LICENSE-MIT",
+    "1299b4d9d15e9d67e4ac0e7d47ae9404887ca3cf0764aadeec7588d5a6e8e0cc"
+  ],
+  "mathjax-svg-rs 0.4.0": [
+    "https://raw.githubusercontent.com/sevenc-nanashi/mathjax-svg-rs/dea672fc0540562364c1c1dcb53052a6a32937b6/LICENSE",
+    "80a1ddefefb9e30626d63158120e277f26b56c59ceaf5149573f6bf17f719e08"
+  ],
+  "ndk-context 0.1.1": [
+    "https://raw.githubusercontent.com/rust-windowing/android-ndk-rs/10f2ba388fca20f7349996ebae26ccda7a6fda5c/LICENSE-MIT",
+    "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+  ],
+  "ndk-sys 0.6.0+11769913": [
+    "https://raw.githubusercontent.com/rust-mobile/ndk/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-MIT",
+    "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+  ],
+  "objc-sys 0.3.5": [
+    "https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt",
+    "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+  ],
+  "objc2 0.5.2": [
+    "https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt",
+    "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+  ],
+  "objc2-app-kit 0.2.2": [
+    "https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt",
+    "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+  ],
+  "objc2-core-data 0.2.2": [
+    "https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt",
+    "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+  ],
+  "objc2-core-image 0.2.2": [
+    "https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt",
+    "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+  ],
+  "objc2-foundation 0.2.2": [
+    "https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt",
+    "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+  ],
+  "objc2-metal 0.2.2": [
+    "https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt",
+    "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+  ],
+  "objc2-quartz-core 0.2.2": [
+    "https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt",
+    "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+  ],
+  "pathfinder_simd 0.5.5": [
+    "https://raw.githubusercontent.com/servo/pathfinder/974bc994159beee2f8bd959ddc9771519af3f729/LICENSE-MIT",
+    "0621878e61f0d0fda054bcbe02df75192c28bde1ecc8289cbd86aeba2dd72720"
+  ],
+  "profiling 1.0.17": [
+    "https://raw.githubusercontent.com/aclysma/profiling/740d74c82212f1f0584cfa5c6d884c5ab5367101/LICENSE-MIT",
+    "e64891b51361725890d69bafa508ad013bc92aeef99054caecb6f5ce5f7dfd51"
+  ],
+  "profiling-procmacros 1.0.17": [
+    "https://raw.githubusercontent.com/aclysma/profiling/740d74c82212f1f0584cfa5c6d884c5ab5367101/LICENSE-MIT",
+    "e64891b51361725890d69bafa508ad013bc92aeef99054caecb6f5ce5f7dfd51"
+  ],
+  "rig-agent 0.41.0": [
+    "https://raw.githubusercontent.com/0xPlaygrounds/rig/68b4eabb8c9cf749ca73c917b9306e97fb0eda24/LICENSE",
+    "42cf0f78132fe1de338cbff947bf5b9f7d2d8a377cb827c9df9e90b4b9499ef7"
+  ],
+  "rust-i18n-macro 4.2.2": [
+    "https://raw.githubusercontent.com/longbridge/rust-i18n/c47194deeee01c7ce75b883193ed96fc048df235/LICENSE",
+    "d6fde6c28ecbccfc7f6d97c0badbb14bbea2cc8f5e81a8c1537204bdfed9a6d5"
+  ],
+  "rust-i18n-support 4.2.2": [
+    "https://raw.githubusercontent.com/longbridge/rust-i18n/c47194deeee01c7ce75b883193ed96fc048df235/LICENSE",
+    "d6fde6c28ecbccfc7f6d97c0badbb14bbea2cc8f5e81a8c1537204bdfed9a6d5"
+  ],
+  "rustls-platform-verifier-android 0.2.0": [
+    "https://raw.githubusercontent.com/rustls/rustls-platform-verifier/252e25161a91af476cbea620e29d277592d27ec7/LICENSE-MIT",
+    "1c7cf76689c837a68ed8d704994e52a0f2940c087958f860d17f3186afbdcc0c"
+  ],
+  "small_btree 0.1.0": [
+    "https://raw.githubusercontent.com/boa-dev/boa/ad8739f5e0b51d20faf7a2cce98afa5c40121438/LICENSE-MIT",
+    "60d7cf4b66cef6bab24701e25f87829c4ce01fb734def53c41e5ed79ab434cb3"
+  ],
+  "spirv 0.4.0+sdk-1.4.341.0": [
+    "https://raw.githubusercontent.com/gfx-rs/rspirv/8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4/LICENSE",
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  ],
+  "svg_fmt 0.4.5": [
+    "https://raw.githubusercontent.com/nical/rust_debug/93f414cd572b5c2781df93dbdc068ed13443d05a/LICENSE",
+    "7e98bed7f100747aaae7d82ab94fbe6b76fd6b84b09a3aaa413bff8196d0fbb1"
+  ],
+  "taffy 0.13.0": [
+    "https://raw.githubusercontent.com/DioxusLabs/taffy/45a56299d366ddb383e593a1f0372158d00e8530/LICENSE",
+    "f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a"
+  ],
+  "tag_ptr 0.1.0": [
+    "https://raw.githubusercontent.com/boa-dev/boa/ad8739f5e0b51d20faf7a2cce98afa5c40121438/LICENSE-MIT",
+    "60d7cf4b66cef6bab24701e25f87829c4ce01fb734def53c41e5ed79ab434cb3"
+  ],
+  "tree-sitter-bash 0.23.3": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-bash/487734f87fd87118028a65a4599352fa99c9cde8/LICENSE",
+    "49bf33cf78ef5897e4e161ce1517df7de1ae5042a65b6bcfd44401e0fc606559"
+  ],
+  "tree-sitter-c-sharp 0.23.1": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-c-sharp/362a8a41b265056592a0c3771664a21d23a71392/LICENSE",
+    "778fb7d63b8c1844da315648c02f325c4713a6f4a5d19644fd413421422776d3"
+  ],
+  "tree-sitter-cpp 0.23.4": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-cpp/f41e1a044c8a84ea9fa8577fdd2eab92ec96de02/LICENSE",
+    "2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1"
+  ],
+  "tree-sitter-css 0.23.2": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-css/c0d581e32d183a536731ed6c3a72758b27e20411/LICENSE",
+    "c5cfb43042b6b72045f4ba997834d0a7786d2793d91680868b5815b39f14fc78"
+  ],
+  "tree-sitter-embedded-template 0.23.2": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-embedded-template/332262529bc51abf5746317b2255ccc2fff778f8/LICENSE",
+    "c5cfb43042b6b72045f4ba997834d0a7786d2793d91680868b5815b39f14fc78"
+  ],
+  "tree-sitter-go 0.23.4": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-go/3c3775faa968158a8b4ac190a7fda867fd5fb748/LICENSE",
+    "2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1"
+  ],
+  "tree-sitter-html 0.23.2": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-html/5a5ca8551a179998360b4a4ca2c0f366a35acc03/LICENSE",
+    "2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1"
+  ],
+  "tree-sitter-java 0.23.5": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-java/94703d5a6bed02b98e438d7cad1136c01a60ba2c/LICENSE",
+    "52ed137b039cd9c46409bc22e89938af911c95b157feae2d040b51e6084369a7"
+  ],
+  "tree-sitter-javascript 0.23.1": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-javascript/3a837b6f3658ca3618f2022f8707e29739c91364/LICENSE",
+    "2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1"
+  ],
+  "tree-sitter-jsdoc 0.23.2": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-jsdoc/b253abf68a73217b7a52c0ec254f4b6a7bb86665/LICENSE",
+    "ffaefecad68467134f8c701120a2410a2384ffff7a605b63638cf0b51e7d16cc"
+  ],
+  "tree-sitter-json 0.24.8": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-json/ee35a6ebefcef0c5c416c0d1ccec7370cfca5a24/LICENSE",
+    "2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1"
+  ],
+  "tree-sitter-kotlin-sg 0.4.0": [
+    "https://raw.githubusercontent.com/fwcd/tree-sitter-kotlin/b7ad13c2bad834f9561e26d2615f173c2d70217c/LICENSE",
+    "948495f61768f7de26bcc61113d8cd95f50bbc15adb678c28c941c6c8fcd5903"
+  ],
+  "tree-sitter-lua 0.4.1": [
+    "https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-lua/816840c592ab973500ae9750763c707b447e7fef/LICENSE.md",
+    "9a32b02e4c917b1ce6b5e79d8ea81e25cefd7f27d89c7235f2afb262c06cf32e"
+  ],
+  "tree-sitter-make 1.1.1": [
+    "https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-make/5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d/LICENSE",
+    "28eecdb75b6de2d9020603531461444bf54db827ee2fb345a8fcf4dbee7c2ad1"
+  ],
+  "tree-sitter-md 0.5.3": [
+    "https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-markdown/f969cd3ae3f9fbd4e43205431d0ae286014c05b5/LICENSE",
+    "52ec8a1bf8256511e2a92613e0bb41ffefba3897f16fa958d7bb28c466dd4804"
+  ],
+  "tree-sitter-python 0.23.6": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-python/bffb65a8cfe4e46290331dfef0dbf0ef3679de11/LICENSE",
+    "d724405ce238a22c0d35769c5a36b386ad5958192efe8bbb304fb2896254575f"
+  ],
+  "tree-sitter-ruby 0.23.1": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-ruby/71bd32fb7607035768799732addba884a37a6210/LICENSE",
+    "9c99b99e93d3c6461bef9f6bac45d17b8bf014172625c24f76319bbd235a7b80"
+  ],
+  "tree-sitter-scala 0.23.4": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-scala/d3b9553b47d7ab413a146c4b6498e527265b966e/LICENSE",
+    "1f95ed26e1f4074074c9c7083e61c0a9e4c3b9f435745044995f3beb4ed28575"
+  ],
+  "tree-sitter-sequel 0.3.11": [
+    "https://raw.githubusercontent.com/derekstride/tree-sitter-sql/7b51ecda191d36b92f5a90a8d1bc3faef1c7b8b8/LICENSE",
+    "3b3e4e4252d5d7d1c18e1257005f23242bf0580ad619204fd093c99b8c56748d"
+  ],
+  "tree-sitter-swift 0.7.1": [
+    "https://raw.githubusercontent.com/alex-pinkus/tree-sitter-swift/41824f66157ad02f70ba26cd12c8c0c86d9e23a8/LICENSE",
+    "3533cec129bb4bba015c0d61d86dd7c3b7e82110e4d2ff7837a01eff5bad5ccc"
+  ],
+  "tree-sitter-toml-ng 0.7.0": [
+    "https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-toml/64b56832c2cffe41758f28e05c756a3a98d16f41/LICENSE",
+    "b727eee929bee836e8102cecf749a795b199f291b58c885bcd81cae727ac5a46"
+  ],
+  "tree-sitter-typescript 0.23.2": [
+    "https://raw.githubusercontent.com/tree-sitter/tree-sitter-typescript/f975a621f4e7f532fe322e13c4f79495e0a7b2e7/LICENSE",
+    "49bf33cf78ef5897e4e161ce1517df7de1ae5042a65b6bcfd44401e0fc606559"
+  ],
+  "tree-sitter-zig 1.1.2": [
+    "https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-zig/b670c8df85a1568f498aa5c8cae42f51a90473c0/LICENSE",
+    "0eea8dc45e89deeb03c7799bbbc7b4688f365fb274562f4540ecfebdea82e727"
+  ],
+  "valuable 0.1.1": [
+    "https://raw.githubusercontent.com/tokio-rs/valuable/9efc29b6e58cef28f6566a47aa7e142a55fead77/LICENSE",
+    "ed60d479b8fd1f64e9cbc3de449a16a53ac1b3d1b6aeb9bf9d190a8e93061b44"
+  ],
+  "wasip2 1.0.2+wasi-0.2.9": [
+    "https://raw.githubusercontent.com/bytecodealliance/wasi-rs/06ce201370fcde0d1b0d47cac8ecb1b0b312c9f9/LICENSE-MIT",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+  ],
+  "wasip3 0.4.0+wasi-0.3.0-rc-2026-01-06": [
+    "https://raw.githubusercontent.com/bytecodealliance/wasi-rs/06ce201370fcde0d1b0d47cac8ecb1b0b312c9f9/LICENSE-MIT",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+  ],
+  "xim-ctext 0.3.0": [
+    "https://raw.githubusercontent.com/Riey/xim-rs/65f77e44524ba487285a63aac4080faf2c05b4ed/LICENSE",
+    "efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e"
+  ],
+  "xim-parser 0.2.2": [
+    "https://raw.githubusercontent.com/Riey/xim-rs/7300de35a111de2df1a694bf70454532a8419685/LICENSE",
+    "efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e"
+  ]
+}
