@@ -136,6 +136,24 @@ class InventoryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "obsolete"):
                 rust_notices({"packages": []}, index)
 
+    @patch("dependency_inventory.SOURCES", {})
+    def test_efi_authors_contains_license_and_separate_contact_list(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pkg = dict(self.package, name="r-efi",
+                       source="registry+https://github.com/rust-lang/crates.io-index",
+                       manifest_path=str(root / "Cargo.toml"))
+            path = root / "AUTHORS"
+            license_text = "AUTHORS-MIT:\nPermission is hereby granted\nCopyright (C) Example"
+            path.write_text(license_text + "\nAUTHORS: (ordered alphabetically)\ncontact@example.org")
+            result = rust_notices({"packages": [pkg]})
+            self.assertIn(license_text, result)
+            self.assertNotIn("contact@example.org", result)
+            self.assertNotIn("additional review", result)
+            path.write_text(license_text)
+            with self.assertRaisesRegex(ValueError, "AUTHORS format"):
+                rust_notices({"packages": [pkg]})
+
     def test_file_only_license(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
