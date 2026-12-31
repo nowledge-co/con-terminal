@@ -105,3 +105,18 @@ For the live cutover, finish any earlier publication first. Check GitHub
 Latest, both installer scripts and the five signed downloads after the
 first Stable and again after the following Beta. A concurrent release can
 change remote state between the draft check and GitHub publication.
+
+## Rehearse macOS signing before 1.0
+
+Dispatch `gh workflow run release-macos.yml --ref main` once from the
+reviewed main revision. This submits both architectures to Apple using the
+release credentials and consumes a workflow build number. The test uses the
+Stable bundle identity and version 1.0.0. Only the unsigned intermediate
+bundle is retained for the native-to-packaging job handoff.
+
+Check both package jobs for signature verification, ticket validation and
+the archive checks. The signed upload, publication and appcast jobs must be
+skipped. A manual workflow run must not enter public finalization. Do not
+promote this build or use its run number for a subsequent release. A real
+tag builds fresh packages. This rehearsal does not test phone pairing or
+a production Sparkle update.

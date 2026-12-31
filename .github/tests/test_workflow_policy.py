@@ -111,6 +111,39 @@ class WorkflowPolicy(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(triggered('publish-flatpak.yml', [path]))
 
+    def test_notarization_rehearsal_cannot_publish_a_signed_candidate(self):
+        release = workflow('release-macos.yml')
+        self.assertIn('workflow_dispatch', release['on'])
+        self.assertEqual(release['permissions'], {'contents': 'read'})
+        jobs = release['jobs']
+        self.assertEqual(set(jobs), {'build', 'package', 'publish', 'update-appcast'})
+        for name in ('publish', 'update-appcast'):
+            self.assertEqual(jobs[name]['if'],
+                         "github.event_name == 'push' && github.ref_type == 'tag'")
+        for job in ('build', 'package'):
+            self.assertNotIn('permissions', jobs[job])
+            self.assertIn("github.ref == 'refs/heads/main'", jobs[job]['if'])
+            meta, = [s for s in jobs[job]['steps'] if s.get('id') == 'meta']
+            with tempfile.TemporaryDirectory() as d:
+                output = Path(d) / 'output'
+                for event, ref, version, channel in [
+                    ('workflow_dispatch', 'main', '1.0.0', 'stable'),
+                    ('push', 'v1.0.1', '1.0.1', 'stable'),
+                    ('push', 'v0.1.0-beta.256', '0.1.0-beta.256', 'beta'),
+                    ('push', 'v0.1.0-dev.3', '0.1.0-dev.3', 'dev'),
+                ]:
+                    output.write_text('')
+                    subprocess.run(['bash', '-eu', '-c', meta['run']], check=True,
+                                   env=dict(os.environ, GITHUB_EVENT_NAME=event,
+                                            GITHUB_REF_NAME=ref, GITHUB_OUTPUT=str(output)))
+                    self.assertEqual(output.read_text().splitlines(),
+                                     ['version=' + version, 'channel=' + channel])
+        upload, = [s for s in jobs['package']['steps']
+                   if s.get('uses', '').startswith('actions/upload-artifact')]
+        self.assertEqual(upload['if'], "github.event_name == 'push'")
+        self.assertIn("github.event.workflow_run.event == 'push'",
+                      workflow('release-finalize.yml')['jobs']['finalize']['if'])
+
     def test_rc_push_cannot_trigger_public_delivery(self):
         for name in ('docs-website-rebuild.yml', 'release-finalize.yml', 'mobile-companions.yml',
                      'release-macos.yml', 'release-windows.yml', 'release-linux.yml',
