@@ -195,10 +195,10 @@ class PublicationTests(unittest.TestCase):
         name = p.feed_names("beta")[-1]
         feed(160).write(root / name)
         with patch.object(p, "gh_json", return_value=self.release), \
-                patch.object(p.subprocess, "run"), patch.object(p, "run") as run:
+                patch.object(p.subprocess, "run"), patch.object(p, "run", return_value="") as run:
             with self.assertRaisesRegex(ValueError, "Conflicting"):
                 p.finish(REPO, TAG, SHA, self.pages)
-        run.assert_not_called()
+        run.assert_called_once_with("git", "show", f"{SHA}:CHANGELOG.md", cwd=ROOT)
         self.assertEqual(list(root.iterdir()), [root / name])
 
     def test_first_stable_patch_late_draft_and_following_beta(self):
@@ -317,15 +317,39 @@ class PublicationTests(unittest.TestCase):
                 p.finish(REPO, TAG, SHA, self.pages)
         run.assert_not_called()
 
+    def test_bad_notes_never_promote_or_change_pages(self):
+        for tag in (TAG, "v1.0.0"):
+            if tag != TAG:
+                self.stage_release(tag, 161)
+            for source, error in [
+                (subprocess.CalledProcessError(1, "git show"), subprocess.CalledProcessError),
+                ([f"## {tag}\n- Invalid XML: \x01"], ET.ParseError),
+            ]:
+                with (
+                    self.subTest(tag=tag, error=error),
+                    patch.object(p, "gh_json", return_value=self.release),
+                    patch.object(p.subprocess, "run"),
+                    patch.object(p, "run", side_effect=source) as run,
+                    patch.object(p, "probe_downloads") as probe,
+                ):
+                    with self.assertRaises(error):
+                        p.finish(REPO, tag, SHA, self.pages)
+                    run.assert_called_once_with("git", "show", f"{SHA}:CHANGELOG.md", cwd=ROOT)
+                    probe.assert_not_called()
+                    self.assertFalse((self.pages / "appcast").exists())
+
     def test_download_failure_happens_after_promotion_but_before_any_git_write(self):
         calls = []
         with patch.object(p, "gh_json", return_value=self.release), \
                 patch.object(p.subprocess, "run"), \
-                patch.object(p, "run", side_effect=lambda *a, **k: calls.append(a)), \
+                patch.object(p, "run", side_effect=lambda *a, **k: calls.append(a) or ""), \
                 patch.object(p, "probe_downloads", side_effect=RuntimeError("404")):
             with self.assertRaisesRegex(RuntimeError, "404"):
                 p.finish(REPO, TAG, SHA, self.pages)
-        self.assertEqual(calls, [("gh", "release", "edit", TAG, "--repo", REPO, "--draft=false")])
+        self.assertEqual(calls, [
+            ("git", "show", f"{SHA}:CHANGELOG.md"),
+            ("gh", "release", "edit", TAG, "--repo", REPO, "--draft=false"),
+        ])
 
     def test_dev_never_changes_updater_feeds(self):
         with patch.object(p, "gh_json", return_value=self.release), \
