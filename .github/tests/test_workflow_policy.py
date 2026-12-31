@@ -191,6 +191,9 @@ class WorkflowPolicy(unittest.TestCase):
         for name in ('release-macos.yml', 'release-windows.yml', 'release-linux.yml',
                      'publish-flatpak.yml'):
             for tag in ('v0.1.0-beta.172', 'v0.1.0', 'v0.1.0-dev.1'):
+                if name == 'publish-flatpak.yml' and tag == 'v0.1.0':
+                    self.assertFalse(triggered(name, [], ref=tag, tag=True))
+                    continue
                 with self.subTest(workflow=name, tag=tag):
                     self.assertTrue(triggered(name, ['CHANGELOG.md'], ref=tag, tag=True))
                     self.assertTrue(triggered(name, [], ref=tag, tag=True))

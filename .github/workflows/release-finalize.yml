@@ -165,6 +165,21 @@ jobs:
       source: ${{ needs.finalize.outputs.sha }}
       notes: 'Companion update for the matching con desktop beta.'
 
+  dispatch-stable-flatpak:
+    needs: finalize
+    if: needs.finalize.outputs.ready == 'true' && !contains(needs.finalize.outputs.tag, '-')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Start Flatpak at the verified Stable tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.finalize.outputs.tag }}
+        run: gh workflow run publish-flatpak.yml --repo "$GH_REPO" --ref "$TAG"
+
   update-homebrew:
     name: Update Homebrew cask
     runs-on: macos-26
@@ -209,8 +224,8 @@ jobs:
           channel="${{ steps.meta.outputs.channel }}"
 
           if [[ -z "${GH_TOKEN:-}" ]]; then
-            echo "::warning::HOMEBREW_TAP_TOKEN not set — skipping cask update"
-            exit 0
+            echo "::error::HOMEBREW_TAP_TOKEN is required to publish the cask"
+            exit 1
           fi
 
           # Determine cask name
@@ -222,22 +237,19 @@ jobs:
             app_name="con"
           fi
 
-          # Compute SHA256 for each arch DMG
-          arm64_dmg=$(find release-artifacts -name "*-macos-arm64.dmg" -type f | head -1)
-          x86_64_dmg=$(find release-artifacts -name "*-macos-x86_64.dmg" -type f | head -1)
-
-          arm64_sha=""
-          x86_64_sha=""
-          [[ -n "$arm64_dmg" ]] && arm64_sha=$(shasum -a 256 "$arm64_dmg" | cut -d' ' -f1)
-          [[ -n "$x86_64_dmg" ]] && x86_64_sha=$(shasum -a 256 "$x86_64_dmg" | cut -d' ' -f1)
-
-          if [[ -z "$arm64_sha" && -z "$x86_64_sha" ]]; then
-            echo "::warning::No DMGs found — skipping cask update"
-            exit 0
-          fi
-
-          # Pre-compute values to avoid mixing Ruby/bash syntax in heredoc
+          # Both URLs in a cask must refer to the exact immutable release.
           dmg_prefix="${app_name// /-}"
+          for arch in arm64 x86_64; do
+            file="release-artifacts/${dmg_prefix}-${version}-macos-${arch}.dmg"
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Missing or empty $file"
+              exit 1
+            fi
+            digest=$(shasum -a 256 "$file" | cut -d' ' -f1)
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+            printf -v "${arch}_sha" '%s' "$digest"
+          done
+
           if [[ "$channel" == "beta" ]]; then
             bundle_suffix=".beta"
             version_suffix='-beta\.\d+'
@@ -257,10 +269,12 @@ jobs:
           for attempt in 1 2 3 4 5; do
           git fetch origin main
           git checkout --detach origin/main
-          current=$(ruby -e 'puts File.read(ARGV[0])[/version "([^"]+)"/, 1]' "Casks/${cask}.rb" 2>/dev/null || true)
-          if [[ -n "$current" ]] && ruby -e 'exit(Gem::Version.new(ARGV[0]) >= Gem::Version.new(ARGV[1]) ? 0 : 1)' "$current" "$version"; then
-            echo "Homebrew already has $current; refusing to downgrade."
-            exit 0
+          if [[ -e "Casks/${cask}.rb" ]]; then
+            current=$(ruby -e 'puts File.read(ARGV[0]).match(/^\s*version "([^"]+)"/)[1]' "Casks/${cask}.rb")
+            if ruby -e 'exit(Gem::Version.new(ARGV[0]) >= Gem::Version.new(ARGV[1]) ? 0 : 1)' "$current" "$version"; then
+              echo "Homebrew already has $current; refusing to downgrade."
+              exit 0
+            fi
           fi
 
           cat > "Casks/${cask}.rb" <<EOF
@@ -303,7 +317,7 @@ jobs:
             ]
           end
           EOF
-          sed -i '' 's/^          //' "Casks/${cask}.rb"
+          ruby -c "Casks/${cask}.rb"
 
           git add "Casks/${cask}.rb"
           if git diff --cached --quiet; then
