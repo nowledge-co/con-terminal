@@ -45,6 +45,7 @@ mod bands;
 mod surface;
 #[path = "windows_transfer.rs"]
 mod transfer;
+pub(crate) use transfer::configure as configure_frame_transfer;
 
 use crate::terminal_find::{TerminalFind, TerminalFindDismissed, TerminalFindUpdated};
 use crate::terminal_wake::OutputWake;

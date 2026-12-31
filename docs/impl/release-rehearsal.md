@@ -47,7 +47,7 @@ existing installation for the public key, independent of the files under test.
 Run the audit from the release source revision. It reads the CLI inside each
 ZIP or tar archive and compares embedded notices with the source files,
 accepting LF or CRLF. It never launches an archive member. The CLI includes
-seven common notices and Sparkle on macOS. This test covers the named assets
+eight common notices and Sparkle on macOS. This test covers the named assets
 and runtimes only. Review the dependency inventory and DMG separately.
 
 ```sh
@@ -105,6 +105,29 @@ For the live cutover, finish any earlier publication first. Check GitHub
 Latest, both installer scripts and the five signed downloads after the
 first Stable and again after the following Beta. A concurrent release can
 change remote state between the draft check and GitHub publication.
+
+## Signed Beta continuity check, 31 December 2026
+
+The source at 987510e6 was tested with the public beta.255 and beta.256
+artifacts, in that order and back to beta.255. All six package checksums
+matched. The Windows and Linux x86_64 archives also passed Ed25519
+verification with the public key from a separate installed Mac app.
+
+- On macOS arm64, the installer used local DMGs with stapled tickets and
+  disposable destinations. The signed app relaunched with the original
+  layout, focus, mobile IDs, input history and conversation records.
+- On Windows x64, the PowerShell installer pair replacement ran on a
+  temporary NTFS directory. Holding the CLI open denied the second replace.
+  Both original binaries matched byte for byte after recovery. A subsequent
+  install and downgrade matched their respective archives.
+- On Ubuntu 24.04 under WSL, the Linux installer ran with a temporary home
+  and local package responses. Both installed executables matched the
+  archives at all three steps. Windows and Linux ran the CLI version check,
+  without launching desktop windows.
+
+Repeat with signed Stable packages before cutover. This run did not test
+live phone authentication, production update prompts, a channel switch
+or Authenticode. Signing an archive does not sign its individual PE files.
 
 ## Rehearse macOS signing before 1.0
 

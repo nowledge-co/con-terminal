@@ -24,6 +24,7 @@ def notice_texts(system):
     paths = [
         "notices/Ghostty.txt",
         "notices/GPUI.txt",
+        "notices/Rust.txt",
         "fonts/openmono/OFL.txt",
         "fonts/IoskeleyMono-OFL.txt",
         "icons/phosphor/LICENSE.txt",
