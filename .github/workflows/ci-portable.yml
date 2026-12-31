@@ -30,6 +30,8 @@ on:
       - "!scripts/macos/test-signed-roundtrip.py"
       - "!scripts/macos/test-homebrew-cask.rb"
       - "!scripts/macos/test-homebrew-switch.py"
+      - "!scripts/macos/test-sparkle-patch.py"
+      - "!scripts/macos/test-sparkle-patch.m"
   pull_request:
     paths:
       - ".cargo/**"
@@ -44,6 +46,8 @@ on:
       - "!scripts/macos/test-signed-roundtrip.py"
       - "!scripts/macos/test-homebrew-cask.rb"
       - "!scripts/macos/test-homebrew-switch.py"
+      - "!scripts/macos/test-sparkle-patch.py"
+      - "!scripts/macos/test-sparkle-patch.m"
 
 # Read-only checks: newer work supersedes older runs on the same PR/ref.
 concurrency:

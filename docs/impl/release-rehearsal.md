@@ -188,3 +188,26 @@ canonical feeds. The deploy commit records `flatpak-stable-tag` beside the
 repository. A repeated dispatch for that tag skips the builds. If dispatch
 fails, select the current published Stable tag in the Flatpak workflow to
 retry. Selecting main builds unstable. Beta and Dev still build on tag push.
+
+## Sparkle patch and recovery on macOS
+
+Run from a logged-in macOS desktop with Xcode available. The first command
+fetches the checksum-pinned framework. The patch itself stays on loopback.
+
+```sh
+bash scripts/sparkle/download.sh
+uv run --no-project --with cryptography==45.0.3 python scripts/macos/test-sparkle-patch.py
+```
+
+A disposable app with a unique bundle identifier uses the real Sparkle
+updater, a scripted user driver, an ad hoc app signature and a temporary
+Ed25519 key. The test verifies that declining leaves 1.0.0 installed without
+a DMG request, a wrong signature fails validation, and a valid retry installs
+and launches 1.0.1. A separate run simulates a startup failure after replacement.
+The test operator restores a saved copy and verifies 1.0.0 launches again.
+
+Sparkle did not restore the previous version automatically in this exercise.
+For a real failed launch, quit the affected app and reinstall the previous
+verified DMG from the same channel. Keep the profile and CLI ownership intact.
+This fixture does not validate production signing, the public CDN, or native
+consent UI. Check those separately before announcing an update.
