@@ -515,6 +515,8 @@ macOS framework bundles (like Sparkle.framework) rely on symlinks (`Versions/Cur
 
 Sparkle's auto-updater downloads the DMG from GitHub Releases and handles installation — users never need to extract zip files.
 
+After stapling, packaging mounts the DMG read-only and compares the app executable, companion CLI and Info.plist byte for byte against the ZIP. A mismatch stops publication before checksums are generated. The ticket itself may differ because the ZIP is created before notarization.
+
 ### Future: Linux
 
 The release channel enum and feed URL scheme are platform-agnostic.  On Linux, replace Sparkle with a lighter mechanism (e.g. checking the GitHub Releases API directly or a custom HTTP-based updater).  The appcast hosting infrastructure (GitHub Pages) can serve additional feed formats alongside the Sparkle XML.
