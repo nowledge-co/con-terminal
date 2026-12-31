@@ -4,6 +4,12 @@ All notable changes to con are documented here.
 
 con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
 
+## `v0.1.0-beta.257` (Unreleased)
+
+### Changed
+
+- **Linux.** Terminal rows now follow the line height of your font, so more lines fit in a pane and spacing is closer to Ghostty. The bundled font gets tighter rows too. _(PR [#772](https://github.com/nowledge-co/con-terminal/pull/772) by [@venator](https://github.com/venator))_
+
 ## `v0.1.0-beta.256` - 2026-12-30
 
 ### Fixed
