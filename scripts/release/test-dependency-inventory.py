@@ -118,6 +118,15 @@ class InventoryTest(unittest.TestCase):
             url = f"https://raw.githubusercontent.com/example/repo/{rev}/LICENSE"
             index = {"example 1": [url, digest]}
             self.assertIn("Attribution", rust_notices(metadata, index))
+            pkg["repository"] += "/tree/main/crates/example"
+            self.assertIn("Attribution", rust_notices(metadata, index))
+            for suffix in ("../LICENSE", "LICENSE/../../main/LICENSE"):
+                with self.assertRaisesRegex(ValueError, "upstream source"):
+                    rust_notices(metadata, {"example 1": [url + suffix, digest]})
+            partial = {"example 1": [url + ".md", digest, "partial"]}
+            text = rust_notices(metadata, partial)
+            self.assertIn("Attribution", text)
+            self.assertIn("example 1", text.split("without a root notice file")[1])
             path.write_text("changed")
             with self.assertRaisesRegex(ValueError, "upstream notice"):
                 rust_notices(metadata, index)

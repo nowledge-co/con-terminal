@@ -65,20 +65,29 @@ def upstream_notice(pkg, root, index):
     key = f"{pkg['name']} {pkg['version']}"
     if key not in index:
         return None
-    url, digest = index[key]
+    url, digest, *status = index[key]
+    if status not in ([], ["partial"]):
+        raise ValueError(f"Review upstream status for {key}")
     vcs = json.loads((root / ".cargo_vcs_info.json").read_text(encoding="utf-8"))
     revision = vcs["git"]["sha1"]
-    repo = pkg["repository"].removesuffix(".git").rstrip("/")
-    prefix = f"{repo}/{revision}/".replace("https://github.com/", "https://raw.githubusercontent.com/")
-    if (not prefix.startswith("https://raw.githubusercontent.com/")
-            or not url.startswith(prefix) or len(revision) != 40
+    # Monorepo manifests often point into a mutable /tree/main/crates/…
+    # path. Only the archive's source revision identifies the release.
+    repo = urlsplit(pkg["repository"])
+    parts = repo.path.strip("/").split("/")
+    if (repo.scheme != "https" or repo.netloc != "github.com"
+            or len(parts) < 2 or (len(parts) > 2 and parts[2] != "tree")):
+        raise ValueError(f"Review upstream repository for {key}")
+    prefix = f"https://raw.githubusercontent.com/{parts[0]}/{parts[1].removesuffix('.git')}/{revision}/"
+    if (not url.startswith(prefix) or "/" in url[len(prefix):]
+            or not url[len(prefix):].startswith(("LICENSE", "COPYING"))
+            or len(revision) != 40
             or any(c not in "0123456789abcdef" for c in revision)
             or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
         raise ValueError(f"Review upstream source for {key}")
     data = (UPSTREAM / f"{digest}.txt").read_bytes().replace(b"\r\n", b"\n")
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError(f"Review upstream notice for {key}")
-    return url, data.decode("utf-8").strip()
+    return url, data.decode("utf-8").strip(), bool(status)
 
 
 def rust_notices(metadata, upstream=None):
@@ -154,9 +163,13 @@ def rust_notices(metadata, upstream=None):
         if not paths:
             extra = upstream_notice(pkg, root, upstream or {})
             if extra:
-                url, text = extra
+                url, text, partial = extra
                 used.add(f"{pkg['name']} {pkg['version']}")
                 texts.setdefault(text, []).append(f"{entry}  {url}")
+                # These upstream files explain the licensing choices but do
+                # not include the full terms. Keep the review flag visible.
+                if partial:
+                    unresolved.append(entry)
             else:
                 unresolved.append(entry)
         if pkg["name"] == "mathjax-svg-rs":
@@ -170,7 +183,7 @@ def rust_notices(metadata, upstream=None):
         sections.append("\n".join([*entries, "", text]))
     if unresolved:
         sections.append("\n".join([
-            "Cargo license declarations without a root notice file",
+            "Packages needing additional review without a root notice file",
             "See the linked package sources for additional terms and attribution.",
             *unresolved,
         ]))
