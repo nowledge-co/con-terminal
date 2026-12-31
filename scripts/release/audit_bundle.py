@@ -55,6 +55,39 @@ def check_notices(stream, system):
     require(not missing, f"Missing {system} CLI notices: {', '.join(missing)}")
 
 
+def check_machine(stream, system, arch):
+    """Check the actual executable, independently of signed archive metadata."""
+    header = stream.read(64)
+    valid = False
+    if len(header) == 64:
+        if system == "linux":
+            machine = {"x86_64": 62, "arm64": 183}[arch]
+            valid = (
+                header.startswith(b"\x7fELF\x02\x01\x01")
+                and int.from_bytes(header[16:18], "little") in (2, 3)
+                and int.from_bytes(header[18:20], "little") == machine
+            )
+        elif system == "macos":
+            # The release workflow builds a thin 64-bit binary per target.
+            cpu = {"x86_64": 0x01000007, "arm64": 0x0100000C}[arch]
+            valid = (
+                header.startswith(b"\xcf\xfa\xed\xfe")
+                and int.from_bytes(header[4:8], "little") == cpu
+                and int.from_bytes(header[12:16], "little") == 2
+            )
+        elif system == "windows" and header.startswith(b"MZ"):
+            offset = int.from_bytes(header[60:64], "little")
+            if len(header) <= offset <= 1024 * 1024:
+                stream.read(offset - len(header))
+                pe = stream.read(26)
+                valid = (
+                    arch == "x86_64"
+                    and pe.startswith(b"PE\0\0\x64\x86")
+                    and pe[24:26] == b"\x0b\x02"
+                )
+    require(valid, f"Executable architecture mismatch: {system}-{arch}")
+
+
 def portable_members(entries, binaries):
     """Check con-update extraction limits before promoting a signed archive."""
     seen = set()
@@ -173,10 +206,8 @@ def audit(root, key, *, staged_tag=None):
             with zipfile.ZipFile(root / (base + ".zip")) as z:
                 info = plistlib.loads(z.read(app + "Info.plist"))
                 for exe in ["con", "con-cli"]:
-                    require(
-                        z.getinfo(app + "MacOS/" + exe).file_size > 0,
-                        "Missing Mac executable",
-                    )
+                    with z.open(app + "MacOS/" + exe) as stream:
+                        check_machine(stream, system, arch)
                 with z.open(app + "MacOS/con-cli") as cli:
                     check_notices(cli, system)
             expected = {
@@ -198,9 +229,8 @@ def audit(root, key, *, staged_tag=None):
                     binaries = ("con-app.exe", "con-cli.exe")
                     portable_members(z.infolist(), binaries)
                     for exe in binaries:
-                        require(
-                            z.getinfo(exe).file_size > 0, "Missing Windows executable"
-                        )
+                        with z.open(exe) as stream:
+                            check_machine(stream, system, arch)
                     with z.open("con-cli.exe") as cli:
                         check_notices(cli, system)
                     identity = json.loads(z.read("update.json"))
@@ -214,6 +244,8 @@ def audit(root, key, *, staged_tag=None):
                             entry.isfile() and entry.size > 0 and entry.mode & 0o111,
                             "Invalid Linux executable",
                         )
+                        with t.extractfile(entry) as stream:
+                            check_machine(stream, system, arch)
                     with t.extractfile(base + "/con-cli") as cli:
                         check_notices(cli, system)
                     identity = json.load(t.extractfile(base + "/update.json"))

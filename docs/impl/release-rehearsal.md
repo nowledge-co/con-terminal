@@ -27,6 +27,12 @@ draft tag, GitHub digests, archive identities, the five single-item staged
 feeds and their signatures against the configured public key. Release notes
 are added later. The public audit still requires them.
 
+Both audits read the app and CLI machine headers inside each ZIP or
+tarball. They require thin 64-bit Mach-O on macOS, ELF64 on Linux and
+x86-64 PE32+ on Windows, matching the target architecture. This catches a
+wrong binary inside a correctly named, signed package. Header checks do
+not replace launching the app or inspecting the DMG.
+
 Use `uv run --no-project --with cryptography python scripts/release/test-stable-matrix.py`
 to exercise a first release, patch and replay with disposable keys, test
 archives and placeholder executables. This cannot establish Apple
