@@ -86,6 +86,35 @@ and the [SIL Open Font License](../../assets/fonts/openmono/OFL.txt).
 `con.version = 1` is the current Con schema marker. Native-owned values must use
 their Ghostty names rather than aliases such as `con.terminal.font_size`.
 
+### Regional terminal fonts
+
+For Simplified Chinese on a desktop set to another language, try:
+
+```ini
+font-family = "OpenMono Nerd"
+con.terminal.cjk_fallback = zh-cn
+```
+
+The default primary stays Ioskeley Mono. Explicit `font-family` entries come
+first in order, then bundled prompt icons, one optional regional family and
+the OS cascade. A regional choice cannot override a glyph your primary already
+provides. It does not change terminal cell widths or the UI font.
+
+| Value | Selection |
+| --- | --- |
+| `auto` (default) | Match the preferred OS locale to an installed regional coding font. Unknown locales use the OS cascade. |
+| `system` | Skip regional selection. |
+| `zh-cn` | Maple Mono CN, Maple Mono NF CN, Sarasa Mono SC or Noto Sans Mono CJK SC |
+| `zh-tw`, `zh-hk` | Sarasa Mono TC or HC, then Noto Sans Mono CJK TC or HK respectively |
+| `ja`, `ko` | Sarasa Mono J or K, then Noto Sans Mono CJK JP or KR respectively |
+
+An explicit region also tries a matching system family such as PingFang SC,
+Microsoft YaHei or Noto Sans CJK SC if no coding font matches. No font is
+downloaded or installed. [Maple Mono CN](https://font.subf.dev/zh-cn/) is
+optional. Restart con after installing fonts. The resolved name stays local
+and is never saved as a new `font-family`. On macOS, a native `config-file`
+include leaves ordering entirely to Ghostty. Set the fallback there instead.
+
 ### Magpie gateway
 
 Choose **Magpie** in Settings → Providers. Start the Magpie app (or

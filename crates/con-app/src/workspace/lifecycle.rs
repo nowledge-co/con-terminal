@@ -132,8 +132,10 @@ impl ConWorkspace {
             s
         });
         let terminal_font_family = sanitize_terminal_font_family(&config.terminal.font_family);
-        let terminal_font_fallback =
-            sanitize_terminal_font_fallback(&config.terminal.font_fallback, &terminal_font_family);
+        let terminal_font_fallback = crate::terminal_fonts::cascade(
+            &config.terminal,
+            crate::terminal_fonts::regional(&config.terminal, cx),
+        );
         let ui_font_family = config.appearance.ui_font_family.clone();
         let ui_font_size = config.appearance.ui_font_size;
         let font_size = config.terminal.font_size;
@@ -209,7 +211,11 @@ impl ConWorkspace {
         .unwrap_or_else(|e| panic!("Fatal: failed to initialize Ghostty: {}", e));
         #[cfg(target_os = "macos")]
         let (terminal_theme, font_size, terminal_opacity) = {
-            let native_text = native_config_for_app(&config).unwrap_or_else(|error| {
+            let native_text = native_config_for_app(
+                &config,
+                crate::terminal_fonts::regional(&config.terminal, cx),
+            )
+            .unwrap_or_else(|error| {
                 panic!("Fatal: failed to render native Ghostty configuration: {error}")
             });
             let base_dir = native_config_base_dir(&config).unwrap_or_else(|error| {

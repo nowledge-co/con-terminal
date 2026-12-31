@@ -31,10 +31,25 @@ pub(super) fn native_appearance_theme(
 /// Expand legacy lowercase Con theme names to palette defaults. Preserve
 /// Ghostty's case-sensitive catalog names and explicit native color overrides.
 #[cfg(target_os = "macos")]
-pub(crate) fn native_config_for_app(config: &Config) -> Result<String, String> {
-    let source = config
+pub(crate) fn native_config_for_app(
+    config: &Config,
+    region: Option<&str>,
+) -> Result<String, String> {
+    let mut source = config
         .native_config_text()
         .map_err(|error| error.to_string())?;
+    // Includes can reset an inherited font list. Leave them entirely to Ghostty.
+    if let Some(family) = region
+        && !source.lines().any(|line| {
+            line.split_once('=')
+                .is_some_and(|(key, _)| key.trim() == "config-file")
+        })
+    {
+        source.push_str(&format!(
+            "\nfont-family = {}\nfont-family = {family}\n",
+            con_core::config::DEFAULT_TERMINAL_FONT_FAMILY
+        ));
+    }
     let native_theme = source.lines().rev().find_map(|line| {
         line.split_once('=').and_then(|(key, value)| {
             (key.trim() == "theme").then(|| {
@@ -107,7 +122,7 @@ pub(crate) fn native_config_base_dir(config: &Config) -> Result<std::path::PathB
 #[cfg(target_os = "macos")]
 impl ConWorkspace {
     pub(crate) fn validate_native_config_candidate(config: &Config) -> Result<(), String> {
-        let text = native_config_for_app(config)?;
+        let text = native_config_for_app(config, None)?;
         let base_dir = native_config_base_dir(config)?;
         con_ghostty::GhosttyApp::validate_native_config(text, base_dir).map(|_| ())
     }
@@ -234,6 +249,19 @@ mod tests {
     use con_core::Config;
 
     #[test]
+    fn regional_tail_preserves_native_primary_and_includes() {
+        let source = "font-family = Custom\nfont-family = Manual\n";
+        let config = Config::parse_ghostty(source).unwrap();
+        let text = native_config_for_app(&config, Some("Maple Mono CN")).unwrap();
+        assert!(text.ends_with("font-family = Custom\nfont-family = Manual\n\nfont-family = Ioskeley Mono\nfont-family = Maple Mono CN\n"));
+        let config = Config::parse_ghostty("config-file = custom.conf\n").unwrap();
+        assert_eq!(
+            native_config_for_app(&config, Some("Maple Mono CN")).unwrap(),
+            "config-file = custom.conf\n"
+        );
+    }
+
+    #[test]
     fn native_theme_names_and_include_only_sources_are_not_replaced() {
         for source in [
             "theme = Dracula\n",
@@ -241,14 +269,14 @@ mod tests {
             "theme = light:Day,dark:Night\n",
         ] {
             let config = Config::parse_ghostty(source).unwrap();
-            assert_eq!(native_config_for_app(&config).unwrap(), source);
+            assert_eq!(native_config_for_app(&config, None).unwrap(), source);
         }
     }
 
     #[test]
     fn last_legacy_theme_is_seeded_before_explicit_native_colors() {
         let config = Config::parse_ghostty("theme = flexoki-dark\ntheme = flexoki-light\nbackground = 010203\nconfig-file = child\n").unwrap();
-        let text = native_config_for_app(&config).unwrap();
+        let text = native_config_for_app(&config, None).unwrap();
         assert!(!text.contains("theme ="));
         assert!(text.starts_with("foreground = #100f0f\nbackground = #fffcf0\n"));
         assert!(text.ends_with("background = 010203\nconfig-file = child\n"));

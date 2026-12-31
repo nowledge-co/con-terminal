@@ -237,14 +237,15 @@ pub fn font_fallback(
     };
     let null = PCWSTR::null();
 
-    // DirectWrite evaluates matching mappings in builder order. Put the
-    // configured families first so this really is an ordered user cascade.
-    if !preferred_families.is_empty() {
+    let add_families = |families: &[String]| {
+        if families.is_empty() {
+            return;
+        }
         let mut system_collection = None;
         if let Err(err) = unsafe { dwrite.GetSystemFontCollection(&mut system_collection, false) } {
             log::warn!("GetSystemFontCollection for preferred fallbacks failed: {err:?}");
         } else if let Some(collection) = system_collection {
-            for family in preferred_families {
+            for family in families {
                 let encoded = family
                     .encode_utf16()
                     .chain(std::iter::once(0))
@@ -296,7 +297,12 @@ pub fn font_fallback(
                 }
             }
         }
-    }
+    };
+    // Match the shared runtime order. The embedded face has a private
+    // collection and cannot be looked up in the system collection.
+    let mut groups =
+        preferred_families.splitn(2, |name| name.eq_ignore_ascii_case(BUNDLED_FONT_FAMILY));
+    add_families(groups.next().unwrap_or_default());
 
     // Prompt icons use Unicode private-use ranges. Append Con's bundled Nerd
     // Font after the user's choices, but before the Windows system cascade.
@@ -327,6 +333,7 @@ pub fn font_fallback(
         }
     }
 
+    add_families(groups.next().unwrap_or_default());
     if let Some(system_fallback) = system_fallback.as_ref()
         && let Err(err) = unsafe { builder.AddMappings(system_fallback) }
     {

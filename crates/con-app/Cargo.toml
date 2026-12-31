@@ -31,6 +31,7 @@ bin-con = []
 bin-con-app = []
 
 [dependencies]
+sys-locale = "0.3.2"
 con-core.workspace = true
 con-update.workspace = true
 con-paths.workspace = true

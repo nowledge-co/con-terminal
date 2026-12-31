@@ -924,7 +924,7 @@ impl ConWorkspace {
     ) {
         let full_config = settings.read(cx).config().clone();
         #[cfg(target_os = "macos")]
-        if let Err(error) = self.apply_native_config(&full_config) {
+        if let Err(error) = self.apply_native_config(&full_config, cx) {
             log::error!("Failed to apply saved native Ghostty configuration: {error}");
             return;
         }
@@ -1063,7 +1063,7 @@ impl ConWorkspace {
         cx: &mut Context<Self>,
     ) {
         #[cfg(target_os = "macos")]
-        if let Err(error) = self.apply_native_config(settings.read(cx).config()) {
+        if let Err(error) = self.apply_native_config(settings.read(cx).config(), cx) {
             log::error!("Failed to preview native Ghostty configuration: {error}");
             return;
         }
@@ -1094,8 +1094,11 @@ impl ConWorkspace {
     }
 
     #[cfg(target_os = "macos")]
-    fn apply_native_config(&mut self, config: &Config) -> Result<(), String> {
-        let text = native_config_for_app(config)?;
+    fn apply_native_config(&mut self, config: &Config, cx: &App) -> Result<(), String> {
+        let text = native_config_for_app(
+            config,
+            crate::terminal_fonts::regional(&config.terminal, cx),
+        )?;
         let base_dir = native_config_base_dir(config)?;
         let effective = self.ghostty_app.apply_native_config(text, base_dir)?;
         self.terminal_theme = native_appearance_theme(
@@ -1146,8 +1149,10 @@ impl ConWorkspace {
         cx: &mut Context<Self>,
     ) {
         let next_terminal_font_family = sanitize_terminal_font_family(&term_config.font_family);
-        let next_terminal_font_fallback =
-            sanitize_terminal_font_fallback(&term_config.font_fallback, &next_terminal_font_family);
+        let next_terminal_font_fallback = crate::terminal_fonts::cascade(
+            term_config,
+            crate::terminal_fonts::regional(term_config, cx),
+        );
         let next_ui_font_family = appearance_config.ui_font_family.clone();
         let next_ui_font_size = appearance_config.ui_font_size;
         #[cfg(not(target_os = "macos"))]

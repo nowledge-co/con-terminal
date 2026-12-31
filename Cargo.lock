@@ -1493,6 +1493,7 @@ dependencies = [
  "serde_json",
  "smallvec",
  "socket2",
+ "sys-locale",
  "tempfile",
  "tokio",
  "tracing",

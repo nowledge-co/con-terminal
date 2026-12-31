@@ -119,8 +119,15 @@ compact window chrome.
 Use **Add Fallback** when the primary terminal font does not cover CJK, emoji,
 or symbols. Fallbacks are searched in the displayed order; use the arrow buttons
 to reorder them and the trash button to remove one. Con always keeps its bundled
-Nerd Font after your choices for prompt icons, followed by the operating system
-fallback cascade. Changes preview immediately in open terminal panes.
+Nerd Font after your choices for prompt icons. Changes preview immediately in
+open terminal panes.
+
+**CJK Fallback** lets you choose regional glyphs without changing the primary
+font. **Automatic** looks for an installed coding font that matches your
+preferred language. Choose **System** to leave the remaining glyphs to the
+OS, or choose a region if your terminal language differs from your desktop.
+The sample uses your terminal size. Check the result in a pane for exact
+cell alignment.
 
 The same ordered list can be configured in `con.conf` (`con-terminal.conf` on Windows):
 
@@ -135,9 +142,8 @@ want direct close/fullscreen controls and drag-to-rearrange. Turn them off if
 you prefer a sparse terminal surface and use shortcuts or the terminal context
 menu for pane actions.
 
-Additional `font-family` entries are optional. Con appends its bundled icon
-font before the system fallback cascade. See [Configuration](impl/configuration.md)
-for migration, native includes, and platform limits.
+Additional `font-family` entries are optional. See [regional font selection](impl/configuration.md#regional-terminal-fonts)
+for the full order and macOS include behavior.
 
 con can import Ghostty themes. Copy a theme, choose **Load from Clipboard**,
 preview it, then save it when it feels right.
