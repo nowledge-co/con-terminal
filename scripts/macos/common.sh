@@ -19,6 +19,16 @@ require_cmd() {
   command -v "$cmd" >/dev/null 2>&1 || fail "missing required command: $cmd"
 }
 
+# The ZIP precedes stapling. Compare only the files that must stay identical.
+verify_payload_pair() {
+  local archive="$1" packaged="$2" relative
+  for relative in MacOS/con MacOS/con-cli Info.plist; do
+    unzip -p "$archive" "$(basename "$packaged")/Contents/$relative" |
+      cmp - "$packaged/Contents/$relative" ||
+      { echo "ZIP and DMG differ at $relative" >&2; return 1; }
+  done
+}
+
 # Check the actual shipping image, including after attachment on a case-insensitive volume.
 verify_packaged_app() (
   local image="$1" source="$2" mount_dir packaged
@@ -27,7 +37,8 @@ verify_packaged_app() (
   hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount_dir" "$image"
   trap 'hdiutil detach "$mount_dir" && rmdir "$mount_dir"' EXIT
   packaged="$mount_dir/$(basename "$source")"
-  cmp "$source/Contents/MacOS/con" "$packaged/Contents/MacOS/con"
+  cmp "$source/Contents/MacOS/con" "$packaged/Contents/MacOS/con" || return 1
+  verify_payload_pair "$3" "$packaged" || return 1
   codesign --verify --deep --strict --verbose=2 "$packaged"
 )
 

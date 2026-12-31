@@ -11,6 +11,7 @@ setup_release_env
 require_cmd codesign
 require_cmd ditto
 require_cmd hdiutil
+require_cmd unzip
 require_cmd cmp
 require_cmd shasum
 
@@ -131,7 +132,6 @@ fi
 
 package_dmg
 sign_container "$CON_DMG_PATH"
-verify_packaged_app "$CON_DMG_PATH" "$CON_APP_BUNDLE_PATH"
 notarytool_submit "$CON_DMG_PATH"
 
 if [[ "${CON_SKIP_NOTARIZATION:-0}" != "1" ]] && have_notary_credentials; then
@@ -139,6 +139,7 @@ if [[ "${CON_SKIP_NOTARIZATION:-0}" != "1" ]] && have_notary_credentials; then
   run_stapler staple -v "$CON_DMG_PATH"
 fi
 
+verify_packaged_app "$CON_DMG_PATH" "$CON_APP_BUNDLE_PATH" "$CON_APP_ZIP_PATH"
 "$SCRIPT_DIR/verify.sh"
 
 (
