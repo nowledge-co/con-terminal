@@ -73,13 +73,20 @@ fn main() -> Result<()> {
         } else if fs::read(&exe)?.ends_with(NEW_BINARY) {
             if root.join("fail-startup").exists() {
                 con_update::pending(root)?;
-                fs::write(root.join("started-new"), b"started")?;
+                fs::write(
+                    root.join("started-new"),
+                    con_update::BUILD_VERSION.as_bytes(),
+                )?;
                 std::process::exit(42);
             }
             "new"
         } else {
             "old"
         };
+        con_update::write_atomic(
+            &root.join("running-version"),
+            con_update::BUILD_VERSION.as_bytes(),
+        )?;
         con_update::write_atomic(&root.join("relaunched"), status.as_bytes())?;
         return Ok(());
     }
@@ -89,6 +96,18 @@ fn main() -> Result<()> {
         "Build this example with the disposable fixture public key; never a production key"
     );
     if let Some(path) = args.get(1) {
+        if con_update::BUILD_VERSION == "1.0.0" {
+            for scenario in [
+                Scenario::Success,
+                Scenario::EarlyFailure,
+                Scenario::MixedRetry,
+            ] {
+                exercise(&exe, &key, scenario, false, Some(Path::new(path)))
+                    .with_context(|| format!("Stable patch {scenario:?}"))?;
+                println!("PASS: Stable 1.0.0 to 1.0.1 {scenario:?}");
+            }
+            return Ok(());
+        }
         ensure!(con_update::BUILD_VERSION == "0.1.0-beta.173");
         exercise(
             &exe,
@@ -328,6 +347,23 @@ fn exercise(
             );
         }
         wait_for(|| root.join("relaunched").exists() && helper_finished(&stage))?;
+        if destination.is_some() {
+            let expected_version = if installed {
+                target
+            } else {
+                con_update::BUILD_VERSION
+            };
+            ensure!(
+                fs::read_to_string(root.join("running-version"))? == expected_version,
+                "relaunched the wrong version"
+            );
+            if scenario == Scenario::EarlyFailure {
+                ensure!(
+                    fs::read_to_string(root.join("started-new"))? == target,
+                    "wrong version in failed launch"
+                );
+            }
+        }
         let expected = if installed { "new" } else { "old" };
         let observed = fs::read_to_string(root.join("relaunched"))?;
         ensure!(

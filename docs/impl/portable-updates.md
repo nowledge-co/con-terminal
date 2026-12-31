@@ -251,6 +251,15 @@ before acknowledging. An explicit restart is still required. Both binaries
 must implement this protocol. A legacy helper can refuse the retry, in which
 case the app stays open and the backups remain available.
 
+For a patch with two distinct builds, save the 1.0.0 executable as well.
+Build the same example with the disposable key and
+`CON_RELEASE_VERSION=1.0.1` using `cargo build --locked -p con-update
+--example transaction_smoke`. Pass its path as the only argument to the
+saved 1.0.0 executable. It checks the running version after an upgrade,
+after an interrupted replacement with a 1.0.0 CLI, and after a 1.0.1
+startup failure that must relaunch 1.0.0. Both installed files must match
+the expected build byte for byte.
+
 On PowerShell, set the two environment variables for the command's process before
 running the same cargo command. Portable CI runs this on both Windows and Linux.
 The fixture validates native process/file lifecycle, not a full graphical app
