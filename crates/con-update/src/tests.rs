@@ -24,11 +24,14 @@ pub(super) fn archive(duplicate: bool) -> Vec<u8> {
     archive_format(duplicate, cfg!(windows))
 }
 fn archive_format(duplicate: bool, zipped: bool) -> Vec<u8> {
+    versioned_archive(duplicate, zipped, "0.1.0-beta.174")
+}
+pub(super) fn versioned_archive(duplicate: bool, zipped: bool, version: &str) -> Vec<u8> {
     let mut entries: Vec<(String, Vec<u8>)> = binary_names()
         .iter()
         .map(|n| (n.to_string(), format!("new {n}").into_bytes()))
         .collect();
-    entries.push(("update.json".into(),serde_json::to_vec(&serde_json::json!({"protocol":1,"version":"0.1.0-beta.174","platform":if cfg!(windows){"windows"}else{"linux"},"arch":match std::env::consts::ARCH{"aarch64"=>"arm64",v=>v}})).unwrap()));
+    entries.push(("update.json".into(),serde_json::to_vec(&serde_json::json!({"protocol":1,"version":version,"platform":if cfg!(windows){"windows"}else{"linux"},"arch":match std::env::consts::ARCH{"aarch64"=>"arm64",v=>v}})).unwrap()));
     if duplicate {
         entries.push(entries[0].clone());
     }
