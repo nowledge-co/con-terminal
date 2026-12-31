@@ -8,6 +8,27 @@ Open Settings from the app menu on macOS, the gear button on Windows and Linux,
 or the Command Palette. Appearance changes apply as you tune them, so you can
 leave Settings open while checking opacity, blur, fonts, and background images.
 
+## Windows terminal rendering
+
+To enable direct GPU transfer, add this line to
+`%APPDATA%\con-terminal\con-terminal.conf`, quit all con windows and restart.
+
+```ini
+con.appearance.windows_frame_transfer = direct
+```
+
+| Value | Behavior |
+| --- | --- |
+| `auto` (default) | Follow the installed channel. Beta tries direct transfer for opaque frames. Stable uses compatibility mode. |
+| `direct` | Try sharing the D3D11 texture with the window on either channel. |
+| `compatibility` | Transfer changed pixel strips. Choose this if a window is blank or stops updating. |
+
+Both modes use GPU rendering. Transparent frames and unsupported devices keep
+the compatibility path. After three consecutive transfer failures, con uses
+compatibility mode until restart. For temporary troubleshooting,
+`CON_EXPERIMENTAL_D3D11=0` takes precedence over the file. Remove the
+environment override to follow your saved preference again.
+
 ## If Con Cannot Start
 
 If Con cannot read your settings, it opens a recovery window instead of silently

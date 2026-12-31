@@ -123,6 +123,9 @@ mod updater;
 #[cfg(any(test, not(target_os = "macos")))]
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod user_themes;
+#[cfg(all(test, not(target_os = "windows")))]
+#[allow(dead_code)]
+mod windows_transfer;
 mod workspace;
 
 use std::any::TypeId;
@@ -2969,6 +2972,8 @@ fn main() {
         // Register ghostty terminal key bindings (Tab interception, etc.)
         // The stub impl is a no-op but we call it unconditionally so the
         // code path is shape-identical across platforms.
+        #[cfg(target_os = "windows")]
+        ghostty_view::configure_frame_transfer(config.appearance.windows_frame_transfer);
         ghostty_view::init(cx);
 
         // Register global keybindings from user config
