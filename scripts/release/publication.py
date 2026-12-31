@@ -233,6 +233,24 @@ def prepare_feeds(pages, feeds):
     return merged, current
 
 
+def attach_notes(feeds, sha, tag):
+    # Use the immutable tag source, shared with the public website. Embed a
+    # self-contained snapshot so the native prompt needs no second network
+    # request or live website build to explain what the user is installing.
+    changelog = run("git", "show", f"{sha}:CHANGELOG.md", cwd=ROOT)
+    notes = render_release_notes(changelog, tag)
+    for tree in feeds.values():
+        item = tree.find("./channel/item")
+        for field in ("description", f"{{{SPARKLE}}}releaseNotesLink",
+                      f"{{{SPARKLE}}}fullReleaseNotesLink"):
+            for existing in item.findall(field):
+                item.remove(existing)
+        ET.SubElement(item, "description").text = notes
+        ET.SubElement(item, f"{{{SPARKLE}}}fullReleaseNotesLink").text = CHANGELOG
+        # Reject invalid XML before any public release or feed write.
+        ET.fromstring(ET.tostring(tree.getroot(), encoding="utf-8"))
+
+
 def finish(repo, tag, sha, pages):
     release = gh_json("release", "view", tag, "--repo", repo, "--json", "isDraft,assets")
     feeds = staged_feeds(pages, repo, tag, release)
@@ -246,6 +264,8 @@ def finish(repo, tag, sha, pages):
         subprocess.run(["bash", str(ROOT / "scripts/release/verify-release-gate.sh"),
                         tag, str(candidate), str(pages / "release-staging" / tag / "appcast")],
                        check=True, env={**os.environ, "GH_REPO": repo})
+    if feeds:
+        attach_notes(feeds, sha, tag)
     if release["isDraft"]:
         _, current = prepare_feeds(pages, feeds)
         channel = channel_for(tag)
@@ -260,19 +280,6 @@ def finish(repo, tag, sha, pages):
     probe_downloads(feeds)
     if not feeds:  # Dev releases never touch stable/beta updater endpoints.
         return
-    # Use the immutable tag source, shared with the public website. Embed a
-    # self-contained snapshot so the native prompt needs no second network
-    # request or live website build to explain what the user is installing.
-    changelog = run("git", "show", f"{sha}:CHANGELOG.md", cwd=ROOT)
-    notes = render_release_notes(changelog, tag)
-    for tree in feeds.values():
-        item = tree.find("./channel/item")
-        for field in ("description", f"{{{SPARKLE}}}releaseNotesLink",
-                      f"{{{SPARKLE}}}fullReleaseNotesLink"):
-            for existing in item.findall(field):
-                item.remove(existing)
-        ET.SubElement(item, "description").text = notes
-        ET.SubElement(item, f"{{{SPARKLE}}}fullReleaseNotesLink").text = CHANGELOG
     for attempt in range(5):
         run("git", "fetch", "origin", "gh-pages", cwd=pages)
         # This dedicated CI clone is clean after each attempted commit. Start
