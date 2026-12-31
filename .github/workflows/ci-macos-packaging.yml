@@ -49,6 +49,7 @@ jobs:
       - name: Reject an unrelated signed binary before the upgrade rehearsal
         run: |
           set -euo pipefail
+          python3 scripts/macos/test-homebrew-switch.py --help >/dev/null
           python3 scripts/macos/test-signed-roundtrip.py --help >/dev/null
           if python3 scripts/macos/test-signed-roundtrip.py /bin/echo /bin/cat 2> "$RUNNER_TEMP/roundtrip.log"; then
             echo "Unexpectedly accepted a non-con binary"

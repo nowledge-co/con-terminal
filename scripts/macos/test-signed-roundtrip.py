@@ -417,8 +417,8 @@ def main():
         help="install local DMGs with adjacent checksums in a disposable Applications folder",
     )
     args = parser.parse_args()
-    if args.install_dmgs and args.overlap:
-        parser.error("--overlap requires separate unpacked bundles")
+    if args.install_dmgs and args.overlap and not args.to_stable:
+        parser.error("--overlap needs distinct apps, use --to-stable with DMGs")
     old, new = args.previous.resolve(), args.candidate.resolve()
     channel = "stable" if args.to_stable else "beta"
     with tempfile.TemporaryDirectory(prefix="con-upgrade-", dir="/tmp") as temp:
@@ -452,6 +452,7 @@ def main():
             if args.install_dmgs:
                 if phase == "upgrade":
                     app, after = install_dmg(candidate, root, channel, args.to_stable)
+                    new = app  # Keep the installed Stable bundle for overlap after rollback.
                     validate_transition(before, after, args.to_stable)
                 else:
                     app, restored = install_dmg(previous, root, "beta", args.to_stable)

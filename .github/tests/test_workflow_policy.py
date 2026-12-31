@@ -89,7 +89,8 @@ class WorkflowPolicy(unittest.TestCase):
                 self.assertTrue(triggered('ci-metadata.yml', [path], event))
 
     def test_signed_roundtrip_runs_in_macos_packaging(self):
-        files = ['scripts/macos/test-signed-roundtrip.py', 'docs/impl/macos-release.md']
+        files = ['scripts/macos/test-signed-roundtrip.py', 'scripts/macos/test-homebrew-cask.rb',
+                 'scripts/macos/test-homebrew-switch.py', 'docs/impl/macos-release.md']
         for event in ('push', 'pull_request'):
             self.assertTrue(triggered('ci-macos-packaging.yml', files, event))
             self.assertFalse(triggered('ci-portable.yml', files, event))
@@ -143,7 +144,9 @@ class WorkflowPolicy(unittest.TestCase):
         self.assertEqual(run['if'], "github.event_name == 'workflow_dispatch' && matrix.arch == 'arm64'")
         self.assertNotIn('env', run)
         self.assertNotIn('secrets.', run['run'])
-        self.assertIn('--install-dmgs --to-stable', run['run'])
+        self.assertIn('--install-dmgs --to-stable --overlap', run['run'])
+        self.assertLess(run['run'].index('security delete-keychain'),
+                        run['run'].index('test-homebrew-switch.py'))
         self.assertLess(run['run'].index('security delete-keychain'), run['run'].index('curl '))
         self.assertLess(run['run'].index('shasum '), run['run'].index('python3 '))
         self.assertGreater(package.index(run), next(i for i, step in enumerate(package)

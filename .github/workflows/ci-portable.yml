@@ -28,6 +28,8 @@ on:
       - "scripts/**"
       - "!scripts/docs/**"
       - "!scripts/macos/test-signed-roundtrip.py"
+      - "!scripts/macos/test-homebrew-cask.rb"
+      - "!scripts/macos/test-homebrew-switch.py"
   pull_request:
     paths:
       - ".cargo/**"
@@ -40,6 +42,8 @@ on:
       - "scripts/**"
       - "!scripts/docs/**"
       - "!scripts/macos/test-signed-roundtrip.py"
+      - "!scripts/macos/test-homebrew-cask.rb"
+      - "!scripts/macos/test-homebrew-switch.py"
 
 # Read-only checks: newer work supersedes older runs on the same PR/ref.
 concurrency:

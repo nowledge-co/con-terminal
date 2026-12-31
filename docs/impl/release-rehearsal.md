@@ -142,7 +142,10 @@ the archive checks. On arm64 the manual job removes signing credentials
 and installs the pinned beta.256 DMG, the newly notarized Stable DMG and
 then Beta again inside a temporary home. The test launches each installed
 app directly and verifies the CLI link, layout, focus, mobile IDs, input
-history and conversation files. It does not exercise Intel launches,
+history and conversation files. It then opens both installed channels in
+both launch orders and checks that only one process writes the saved state.
+The Homebrew exercise below uses the same two images with a separate home.
+This run does not exercise Intel launches,
 Gatekeeper prompts or Sparkle delivery. The signed upload, publication and appcast jobs must be
 skipped. A manual workflow run must not enter public finalization. Do not
 promote this build or use its run number for a subsequent release. A real
@@ -153,6 +156,20 @@ a production Sparkle update.
 
 Run `brew ruby scripts/macos/test-homebrew-cask.rb` on macOS. It publishes to
 a disposable local Git remote and loads both casks for Intel and Apple silicon.
+
+On Apple silicon, run the following with two trusted, stapled arm64 DMGs.
+Keep the original release filenames. The script copies Homebrew into a
+temporary prefix and redirects the generated casks to the local images.
+It checks app identity, CLI selection in a running zsh and a fresh zsh,
+ordinary uninstall and a configuration sentinel. The first command removes
+Beta before installing Stable and reverses the switch. The second upgrades
+Beta in place, then removes it and reinstalls the older Beta.
+
+```sh
+python3 scripts/macos/test-homebrew-switch.py "$BETA_DMG" "$STABLE_DMG"
+python3 scripts/macos/test-homebrew-switch.py --upgrade-beta "$OLD_BETA_DMG" "$BETA_DMG"
+```
+
 For a public release, check the matching cask in
 [the tap](https://github.com/nowledge-co/homebrew-tap). Compare both download
 URLs and SHA-256 values with the release. Stable owns `con` and Beta owns
