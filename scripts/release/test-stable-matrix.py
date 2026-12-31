@@ -23,6 +23,17 @@ from publication import ROOT, SPARKLE, feed_names, merge_feed
 from release_notes import render
 
 
+def header(system, arch):
+    if system == "linux":
+        machine = 62 if arch == "x86_64" else 183
+        return b"\x7fELF\x02\x01\x01".ljust(16, b"\0") + bytes([3, 0, machine, 0]) + bytes(44)
+    if system == "macos":
+        cpu = 7 if arch == "x86_64" else 12
+        return b"\xcf\xfa\xed\xfe" + bytes([cpu, 0, 0, 1, 0, 0, 0, 0, 2]) + bytes(51)
+    machine = b"\x64\x86" if arch == "x86_64" else b"\x64\xaa"
+    return b"MZ" + bytes(58) + bytes([64, 0, 0, 0]) + b"PE\0\0" + machine + bytes(18) + b"\x0b\x02"
+
+
 def encoded(data):
     return base64.b64encode(data).decode("ascii")
 
@@ -56,6 +67,9 @@ class StableMatrix(unittest.TestCase):
         cli = b"\0".join(notices.values())
         if system == "windows":
             cli = cli.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        other = "x86_64" if arch == "arm64" else "arm64"
+        app = header(system, other if extra == (platform, "app") else arch)
+        cli = header(system, other if extra == (platform, "cli") else arch) + cli
         files = []
         if system == "macos":
             info = dict(
@@ -75,7 +89,7 @@ class StableMatrix(unittest.TestCase):
                 for exe in ("con", "con-cli"):
                     z.writestr(
                         "con.app/Contents/MacOS/" + exe,
-                        cli if exe == "con-cli" else b"fixture",
+                        cli if exe == "con-cli" else app,
                     )
         else:
             identity = json.dumps(
@@ -89,7 +103,7 @@ class StableMatrix(unittest.TestCase):
             if system == "windows":
                 bundle = self.root / (base + ".zip")
                 with zipfile.ZipFile(bundle, "w") as z:
-                    z.writestr(zipfile.ZipInfo("con-app.exe"), b"fixture")
+                    z.writestr(zipfile.ZipInfo("con-app.exe"), app)
                     z.writestr(zipfile.ZipInfo("con-cli.exe"), cli)
                     z.writestr(zipfile.ZipInfo("update.json"), identity)
                     if extra == "duplicate":
@@ -101,7 +115,7 @@ class StableMatrix(unittest.TestCase):
                     tarfile.open(fileobj=stream, mode="w") as tar,
                 ):
                     for name, content in (
-                        ("con", b"fixture"),
+                        ("con", app),
                         ("con-cli", cli),
                         ("update.json", identity),
                     ):
@@ -184,6 +198,16 @@ class StableMatrix(unittest.TestCase):
             for name in feed_names("stable"):
                 items = ET.parse(self.root / name).findall("./channel/item")
                 self.assertEqual(len(items), patch + 1)
+
+    def test_matching_metadata_cannot_hide_wrong_executable_architecture(self):
+        for target in ("macos-arm64", "linux-x86_64", "windows-x86_64"):
+            for role in ("app", "cli"):
+                with self.subTest(target=target, role=role):
+                    self.stage(0, extra=(target, role))
+                    with self.assertRaisesRegex(ValueError, "architecture mismatch"):
+                        audit(self.root, self.public)
+                    for name in feed_names("stable"):
+                        (self.root / name).unlink()
 
     def test_valid_signatures_do_not_override_wrong_package_identity(self):
         for target in ("macos-arm64", "linux-arm64", "windows-x86_64"):
