@@ -197,6 +197,27 @@ def stable_cutover(pages):
     )
 
 
+def stable_version(item):
+    version = item.findtext(f"{{{SPARKLE}}}shortVersionString", "")
+    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):
+        raise ValueError(f"Invalid Stable version: {version}")
+    return tuple(map(int, version.split(".")))
+
+
+def check_stable_order(existing, incoming):
+    # Platform counters can advance independently when old tags are rebuilt.
+    candidate = incoming.find("./channel/item")
+    version = stable_version(candidate)
+    build = build_number(candidate)
+    if existing is None:
+        return
+    for item in existing.findall("./channel/item"):
+        previous = stable_version(item)
+        number = build_number(item)
+        if (version > previous) != (build > number) or (version == previous) != (build == number):
+            raise ValueError("Stable version and build order disagree")
+
+
 def prepare_feeds(pages, feeds):
     # Check every architecture before publishing a draft or writing any XML.
     # A later push race still requires rechecking the latest remote snapshot.
@@ -204,9 +225,10 @@ def prepare_feeds(pages, feeds):
     current = True
     for name, incoming in feeds.items():
         path = pages / "appcast" / name
-        merged[path], is_current = merge_feed(
-            ET.parse(path) if path.exists() else None, incoming
-        )
+        existing = ET.parse(path) if path.exists() else None
+        if name.startswith("stable-"):
+            check_stable_order(existing, incoming)
+        merged[path], is_current = merge_feed(existing, incoming)
         current &= is_current
     return merged, current
 
