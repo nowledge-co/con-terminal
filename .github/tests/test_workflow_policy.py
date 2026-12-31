@@ -89,7 +89,8 @@ class WorkflowPolicy(unittest.TestCase):
                 self.assertTrue(triggered('ci-metadata.yml', [path], event))
 
     def test_signed_roundtrip_runs_in_macos_packaging(self):
-        files = ['scripts/macos/test-signed-roundtrip.py', 'scripts/macos/test-homebrew-cask.rb',
+        files = ['scripts/macos/test-sparkle-patch.py', 'scripts/macos/test-sparkle-patch.m',
+                 'scripts/macos/test-signed-roundtrip.py', 'scripts/macos/test-homebrew-cask.rb',
                  'scripts/macos/test-homebrew-switch.py', 'docs/impl/macos-release.md']
         for event in ('push', 'pull_request'):
             self.assertTrue(triggered('ci-macos-packaging.yml', files, event))

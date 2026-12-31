@@ -7,6 +7,8 @@ on:
       - '.github/workflows/release-macos.yml'
       - '.github/workflows/release-finalize.yml'
       - 'scripts/macos/**'
+      - 'scripts/sparkle/download.sh'
+      - 'scripts/sparkle/update-appcast.sh'
       - 'scripts/install.sh'
       - 'scripts/ci/test-installer.sh'
   push:
@@ -16,6 +18,8 @@ on:
       - '.github/workflows/release-macos.yml'
       - '.github/workflows/release-finalize.yml'
       - 'scripts/macos/**'
+      - 'scripts/sparkle/download.sh'
+      - 'scripts/sparkle/update-appcast.sh'
       - 'scripts/install.sh'
       - 'scripts/ci/test-installer.sh'
 
@@ -60,3 +64,12 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: brew ruby scripts/macos/test-homebrew-cask.rb
+
+      - name: Rehearse a signed Sparkle patch in an isolated app
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          bash scripts/sparkle/download.sh
+          python3 -m venv "$RUNNER_TEMP/patch"
+          "$RUNNER_TEMP/patch/bin/python" -m pip install --only-binary=:all: cryptography==45.0.3
+          "$RUNNER_TEMP/patch/bin/python" scripts/macos/test-sparkle-patch.py
