@@ -46,7 +46,8 @@ use crate::terminal_scrollbar::{
 const DEFAULT_FONT_SIZE: f32 = 14.0;
 const MIN_FONT_SIZE_PX: f32 = 12.0;
 const DEFAULT_CELL_WIDTH_RATIO: f32 = 0.62;
-const DEFAULT_CELL_HEIGHT_RATIO: f32 = 1.45;
+/// Row height per em until the font is known, or if its metrics are unusable.
+const FALLBACK_LINE_HEIGHT_RATIO: f32 = 1.45;
 const TERMINAL_PADDING_X_PX: f32 = 12.0;
 const TERMINAL_PADDING_Y_PX: f32 = 10.0;
 /// Pane bounds converted from device px can land slightly below an exact grid fit.
@@ -235,8 +236,21 @@ fn cell_width_px(font_size_px: f32) -> f32 {
     (font_size_px * DEFAULT_CELL_WIDTH_RATIO).round().max(7.0)
 }
 
-fn cell_height_px(font_size_px: f32) -> f32 {
-    (font_size_px * DEFAULT_CELL_HEIGHT_RATIO).round().max(14.0)
+fn cell_height_px(font_size_px: f32, line_height_ratio: f32) -> f32 {
+    (font_size_px * line_height_ratio).round().max(14.0)
+}
+
+/// Row height per em from the font's own ascent and descent. Ghostty and the
+/// Windows renderer also add the font's line gap, which GPUI's `TextSystem`
+/// does not expose. Its Linux backend reports the descent as a negative
+/// number, so only the magnitude counts here.
+fn line_height_ratio(ascent_em: f32, descent_em: f32) -> f32 {
+    let ratio = ascent_em + descent_em.abs();
+    if ratio.is_finite() && ratio > 0.0 {
+        ratio
+    } else {
+        FALLBACK_LINE_HEIGHT_RATIO
+    }
 }
 
 /// Rows to move Con's scrollback for Shift+PgUp or Shift+PgDn, in
@@ -267,13 +281,13 @@ fn scrollback_page_rows(
     }
 }
 
-fn physical_cell_size(font_size_px: f32, scale_factor: f32) -> (u32, u32) {
+fn physical_cell_size(font_size_px: f32, line_height_ratio: f32, scale_factor: f32) -> (u32, u32) {
     let scale_factor = scale_factor.max(f32::EPSILON);
     (
         (cell_width_px(font_size_px) * scale_factor)
             .round()
             .max(1.0) as u32,
-        (cell_height_px(font_size_px) * scale_factor)
+        (cell_height_px(font_size_px, line_height_ratio) * scale_factor)
             .round()
             .max(1.0) as u32,
     )
@@ -290,6 +304,7 @@ fn grid_size_for_pane(
     width: f32,
     height: f32,
     configured_font_size: f32,
+    line_height_ratio: f32,
     scale_factor: f32,
 ) -> SurfaceSize {
     let usable_width = width - 2.0 * TERMINAL_PADDING_X_PX;
@@ -314,7 +329,7 @@ fn grid_size_for_pane(
     // different device size (for example 9 px logical became 17 px at 2x),
     // which makes Kitty placements drift away from their text columns.
     let (physical_cell_width, physical_cell_height) =
-        physical_cell_size(font_size_px, scale_factor);
+        physical_cell_size(font_size_px, line_height_ratio, scale_factor);
     // Count cells in logical px, the space `render()` lays them out in. The
     // rounded physical cell differs at fractional scales (15 device px for a
     // 9 px cell at 1.7x, which paints 15.3), and that error adds up across a row.
@@ -325,7 +340,10 @@ fn grid_size_for_pane(
             .min(f32::from(u16::MAX)) as u16
     };
     let columns = cells_in(usable_width, cell_width_px(font_size_px));
-    let rows = cells_in(usable_height, cell_height_px(font_size_px));
+    let rows = cells_in(
+        usable_height,
+        cell_height_px(font_size_px, line_height_ratio),
+    );
 
     SurfaceSize {
         columns,
@@ -343,6 +361,7 @@ struct PointerGrid {
     columns: u16,
     rows: u16,
     font_size_px: f32,
+    line_height_ratio: f32,
     scale_factor: f32,
     /// Logical px, padding included.
     pane_height: f32,
@@ -383,8 +402,9 @@ fn pointer_in_grid(
     let scale = grid.scale_factor.max(f32::EPSILON);
     let scale = if scale.is_finite() { scale } else { 1.0 };
     let cell_width = cell_width_px(grid.font_size_px);
-    let cell_height = cell_height_px(grid.font_size_px);
-    let (device_cell_width, device_cell_height) = physical_cell_size(grid.font_size_px, scale);
+    let cell_height = cell_height_px(grid.font_size_px, grid.line_height_ratio);
+    let (device_cell_width, device_cell_height) =
+        physical_cell_size(grid.font_size_px, grid.line_height_ratio, scale);
     let padding_left = (TERMINAL_PADDING_X_PX * scale).round().max(0.0);
     let padding_top = (TERMINAL_PADDING_Y_PX * scale).round().max(0.0);
 
@@ -469,6 +489,8 @@ pub struct GhosttyView {
     initial_command: Option<crate::startup_args::TerminalCommand>,
     startup_error: Option<String>,
     initial_font_size: f32,
+    /// Row height per em of the terminal font. See `sync_line_height`.
+    line_height_ratio: f32,
     initialized: bool,
     process_exit_emitted: bool,
     pub(crate) terminal_title: con_core::terminal_title::TerminalTitle,
@@ -584,6 +606,7 @@ impl GhosttyView {
             initial_command: command,
             startup_error: None,
             initial_font_size: font_size,
+            line_height_ratio: FALLBACK_LINE_HEIGHT_RATIO,
             initialized: false,
             process_exit_emitted: false,
             terminal_title: Default::default(),
@@ -796,6 +819,7 @@ impl GhosttyView {
 
     pub fn ensure_initialized_for_control(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let _ = self.ensure_session(cx);
+        self.sync_line_height(cx);
         if let Some(bounds) = self.pane_bounds {
             let _ = self.sync_surface_size(bounds, window.scale_factor());
         }
@@ -808,6 +832,7 @@ impl GhosttyView {
         cx: &mut Context<Self>,
     ) {
         let mut changed = self.ensure_session(cx);
+        self.sync_line_height(cx);
         changed |= self.sync_surface_size(bounds, window.scale_factor());
         if changed {
             cx.notify();
@@ -1039,6 +1064,17 @@ impl GhosttyView {
         true
     }
 
+    /// Follow the terminal font's own line height. Runs before the PTY grid is
+    /// sized as well as before painting, so both always use the same rows.
+    fn sync_line_height(&mut self, cx: &App) {
+        let text_system = cx.text_system();
+        let font = text_system.resolve_font(&gpui::font(cx.theme().mono_font_family.clone()));
+        self.line_height_ratio = line_height_ratio(
+            f32::from(text_system.ascent(font, px(1.0))),
+            f32::from(text_system.descent(font, px(1.0))),
+        );
+    }
+
     fn sync_surface_size(&mut self, bounds: Bounds<Pixels>, scale_factor: f32) -> bool {
         self.pane_bounds = Some(bounds);
         self.scale_factor = scale_factor;
@@ -1068,6 +1104,7 @@ impl GhosttyView {
             f32::from(bounds.size.width),
             f32::from(bounds.size.height),
             self.initial_font_size,
+            self.line_height_ratio,
             scale_factor,
         )
     }
@@ -1117,7 +1154,10 @@ impl GhosttyView {
             return false;
         };
         self.mouse_modifiers = event.modifiers;
-        let row_height_px = cell_height_px(effective_font_size(self.initial_font_size));
+        let row_height_px = cell_height_px(
+            effective_font_size(self.initial_font_size),
+            self.line_height_ratio,
+        );
 
         // Decide from the application's modes, not from whether a report was
         // written: a press over the padding writes nothing, and must not
@@ -1324,6 +1364,7 @@ impl GhosttyView {
                 columns: snapshot.cols,
                 rows: snapshot.rows,
                 font_size_px: effective_font_size(self.initial_font_size),
+                line_height_ratio: self.line_height_ratio,
                 scale_factor: self.scale_factor,
                 pane_height: f32::from(bounds.size.height),
             },
@@ -1992,7 +2033,7 @@ impl GhosttyView {
         let snapshot = self.snapshot.as_ref()?;
         let font_size_px = effective_font_size(self.initial_font_size);
         let cell_width = cell_width_px(font_size_px);
-        let cell_height = cell_height_px(font_size_px);
+        let cell_height = cell_height_px(font_size_px, self.line_height_ratio);
         let col = snapshot.cursor.col.min(snapshot.cols.saturating_sub(1)) as f32;
         let row = snapshot.cursor.row.min(snapshot.rows.saturating_sub(1)) as f32;
 
@@ -2268,6 +2309,7 @@ impl Render for GhosttyView {
             });
         }
         let unsafe_paste_confirmation = self.render_unsafe_paste_confirmation(cx);
+        self.sync_line_height(cx);
         let kitty_placements = self
             .snapshot
             .as_ref()
@@ -2285,12 +2327,14 @@ impl Render for GhosttyView {
         let input_entity = entity.clone();
         let menu_entity = entity.clone();
         let font_size_px = effective_font_size(self.initial_font_size);
-        let line_height_px = cell_height_px(font_size_px);
+        let line_height_px = cell_height_px(font_size_px, self.line_height_ratio);
         let cell_width_px = cell_width_px(font_size_px);
         let physical_cell = self
             .last_surface_size
             .map(|size| (size.cell_width_px, size.cell_height_px))
-            .unwrap_or_else(|| physical_cell_size(font_size_px, self.scale_factor));
+            .unwrap_or_else(|| {
+                physical_cell_size(font_size_px, self.line_height_ratio, self.scale_factor)
+            });
         let mut fallback_families = self.app.backend_config().font_fallback;
         if !con_core::config::is_bundled_terminal_font_family(&theme.mono_font_family)
             && !fallback_families
@@ -4052,11 +4096,12 @@ mod tests {
     }
 
     use super::{
-        BUNDLED_LINUX_FONT_FAMILY, CursorStyle, DEFAULT_FONT_SIZE, GRID_FIT_TOLERANCE_PX,
-        KITTY_BELOW_BACKGROUND_LIMIT, KittyImageLayer, MIN_FONT_SIZE_PX, TERMINAL_PADDING_X_PX,
-        TERMINAL_PADDING_Y_PX, build_terminal_row, cell_height_px, cell_width_px,
-        cursor_overlay_cell, effective_font_size, grid_size_for_pane, kitty_image_to_render_image,
-        kitty_placement_geometry, physical_cell_size, rows_needing_refresh, vt_color_to_hsla,
+        BUNDLED_LINUX_FONT_FAMILY, CursorStyle, DEFAULT_FONT_SIZE, FALLBACK_LINE_HEIGHT_RATIO,
+        GRID_FIT_TOLERANCE_PX, KITTY_BELOW_BACKGROUND_LIMIT, KittyImageLayer, MIN_FONT_SIZE_PX,
+        TERMINAL_PADDING_X_PX, TERMINAL_PADDING_Y_PX, build_terminal_row, cell_height_px,
+        cell_width_px, cursor_overlay_cell, effective_font_size, grid_size_for_pane,
+        kitty_image_to_render_image, kitty_placement_geometry, line_height_ratio,
+        physical_cell_size, rows_needing_refresh, vt_color_to_hsla,
     };
     use super::{PointerGrid, pointer_in_grid};
     use con_ghostty::{
@@ -4150,7 +4195,8 @@ mod tests {
             let mut options = LinuxPtyOptions::default();
             options.command_program = Some("/bin/sh".into());
             options.command_args = Some(vec!["-c".into(), script.into()]);
-            let (cell_width_px, cell_height_px) = physical_cell_size(14.0, scale);
+            let (cell_width_px, cell_height_px) =
+                physical_cell_size(14.0, FALLBACK_LINE_HEIGHT_RATIO, scale);
             options.size = con_ghostty::SurfaceSize {
                 columns,
                 rows: 24,
@@ -4334,7 +4380,7 @@ mod tests {
     }
 
     fn grid(width: f32, height: f32, scale: f32) -> (u16, u16) {
-        let size = grid_size_for_pane(width, height, 14.0, scale);
+        let size = grid_size_for_pane(width, height, 14.0, FALLBACK_LINE_HEIGHT_RATIO, scale);
         (size.columns, size.rows)
     }
 
@@ -4353,7 +4399,7 @@ mod tests {
     #[test]
     fn grid_is_the_largest_painted_grid_that_fits_inside_the_padding() {
         let cell_width = cell_width_px(14.0);
-        let cell_height = cell_height_px(14.0);
+        let cell_height = cell_height_px(14.0, FALLBACK_LINE_HEIGHT_RATIO);
         for scale in [1.0, 1.25, 1.5, 1.7, 2.0] {
             for half_px in 2..=8000 {
                 let extent = half_px as f32 / 2.0;
@@ -4380,7 +4426,7 @@ mod tests {
     fn grid_is_at_least_one_cell_in_panes_smaller_than_the_padding() {
         assert_eq!(grid(0.0, 0.0, 1.7), (1, 1));
         assert_eq!(grid(20.0, 15.0, 1.0), (1, 1));
-        let size = grid_size_for_pane(0.0, 0.0, 14.0, 1.7);
+        let size = grid_size_for_pane(0.0, 0.0, 14.0, FALLBACK_LINE_HEIGHT_RATIO, 1.7);
         assert_eq!((size.width_px, size.height_px), (1, 1));
     }
 
@@ -4395,7 +4441,13 @@ mod tests {
 
     #[test]
     fn grid_keeps_physical_cells_and_reports_pixels_inside_the_padding() {
-        let size = grid_size_for_pane(2646.0 / 1.7, 1238.0 / 1.7, 14.0, 1.7);
+        let size = grid_size_for_pane(
+            2646.0 / 1.7,
+            1238.0 / 1.7,
+            14.0,
+            FALLBACK_LINE_HEIGHT_RATIO,
+            1.7,
+        );
         assert_eq!((size.cell_width_px, size.cell_height_px), (15, 34));
         assert_eq!((size.width_px, size.height_px), (2605, 1204));
     }
@@ -4403,8 +4455,14 @@ mod tests {
     #[test]
     fn grid_uses_the_clamped_font_size() {
         assert_eq!(
-            grid_size_for_pane(800.0, 600.0, 4.0, 1.0),
-            grid_size_for_pane(800.0, 600.0, MIN_FONT_SIZE_PX, 1.0)
+            grid_size_for_pane(800.0, 600.0, 4.0, FALLBACK_LINE_HEIGHT_RATIO, 1.0),
+            grid_size_for_pane(
+                800.0,
+                600.0,
+                MIN_FONT_SIZE_PX,
+                FALLBACK_LINE_HEIGHT_RATIO,
+                1.0
+            )
         );
     }
 
@@ -4431,6 +4489,7 @@ mod tests {
             columns,
             rows,
             font_size_px: 14.0,
+            line_height_ratio: FALLBACK_LINE_HEIGHT_RATIO,
             scale_factor,
             pane_height: 2.0 * PAD_Y + f32::from(rows) * CELL_H,
         }
@@ -4733,12 +4792,38 @@ mod tests {
     }
 
     #[test]
+    fn rows_use_the_line_height_of_the_font() {
+        // JetBrains Mono: ascent 1020, descent 300, 1000 units per em. GPUI
+        // reports the descent as negative on Linux.
+        for descent in [-0.3, 0.3] {
+            let ratio = line_height_ratio(1.02, descent);
+            assert_eq!(cell_height_px(16.0, ratio), 21.0);
+            assert_eq!(physical_cell_size(16.0, ratio, 2.0), (20, 42));
+            // Shorter rows leave room for more of them: 580 px / 21 px.
+            assert_eq!(grid_size_for_pane(800.0, 600.0, 16.0, ratio, 1.0).rows, 27);
+        }
+    }
+
+    #[test]
+    fn unusable_font_metrics_keep_the_fallback_line_height() {
+        for (ascent, descent) in [(0.0, 0.0), (f32::NAN, -0.3), (f32::INFINITY, -0.3)] {
+            assert_eq!(
+                line_height_ratio(ascent, descent),
+                FALLBACK_LINE_HEIGHT_RATIO
+            );
+        }
+    }
+
+    #[test]
     fn cell_metrics_match_font_size_clamping() {
         assert_eq!(effective_font_size(0.0), DEFAULT_FONT_SIZE);
         assert_eq!(effective_font_size(8.0), MIN_FONT_SIZE_PX);
         assert_eq!(cell_width_px(14.0), 9.0);
-        assert_eq!(cell_height_px(14.0), 20.0);
-        assert_eq!(physical_cell_size(14.0, 2.0), (18, 40));
+        assert_eq!(cell_height_px(14.0, FALLBACK_LINE_HEIGHT_RATIO), 20.0);
+        assert_eq!(
+            physical_cell_size(14.0, FALLBACK_LINE_HEIGHT_RATIO, 2.0),
+            (18, 40)
+        );
     }
 
     #[test]
@@ -5253,7 +5338,8 @@ mod tests {
             }
             assert_eq!(scroll_offset(view) + 3, bottom);
 
-            let row = super::cell_height_px(super::effective_font_size(14.0));
+            let row =
+                super::cell_height_px(super::effective_font_size(14.0), view.line_height_ratio);
             for _ in 0..10 {
                 let pixels =
                     gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(row / 10.0)));

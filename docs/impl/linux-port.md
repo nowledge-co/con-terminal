@@ -166,6 +166,13 @@ for Kitty image placement. Native Linux CI runs the view's grid, resize,
 selection and image regression tests. See issues #485 and #486 for the sizing
 fix and the separate pointer-coordinate follow-up.
 
+Row height comes from the terminal font's own ascent and descent, so every
+font keeps the spacing its designer chose. The view refreshes it before sizing
+the PTY grid and before painting. Pass the same value to every consumer: grid,
+paint, pointer mapping, wheel, IME and Kitty images. GPUI does not expose the
+font's line gap, so fonts that declare one get slightly shorter rows than in
+Ghostty. Cell width is still a fixed ratio of the font size.
+
 ### Scrollback contract
 
 The wheel goes to the application only while it tracks the mouse
