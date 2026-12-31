@@ -19,6 +19,27 @@ distribution credentials are used and no public tag, feed, cask, Flatpak,
 mobile build or installer is changed. Public finalization must still reject
 RC tags. Do not tag an RC until a separate staging and signing policy exists.
 
+## Native preflight before the first Stable tag
+
+Run the three release workflows manually from main at the same commit.
+Record the main SHA before dispatch and compare it with each run's head SHA.
+A green run on another revision does not qualify that candidate.
+
+```sh
+gh api repos/nowledge-co/con-terminal/commits/main --jq .sha
+for platform in windows linux macos; do
+  gh workflow run "release-$platform.yml" --ref main
+done
+```
+
+Check Windows x86_64 and Linux x86_64 and arm64 package verification,
+plus both macOS packages and the Apple silicon handoff. Manual runs use
+1.0.0 Stable metadata. Portable packages stay on the runners and never
+reach the signing or publication jobs. macOS notarizes the test apps.
+The public release, appcast jobs and automatic finalization must be skipped.
+These runs do not attest the eventual tag's payload signatures. The
+release gate below still verifies those separately.
+
 ## Stable package gate
 
 Before promoting a final desktop tag, the finalizer downloads all seven

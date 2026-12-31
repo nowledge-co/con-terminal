@@ -11,6 +11,8 @@ name: Release Windows
 # platforms.
 
 on:
+  # Assemble and verify a Stable candidate locally on each runner.
+  workflow_dispatch:
   push:
     tags:
       # Unknown channels (including RC) must never fall through to stable.
@@ -19,13 +21,14 @@ on:
       - 'v[0-9]+.[0-9]+.[0-9]+-dev.[0-9]+'
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CON_SPARKLE_PUBLIC_ED_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY }}
 
 jobs:
   build:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     name: Build windows-x86_64
     runs-on: windows-2022
 
@@ -67,8 +70,10 @@ jobs:
             "https://x-access-token:$env:GH_TOKEN@github.com/${{ github.repository }}.git" `
             $env:CON_CHECKOUT_DIR
           Set-Location $env:CON_CHECKOUT_DIR
-          git fetch origin "${{ github.ref }}"
-          git checkout "${{ github.ref_name }}"
+          git checkout --detach "$env:GITHUB_SHA"
+          if ($LASTEXITCODE -ne 0 -or (git rev-parse HEAD) -ne $env:GITHUB_SHA) {
+            throw "Could not check out the triggering commit"
+          }
           git log -1 --oneline
 
       - name: Validate portable updater public key
@@ -87,6 +92,9 @@ jobs:
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            version=1.0.0
+          fi
           channel="stable"
           if [[ "$version" == *"-beta."* ]]; then
             channel="beta"
@@ -366,6 +374,7 @@ jobs:
           }
 
       - name: Upload artifacts
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         uses: actions/upload-artifact@v5
         with:
           name: windows-x86_64
@@ -375,6 +384,9 @@ jobs:
           if-no-files-found: error
 
   publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    permissions:
+      contents: write
     name: Attach to GitHub release
     runs-on: ubuntu-latest
     needs: build
@@ -439,6 +451,9 @@ jobs:
             -print0)
 
   update-appcast:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    permissions:
+      contents: write
     name: Prepare signed updater metadata (windows-x86_64)
     concurrency:
       # Keep Windows appcast publication independent from Linux/macOS. The

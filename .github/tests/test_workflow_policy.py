@@ -113,6 +113,47 @@ class WorkflowPolicy(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(triggered('publish-flatpak.yml', [path]))
 
+    def test_portable_rehearsal_stops_after_local_package_checks(self):
+        for platform in ('windows', 'linux'):
+            release = workflow(f'release-{platform}.yml')
+            self.assertIn('workflow_dispatch', release['on'])
+            self.assertEqual(release['permissions'], {'contents': 'read'})
+            jobs = release['jobs']
+            self.assertEqual(set(jobs), {'build', 'publish', 'update-appcast'})
+            tag_only = "github.event_name == 'push' && github.ref_type == 'tag'"
+            for name in ('publish', 'update-appcast'):
+                self.assertEqual(jobs[name]['if'], tag_only)
+                self.assertEqual(jobs[name]['permissions'], {'contents': 'write'})
+            build = jobs['build']
+            self.assertNotIn('permissions', build)
+            self.assertEqual(build['if'], "github.event_name == 'push' || "
+                             "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')")
+            upload, = [s for s in build['steps']
+                       if s.get('uses', '').startswith('actions/upload-artifact@')]
+            self.assertEqual(upload['if'], tag_only)
+            self.assertLess(next(i for i, s in enumerate(build['steps']) if s.get('id') == 'package'),
+                            build['steps'].index(upload))
+            if platform == 'windows':
+                self.assertIn('git checkout --detach "$env:GITHUB_SHA"', build['steps'][0]['run'])
+            self.check_release_metadata(build)
+
+    def check_release_metadata(self, job):
+        meta, = [s for s in job['steps'] if s.get('id') == 'meta']
+        with tempfile.TemporaryDirectory() as d:
+            output = Path(d) / 'output'
+            for event, ref, version, channel in [
+                ('workflow_dispatch', 'main', '1.0.0', 'stable'),
+                ('push', 'v1.0.1', '1.0.1', 'stable'),
+                ('push', 'v0.1.0-beta.256', '0.1.0-beta.256', 'beta'),
+                ('push', 'v0.1.0-dev.3', '0.1.0-dev.3', 'dev'),
+            ]:
+                output.write_text('')
+                subprocess.run(['bash', '-eu', '-c', meta['run']], check=True,
+                               env=dict(os.environ, GITHUB_EVENT_NAME=event,
+                                        GITHUB_REF_NAME=ref, GITHUB_OUTPUT=str(output)))
+                self.assertEqual(output.read_text().splitlines(),
+                                 ['version=' + version, 'channel=' + channel])
+
     def test_notarization_rehearsal_cannot_publish_a_signed_candidate(self):
         release = workflow('release-macos.yml')
         self.assertIn('workflow_dispatch', release['on'])
@@ -125,21 +166,7 @@ class WorkflowPolicy(unittest.TestCase):
         for job in ('build', 'package'):
             self.assertNotIn('permissions', jobs[job])
             self.assertIn("github.ref == 'refs/heads/main'", jobs[job]['if'])
-            meta, = [s for s in jobs[job]['steps'] if s.get('id') == 'meta']
-            with tempfile.TemporaryDirectory() as d:
-                output = Path(d) / 'output'
-                for event, ref, version, channel in [
-                    ('workflow_dispatch', 'main', '1.0.0', 'stable'),
-                    ('push', 'v1.0.1', '1.0.1', 'stable'),
-                    ('push', 'v0.1.0-beta.256', '0.1.0-beta.256', 'beta'),
-                    ('push', 'v0.1.0-dev.3', '0.1.0-dev.3', 'dev'),
-                ]:
-                    output.write_text('')
-                    subprocess.run(['bash', '-eu', '-c', meta['run']], check=True,
-                                   env=dict(os.environ, GITHUB_EVENT_NAME=event,
-                                            GITHUB_REF_NAME=ref, GITHUB_OUTPUT=str(output)))
-                    self.assertEqual(output.read_text().splitlines(),
-                                     ['version=' + version, 'channel=' + channel])
+            self.check_release_metadata(jobs[job])
         package = jobs['package']['steps']
         run, = [s for s in package if 'test-signed-roundtrip.py' in s.get('run', '')]
         self.assertEqual(run['if'], "github.event_name == 'workflow_dispatch' && matrix.arch == 'arm64'")
