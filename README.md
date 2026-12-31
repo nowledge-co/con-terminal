@@ -30,8 +30,8 @@ or use a command below. Existing Beta installs stay on Beta until you choose
 **macOS** · Homebrew
 
 ```sh
-brew install --cask nowledge-co/tap/con-beta  # Beta
-# For Stable from 1.0 onward, use nowledge-co/tap/con instead.
+brew install --cask nowledge-co/tap/con  # Stable from 1.0 onward
+# For Beta, use nowledge-co/tap/con-beta instead.
 ```
 
 **Linux (preview) and macOS** · Shell installer
