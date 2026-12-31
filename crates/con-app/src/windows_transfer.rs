@@ -1,4 +1,5 @@
 //! Windows frame transfer policy. No device queries or waits on startup.
+use con_core::config::WindowsFrameTransfer;
 use std::sync::{
     OnceLock,
     atomic::{AtomicBool, AtomicU8, Ordering},
@@ -37,26 +38,34 @@ pub(super) enum Mode {
     Direct,
 }
 
-fn select(channel: Option<&str>, setting: Option<&str>) -> Mode {
+fn select(preference: WindowsFrameTransfer, channel: Option<&str>, setting: Option<&str>) -> Mode {
     match setting {
         Some("1" | "direct") => Mode::Direct,
         Some("auto") => Mode::Auto,
+        None if preference == WindowsFrameTransfer::Compatibility => Mode::Compatibility,
+        None if preference == WindowsFrameTransfer::Direct => Mode::Direct,
         None if channel == Some("beta") => Mode::Auto,
         _ => Mode::Compatibility,
     }
 }
 
-pub(super) fn mode() -> Mode {
-    static MODE: OnceLock<Mode> = OnceLock::new();
-    *MODE.get_or_init(|| {
+static MODE: OnceLock<Mode> = OnceLock::new();
+
+pub(crate) fn configure(preference: WindowsFrameTransfer) {
+    MODE.get_or_init(|| {
         let setting = std::env::var_os("CON_EXPERIMENTAL_D3D11");
         let mode = select(
+            preference,
             option_env!("CON_RELEASE_CHANNEL"),
             setting.as_deref().map(|v| v.to_str().unwrap_or("")),
         );
         log::debug!("Windows frame transfer: {mode:?}");
         mode
-    })
+    });
+}
+
+pub(super) fn mode() -> Mode {
+    MODE.get().copied().unwrap_or(Mode::Compatibility)
 }
 
 impl Mode {
@@ -123,15 +132,24 @@ mod tests {
     }
 
     #[test]
-    fn rollout_is_beta_only_and_explicit_overrides_win() {
-        assert_eq!(select(Some("beta"), None), Mode::Auto);
+    fn channel_defaults_allow_explicit_choices_and_emergency_overrides() {
+        use WindowsFrameTransfer::*;
+        assert_eq!(select(Auto, Some("beta"), None), Mode::Auto);
         for channel in [None, Some("stable"), Some("dev")] {
-            assert_eq!(select(channel, None), Mode::Compatibility);
-            assert_eq!(select(channel, Some("1")), Mode::Direct);
-            assert_eq!(select(channel, Some("auto")), Mode::Auto);
+            assert_eq!(select(Auto, channel, None), Mode::Compatibility);
+            assert_eq!(select(Direct, channel, None), Mode::Direct);
+            assert_eq!(select(Compatibility, channel, Some("1")), Mode::Direct);
+            assert_eq!(select(Compatibility, channel, Some("auto")), Mode::Auto);
         }
+        assert_eq!(
+            select(Compatibility, Some("beta"), None),
+            Mode::Compatibility
+        );
         for value in ["0", "compatibility", "unknown", ""] {
-            assert_eq!(select(Some("beta"), Some(value)), Mode::Compatibility);
+            assert_eq!(
+                select(Direct, Some("beta"), Some(value)),
+                Mode::Compatibility
+            );
         }
     }
 

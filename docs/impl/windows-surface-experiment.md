@@ -5,7 +5,10 @@ The macOS and Apple implementations retain their existing pins. Windows Beta bui
 try direct transfer on opaque frames. Stable and unbranded builds retain
 strips by default. The channel comes from the build, not the shell.
 
-Set `CON_EXPERIMENTAL_D3D11` before starting a new process:
+[Windows frame transfer](../settings.md#windows-terminal-rendering) selects
+the process policy from the startup config. The file value `auto` follows the
+channel. An explicit `CON_EXPERIMENTAL_D3D11` takes precedence and retains
+its original diagnostic semantics:
 
 - `0` or `compatibility` keeps strips. Unknown values also select strips.
 - `auto` tries direct transfer when the destination device is available.

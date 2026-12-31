@@ -149,6 +149,8 @@ impl Default for TerminalConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppearanceConfig {
+    /// Windows only. Applied once per process, before creating any terminals.
+    pub windows_frame_transfer: WindowsFrameTransfer,
     pub terminal_opacity: f32,
     pub terminal_blur: bool,
     /// Independent panel/popup opacity. Terminal-adjacent base surfaces follow
@@ -204,6 +206,7 @@ impl Default for AppearanceConfig {
             tab_accent_inactive_alpha: default_tab_accent_inactive_alpha(),
             tab_accent_inactive_hover_alpha: default_tab_accent_inactive_hover_alpha(),
             restore_terminal_text: default_restore_terminal_text(),
+            windows_frame_transfer: WindowsFrameTransfer::Auto,
             resume_agent_sessions: true,
             hide_pane_title_bar: false,
             tabs_orientation: TabsOrientation::Vertical,
@@ -226,6 +229,16 @@ impl TabsOrientation {
     pub fn is_vertical(self) -> bool {
         matches!(self, Self::Vertical)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowsFrameTransfer {
+    /// Follow the release channel policy.
+    #[default]
+    Auto,
+    Direct,
+    Compatibility,
 }
 
 impl AppearanceConfig {
@@ -2479,6 +2492,34 @@ https_proxy = ""
         assert_eq!(config.network.http_proxy.as_deref(), Some(""));
         assert_eq!(config.network.https_proxy.as_deref(), Some(""));
     }
+}
+
+#[test]
+fn windows_transfer_config_round_trips_without_changing_the_channel_default() {
+    use WindowsFrameTransfer::*;
+    let key = "con.appearance.windows_frame_transfer";
+    let parse = |value: &str| Config::parse_ghostty(&format!("con.version = 1\n{key} = {value}\n"));
+    assert_eq!(
+        Config::parse_ghostty("con.version = 1\n")
+            .unwrap()
+            .appearance
+            .windows_frame_transfer,
+        Auto
+    );
+    for (text, expected) in [
+        ("auto", Auto),
+        ("direct", Direct),
+        ("compatibility", Compatibility),
+    ] {
+        let config = parse(text).unwrap();
+        assert_eq!(config.appearance.windows_frame_transfer, expected);
+        let path = std::env::temp_dir().join(format!("con-transfer-{}.conf", uuid::Uuid::new_v4()));
+        config.save_to_path(&path).unwrap();
+        let saved = Config::load_from_path(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(saved.appearance.windows_frame_transfer, expected);
+    }
+    assert!(parse("unknown").is_err());
 }
 
 #[cfg(test)]
