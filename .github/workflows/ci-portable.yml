@@ -148,6 +148,12 @@ jobs:
           cargo run --locked -p con-update --example transaction_smoke
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & "$env:RUNNER_TEMP\beta-smoke.exe" target\x86_64-pc-windows-msvc\debug\examples\transaction_smoke.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item target\x86_64-pc-windows-msvc\debug\examples\transaction_smoke.exe "$env:RUNNER_TEMP\stable-smoke.exe"
+          $env:CON_RELEASE_VERSION = "1.0.1"
+          cargo build --locked -p con-update --example transaction_smoke
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP\stable-smoke.exe" target\x86_64-pc-windows-msvc\debug\examples\transaction_smoke.exe
       - name: State presentation layout tests
         run: |
           cargo test --locked -p con --no-default-features --features con/bin-con-app --bin con-app updater::
@@ -247,6 +253,10 @@ jobs:
         run: |
           cargo run --locked -p con-update --example transaction_smoke
           "$RUNNER_TEMP/beta-smoke" target/debug/examples/transaction_smoke
+          cp target/debug/examples/transaction_smoke "$RUNNER_TEMP/stable-smoke"
+          export CON_RELEASE_VERSION=1.0.1
+          cargo build --locked -p con-update --example transaction_smoke
+          "$RUNNER_TEMP/stable-smoke" target/debug/examples/transaction_smoke
       - name: State presentation layout tests
         run: |
           cargo test --locked -p con --bin con updater::
