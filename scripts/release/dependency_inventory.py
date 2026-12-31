@@ -61,6 +61,7 @@ INDIVIDUAL = {"BSD-2-Clause", "BSD-3-Clause", "0BSD", "ISC", "Zlib"}
 def rust_notices(metadata):
     groups = {key: [] for key in SOURCES}
     files = []
+    remaining = []
     for pkg in metadata["packages"]:
         if not pkg["source"]:
             continue
@@ -68,8 +69,15 @@ def rust_notices(metadata):
             groups[pkg["license"]].append(pkg)
         if pkg["license_file"] or pkg["license"] in INDIVIDUAL:
             files.append(pkg)
+        elif pkg["license"] not in groups:
+            remaining.append(pkg)
 
     def link(pkg):
+        if pkg["source"].startswith("git+https://github.com/wey-gu/zed?rev="):
+            revision = urlsplit(pkg["source"]).fragment
+            if len(revision) != 40 or any(c not in "0123456789abcdef" for c in revision):
+                raise ValueError("Review GPUI revision")
+            return f"{pkg['name']} {pkg['version']}  https://github.com/wey-gu/zed/tree/{revision}"
         if pkg["source"] != "registry+https://github.com/rust-lang/crates.io-index":
             raise ValueError(f"Review source for {pkg['name']}")
         name, version = pkg["name"], pkg["version"]
@@ -109,6 +117,31 @@ def rust_notices(metadata):
         attributions.setdefault(key, []).append(link(pkg))
     for (label, text), links in attributions.items():
         sections.append("\n".join([label, *links, "", text]))
+    # Include every published root notice, including alternative licenses
+    # and additional copyright files. Share only matching normalized texts.
+    prefixes = ("license", "licence", "copying", "notice", "copyright", "unlicense")
+    texts = {}
+    unresolved = []
+    for pkg in sorted(remaining, key=link):
+        root = Path(pkg["manifest_path"]).parent
+        paths = sorted(p for p in root.iterdir()
+                       if p.name.lower().startswith(prefixes) and p.is_file())
+        entry = f"{link(pkg)}  [{pkg['license']}]"
+        if not paths:
+            unresolved.append(entry)
+        if pkg["name"] == "mathjax-svg-rs":
+            paths.append(root / "js/dist/NOTICE.txt")
+        for path in paths:
+            relative = path.relative_to(root).as_posix()
+            texts.setdefault(terms(pkg, relative), []).append(f"{entry}  {relative}")
+    for text, entries in texts.items():
+        sections.append("\n".join([*entries, "", text]))
+    if unresolved:
+        sections.append("\n".join([
+            "Cargo license declarations without a root notice file",
+            "See the linked package sources for additional terms and attribution.",
+            *unresolved,
+        ]))
     return "\n\n".join(sections) + "\n"
 
 

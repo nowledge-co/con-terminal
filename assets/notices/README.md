@@ -16,7 +16,9 @@ the package contents.
 
 ## Rust source and terms
 
-[Rust.txt](Rust.txt) lists exact crates.io source pages and the MPL-2.0,
+[Rust.txt](Rust.txt) indexes the complete locked external Cargo graph, including
+build tools and development packages. It links to exact crates.io releases
+and pinned GPUI commits. The shared groups cover MPL-2.0,
 Unicode-3.0, CDLA-Permissive-2.0 and bzip2-1.0.6 texts. It also preserves standalone
 license files such as the tree-sitter-graphql MIT attribution. For packages
 declaring BSD-2-Clause,
@@ -34,5 +36,13 @@ copyright, source and terms before accepting them.
 
 The four shared texts come from option-ext 0.2.0 (LICENSE.txt), icu_collections
 2.0.0, webpki-roots 1.0.9 and libbz2-rs-sys 0.2.2 (LICENSE). Keep complete
-attribution for each distinct text. This subset does not represent all
-transitive dependencies.
+attribution for each distinct text.
+
+For other packages the generator includes root files starting with LICENSE,
+LICENCE, COPYING, NOTICE, COPYRIGHT or UNLICENSE. It preserves alternatives
+and extra notices, including the nested JavaScript notice in mathjax-svg-rs.
+Matching texts share a section after whitespace normalization.
+
+The final section identifies packages with only a Cargo declaration at this
+level. Review those sources, nested vendored code and non-Cargo dependencies
+separately. Inventory coverage alone does not establish redistribution clearance.
