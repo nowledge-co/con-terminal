@@ -112,7 +112,7 @@ use con_agent::{
 };
 use con_core::config::{
     AppearanceConfig, Config, TabsOrientation, TerminalConfig, sanitize_app_icon,
-    sanitize_terminal_font_fallback, sanitize_terminal_font_family,
+    sanitize_terminal_font_family,
 };
 use con_core::control::{
     AgentAskResult, ControlCommand, ControlError, ControlRequestEnvelope, ControlResult,

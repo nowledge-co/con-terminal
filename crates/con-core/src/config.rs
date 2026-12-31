@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+mod cjk;
+pub use cjk::CjkFallback;
 pub mod ghostty;
 mod profiles;
 mod shells;
@@ -120,6 +122,7 @@ pub struct TerminalConfig {
     /// Ordered preferred fallback families. Con's bundled icon font and the
     /// platform/system cascade are appended after this list.
     pub font_fallback: Vec<String>,
+    pub cjk_fallback: CjkFallback,
     pub font_size: f32,
     pub theme: String,
     pub cursor_style: String,
@@ -134,6 +137,7 @@ impl Default for TerminalConfig {
             shell: None,
             font_family: default_font_family(),
             font_fallback: Vec::new(),
+            cjk_fallback: CjkFallback::Auto,
             font_size: default_font_size(),
             theme: default_theme(),
             cursor_style: default_cursor_style(),

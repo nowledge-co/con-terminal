@@ -102,6 +102,7 @@ mod terminal_context_menu;
 mod terminal_env;
 #[cfg(any(target_os = "macos", test))]
 mod terminal_file_link;
+mod terminal_fonts;
 mod terminal_geometry;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod terminal_ime;

@@ -7,9 +7,10 @@ use con_agent::{
 use con_core::{
     Config,
     config::{
-        AGENT_AVATARS, APP_ICON_GROUPS, APP_ICONS, AppearanceConfig, DEFAULT_TERMINAL_FONT_FAMILY,
-        MAX_UI_FONT_SIZE, MIN_UI_FONT_SIZE, TabsOrientation, is_bundled_terminal_font_family,
-        is_gpui_pseudo_font_family, sanitize_terminal_font_fallback, sanitize_terminal_font_family,
+        AGENT_AVATARS, APP_ICON_GROUPS, APP_ICONS, AppearanceConfig, CjkFallback,
+        DEFAULT_TERMINAL_FONT_FAMILY, MAX_UI_FONT_SIZE, MIN_UI_FONT_SIZE, TabsOrientation,
+        is_bundled_terminal_font_family, is_gpui_pseudo_font_family,
+        sanitize_terminal_font_fallback, sanitize_terminal_font_family,
     },
 };
 use futures::{FutureExt, StreamExt};
@@ -322,6 +323,7 @@ pub struct SettingsPanel {
     terminal_fallback_select: Entity<SelectState<SearchableVec<String>>>,
     terminal_font_families: Vec<String>,
     ui_font_select: Entity<SelectState<SearchableVec<String>>>,
+    cjk_select: Entity<SelectState<Vec<String>>>,
     cursor_style_select: Entity<SelectState<Vec<String>>>,
     font_size_input: Entity<InputState>,
     ui_font_size_input: Entity<InputState>,
@@ -421,6 +423,24 @@ struct EndpointPreset {
 }
 
 mod channel_preview;
+
+const CJK_OPTIONS: [(CjkFallback, &str); 7] = [
+    (CjkFallback::Auto, "Automatic"),
+    (CjkFallback::System, "System"),
+    (CjkFallback::ZhCn, "简体中文"),
+    (CjkFallback::ZhTw, "繁體中文（台灣）"),
+    (CjkFallback::ZhHk, "繁體中文（香港）"),
+    (CjkFallback::Ja, "日本語"),
+    (CjkFallback::Ko, "한국어"),
+];
+
+fn cjk_label(choice: CjkFallback) -> &'static str {
+    CJK_OPTIONS
+        .iter()
+        .find(|(key, _)| *key == choice)
+        .expect("every CJK preference has a label")
+        .1
+}
 
 impl SettingsPanel {
     pub(crate) fn show_mobile_setup(&mut self, cx: &mut Context<Self>) {
@@ -1576,6 +1596,12 @@ impl SettingsPanel {
             window,
             cx,
         );
+        let cjk_select = Self::make_string_select(
+            &CJK_OPTIONS.map(|(_, name)| name),
+            cjk_label(config.terminal.cjk_fallback),
+            window,
+            cx,
+        );
         let cursor_style_select = Self::make_string_select(
             &["Bar", "Block", "Underline", "Hollow Block"],
             Self::cursor_style_label(&config.terminal.cursor_style),
@@ -1906,6 +1932,22 @@ impl SettingsPanel {
         )
         .detach();
         cx.subscribe_in(
+            &cjk_select,
+            window,
+            |this, _, ev: &SelectEvent<Vec<String>>, _, cx| {
+                if let SelectEvent::Confirm(Some(value)) = ev
+                    && let Some((key, _)) = CJK_OPTIONS
+                        .iter()
+                        .find(|(_, label)| *label == value.as_str())
+                {
+                    this.config.terminal.cjk_fallback = *key;
+                    cx.emit(AppearancePreview);
+                    cx.notify();
+                }
+            },
+        )
+        .detach();
+        cx.subscribe_in(
             &cursor_style_select,
             window,
             |this, _, ev: &SelectEvent<Vec<String>>, _, cx| {
@@ -1994,6 +2036,7 @@ impl SettingsPanel {
             terminal_fallback_select,
             terminal_font_families,
             ui_font_select,
+            cjk_select,
             cursor_style_select,
             font_size_input,
             ui_font_size_input,
@@ -2180,6 +2223,13 @@ impl SettingsPanel {
         self.sync_terminal_fallback_select(window, cx);
         self.ui_font_select.update(cx, |select, cx| {
             select.set_selected_value(&self.config.appearance.ui_font_family, window, cx);
+        });
+        self.cjk_select.update(cx, |select, cx| {
+            select.set_selected_value(
+                &cjk_label(self.config.terminal.cjk_fallback).to_string(),
+                window,
+                cx,
+            );
         });
         self.cursor_style_select.update(cx, |select, cx| {
             select.set_selected_value(
@@ -4210,19 +4260,6 @@ impl SettingsPanel {
         let count = self.config.terminal.font_fallback.len();
         let mut list = div().flex().flex_col();
 
-        if count == 0 {
-            return list.child(
-                div()
-                    .px(rems(1.0))
-                    .py(px(10.0))
-                    .text_size(ui_px(cx.theme(), 12.0))
-                    .text_color(muted)
-                    .child(
-                        "No preferred fallbacks. Bundled icons and system fallback remain enabled.",
-                    ),
-            );
-        }
-
         for (index, family) in self.config.terminal.font_fallback.iter().enumerate() {
             let move_up = Button::new(SharedString::from(format!("terminal-fallback-up-{index}")))
                 .icon(Icon::default().path("phosphor/caret-up.svg"))
@@ -4287,16 +4324,7 @@ impl SettingsPanel {
                     ),
             );
         }
-        list.child(
-            div()
-                .px(rems(1.0))
-                .pb(px(10.0))
-                .text_size(ui_px(cx.theme(), 12.0))
-                .text_color(muted)
-                .child(
-                    "con's bundled Nerd Font and the system cascade are appended automatically.",
-                ),
-        )
+        list
     }
 
     fn render_appearance(&self, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -4305,6 +4333,30 @@ impl SettingsPanel {
         let terminal_font_select = self.terminal_font_select.clone();
         let terminal_fallback_select = self.terminal_fallback_select.clone();
         let terminal_fallback_list = self.render_terminal_fallback_list(cx);
+        let terminal = &self.config.terminal;
+        let included = cfg!(target_os = "macos")
+            && self
+                .config
+                .authored_keys()
+                .iter()
+                .any(|key| key == "config-file");
+        let region = (!included)
+            .then(|| crate::terminal_fonts::regional(terminal, cx))
+            .flatten();
+        let cjk_hint = if included {
+            "Font order is managed by your Ghostty include.".to_owned()
+        } else if let Some(family) = region {
+            format!("{family} follows your preferred fonts and bundled icons.")
+        } else {
+            "System fallback follows your preferred fonts and bundled icons.".to_owned()
+        };
+        let mut sample_font = gpui::font(sanitize_terminal_font_family(&terminal.font_family));
+        let mut families = crate::terminal_fonts::cascade(terminal, region);
+        if region.is_none() && !is_bundled_terminal_font_family(&terminal.font_family) {
+            families.push("IoskeleyMono".into());
+        }
+        sample_font.fallbacks = Some(FontFallbacks::from_fonts(families));
+
         let ui_font_select = self.ui_font_select.clone();
         let font_size_input = self.font_size_input.clone();
         let ui_font_size_input = self.ui_font_size_input.clone();
@@ -4598,6 +4650,30 @@ impl SettingsPanel {
                             mobile,
                         ))
                         .child(terminal_fallback_list)
+                        .child(row_separator(theme))
+                        .child(div().px(rems(1.0)).child(select_row(
+                            "CJK Fallback",
+                            &cjk_hint,
+                            &self.cjk_select,
+                            theme,
+                            mobile,
+                        )))
+                        .when(!included, |row| {
+                            row.child(
+                                div()
+                                    .mx(rems(1.0))
+                                    .mb(px(12.))
+                                    .px(px(12.))
+                                    .py(px(9.))
+                                    .rounded(px(8.))
+                                    .bg(theme.foreground.opacity(0.045))
+                                    .font(sample_font)
+                                    .text_size(px(terminal.font_size))
+                                    .line_height(px(terminal.font_size * 1.55))
+                                    .text_color(theme.foreground)
+                                    .child("Aa 01 │ 中文，繁體。 日本語 한글"),
+                            )
+                        })
                         .child(row_separator(theme))
                         .child(font_select_row(
                             "UI Font",
