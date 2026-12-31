@@ -99,6 +99,30 @@ class FeedTests(unittest.TestCase):
         self.assertTrue(current)
         self.assertEqual(len(merged.findall("./channel/item")), 1)
 
+    def test_stable_patch_order_must_match_each_platform_counter(self):
+        def release(build, version):
+            tree = feed(build)
+            ET.SubElement(tree.find("./channel/item"),
+                          f"{{{p.SPARKLE}}}shortVersionString").text = version
+            return tree
+
+        with tempfile.TemporaryDirectory() as temp:
+            pages = Path(temp)
+            name = "stable-macos-arm64.xml"
+            path = pages / "appcast" / name
+            path.parent.mkdir()
+            release(20, "1.0.9").write(path)
+            original = path.read_bytes()
+            for build, version in [(21, "1.0.8"), (19, "1.0.10"), (21, "1.0.9"),
+                                   (20, "1.0.10"), (22, "1.0.10-rc.1")]:
+                with self.subTest(build=build, version=version), self.assertRaises(ValueError):
+                    p.prepare_feeds(pages, {name: release(build, version)})
+            for build, version, current in [(21, "1.0.10", True), (20, "1.0.9", True),
+                                            (19, "1.0.8", False)]:
+                self.assertEqual(p.prepare_feeds(pages, {name: release(build, version)})[1],
+                                 current)
+            self.assertEqual(path.read_bytes(), original)
+
     def test_conflicting_immutable_build_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Conflicting"):
             p.merge_feed(feed(), feed(url="https://other.test/package"))
