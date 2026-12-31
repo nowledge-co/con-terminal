@@ -6,7 +6,7 @@ on:
       - main
     tags:
       # Unknown channels (including RC) must never fall through to stable.
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+      # Stable is dispatched by the finalizer after all five feeds advance.
       - 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
       - 'v[0-9]+.[0-9]+.[0-9]+-dev.[0-9]+'
     # Path filters apply to branch pushes, not release tags. Documentation
@@ -24,18 +24,6 @@ on:
   schedule:
     - cron: "0 0 * * *" # Run at midnight UTC every day for nightly builds
   workflow_dispatch: # Allow manual runs
-    inputs:
-      channel:
-        description: "Release channel"
-        required: false
-        default: "unstable"
-        type: choice
-        options:
-          - unstable
-          - stable
-          - beta
-          - dev
-          - nightly
 
 permissions:
   contents: write
@@ -52,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       channel: ${{ steps.channel.outputs.channel }}
+      published: ${{ steps.current.outputs.published }}
     steps:
       - name: Resolve channel
         id: channel
@@ -66,16 +55,37 @@ jobs:
               exit 1
             fi
             channel="${BASH_REMATCH[2]:-stable}"
-          elif [[ "${{ github.ref_name }}" == "main" ]]; then
+          elif [[ "$GITHUB_REF_NAME" == "main" ]]; then
             channel="unstable"
           else
-            channel="unstable"
+            echo "Choose main or a release tag" >&2
+            exit 1
           fi
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v5
+        if: steps.channel.outputs.channel == 'stable'
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        if: steps.channel.outputs.channel == 'stable'
+        with:
+          ref: gh-pages
+          path: published
+          sparse-checkout: |
+            appcast
+          persist-credentials: false
+      - name: Require current public Stable release
+        id: current
+        if: steps.channel.outputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/check_stable_flatpak.py
 
   build-flatpak:
     name: Build Flatpak (${{ matrix.arch }})
     needs: release-channel
+    if: needs.release-channel.outputs.published != 'true'
     runs-on: ${{ matrix.runner }}
     container:
       image: ghcr.io/aetherpak/cli:v0.33.2-builder
@@ -110,15 +120,13 @@ jobs:
             version="${GITHUB_REF_NAME#v}"
             echo "channel=${{ needs.release-channel.outputs.channel }}" >> "$GITHUB_OUTPUT"
             echo "version=$version" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ github.ref_name }}" == "main" ]]; then
+          elif [[ "$GITHUB_REF_NAME" == "main" ]]; then
             # Main branch build -> unstable
             short_sha="${GITHUB_SHA:0:7}"
             echo "channel=unstable" >> "$GITHUB_OUTPUT"
             echo "version=0.1.0-unstable-${short_sha}" >> "$GITHUB_OUTPUT"
           else
-            channel="${{ inputs.channel || 'unstable' }}"
-            echo "channel=$channel" >> "$GITHUB_OUTPUT"
-            echo "version=0.1.0-${channel}-$(date +'%Y%m%d')" >> "$GITHUB_OUTPUT"
+            exit 1
           fi
 
       - name: Install Rust and Cargo
@@ -284,7 +292,7 @@ jobs:
 
   deploy-site:
     name: Deploy to gh-pages
-    needs: publish-repo
+    needs: [release-channel, publish-repo]
     runs-on: ubuntu-latest
     steps:
       - name: Download site artifact
@@ -301,6 +309,8 @@ jobs:
 
       - name: Deploy Flatpak Repo to gh-pages
         working-directory: site
+        env:
+          CHANNEL: ${{ needs.release-channel.outputs.channel }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -308,6 +318,10 @@ jobs:
           mkdir -p flatpak
           cp -a ../_site/flatpak/. flatpak/
           git add -f -- flatpak
+          if [[ "$CHANNEL" == stable ]]; then
+            echo "$GITHUB_REF_NAME" > flatpak-stable-tag
+            git add -f -- flatpak-stable-tag
+          fi
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Publish Flatpak repository for $GITHUB_SHA"
           for _ in 1 2 3; do

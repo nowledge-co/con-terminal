@@ -57,7 +57,11 @@ For the native companion, [join the public TestFlight group](https://testflight.
 brew install --cask nowledge-co/tap/con-beta
 ```
 
-This installs con and adds `con-cli` to your PATH for automation.
+The [Nowledge tap](https://github.com/nowledge-co/homebrew-tap) installs
+`con Beta.app` and links `con-cli`. Run `brew update` and
+`brew upgrade --cask --greedy nowledge-co/tap/con-beta` to update through
+Homebrew. Check `type -a con-cli` if you previously used the direct installer.
+Beta stays on its own cask when Stable becomes available.
 
 ## macOS direct install
 

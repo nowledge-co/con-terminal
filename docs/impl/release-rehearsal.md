@@ -148,3 +148,21 @@ skipped. A manual workflow run must not enter public finalization. Do not
 promote this build or use its run number for a subsequent release. A real
 tag builds fresh packages. This rehearsal does not test phone pairing or
 a production Sparkle update.
+
+## Check package managers before cutover
+
+Run `brew ruby scripts/macos/test-homebrew-cask.rb` on macOS. It publishes to
+a disposable local Git remote and loads both casks for Intel and Apple silicon.
+For a public release, check the matching cask in
+[the tap](https://github.com/nowledge-co/homebrew-tap). Compare both download
+URLs and SHA-256 values with the release. Stable owns `con` and Beta owns
+`con-beta`. They conflict because both link `con-cli`. Keep Beta installed
+until the user chooses to switch. Never use `--zap` as a migration step.
+
+A Stable tag starts the desktop builds. After publication, the finalizer
+dispatches Publish Flatpak Repo at the same tag. Check the child run separately.
+It requires a public Stable release and the matching first entry in all five
+canonical feeds. The deploy commit records `flatpak-stable-tag` beside the
+repository. A repeated dispatch for that tag skips the builds. If dispatch
+fails, select the current published Stable tag in the Flatpak workflow to
+retry. Selecting main builds unstable. Beta and Dev still build on tag push.

@@ -15,32 +15,74 @@ steps = workflow.fetch("jobs").values.flat_map { |job| job.fetch("steps", []) }
 step = steps.find { |entry| entry["name"] == "Update cask formula" }
 raise "Homebrew generation step not found" unless step
 
-template = step.fetch("run")[/cat > "Casks\/\$\{cask\}\.rb" <<EOF\n(.*?)\nEOF/m, 1]
-raise "Homebrew cask heredoc not found" unless template
+require "tmpdir"
+require "digest"
+
+def publish(step, tap, version, missing: false)
+  channel = version.include?("-beta.") ? "beta" : "stable"
+  prefix = channel == "beta" ? "con-Beta" : "con"
+  script = step.fetch("run")
+               .sub('${{ steps.meta.outputs.version }}', version)
+               .sub('${{ steps.meta.outputs.channel }}', channel)
+               .sub('https://x-access-token:${GH_TOKEN}@github.com/nowledge-co/homebrew-tap.git', tap)
+  raise "Unisolated tap" if script.include?("github.com/nowledge-co/homebrew-tap")
+  Dir.mktmpdir do |work|
+    Dir.mkdir("#{work}/release-artifacts")
+    %w[arm64 x86_64].each do |arch|
+      name = missing && arch == "x86_64" ? "unrelated" : "#{prefix}-#{version}"
+      File.write("#{work}/release-artifacts/#{name}-macos-#{arch}.dmg", arch)
+    end
+    output, status = Open3.capture2e({ "GH_TOKEN" => "fixture", "GIT_ALLOW_PROTOCOL" => "file" },
+                                     "bash", "-c", script, chdir: work)
+    if missing
+      raise "Accepted wrong Intel DMG" if status.success? || !output.include?("Missing or empty")
+    elsif !status.success?
+      raise output
+    end
+  end
+end
+
+def git(*args)
+  result, status = Open3.capture2e("git", *args)
+  raise result unless status.success?
+
+  result
+end
+
+# Exercise the exact shell step, including the first Stable publication in a
+# Beta-only tap. Local transport is the only protocol available to the step.
+casks = Dir.mktmpdir do |root|
+  tap = "#{root}/tap.git"
+  git("init", "-q", "-b", "main", root)
+  File.write("#{root}/README.md", "fixture")
+  Dir.mkdir("#{root}/Casks")
+  File.write("#{root}/Casks/con-beta.rb", "  version \"0.1.0-beta.141\"\n")
+  git("-C", root, "add", ".")
+  git("-C", root, "-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-qm", "seed")
+  git("clone", "--bare", root, tap)
+  publish(step, tap, "0.1.0-beta.142")
+  publish(step, tap, "1.0.0")
+  head = git("--git-dir", tap, "rev-parse", "main")
+  publish(step, tap, "1.0.1", missing: true)
+  publish(step, tap, "0.9.0")
+  publish(step, tap, "0.1.0-beta.99")
+  publish(step, tap, "1.0.0")
+  raise "Unexpected tap update" unless git("--git-dir", tap, "rev-parse", "main") == head
+
+  %w[con con-beta].to_h { |name| [name, git("--git-dir", tap, "show", "main:Casks/#{name}.rb")] }
+end
 
 [
-  ["con-beta", "con Beta", "0.1.0-beta.142", ".beta"],
-  ["con", "con", "0.1.0", ""],
-].each do |token, app_name, version, bundle_suffix|
-  values = {
-    "cask" => token,
-    "app_name" => app_name,
-    "version" => version,
-    "dmg_prefix" => app_name.tr(" ", "-"),
-    "arm64_sha" => "a" * 64,
-    "x86_64_sha" => "b" * 64,
-    "bundle_suffix" => bundle_suffix,
-  }
+  ["con-beta", "con Beta", "0.1.0-beta.142"],
+  ["con", "con", "1.0.0"],
+].each do |token, app_name, version|
   channel = token == "con" ? "stable" : "beta"
-  setup = step.fetch("run")[/dmg_prefix=.*?(?=# Clone tap)/m]
-  content, status = Open3.capture2(values.merge("channel" => channel), "bash", "-eu", "-c",
-                                  "#{setup}\ncat <<EOF\n#{template}\nEOF")
-  raise "Template expansion failed" unless status.success?
+  content = casks.fetch(token)
   raise "Shared config must survive channel changes" if content.include?("~/.config/con")
   raise "Unexpanded shell variable" if content.include?("${")
   raise "CLI artifact missing" unless content.include?('target: "con-cli"')
 
-  { arm: ["arm64", "a"], intel: ["x86_64", "b"] }.each do |arch, (suffix, digest)|
+  { arm: "arm64", intel: "x86_64" }.each do |arch, suffix|
     # This evaluates cask metadata only; it does not build or execute binaries.
     Homebrew::SimulateSystem.with(arch: arch) do
       cask = Cask::CaskLoader::FromContentLoader.new(content).load(config: nil)
@@ -48,9 +90,9 @@ raise "Homebrew cask heredoc not found" unless template
       raise "Wrong cask version" unless cask.version.to_s == version
       raise "Cask must remain macOS-only" unless cask.depends_on.requires_macos?
       expected_url = "https://github.com/nowledge-co/con-terminal/releases/download/" \
-                     "v#{version}/#{values.fetch('dmg_prefix')}-#{version}-macos-#{suffix}.dmg"
+                     "v#{version}/#{app_name.tr(" ", "-")}-#{version}-macos-#{suffix}.dmg"
       raise "Wrong architecture URL" unless cask.url.to_s == expected_url
-      raise "Wrong architecture checksum" unless cask.sha256.to_s == digest * 64
+      raise "Wrong architecture checksum" unless cask.sha256.to_s == Digest::SHA256.hexdigest(suffix)
       other = token == "con" ? "con-beta" : "con"
       raise "CLI ownership conflict missing" unless cask.conflicts_with.to_h.fetch(:cask) == [other]
       live = cask.livecheck
