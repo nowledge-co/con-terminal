@@ -92,7 +92,31 @@ fi
 release_json="$(curl -fsSL "$release_api" 2>/dev/null)" \
   || fail "could not reach GitHub"
 
-tag="$(printf '%s' "$release_json" | grep '"tag_name"' | head -1 | sed 's/.*: *"//;s/".*//')"
+# GitHub may return a single line. Read only top-level tag_name strings,
+# ignoring nested metadata and escaped quotes in release notes.
+tag="$(printf '%s\n' "$release_json" | LC_ALL=C awk '
+  {
+    line = $0
+    while (match(line, /"([^"\\]|\\.)*"|[][{}:,]/)) {
+      token = substr(line, RSTART, RLENGTH)
+      line = substr(line, RSTART + RLENGTH)
+      if (depth == 1 && token == "\"tag_name\"" && (previous == "{" || previous == ",")) {
+        count++
+        pending = 1
+      } else if (pending == 1 && token == ":") {
+        pending = 2
+      } else if (pending) {
+        if (pending == 2 && substr(token, 1, 1) == "\"")
+          tag = substr(token, 2, length(token) - 2)
+        pending = 0
+      }
+      previous = token
+      if (token == "{" || token == "[") depth++
+      if (token == "}" || token == "]") depth--
+    }
+  }
+  END { if (count > 1) print "ambiguous"; else print tag }
+')"
 [ -n "$tag" ] || fail "could not determine release${install_version:+ for v${install_version}}"
 version="${tag#v}"
 valid_version "$version" && [ "$tag" = "v$version" ] || fail "unsupported release tag"
