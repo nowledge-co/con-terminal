@@ -144,6 +144,7 @@ fn desktop_version(value: &str) -> Result<(semver::Version, &'static str)> {
 /// A read-only comparison. Never return an installable release to this caller.
 #[derive(Debug)]
 pub struct ChannelPreview {
+    pub macos_dmg: Option<String>,
     pub version: String,
     pub newer: bool,
     pub notes: Vec<NoteBlock>,
@@ -185,7 +186,22 @@ pub fn preview_channel(
         item.version == tag || (platform == "macos" && item.version == marketing),
         "Conflicting release versions"
     );
+    let macos_dmg = if platform == "macos" {
+        let app = if target == "beta" { "con-Beta" } else { "con" };
+        ensure!(
+            matches!(arch, "arm64" | "x86_64"),
+            "Unknown Mac architecture"
+        );
+        let expected = format!(
+            "https://github.com/nowledge-co/con-terminal/releases/download/v{tag}/{app}-{tag}-macos-{arch}.dmg"
+        );
+        ensure!(item.url == expected, "Unexpected Mac installer");
+        (candidate > current).then_some(expected)
+    } else {
+        None
+    };
     Ok(ChannelPreview {
+        macos_dmg,
         version: tag.to_owned(),
         newer: candidate > current,
         notes: notes_blocks(&item.notes),

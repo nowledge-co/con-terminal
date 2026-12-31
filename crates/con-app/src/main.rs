@@ -3062,6 +3062,7 @@ fn main() {
                     MenuItem::action("About con", ShowAbout),
                     MenuItem::separator(),
                     MenuItem::action("Check for Updates…", CheckForUpdates),
+                    MenuItem::action("Update Channel…", settings_panel::OpenUpdates),
                     MenuItem::separator(),
                     MenuItem::action("Settings…", settings_panel::ToggleSettings),
                     MenuItem::separator(),

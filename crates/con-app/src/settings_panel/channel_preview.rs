@@ -57,7 +57,9 @@ impl SettingsPanel {
         };
         let (detail, action) = match &self.channel_preview {
             Preview::Closed => (
-                format!("Compare with {name} without changing your updates."),
+                format!(
+                    "Considering {name}? Check the version and release notes before switching."
+                ),
                 format!("Preview {name}"),
             ),
             Preview::Loading { .. } => (format!("Checking {name}…"), "Cancel preview".to_owned()),
@@ -70,7 +72,11 @@ impl SettingsPanel {
                 "Done".to_owned(),
             ),
             Preview::Ready(info, _) => {
-                let message = if info.newer {
+                let message = if info.macos_dmg.is_some() {
+                    "The two apps install separately. Sparkle keeps updating each on its own channel."
+                } else if info.newer && !crate::updater::portable::can_select_channel() {
+                    "For managed installations, switch through your package manager."
+                } else if info.newer {
                     "Switching requires a restart."
                 } else {
                     "This release is older than your installed version."
@@ -160,6 +166,23 @@ impl SettingsPanel {
                 );
             }
             row = row.child(notes);
+            if let Some(url) = info.macos_dmg.clone() {
+                let (app, current) = if target == ReleaseChannel::Stable {
+                    ("con", "con Beta")
+                } else {
+                    ("con Beta", "con")
+                };
+                row = row.child(div().flex().flex_col().gap(px(6.))
+                    .child(div().text_size(ui_px(theme, 12.)).line_height(ui_px(theme, 17.))
+                        .text_color(theme.muted_foreground)
+                        .child(format!("Drag {app} to Applications. Quit {current} before opening {app}. If you use Homebrew, switch casks instead.")))
+                    .child(div().flex().items_center().justify_between()
+                        .child(Button::new("homebrew-channel").small().ghost().label("Homebrew instructions")
+                            .on_click(|_,_,cx| cx.open_url("https://con.nowledge.co/docs/install/#macos-with-homebrew")))
+                        .child(Button::new("download-mac-channel").small().dialog_secondary(cx)
+                            .label(format!("Download {name}"))
+                            .on_click(move |_,_,cx| cx.open_url(&url)))));
+            }
             if let Some(selected) = selected
                 .as_ref()
                 .filter(|_| crate::updater::portable::can_select_channel())

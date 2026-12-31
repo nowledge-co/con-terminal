@@ -421,9 +421,33 @@ fn preview_uses_the_tag_without_enabling_cross_channel_installation() {
             STANDARD.encode([0; 64])
         )
     };
-    let beta = feed("1.0.0-beta.10", "1.0.0", "macos-arm64.dmg");
+    let beta = feed("1.0.0-beta.10", "1.0.0", "macos-arm64.dmg")
+        .replace("/con-1.0.0-beta.", "/con-Beta-1.0.0-beta.");
     let preview = preview_channel(&beta, "macos", "arm64", "1.0.0", "beta").unwrap();
     assert!(!preview.newer);
+    assert!(preview.macos_dmg.is_none());
+    let stable = feed("1.0.0", "1.0.0", "macos-arm64.dmg");
+    let switch = |xml: &str| preview_channel(xml, "macos", "arm64", "0.1.0-beta.257", "stable");
+    assert_eq!(
+        switch(&stable).unwrap().macos_dmg.as_deref(),
+        Some(
+            "https://github.com/nowledge-co/con-terminal/releases/download/v1.0.0/con-1.0.0-macos-arm64.dmg"
+        )
+    );
+    for bad in [
+        stable.replace("/con-1.", "/other-1."),
+        stable.replace(".dmg", ".dmg?x=.dmg"),
+        stable.replace("github.com", "github.com:8443"),
+    ] {
+        assert!(switch(&bad).is_err());
+    }
+    assert!(
+        preview_channel(&beta, "macos", "arm64", "0.9.0", "beta")
+            .unwrap()
+            .macos_dmg
+            .unwrap()
+            .contains("/con-Beta-")
+    );
     assert_eq!(preview.version, "1.0.0-beta.10");
     assert!(!preview.notes.is_empty());
     assert!(parse_feed(&beta, "macos", "arm64").is_err());
