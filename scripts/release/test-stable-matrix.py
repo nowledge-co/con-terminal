@@ -11,6 +11,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -234,6 +235,30 @@ class StableMatrix(unittest.TestCase):
         self.stage(1)
         with self.assertRaisesRegex(ValueError, "Unexpected staged history"):
             audit(self.root, self.public, staged_tag="v1.0.1")
+
+    def test_replayed_release_reads_notices_from_the_original_commit(self):
+        self.stage(0)
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+
+            git("init", "-q")
+            for path, content in notice_texts("macos").items():
+                dest = repo / "assets" / path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(content)
+            git("add", "assets")
+            git("-c", "user.name=Fixture", "-c", "user.email=test@example.org",
+                "commit", "-qm", "Release")
+            commit = git("rev-parse", "HEAD")
+            (repo / "assets/notices/Rust.txt").write_text("Future attribution")
+            with patch("audit_bundle.ROOT", repo):
+                self.assertEqual(audit(self.root, self.public, notice_commit=commit), BUILDS)
+                with self.assertRaisesRegex(ValueError, "Rust.txt"):
+                    audit(self.root, self.public)
+                with self.assertRaisesRegex(ValueError, "full release commit"):
+                    notice_texts("linux", "main")
 
     def test_signed_portable_package_must_be_installable(self):
         for patch, case in enumerate(("duplicate", "link")):

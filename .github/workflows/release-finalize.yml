@@ -94,6 +94,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.ctx.outputs.tag }}
+          NOTICE_COMMIT: ${{ steps.ctx.outputs.sha }}
           PUBLIC_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY }}
         run: |
           set -euo pipefail
@@ -103,7 +104,7 @@ jobs:
           gh release download "$TAG" --dir "$work" --pattern 'SHA256SUMS-*.txt' \
             --pattern 'con-*.zip' --pattern 'con-*.tar.gz' --pattern 'con-*.dmg'
           cp gh-pages/release-staging/"$TAG"/appcast/stable-*.xml "$work/"
-          "$RUNNER_TEMP/audit/bin/python" scripts/release/audit_bundle.py "$work" --public-key "$PUBLIC_KEY" --staged-tag "$TAG"
+          "$RUNNER_TEMP/audit/bin/python" scripts/release/audit_bundle.py "$work" --public-key "$PUBLIC_KEY" --staged-tag "$TAG" --notice-commit "$NOTICE_COMMIT"
 
       - name: Verify payload, publish release, then notify updater clients
         if: steps.gate.outputs.ready == 'true'
