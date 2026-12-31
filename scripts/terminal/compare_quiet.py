@@ -53,7 +53,20 @@ def renderer_evidence(lines, expected):
 
 
 
-def compare(reports):
+def embedded_counts(report, expected):
+    counts = report.get("frame_counts")
+    if (
+        not isinstance(counts, dict)
+        or counts.keys() != {"surface", "rendered"}
+        or any(type(n) is not int or n < 0 for n in counts.values())
+        or counts[expected] < 14
+        or sum(counts.values()) != counts[expected]
+    ):
+        raise ValueError("Missing, mixed or mismatched renderer evidence")
+    return counts
+
+
+def compare(reports, direct=None):
     if len(reports) != 4:
         raise ValueError("Provide four runs in A B B A order")
     first = reports[0]
@@ -71,7 +84,7 @@ def compare(reports):
             raise ValueError("Expected fourteen complete marker observations")
         medians[key].append(round(median(ms), 3))
         groups[key].extend(ms)
-    return {
+    summary = {
         k: {
             "run_medians_ms": medians[k],
             "p95_ms": percentiles(v)["p95"],
@@ -81,6 +94,15 @@ def compare(reports):
         for k, v in groups.items()
     }
 
+    if direct or any("frame_counts" in report for report in reports):
+        if direct not in ("A", "B"):
+            raise ValueError("Identify the direct group with --direct A or B")
+        for group, report in zip("ABBA", reports):
+            expected = "surface" if group == direct else "rendered"
+            counts = embedded_counts(report, expected)
+            summary[group].setdefault("frame_counts", []).append(counts)
+    return summary
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -88,11 +110,16 @@ if __name__ == "__main__":
     parser.add_argument("--profiles", nargs=4, type=Path, help="fresh con logs in report order")
     parser.add_argument("--direct", choices=("A", "B"), help="which group tried direct transfer")
     args = parser.parse_args()
-    if bool(args.profiles) != bool(args.direct):
+    if args.profiles and not args.direct:
         parser.error("Supply --profiles and --direct together")
     paths = args.reports
     reports = [json.loads(p.read_text(encoding="utf-8")) for p in paths]
-    result = compare(reports)
+    if args.profiles and any("frame_counts" in report for report in reports):
+        parser.error("Do not mix inline evidence and separate logs")
+    try:
+        result = compare(reports, None if args.profiles else args.direct)
+    except ValueError as error:
+        parser.error(str(error))
     if args.profiles:
         if len({path.resolve() for path in args.profiles}) != 4:
             parser.error("Each process needs a separate profile")

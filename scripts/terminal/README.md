@@ -196,6 +196,14 @@ python3 scripts/terminal/compare_quiet.py a1.json b1.json b2.json a2.json \
   --direct A --profiles a1.log b1.log b2.log a2.log
 ```
 
+To keep logs on the test device, add `--verify-renderer surface` (Auto)
+or `--verify-renderer rendered` (compatibility) to each profiled fixture
+command. This checks the measured interval before leaving the alternate
+screen and saves counts in place of log offsets. Copy only the four JSON
+reports. Verify the group order with
+`python3 scripts/terminal/compare_quiet.py a1.json b1.json b2.json a2.json --direct A`.
+A missing or mixed report fails the comparison. Keep timing-only runs separate.
+
 The optional check requires at least 14 frame outcomes on the expected path.
 Mixed frame paths inside the capture invalidate the run. Warmup and
 exit from the alternate screen are outside the measured interval. Use one opaque, fixed-size

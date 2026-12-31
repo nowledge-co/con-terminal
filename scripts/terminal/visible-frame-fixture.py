@@ -149,6 +149,15 @@ def quiet_writes(pid, profile=None):
     return result
 
 
+def record_renderer(result, profile, expected):
+    # Some frames finish logging just after the marker is visible. Only
+    # consume the captured interval, never a later frame from teardown.
+    from compare_quiet import capture_lines, renderer_evidence
+
+    result["frame_counts"] = renderer_evidence(capture_lines(profile, result), expected)
+    del result["profile_bytes"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pid", type=int, help="visible con-app.exe process ID")
@@ -158,7 +167,11 @@ def main():
     parser.add_argument("--profile", type=Path, help="record log offsets around quiet markers")
     parser.add_argument("--quiet-writes", action="store_true",
                         help="wait for each marker at screen center instead of streaming")
+    parser.add_argument("--verify-renderer", choices=("surface", "rendered"),
+                        help="retain only verified frame counts instead of log offsets")
     args = parser.parse_args()
+    if args.verify_renderer and not args.profile:
+        parser.error("--verify-renderer requires --profile")
     if not 2 <= args.frames <= 3600 or not 1 <= args.hz <= 240:
         parser.error("expected 2..3600 writes at 1..240 Hz")
     if args.profile and not args.quiet_writes:
@@ -169,6 +182,8 @@ def main():
         try:
             sys.stdout.write("\033[?1049h\033[?25l")
             result = quiet_writes(args.pid, args.profile) if args.quiet_writes else run(args.pid, args.frames, args.hz)
+            if args.verify_renderer:
+                record_renderer(result, args.profile, args.verify_renderer)
             json.dump(result, output)
         finally:
             sys.stdout.write("\033[?25h\033[?1049l")

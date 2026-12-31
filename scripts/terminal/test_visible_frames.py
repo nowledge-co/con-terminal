@@ -2,6 +2,7 @@ import importlib.util
 import os
 from pathlib import Path
 import unittest
+import tempfile
 
 from visible_frames import percentiles, summarize
 
@@ -14,6 +15,17 @@ spec.loader.exec_module(fixture)
 
 
 class VisibleFrameTests(unittest.TestCase):
+    def test_record_renderer_retains_only_measured_counts(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "profile"
+            private = b"unrelated user data\r\n"
+            frame = b"[INFO  con::perf] win_render_frame outcome=surface total_ms=2.5\r\n"
+            content = private + frame * 14
+            path.write_bytes(content + frame.replace(b"surface", b"rendered"))
+            report = {"profile_bytes": [len(private), len(content)]}
+            fixture.record_renderer(report, path, "surface")
+            self.assertEqual(report, {"frame_counts": {"surface":14, "rendered":0}})
+
     def test_quiet_markers_alternate_without_scrolling(self):
         size = os.terminal_size((121, 34))
         first, second = (fixture.marker(i, size) for i in range(2))
