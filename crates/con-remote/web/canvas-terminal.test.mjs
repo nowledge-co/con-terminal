@@ -251,6 +251,25 @@ try {
   write("\x1b_Ga=d,d=I,i=7,q=2\x1b\\");
   assert.ok(!draws.some(d => d[0] === "image" && d[1].length === 4));
   assert.ok(draws.some(d => d[0] === "rect"));
+  displayWidth = 1137;
+  displayHeight = 731;
+  write("\x1b[?25l\x1b[2J\x1b[H\x1b[38;2;19;34;51m███▌\r\n▄▀▁▔▐▕\x1b[0mA");
+  const bars = draws.filter(d => d[0] === "rect" && d[1] === "#132233");
+  assert.equal(bars.length, 10);
+  const px = (v, scale) => Math.round(v * scale);
+  const bounds = bars.map(([, , x, y, w, h]) => [
+    px(x, canvas.width / 800), px(y, canvas.height / 731),
+    px(x + w, canvas.width / 800), px(y + h, canvas.height / 731),
+  ]);
+  for (let i = 0; i < 3; ++i) {
+    assert.equal(bounds[i][2], bounds[i + 1][0]);
+    assert.equal(bounds[i][3], bounds[5][1]);
+  }
+  assert.equal(bounds[4][1], bounds[5][3]);
+  assert.ok(bounds[6][1] > bounds[4][1]);
+  assert.ok(bounds[9][2] - bounds[9][0] < bounds[8][2] - bounds[8][0]);
+  assert.ok(draws.some(d => d[0] === "glyph" && d[2] === "A"));
+  assert.ok(mirror.visibleText().includes("███▌"));
   console.log("Canvas adapter verified against native Ghostty checkpoint and WASM dirty rows");
 } finally {
   mirror?.dispose();
