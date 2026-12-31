@@ -90,6 +90,11 @@ def exercise(root, beta, candidate, upgrade):
         path.write_text(text)
         return "con-cli " + match[1]
 
+    # Run the production ownership check against the real Caskroom layout.
+    installer = (HERE.parent / "install.sh").read_text()
+    guard = installer[
+        installer.index("check_cask_owner() {") : installer.index("base_url=")
+    ]
     cli = prefix / "bin/con-cli"
     marker = home / ".config/con/con.conf"
     marker.parent.mkdir(parents=True)
@@ -117,6 +122,29 @@ def exercise(root, beta, candidate, upgrade):
                     "wrong Homebrew link",
                 )
                 check(build.label == expected, "installed wrong build")
+                probe = sp.run(
+                    [
+                        "/bin/sh",
+                        "-eu",
+                        "-c",
+                        'fail() { echo "$*"; exit 1; }\n' + guard + "check_cask_owner",
+                    ],
+                    env=dict(
+                        env,
+                        HOMEBREW_PREFIX=str(prefix),
+                        target=str(app),
+                        app_name=app.name,
+                        channel="Beta" if token == "con-beta" else "",
+                    ),
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                check(
+                    probe.returncode == 1
+                    and f"nowledge-co/tap/{token}" in probe.stdout,
+                    "direct installer failed to recognize the installed cask",
+                )
                 check(
                     run(
                         "/bin/zsh", "-fc", "con-cli --version", stdout=sp.PIPE

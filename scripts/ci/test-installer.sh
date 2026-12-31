@@ -114,6 +114,19 @@ for file in con con-cli; do
 done
 CON_INSTALL_CLI=beta run normal 'requires CON_INSTALL_VERSION'
 CON_INSTALL_CLI=stable CON_INSTALL_VERSION=0.1.0-beta.254 run normal 'must match'
+export HOMEBREW_PREFIX="$root/brew prefix"
+receipt="$HOMEBREW_PREFIX/Caskroom/con-beta/0.1.0-beta.253/con Beta.app"
+mkdir -p "$(dirname "$receipt")"
+ln -s "$app" "$receipt"
+# Missing checksums would fail if the download had been attempted.
+CON_INSTALL_VERSION=0.1.0-beta.254 CON_INSTALL_CLI=beta run missing 'brew upgrade --cask --greedy nowledge-co/tap/con-beta'
+[[ $(cat "$app/Contents/MacOS/con") == old ]]
+mv "$app" "$root/other.app"
+run missing 'Homebrew manages'
+mv "$root/other.app" "$app"
+rm "$receipt"
+ln -s "$root/con Beta.app" "$receipt"
+# A separate appdir is independent, even when the token is the same.
 run unsigned 'unexpected or incomplete'
 run fail 'could not install con Beta.app'
 [[ $(cat "$app/Contents/MacOS/con") == old ]]

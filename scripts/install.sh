@@ -114,8 +114,31 @@ if [ -n "$cli_choice" ]; then
   esac
 fi
 
+# Homebrew moves the app and leaves a symlink in its versioned Caskroom.
+# Match the destination, not just the token or the first CLI on PATH.
+check_cask_owner() {
+  case "$channel" in
+    Beta) token=con-beta ;;
+    '') token=con ;;
+    *) return 0 ;;
+  esac
+  for prefix in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local; do
+    [ -n "$prefix" ] || continue
+    for receipt in "$prefix/Caskroom/$token"/*/"$app_name"; do
+      [ -L "$receipt" ] || continue
+      if [ "$receipt" -ef "$target" ] || [ "$(readlink "$receipt")" = "$target" ]; then
+        fail "Homebrew manages $app_name. Run brew upgrade --cask --greedy nowledge-co/tap/$token"
+      fi
+    done
+  done
+}
+
 base_url="https://github.com/$REPO/releases/download/$tag"
 if [ "$os" = macos ]; then
+  install_dir="/Applications"
+  app_name="con${channel:+ $channel}.app"
+  target="$install_dir/$app_name"
+  check_cask_owner
   asset="con${channel:+-$channel}-$version-macos-$art_arch.dmg"
   sums="SHA256SUMS-macos-$art_arch.txt"
 else
@@ -175,7 +198,6 @@ pass "downloaded  ${DIM}${size}${R}"
 # ── Install ─────────────────────────────────────────────────────────────────
 
 if [ "$os" = "macos" ]; then
-  install_dir="/Applications"
   printf "   ${DIM}·${R}  installing"
 
   mkdir -p "$tmpdir/con-volume"
@@ -183,9 +205,7 @@ if [ "$os" = "macos" ]; then
     || fail "could not mount disk image"
   mount_point="$tmpdir/con-volume"
 
-  app_name="con${channel:+ $channel}.app"
   app_src="$mount_point/$app_name"
-  target="$install_dir/$app_name"
   bundle_id=co.nowledge.con
   case "$channel" in
     Beta) bundle_id=co.nowledge.con.beta ;;
@@ -195,6 +215,7 @@ if [ "$os" = "macos" ]; then
     [ -x "$1/Contents/MacOS/con" ] && [ -x "$1/Contents/MacOS/con-cli" ] &&
       codesign --verify --deep --strict "-R=anchor apple generic and certificate leaf[subject.OU] = JMU55RJW2K and identifier \"$bundle_id\"" "$1"
   }
+  check_cask_owner
   verify_bundle "$app_src" || fail "unexpected or incomplete $app_name"
   [ ! -L "$target" ] || fail "existing app is a symlink. Use its original installer."
   if [ -e "$target" ]; then
