@@ -201,3 +201,34 @@ This measures a PTY writer to a changed desktop pixel for isolated writes.
 It excludes keystroke dispatch and physical display latency. Keep Stable on
 strips until hardware coverage extends beyond this adapter,
 including device removal, mixed DPI moves, sustained power and memory.
+
+## Visible repeat and active cost, 31 December 2026
+
+Same AMD Radeon Graphics, driver 32.0.21037.3009, 60 Hz, 144 DPI and
+121 × 34 cells. The retained optimized binary (SHA-256
+`ef882e25ee9bfa61bb4a3fb227d38a5f6b9649fa6e6f20e484cfcee0a94d0f19`)
+predates Beta Auto. The only path selector was the process override.
+Both ABBA and BAAB were measured. The local renderer check in #754
+confirmed exclusive paths for all eight measured intervals. A setup attempt
+that ran compatibility instead of direct was discarded before both batches.
+
+| Path | Median write to pixel | Nearest-rank p95 | Slowest | Observations |
+| --- | ---: | ---: | ---: | ---: |
+| Direct | 32.120 ms | 38.842 ms | 54.070 ms | 56 |
+| Strips | 76.163 ms | 88.156 ms | 89.359 ms | 56 |
+
+A separate ABBA pass used three phases of 240 writes at 60 Hz after
+one second of warmup each. Values are the two run results, not pooled.
+Each phase used 15–16 process samples. See the
+[resource sampler](../../scripts/terminal/README.md#windows-active-cpu-and-working-set).
+
+| Workload | Direct CPU (% of one core) | Strips CPU | Direct median working set (MiB) | Strips median working set (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Sparse | 24.0 / 25.1 | 28.7 / 31.4 | 256.1 / 262.7 | 288.6 / 296.6 |
+| Scroll | 28.3 / 30.7 | 35.3 / 36.7 | 256.4 / 263.0 | 288.7 / 296.8 |
+| Redraw | 32.0 / 28.8 | 32.7 / 36.0 | 256.5 / 263.1 | 288.9 / 297.0 |
+
+The active runs logged 858 and 860 surface outcomes, plus a few strip
+frames whose timing was not isolated. These are
+renderer outcomes, not displayed frame counts. Short runs cannot settle
+battery usage, GPU residency, long-session growth or adapter switching.
