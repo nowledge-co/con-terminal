@@ -71,6 +71,33 @@ class InventoryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "license files"):
                 rust_notices({"packages": packages})
 
+    @patch("dependency_inventory.SOURCES", {})
+    def test_alternative_terms_extra_notices_and_missing_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            registry = "registry+https://github.com/rust-lang/crates.io-index"
+            package = dict(self.package, source=registry, license="MIT OR Apache-2.0",
+                           manifest_path=str(root / "Cargo.toml"))
+            rev = "a" * 40
+            fork = dict(package, name="fork", manifest_path=str(root / "fork/Cargo.toml"),
+                        source=f"git+https://github.com/wey-gu/zed?rev={rev}#{rev}")
+            (root / "fork").mkdir()
+            (root / "LICENSE-MIT").write_text("First terms")
+            (root / "LICENSE-APACHE").write_text("Second terms")
+            (root / "NOTICE").write_text("Extra attribution")
+            packages = [package, fork]
+            text = rust_notices({"packages": packages})
+            for term in ("First terms", "Second terms", "Extra attribution"):
+                self.assertIn(term, text)
+            missing = text.split("without a root notice file")[1]
+            self.assertIn(f"https://github.com/wey-gu/zed/tree/{rev}", missing)
+            self.assertNotIn("example 1", missing)
+            self.assertNotIn(directory, text)
+            self.assertEqual(text, rust_notices({"packages": packages[::-1]}))
+            fork["source"] = self.package["source"]
+            with self.assertRaisesRegex(ValueError, "Review source"):
+                rust_notices({"packages": packages})
+
     def test_file_only_license(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
