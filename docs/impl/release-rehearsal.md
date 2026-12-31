@@ -101,6 +101,11 @@ finalization. Check that both installers and five Stable feeds stay on
 1.0.2, the five Beta feeds advance independently and the late draft cannot
 request Latest. GitHub and download responses are simulated.
 
+The finalizer refreshes the Pages checkout before making a draft public.
+Before a Beta can take Latest or update installers, it checks local and remote
+Stable tags if no canonical Stable feed exists. A remote lookup failure blocks
+that decision. Retry the finalizer for the same immutable tag.
+
 For the live cutover, finish any earlier publication first. Check GitHub
 Latest, both installer scripts and the five signed downloads after the
 first Stable and again after the following Beta. A concurrent release can

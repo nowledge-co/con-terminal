@@ -184,7 +184,12 @@ def probe_downloads(feeds, attempts=6, delay=10):
 
 
 def release_tags():
-    return run("git", "tag", "--list", "v*.*.*", cwd=ROOT).splitlines()
+    # A Beta job may have checked out main before the first Stable tag.
+    # Retain local reservations and fail closed if origin cannot be queried.
+    yield from run("git", "tag", "--list", "v*.*.*", cwd=ROOT).splitlines()
+    refs = run("git", "ls-remote", "--refs", "--tags", "origin", "refs/tags/v*.*.*", cwd=ROOT)
+    for ref in refs.splitlines():
+        yield ref.split("\t", 1)[1].removeprefix("refs/tags/")
 
 
 def stable_cutover(pages):
@@ -270,6 +275,13 @@ def attach_notes(feeds, sha, tag):
         ET.SubElement(item, f"{{{SPARKLE}}}fullReleaseNotesLink").text = CHANGELOG
 
 
+def refresh_pages(pages):
+    # Use one remote snapshot for all architectures. This dedicated CI
+    # clone has no uncommitted work, including after a rejected push.
+    run("git", "fetch", "origin", "gh-pages", cwd=pages)
+    run("git", "checkout", "--detach", "origin/gh-pages", cwd=pages)
+
+
 def finish(repo, tag, sha, pages):
     release = gh_json("release", "view", tag, "--repo", repo, "--json", "isDraft,assets")
     feeds = staged_feeds(pages, repo, tag, release)
@@ -286,6 +298,8 @@ def finish(repo, tag, sha, pages):
     if feeds:
         attach_notes(feeds, sha, tag)
     if release["isDraft"]:
+        if feeds:
+            refresh_pages(pages)
         _, current = prepare_feeds(pages, feeds)
         channel = channel_for(tag)
         flags = []
@@ -300,10 +314,7 @@ def finish(repo, tag, sha, pages):
     if not feeds:  # Dev releases never touch stable/beta updater endpoints.
         return
     for attempt in range(5):
-        run("git", "fetch", "origin", "gh-pages", cwd=pages)
-        # This dedicated CI clone is clean after each attempted commit. Start
-        # again from the latest remote tree so Flatpak and newer feeds survive.
-        run("git", "checkout", "--detach", "origin/gh-pages", cwd=pages)
+        refresh_pages(pages)
         current_release = gh_json("release", "view", tag, "--repo", repo, "--json", "isDraft")
         if current_release["isDraft"]:
             raise RuntimeError("Release became private; refusing updater publication")
