@@ -5,7 +5,9 @@ import base64
 import hashlib
 import json
 import plistlib
+import re
 import stat
+import subprocess
 import tarfile
 import zipfile
 from pathlib import Path
@@ -20,7 +22,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def notice_texts(system):
+def notice_texts(system, revision=None):
     paths = [
         "notices/Ghostty.txt",
         "notices/GPUI.txt",
@@ -33,13 +35,21 @@ def notice_texts(system):
     ]
     if system == "macos":
         paths.append("notices/Sparkle.txt")
+    if revision is not None:
+        require(re.fullmatch(r"[0-9a-f]{40}", revision), "Expected a full release commit")
+        return {
+            path: subprocess.check_output(
+                ["git", "cat-file", "blob", f"{revision}:assets/{path}"], cwd=ROOT
+            )
+            for path in paths
+        }
     return {path: (ROOT / "assets" / path).read_bytes() for path in paths}
 
 
-def check_notices(stream, system):
+def check_notices(stream, system, revision=None):
     """Check the shipped CLI without executing it, including Windows CRLF builds."""
     missing = {}
-    for path, content in notice_texts(system).items():
+    for path, content in notice_texts(system, revision).items():
         lf = content.replace(b"\r\n", b"\n")
         require(lf.strip(), f"Empty asset notice: {path}")
         missing[path] = (lf, lf.replace(b"\n", b"\r\n"))
@@ -125,7 +135,7 @@ def portable_members(entries, binaries):
             require(0 < size <= limit, f"Portable archive invalid size: {name}")
 
 
-def audit(root, key, *, staged_tag=None):
+def audit(root, key, *, staged_tag=None, notice_commit=None):
     release = json.loads((root / "release.json").read_bytes())
     tag = release["tagName"]
     if staged_tag is not None:
@@ -210,7 +220,7 @@ def audit(root, key, *, staged_tag=None):
                     with z.open(app + "MacOS/" + exe) as stream:
                         check_machine(stream, system, arch)
                 with z.open(app + "MacOS/con-cli") as cli:
-                    check_notices(cli, system)
+                    check_notices(cli, system, notice_commit)
             expected = {
                 "CFBundleIdentifier": "co.nowledge.con"
                 + (".beta" if channel == "beta" else ""),
@@ -233,7 +243,7 @@ def audit(root, key, *, staged_tag=None):
                         with z.open(exe) as stream:
                             check_machine(stream, system, arch)
                     with z.open("con-cli.exe") as cli:
-                        check_notices(cli, system)
+                        check_notices(cli, system, notice_commit)
                     identity = json.loads(z.read("update.json"))
             else:
                 with tarfile.open(root / package) as t:
@@ -248,7 +258,7 @@ def audit(root, key, *, staged_tag=None):
                         with t.extractfile(entry) as stream:
                             check_machine(stream, system, arch)
                     with t.extractfile(base + "/con-cli") as cli:
-                        check_notices(cli, system)
+                        check_notices(cli, system, notice_commit)
                     identity = json.load(t.extractfile(base + "/update.json"))
             require(
                 identity
@@ -270,10 +280,14 @@ if __name__ == "__main__":
     parser.add_argument(
         "--staged-tag", help="Check a single-item feed before notes are injected"
     )
+    parser.add_argument(
+        "--notice-commit", help="Read required notice bytes from this verified release commit"
+    )
     args = parser.parse_args()
     print(
         json.dumps(
-            audit(args.directory, args.public_key, staged_tag=args.staged_tag),
+            audit(args.directory, args.public_key, staged_tag=args.staged_tag,
+                  notice_commit=args.notice_commit),
             sort_keys=True,
         )
     )
