@@ -177,6 +177,23 @@ class FeedTests(unittest.TestCase):
                 p.channel_for(tag)
 
 
+class CutoverTests(unittest.TestCase):
+    def test_stable_tag_created_after_checkout_reserves_latest(self):
+        with tempfile.TemporaryDirectory() as work:
+            remote = Path(work) / "origin"
+            checkout = Path(work) / "checkout"
+            p.run("git", "init", "-b", "main", str(remote))
+            p.run("git", "-c", "user.name=Fixture", "-c", "user.email=test@example.org",
+                  "commit", "--allow-empty", "-m", "seed", cwd=remote)
+            p.run("git", "clone", str(remote), str(checkout))
+            with patch.object(p, "ROOT", checkout):
+                p.run("git", "tag", "v1.0.0-rc.1", cwd=remote)
+                self.assertFalse(p.stable_cutover(checkout))
+                p.run("git", "tag", "v1.0.0", cwd=remote)
+                self.assertTrue(p.stable_cutover(checkout))
+                self.assertEqual(p.run("git", "tag", cwd=checkout), "")
+
+
 class PublicationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -209,6 +226,7 @@ class PublicationTests(unittest.TestCase):
             tree.write(self.stage / name)
             self.release["assets"].append({"name": asset, "size": 42})
 
+    @patch.object(p, "refresh_pages", new=lambda pages: None)
     def test_conflicting_last_architecture_blocks_draft_before_promotion(self):
         root = self.pages / "appcast"
         root.mkdir()
@@ -337,6 +355,7 @@ class PublicationTests(unittest.TestCase):
                 p.finish(REPO, TAG, SHA, self.pages)
         run.assert_not_called()
 
+    @patch.object(p, "refresh_pages", new=lambda pages: None)
     def test_oversized_newest_release_stays_private(self):
         with patch.object(p, "gh_json", return_value=self.release), \
                 patch.object(p.subprocess, "run"), \
@@ -348,6 +367,7 @@ class PublicationTests(unittest.TestCase):
             probe.assert_not_called()
             self.assertFalse((self.pages / "appcast").exists())
 
+    @patch.object(p, "refresh_pages", new=lambda pages: None)
     def test_bad_notes_never_promote_or_change_pages(self):
         for tag in (TAG, "v1.0.0"):
             if tag != TAG:
@@ -369,6 +389,7 @@ class PublicationTests(unittest.TestCase):
                     probe.assert_not_called()
                     self.assertFalse((self.pages / "appcast").exists())
 
+    @patch.object(p, "refresh_pages", new=lambda pages: None)
     def test_download_failure_happens_after_promotion_but_before_any_git_write(self):
         calls = []
         with patch.object(p, "gh_json", return_value=self.release), \
@@ -413,8 +434,18 @@ class PublicationTests(unittest.TestCase):
         p.run("git", "push", "origin", "HEAD:gh-pages", cwd=self.pages)
         return remote
 
-    def finish_with_real_git(self, *, conflict=False, stable=False, stable_feed=False):
+    def finish_with_real_git(self, *, conflict=False, stable=False, stable_feed=False, late_cutover=False):
         remote = self.git_fixture(stable_feed=stable_feed)
+        if late_cutover:
+            with tempfile.TemporaryDirectory() as other:
+                p.run("git", "clone", "--branch", "gh-pages", str(remote), other)
+                for name in p.feed_names("stable"):
+                    feed(500).write(Path(other) / "appcast" / name)
+                p.run("git", "add", "appcast", cwd=other)
+                p.run("git", "-c", "user.name=Fixture", "-c", "user.email=test@example.org",
+                      "commit", "-m", "Publish Stable", cwd=other)
+                p.run("git", "push", "origin", "gh-pages", cwd=other)
+            self.assertFalse(p.stable_cutover(self.pages))
         original_run = p.run
         original_subprocess = subprocess.run
         effects = []
@@ -475,6 +506,9 @@ class PublicationTests(unittest.TestCase):
                              "https://con.nowledge.co/changelog/")
         expected = "concurrent deployment" if conflict else "unrelated deployment"
         self.assertEqual((self.pages / "flatpak" / "keep").read_text(), expected)
+
+    def test_stable_feeds_appear_after_initial_pages_checkout(self):
+        self.finish_with_real_git(stable=True, late_cutover=True)
 
     def test_only_final_tags_reserve_latest(self):
         self.tags.return_value = ["v1.0.0-beta.1", "v1.0.0-rc.2", "v1.0.0-dev.3"]
