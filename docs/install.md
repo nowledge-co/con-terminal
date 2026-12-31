@@ -62,6 +62,10 @@ The [Nowledge tap](https://github.com/nowledge-co/homebrew-tap) installs
 `brew upgrade --cask --greedy nowledge-co/tap/con-beta` to update through
 Homebrew. Check `type -a con-cli` if you previously used the direct installer.
 Beta stays on its own cask when Stable becomes available.
+The direct installer checks Homebrew’s standard prefixes and
+`HOMEBREW_PREFIX` for a cask pointing to the destination app. If it finds
+one, update through Homebrew. To move to a direct install, quit con and
+uninstall that cask without `--zap` first.
 
 ## macOS direct install
 
