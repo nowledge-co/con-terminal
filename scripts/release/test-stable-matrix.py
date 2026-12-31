@@ -18,7 +18,7 @@ from xml.etree import ElementTree as ET
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from audit_bundle import audit, notice_texts
+from audit_bundle import audit, check_notices, notice_texts
 from publication import ROOT, SPARKLE, feed_names, merge_feed
 from release_notes import render
 
@@ -241,6 +241,13 @@ class StableMatrix(unittest.TestCase):
                 self.stage(patch, extra=case)
                 with self.assertRaisesRegex(ValueError, "Portable archive"):
                     audit(self.root, self.public)
+
+    def test_missing_rust_terms_in_binary_only_cli(self):
+        for system in ("macos", "windows", "linux"):
+            notices = notice_texts(system)
+            del notices["notices/Rust.txt"]
+            with self.subTest(system=system), self.assertRaisesRegex(ValueError, "Rust.txt"):
+                check_notices(io.BytesIO(b"\0".join(notices.values())), system)
 
     def test_signed_package_missing_a_runtime_notice(self):
         for patch, platform in enumerate(BUILDS):

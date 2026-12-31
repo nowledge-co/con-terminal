@@ -235,7 +235,9 @@ Phosphor, LobeHub, Magpie, Ghostty and GPUI notices offline. On macOS the
 command also includes Sparkle. `con-cli --json asset-notices`
 returns an object keyed by asset name. These notices travel with the CLI
 even when an installer copies only the two executables. They cover the named
-assets and runtimes. See the separate dependency inventory for Rust packages.
+assets and runtimes. The Rust dependencies entry lists selected license
+texts and versioned source links. The [inventory](https://github.com/nowledge-co/con-terminal/blob/main/scripts/release/dependency_inventory.py)
+also includes development and build dependencies.
 
 Use `pane_id` for follow-up automation. Pane indexes can change when a user
 splits, closes, or rearranges panes.

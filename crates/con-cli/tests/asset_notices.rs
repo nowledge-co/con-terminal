@@ -17,6 +17,16 @@ fn asset_notices_survive_binary_only_installs_without_a_socket() {
         let structured =
             json_mode.then(|| serde_json::from_str::<serde_json::Value>(&body).unwrap());
         for (name, author, terms) in [
+            (
+                "Rust dependencies",
+                "https://crates.io/crates/option-ext/0.2.0",
+                "Mozilla Public License Version 2.0",
+            ),
+            (
+                "Rust dependencies",
+                "UNICODE LICENSE V3",
+                "Community Data License Agreement",
+            ),
             ("Ghostty", "Mitchell Hashimoto", "MIT License"),
             ("GPUI", "Zed Industries", "END OF TERMS AND CONDITIONS"),
             #[cfg(target_os = "macos")]

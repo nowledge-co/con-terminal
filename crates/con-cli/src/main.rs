@@ -498,6 +498,10 @@ fn main() -> Result<()> {
                     "Ghostty",
                     include_str!("../../../assets/notices/Ghostty.txt"),
                 ),
+                (
+                    "Rust dependencies",
+                    include_str!("../../../assets/notices/Rust.txt"),
+                ),
                 ("GPUI", include_str!("../../../assets/notices/GPUI.txt")),
                 #[cfg(target_os = "macos")]
                 (

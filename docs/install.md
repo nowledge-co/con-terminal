@@ -33,8 +33,8 @@ manager for managed installations.
 | Platform | What to expect |
 | --- | --- |
 | macOS | The primary desktop build embeds Ghostty. Keep the app and its bundled CLI together when moving an installation. |
-| Windows preview | Beta tries direct GPU transfer for opaque frames. If content is missing or stale, set `CON_EXPERIMENTAL_D3D11=0` and restart con to use the compatibility renderer. |
-| Linux preview | Include your display server (X11, Wayland or WSLg) and scale when reporting a display problem. Running a WSL shell inside Windows con uses the Windows renderer. |
+| Windows preview | Beta builds with automatic GPU transfer try it for opaque frames. The x64 ZIP uses a signed update archive. The executables themselves do not carry Authenticode signatures. If content is missing or stale, set `CON_EXPERIMENTAL_D3D11=0` and restart con to use the compatibility renderer. |
+| Linux preview | The portable updater covers the default per-user install. Use Flatpak or your package manager for managed builds. Include your display server (X11, Wayland or WSLg) and scale when reporting a display problem. Running a WSL shell inside Windows con uses the Windows renderer. |
 | Phone and tablet | The companion connects to a running desktop. Its keyboard, screen size and network connection affect the experience. [Check the connection and input mode](mobile-access.md#connection-or-input-problems). |
 
 Windows and Linux display static Kitty graphics. Programs that animate images
