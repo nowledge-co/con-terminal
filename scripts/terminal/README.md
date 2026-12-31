@@ -244,3 +244,24 @@ Omit `--report` to leave no file. The optional report creates a new local file
 containing the chosen host, row and column counts and answers. Nothing is
 uploaded. Include the con build and display scale separately when reporting
 a problem. No terminal transcript or machine identifiers are needed.
+
+### Windows active CPU and working set
+
+Start this sampler in a separate PowerShell before the visible fixture.
+Use the same disposable con PID for both commands and a fresh file per run.
+In the test window run the commands below the comment. Keep its grid visible.
+
+```powershell
+./scripts/terminal/sample-windows-process.ps1 -ProcessId 1234 -OutputPath process.csv
+
+# In the test window
+python scripts/terminal/visible-frame-fixture.py 1234 workload.json --frames 240 --hz 60
+python scripts/terminal/windows_resources.py workload.json process.csv
+```
+
+The sampler reads only counters for the specified process every 250 ms.
+It stops after 60 seconds or when the process exits. The analysis uses the
+same QPC clock as the writer, discards warmup and requires samples spanning
+at least 75% of each phase. CPU is a percentage of one logical processor
+and may exceed 100%. Working set is resident process memory, not GPU memory.
+These figures do not measure frame delivery. Check renderer outcomes separately.
