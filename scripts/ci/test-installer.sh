@@ -19,7 +19,12 @@ set -eu
 case "$2" in
   */releases/latest|*/releases/tags/v*)
     echo "$2" >> "$FIX/requests"
-    echo '  "tag_name": "v0.1.0-beta.254",';;
+    case "$MODE" in
+      compact) printf '%s\n' '{"extra":{"tag_name":"v8.8.8"},"body":"\"tag_name\": \"v2.0.0\"","id":1,"tag_name":"v0.1.0-beta.254","name":"v9.9.9","assets":[]}';;
+      conflict-tag) echo '{"tag_name":"v1.0.0","tag_name":"v0.1.0-beta.254"}';;
+      no-tag) echo '{"metadata":{"tag_name":"v1.0.0"},"name":"v0.1.0-beta.254"}';;
+      *) printf '{\n  "tag_name": "v0.1.0-beta.254",\n  "name": "Beta"\n}\n';;
+    esac;;
   */v0.1.0-beta.254/SHA256SUMS-*.txt)
     hash=$(shasum -a 256 < "$FIX/archive")
     line="${hash%% *}  $NAME"
@@ -84,6 +89,8 @@ tar czf "$root/archive" -C "$root" pkg
 CON_INSTALL_VERSION=v1.0.0-rc.1 run normal 'invalid CON_INSTALL_VERSION'
 CON_INSTALL_VERSION=bad run normal 'invalid CON_INSTALL_VERSION'
 CON_INSTALL_VERSION=1.0.0 run normal 'does not match'
+run no-tag 'could not determine release'
+run conflict-tag 'unsupported release tag'
 run missing 'could not download'
 for bad in bad mismatch duplicate suffix; do run "$bad" checksum; done
 run fail 'could not install con-cli'
@@ -96,7 +103,8 @@ ln -s other-cli "$bin/con-cli"
 run normal 'managed elsewhere'
 [[ -L "$bin/con-cli" ]]
 rm "$bin/con-cli"
-CON_INSTALL_VERSION=v0.1.0-beta.254 run normal ok
+run compact ok
+CON_INSTALL_VERSION=v0.1.0-beta.254 run compact ok
 grep -q '/tags/v0.1.0-beta.254$' "$root/requests"
 for file in con con-cli; do [[ $(cat "$bin/$file") == new ]]; done
 rm "$root/pkg/con-cli"
