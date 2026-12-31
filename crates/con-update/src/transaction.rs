@@ -538,18 +538,22 @@ mod handoff_tests {
     use super::*;
     use ed25519_dalek::{Signer, SigningKey};
     fn signed_fixture() -> (tempfile::TempDir, Prepared, String) {
+        signed_version("0.1.0-beta.174")
+    }
+
+    fn signed_version(version: &str) -> (tempfile::TempDir, Prepared, String) {
         let dir = tempfile::tempdir().unwrap();
         let root = fs::canonicalize(dir.path()).unwrap();
-        let stage = root.join(".con-update-fixture");
+        let stage = root.join(format!(".con-update-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&stage).unwrap();
         for name in binary_names() {
             fs::write(root.join(name), format!("old {name}")).unwrap();
         }
-        let bytes = crate::tests::archive(false);
+        let bytes = crate::tests::versioned_archive(false, cfg!(windows), version);
         let key = SigningKey::from_bytes(&[31; 32]);
         let public = STANDARD.encode(key.verifying_key().to_bytes());
         let release = Release {
-            version: "0.1.0-beta.174".into(),
+            version: version.into(),
             url: "https://example.com/archive".into(),
             signature: STANDARD.encode(key.sign(&bytes).to_bytes()),
             length: bytes.len() as u64,
@@ -562,6 +566,49 @@ mod handoff_tests {
             release,
         };
         (dir, plan, public)
+    }
+
+    #[test]
+    fn signed_stable_switch_requires_consent_and_recovers_a_split_install() {
+        let (_dir, plan, key) = signed_version("1.0.0");
+        let beta = "0.1.0-beta.256";
+        validate(&plan).unwrap();
+        assert!(eligible_plan(&plan, beta).is_err());
+        let approve = || Choice::Switch("1.0.0", &plan.release.signature);
+        check_choice(&plan, beta, approve()).unwrap();
+        durable_write(
+            &plan.stage.join("plan.json"),
+            &serde_json::to_vec(&plan).unwrap(),
+        )
+        .unwrap();
+        let [app, cli] = binary_names();
+        // Power loss after the new app lands, before the CLI is replaced.
+        durable_write(&plan.stage.join("journal"), b"replacing").unwrap();
+        fs::copy(plan.root.join(app), plan.stage.join(format!("{app}.old"))).unwrap();
+        fs::write(plan.root.join(app), format!("new {app}")).unwrap();
+        assert!(pending_for(&plan.root, beta, &key).is_err());
+        let recovered = recover_switch_for(&plan.root, &plan.release, beta, &key)
+            .unwrap()
+            .unwrap();
+        check_choice(&recovered, beta, approve()).unwrap();
+        durable_write(
+            &plan.stage.join("commit"),
+            &receipt(&recovered, "apply").unwrap(),
+        )
+        .unwrap();
+        let mut restart = false;
+        apply_after_exit(&recovered, &key, Duration::from_secs(5), &mut restart).unwrap();
+        assert!(restart);
+        for name in [app, cli] {
+            assert_eq!(
+                fs::read_to_string(plan.root.join(name)).unwrap(),
+                format!("new {name}")
+            );
+            assert_eq!(
+                fs::read_to_string(plan.stage.join(format!("{name}.old"))).unwrap(),
+                format!("old {name}")
+            );
+        }
     }
 
     #[test]
