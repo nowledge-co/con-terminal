@@ -50,6 +50,9 @@ to its source URL and the SHA-256 of the saved text (LF, one final newline).
 Keep a single copy for identical texts. The checker rejects changed sources,
 changed bytes and stale entries. Recheck the upstream terms on upgrades.
 
-The final section identifies packages with only a Cargo declaration at this
-level. Review those sources, nested vendored code and non-Cargo dependencies
+For monorepos, use the published revision even if the manifest points to a
+branch subdirectory. Add a third field `partial` when the upstream file only
+summarizes the applicable terms, as with objc2 and gpu-descriptor.
+
+The final section lists packages with missing or partial terms. Review those sources, nested vendored code and non-Cargo dependencies
 separately. Inventory coverage alone does not establish redistribution clearance.
