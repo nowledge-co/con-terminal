@@ -1275,6 +1275,143 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+accesskit 0.24.1  https://crates.io/crates/accesskit/0.24.1  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/AccessKit/accesskit/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/LICENSE-MIT
+accesskit_atspi_common 0.19.1  https://crates.io/crates/accesskit_atspi_common/0.19.1  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT
+accesskit_consumer 0.38.0  https://crates.io/crates/accesskit_consumer/0.38.0  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT
+accesskit_macos 0.26.3  https://crates.io/crates/accesskit_macos/0.26.3  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT
+accesskit_unix 0.22.1  https://crates.io/crates/accesskit_unix/0.22.1  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT
+accesskit_windows 0.34.0  https://crates.io/crates/accesskit_windows/0.34.0  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT
+adler2 2.0.1  https://crates.io/crates/adler2/2.0.1  [0BSD OR MIT OR Apache-2.0]  LICENSE-MIT
+allocator-api2 0.2.21  https://crates.io/crates/allocator-api2/0.2.21  [MIT OR Apache-2.0]  LICENSE-MIT
+anyhow 1.0.102  https://crates.io/crates/anyhow/1.0.102  [MIT OR Apache-2.0]  LICENSE-MIT
+async-channel 2.5.0  https://crates.io/crates/async-channel/2.5.0  [Apache-2.0 OR MIT]  LICENSE-MIT
+async-executor 1.14.0  https://crates.io/crates/async-executor/1.14.0  [Apache-2.0 OR MIT]  LICENSE-MIT
+async-fs 2.2.0  https://crates.io/crates/async-fs/2.2.0  [Apache-2.0 OR MIT]  LICENSE-MIT
+async-io 2.6.0  https://crates.io/crates/async-io/2.6.0  [Apache-2.0 OR MIT]  LICENSE-MIT
+async-lock 3.4.2  https://crates.io/crates/async-lock/3.4.2  [Apache-2.0 OR MIT]  LICENSE-MIT
+async-net 2.0.0  https://crates.io/crates/async-net/2.0.0  [Apache-2.0 OR MIT]  LICENSE-MIT
+async-process 2.5.0  https://crates.io/crates/async-process/2.5.0  [Apache-2.0 OR MIT]  LICENSE-MIT
+async-recursion 1.1.1  https://crates.io/crates/async-recursion/1.1.1  [MIT OR Apache-2.0]  LICENSE-MIT
+async-signal 0.2.14  https://crates.io/crates/async-signal/0.2.14  [Apache-2.0 OR MIT]  LICENSE-MIT
+async-task 4.7.1  https://crates.io/crates/async-task/4.7.1  [Apache-2.0 OR MIT]  LICENSE-MIT
+async-trait 0.1.89  https://crates.io/crates/async-trait/0.1.89  [MIT OR Apache-2.0]  LICENSE-MIT
+atomic-waker 1.1.2  https://crates.io/crates/atomic-waker/1.1.2  [Apache-2.0 OR MIT]  LICENSE-MIT
+blocking 1.6.2  https://crates.io/crates/blocking/1.6.2  [Apache-2.0 OR MIT]  LICENSE-MIT
+borsh 1.8.1  https://crates.io/crates/borsh/1.8.1  [MIT OR Apache-2.0]  LICENSE-MIT
+concurrent-queue 2.5.0  https://crates.io/crates/concurrent-queue/2.5.0  [Apache-2.0 OR MIT]  LICENSE-MIT
+curve25519-dalek-derive 0.1.1  https://crates.io/crates/curve25519-dalek-derive/0.1.1  [MIT/Apache-2.0]  LICENSE-MIT
+displaydoc 0.2.5  https://crates.io/crates/displaydoc/0.2.5  [MIT OR Apache-2.0]  LICENSE-MIT
+dyn-clone 1.0.20  https://crates.io/crates/dyn-clone/1.0.20  [MIT OR Apache-2.0]  LICENSE-MIT
+endi 1.1.1  https://crates.io/crates/endi/1.1.1  [MIT]  LICENSE-MIT
+enumn 0.1.14  https://crates.io/crates/enumn/0.1.14  [MIT OR Apache-2.0]  LICENSE-MIT
+erased-serde 0.4.10  https://crates.io/crates/erased-serde/0.4.10  [MIT OR Apache-2.0]  LICENSE-MIT
+event-listener 5.4.1  https://crates.io/crates/event-listener/5.4.1  [Apache-2.0 OR MIT]  LICENSE-MIT
+event-listener-strategy 0.5.4  https://crates.io/crates/event-listener-strategy/0.5.4  [Apache-2.0 OR MIT]  LICENSE-MIT
+fast-float2 0.2.3  https://crates.io/crates/fast-float2/0.2.3  [MIT OR Apache-2.0]  LICENSE-MIT
+fastrand 2.4.1  https://crates.io/crates/fastrand/2.4.1  [Apache-2.0 OR MIT]  LICENSE-MIT
+flume 0.12.0  https://crates.io/crates/flume/0.12.0  [Apache-2.0/MIT]  LICENSE-MIT
+futures-lite 2.6.1  https://crates.io/crates/futures-lite/2.6.1  [Apache-2.0 OR MIT]  LICENSE-MIT
+glow 0.17.0  https://crates.io/crates/glow/0.17.0  [MIT OR Apache-2.0 OR Zlib]  LICENSE-MIT
+group 0.14.0  https://crates.io/crates/group/0.14.0  [MIT/Apache-2.0]  LICENSE-MIT
+hermit-abi 0.5.2  https://crates.io/crates/hermit-abi/0.5.2  [MIT OR Apache-2.0]  LICENSE-MIT
+inventory 0.3.24  https://crates.io/crates/inventory/0.3.24  [MIT OR Apache-2.0]  LICENSE-MIT
+itoa 1.0.18  https://crates.io/crates/itoa/1.0.18  [MIT OR Apache-2.0]  LICENSE-MIT
+khronos-egl 6.0.0  https://crates.io/crates/khronos-egl/6.0.0  [MIT/Apache-2.0]  LICENSE-MIT
+leb128fmt 0.1.0  https://crates.io/crates/leb128fmt/0.1.0  [MIT OR Apache-2.0]  LICENSE-MIT
+linux-raw-sys 0.12.1  https://crates.io/crates/linux-raw-sys/0.12.1  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
+minimal-lexical 0.2.1  https://crates.io/crates/minimal-lexical/0.2.1  [MIT/Apache-2.0]  LICENSE-MIT
+num_enum 0.7.6  https://crates.io/crates/num_enum/0.7.6  [BSD-3-Clause OR MIT OR Apache-2.0]  LICENSE-MIT
+num_enum_derive 0.7.6  https://crates.io/crates/num_enum_derive/0.7.6  [BSD-3-Clause OR MIT OR Apache-2.0]  LICENSE-MIT
+once_cell 1.21.4  https://crates.io/crates/once_cell/1.21.4  [MIT OR Apache-2.0]  LICENSE-MIT
+ordered-stream 0.2.0  https://crates.io/crates/ordered-stream/0.2.0  [MIT OR Apache-2.0]  LICENSE-MIT
+parking 2.2.1  https://crates.io/crates/parking/2.2.1  [Apache-2.0 OR MIT]  LICENSE-MIT
+paste 1.0.15  https://crates.io/crates/paste/1.0.15  [MIT OR Apache-2.0]  LICENSE-MIT
+pastey 0.1.1  https://crates.io/crates/pastey/0.1.1  [MIT OR Apache-2.0]  LICENSE-MIT
+pathdiff 0.2.3  https://crates.io/crates/pathdiff/0.2.3  [MIT/Apache-2.0]  LICENSE-MIT
+pin-project 1.1.11  https://crates.io/crates/pin-project/1.1.11  [Apache-2.0 OR MIT]  LICENSE-MIT
+pin-project-internal 1.1.11  https://crates.io/crates/pin-project-internal/1.1.11  [Apache-2.0 OR MIT]  LICENSE-MIT
+pin-project-lite 0.2.17  https://crates.io/crates/pin-project-lite/0.2.17  [Apache-2.0 OR MIT]  LICENSE-MIT
+piper 0.2.5  https://crates.io/crates/piper/0.2.5  [MIT OR Apache-2.0]  LICENSE-MIT
+polling 3.11.0  https://crates.io/crates/polling/3.11.0  [Apache-2.0 OR MIT]  LICENSE-MIT
+portable-atomic 1.13.1  https://crates.io/crates/portable-atomic/1.13.1  [Apache-2.0 OR MIT]  LICENSE-MIT
+portable-atomic-util 0.2.6  https://crates.io/crates/portable-atomic-util/0.2.6  [Apache-2.0 OR MIT]  LICENSE-MIT
+prettyplease 0.2.37  https://crates.io/crates/prettyplease/0.2.37  [MIT OR Apache-2.0]  LICENSE-MIT
+proc-macro-crate 3.5.0  https://crates.io/crates/proc-macro-crate/3.5.0  [MIT OR Apache-2.0]  LICENSE-MIT
+proc-macro2 1.0.106  https://crates.io/crates/proc-macro2/1.0.106  [MIT OR Apache-2.0]  LICENSE-MIT
+quote 1.0.45  https://crates.io/crates/quote/1.0.45  [MIT OR Apache-2.0]  LICENSE-MIT
+ref-cast 1.0.25  https://crates.io/crates/ref-cast/1.0.25  [MIT OR Apache-2.0]  LICENSE-MIT
+ref-cast-impl 1.0.25  https://crates.io/crates/ref-cast-impl/1.0.25  [MIT OR Apache-2.0]  LICENSE-MIT
+rustc-hash 1.1.0  https://crates.io/crates/rustc-hash/1.1.0  [Apache-2.0/MIT]  LICENSE-MIT
+rustc-hash 2.1.2  https://crates.io/crates/rustc-hash/2.1.2  [Apache-2.0 OR MIT]  LICENSE-MIT
+rustix 1.1.4  https://crates.io/crates/rustix/1.1.4  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
+rustversion 1.0.22  https://crates.io/crates/rustversion/1.0.22  [MIT OR Apache-2.0]  LICENSE-MIT
+semver 1.0.28  https://crates.io/crates/semver/1.0.28  [MIT OR Apache-2.0]  LICENSE-MIT
+send_wrapper 0.4.0  https://crates.io/crates/send_wrapper/0.4.0  [MIT/Apache-2.0]  LICENSE-MIT.txt
+serde 1.0.228  https://crates.io/crates/serde/1.0.228  [MIT OR Apache-2.0]  LICENSE-MIT
+serde-saphyr 1.3.0  https://crates.io/crates/serde-saphyr/1.3.0  [MIT OR Apache-2.0]  LICENSE-MIT
+serde_bytes 0.11.19  https://crates.io/crates/serde_bytes/0.11.19  [MIT OR Apache-2.0]  LICENSE-MIT
+serde_core 1.0.228  https://crates.io/crates/serde_core/1.0.228  [MIT OR Apache-2.0]  LICENSE-MIT
+serde_derive 1.0.228  https://crates.io/crates/serde_derive/1.0.228  [MIT OR Apache-2.0]  LICENSE-MIT
+serde_derive_internals 0.29.1  https://crates.io/crates/serde_derive_internals/0.29.1  [MIT OR Apache-2.0]  LICENSE-MIT
+serde_json 1.0.150  https://crates.io/crates/serde_json/1.0.150  [MIT OR Apache-2.0]  LICENSE-MIT
+serde_path_to_error 0.1.20  https://crates.io/crates/serde_path_to_error/0.1.20  [MIT OR Apache-2.0]  LICENSE-MIT
+serde_repr 0.1.20  https://crates.io/crates/serde_repr/0.1.20  [MIT OR Apache-2.0]  LICENSE-MIT
+simd_cesu8 1.2.0  https://crates.io/crates/simd_cesu8/1.2.0  [Apache-2.0 OR MIT]  LICENSE-MIT
+smol 2.0.2  https://crates.io/crates/smol/2.0.2  [Apache-2.0 OR MIT]  LICENSE-MIT
+smol_str 0.3.6  https://crates.io/crates/smol_str/0.3.6  [MIT OR Apache-2.0]  LICENSE-MIT
+syn 2.0.117  https://crates.io/crates/syn/2.0.117  [MIT OR Apache-2.0]  LICENSE-MIT
+syn 3.0.6  https://crates.io/crates/syn/3.0.6  [MIT OR Apache-2.0]  LICENSE-MIT
+thin-vec 0.2.16  https://crates.io/crates/thin-vec/0.2.16  [MIT OR Apache-2.0]  LICENSE-MIT
+thiserror 1.0.69  https://crates.io/crates/thiserror/1.0.69  [MIT OR Apache-2.0]  LICENSE-MIT
+thiserror 2.0.18  https://crates.io/crates/thiserror/2.0.18  [MIT OR Apache-2.0]  LICENSE-MIT
+thiserror-impl 1.0.69  https://crates.io/crates/thiserror-impl/1.0.69  [MIT OR Apache-2.0]  LICENSE-MIT
+thiserror-impl 2.0.18  https://crates.io/crates/thiserror-impl/2.0.18  [MIT OR Apache-2.0]  LICENSE-MIT
+typed-path 0.13.0  https://crates.io/crates/typed-path/0.13.0  [MIT OR Apache-2.0]  LICENSE-MIT
+typeid 1.0.3  https://crates.io/crates/typeid/1.0.3  [MIT OR Apache-2.0]  LICENSE-MIT
+unicode-ident 1.0.24  https://crates.io/crates/unicode-ident/1.0.24  [(MIT OR Apache-2.0) AND Unicode-3.0]  LICENSE-MIT
+utf-8 0.7.6  https://crates.io/crates/utf-8/0.7.6  [MIT OR Apache-2.0]  LICENSE-MIT
+waker-fn 1.2.0  https://crates.io/crates/waker-fn/1.2.0  [Apache-2.0 OR MIT]  LICENSE-MIT
+wasi 0.11.1+wasi-snapshot-preview1  https://crates.io/crates/wasi/0.11.1+wasi-snapshot-preview1  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
+wasip2 1.0.2+wasi-0.2.9  https://crates.io/crates/wasip2/1.0.2+wasi-0.2.9  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  https://raw.githubusercontent.com/bytecodealliance/wasi-rs/06ce201370fcde0d1b0d47cac8ecb1b0b312c9f9/LICENSE-MIT
+wasip3 0.4.0+wasi-0.3.0-rc-2026-01-06  https://crates.io/crates/wasip3/0.4.0+wasi-0.3.0-rc-2026-01-06  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  https://raw.githubusercontent.com/bytecodealliance/wasi-rs/06ce201370fcde0d1b0d47cac8ecb1b0b312c9f9/LICENSE-MIT
+wasm-streams 0.4.2  https://crates.io/crates/wasm-streams/0.4.2  [MIT OR Apache-2.0]  LICENSE-MIT
+wasm-streams 0.5.0  https://crates.io/crates/wasm-streams/0.5.0  [MIT OR Apache-2.0]  LICENSE-MIT
+wasm_thread 0.3.3  https://crates.io/crates/wasm_thread/0.3.3  [Apache-2.0 OR MIT]  LICENSE-MIT
+wit-bindgen 0.51.0  https://crates.io/crates/wit-bindgen/0.51.0  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
+wit-bindgen-core 0.51.0  https://crates.io/crates/wit-bindgen-core/0.51.0  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
+wit-bindgen-rust 0.51.0  https://crates.io/crates/wit-bindgen-rust/0.51.0  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
+wit-bindgen-rust-macro 0.51.0  https://crates.io/crates/wit-bindgen-rust-macro/0.51.0  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
+x11 2.21.0  https://crates.io/crates/x11/2.21.0  [MIT]  LICENSE-MIT
+zbus-lockstep 0.5.2  https://crates.io/crates/zbus-lockstep/0.5.2  [MIT]  LICENSE-MIT
+zbus-lockstep-macros 0.5.2  https://crates.io/crates/zbus-lockstep-macros/0.5.2  [MIT]  LICENSE-MIT
+zed-font-kit 0.14.1-zed  https://crates.io/crates/zed-font-kit/0.14.1-zed  [MIT OR Apache-2.0]  LICENSE-MIT
+zmij 1.0.21  https://crates.io/crates/zmij/1.0.21  [MIT]  LICENSE-MIT
+zvariant_utils 3.5.0  https://crates.io/crates/zvariant_utils/3.5.0  [MIT]  LICENSE
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
 addr2line 0.25.1  https://crates.io/crates/addr2line/0.25.1  [Apache-2.0 OR MIT]  LICENSE-APACHE
 ahash 0.8.12  https://crates.io/crates/ahash/0.8.12  [MIT OR Apache-2.0]  LICENSE-APACHE
 aligned 0.4.3  https://crates.io/crates/aligned/0.4.3  [MIT OR Apache-2.0]  LICENSE-APACHE
@@ -1974,135 +2111,6 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
-
-adler2 2.0.1  https://crates.io/crates/adler2/2.0.1  [0BSD OR MIT OR Apache-2.0]  LICENSE-MIT
-allocator-api2 0.2.21  https://crates.io/crates/allocator-api2/0.2.21  [MIT OR Apache-2.0]  LICENSE-MIT
-anyhow 1.0.102  https://crates.io/crates/anyhow/1.0.102  [MIT OR Apache-2.0]  LICENSE-MIT
-async-channel 2.5.0  https://crates.io/crates/async-channel/2.5.0  [Apache-2.0 OR MIT]  LICENSE-MIT
-async-executor 1.14.0  https://crates.io/crates/async-executor/1.14.0  [Apache-2.0 OR MIT]  LICENSE-MIT
-async-fs 2.2.0  https://crates.io/crates/async-fs/2.2.0  [Apache-2.0 OR MIT]  LICENSE-MIT
-async-io 2.6.0  https://crates.io/crates/async-io/2.6.0  [Apache-2.0 OR MIT]  LICENSE-MIT
-async-lock 3.4.2  https://crates.io/crates/async-lock/3.4.2  [Apache-2.0 OR MIT]  LICENSE-MIT
-async-net 2.0.0  https://crates.io/crates/async-net/2.0.0  [Apache-2.0 OR MIT]  LICENSE-MIT
-async-process 2.5.0  https://crates.io/crates/async-process/2.5.0  [Apache-2.0 OR MIT]  LICENSE-MIT
-async-recursion 1.1.1  https://crates.io/crates/async-recursion/1.1.1  [MIT OR Apache-2.0]  LICENSE-MIT
-async-signal 0.2.14  https://crates.io/crates/async-signal/0.2.14  [Apache-2.0 OR MIT]  LICENSE-MIT
-async-task 4.7.1  https://crates.io/crates/async-task/4.7.1  [Apache-2.0 OR MIT]  LICENSE-MIT
-async-trait 0.1.89  https://crates.io/crates/async-trait/0.1.89  [MIT OR Apache-2.0]  LICENSE-MIT
-atomic-waker 1.1.2  https://crates.io/crates/atomic-waker/1.1.2  [Apache-2.0 OR MIT]  LICENSE-MIT
-blocking 1.6.2  https://crates.io/crates/blocking/1.6.2  [Apache-2.0 OR MIT]  LICENSE-MIT
-borsh 1.8.1  https://crates.io/crates/borsh/1.8.1  [MIT OR Apache-2.0]  LICENSE-MIT
-concurrent-queue 2.5.0  https://crates.io/crates/concurrent-queue/2.5.0  [Apache-2.0 OR MIT]  LICENSE-MIT
-curve25519-dalek-derive 0.1.1  https://crates.io/crates/curve25519-dalek-derive/0.1.1  [MIT/Apache-2.0]  LICENSE-MIT
-displaydoc 0.2.5  https://crates.io/crates/displaydoc/0.2.5  [MIT OR Apache-2.0]  LICENSE-MIT
-dyn-clone 1.0.20  https://crates.io/crates/dyn-clone/1.0.20  [MIT OR Apache-2.0]  LICENSE-MIT
-endi 1.1.1  https://crates.io/crates/endi/1.1.1  [MIT]  LICENSE-MIT
-enumn 0.1.14  https://crates.io/crates/enumn/0.1.14  [MIT OR Apache-2.0]  LICENSE-MIT
-erased-serde 0.4.10  https://crates.io/crates/erased-serde/0.4.10  [MIT OR Apache-2.0]  LICENSE-MIT
-event-listener 5.4.1  https://crates.io/crates/event-listener/5.4.1  [Apache-2.0 OR MIT]  LICENSE-MIT
-event-listener-strategy 0.5.4  https://crates.io/crates/event-listener-strategy/0.5.4  [Apache-2.0 OR MIT]  LICENSE-MIT
-fast-float2 0.2.3  https://crates.io/crates/fast-float2/0.2.3  [MIT OR Apache-2.0]  LICENSE-MIT
-fastrand 2.4.1  https://crates.io/crates/fastrand/2.4.1  [Apache-2.0 OR MIT]  LICENSE-MIT
-flume 0.12.0  https://crates.io/crates/flume/0.12.0  [Apache-2.0/MIT]  LICENSE-MIT
-futures-lite 2.6.1  https://crates.io/crates/futures-lite/2.6.1  [Apache-2.0 OR MIT]  LICENSE-MIT
-glow 0.17.0  https://crates.io/crates/glow/0.17.0  [MIT OR Apache-2.0 OR Zlib]  LICENSE-MIT
-group 0.14.0  https://crates.io/crates/group/0.14.0  [MIT/Apache-2.0]  LICENSE-MIT
-hermit-abi 0.5.2  https://crates.io/crates/hermit-abi/0.5.2  [MIT OR Apache-2.0]  LICENSE-MIT
-inventory 0.3.24  https://crates.io/crates/inventory/0.3.24  [MIT OR Apache-2.0]  LICENSE-MIT
-itoa 1.0.18  https://crates.io/crates/itoa/1.0.18  [MIT OR Apache-2.0]  LICENSE-MIT
-khronos-egl 6.0.0  https://crates.io/crates/khronos-egl/6.0.0  [MIT/Apache-2.0]  LICENSE-MIT
-leb128fmt 0.1.0  https://crates.io/crates/leb128fmt/0.1.0  [MIT OR Apache-2.0]  LICENSE-MIT
-linux-raw-sys 0.12.1  https://crates.io/crates/linux-raw-sys/0.12.1  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
-minimal-lexical 0.2.1  https://crates.io/crates/minimal-lexical/0.2.1  [MIT/Apache-2.0]  LICENSE-MIT
-num_enum 0.7.6  https://crates.io/crates/num_enum/0.7.6  [BSD-3-Clause OR MIT OR Apache-2.0]  LICENSE-MIT
-num_enum_derive 0.7.6  https://crates.io/crates/num_enum_derive/0.7.6  [BSD-3-Clause OR MIT OR Apache-2.0]  LICENSE-MIT
-once_cell 1.21.4  https://crates.io/crates/once_cell/1.21.4  [MIT OR Apache-2.0]  LICENSE-MIT
-ordered-stream 0.2.0  https://crates.io/crates/ordered-stream/0.2.0  [MIT OR Apache-2.0]  LICENSE-MIT
-parking 2.2.1  https://crates.io/crates/parking/2.2.1  [Apache-2.0 OR MIT]  LICENSE-MIT
-paste 1.0.15  https://crates.io/crates/paste/1.0.15  [MIT OR Apache-2.0]  LICENSE-MIT
-pastey 0.1.1  https://crates.io/crates/pastey/0.1.1  [MIT OR Apache-2.0]  LICENSE-MIT
-pathdiff 0.2.3  https://crates.io/crates/pathdiff/0.2.3  [MIT/Apache-2.0]  LICENSE-MIT
-pin-project 1.1.11  https://crates.io/crates/pin-project/1.1.11  [Apache-2.0 OR MIT]  LICENSE-MIT
-pin-project-internal 1.1.11  https://crates.io/crates/pin-project-internal/1.1.11  [Apache-2.0 OR MIT]  LICENSE-MIT
-pin-project-lite 0.2.17  https://crates.io/crates/pin-project-lite/0.2.17  [Apache-2.0 OR MIT]  LICENSE-MIT
-piper 0.2.5  https://crates.io/crates/piper/0.2.5  [MIT OR Apache-2.0]  LICENSE-MIT
-polling 3.11.0  https://crates.io/crates/polling/3.11.0  [Apache-2.0 OR MIT]  LICENSE-MIT
-portable-atomic 1.13.1  https://crates.io/crates/portable-atomic/1.13.1  [Apache-2.0 OR MIT]  LICENSE-MIT
-portable-atomic-util 0.2.6  https://crates.io/crates/portable-atomic-util/0.2.6  [Apache-2.0 OR MIT]  LICENSE-MIT
-prettyplease 0.2.37  https://crates.io/crates/prettyplease/0.2.37  [MIT OR Apache-2.0]  LICENSE-MIT
-proc-macro-crate 3.5.0  https://crates.io/crates/proc-macro-crate/3.5.0  [MIT OR Apache-2.0]  LICENSE-MIT
-proc-macro2 1.0.106  https://crates.io/crates/proc-macro2/1.0.106  [MIT OR Apache-2.0]  LICENSE-MIT
-quote 1.0.45  https://crates.io/crates/quote/1.0.45  [MIT OR Apache-2.0]  LICENSE-MIT
-ref-cast 1.0.25  https://crates.io/crates/ref-cast/1.0.25  [MIT OR Apache-2.0]  LICENSE-MIT
-ref-cast-impl 1.0.25  https://crates.io/crates/ref-cast-impl/1.0.25  [MIT OR Apache-2.0]  LICENSE-MIT
-rustc-hash 1.1.0  https://crates.io/crates/rustc-hash/1.1.0  [Apache-2.0/MIT]  LICENSE-MIT
-rustc-hash 2.1.2  https://crates.io/crates/rustc-hash/2.1.2  [Apache-2.0 OR MIT]  LICENSE-MIT
-rustix 1.1.4  https://crates.io/crates/rustix/1.1.4  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
-rustversion 1.0.22  https://crates.io/crates/rustversion/1.0.22  [MIT OR Apache-2.0]  LICENSE-MIT
-semver 1.0.28  https://crates.io/crates/semver/1.0.28  [MIT OR Apache-2.0]  LICENSE-MIT
-send_wrapper 0.4.0  https://crates.io/crates/send_wrapper/0.4.0  [MIT/Apache-2.0]  LICENSE-MIT.txt
-serde 1.0.228  https://crates.io/crates/serde/1.0.228  [MIT OR Apache-2.0]  LICENSE-MIT
-serde-saphyr 1.3.0  https://crates.io/crates/serde-saphyr/1.3.0  [MIT OR Apache-2.0]  LICENSE-MIT
-serde_bytes 0.11.19  https://crates.io/crates/serde_bytes/0.11.19  [MIT OR Apache-2.0]  LICENSE-MIT
-serde_core 1.0.228  https://crates.io/crates/serde_core/1.0.228  [MIT OR Apache-2.0]  LICENSE-MIT
-serde_derive 1.0.228  https://crates.io/crates/serde_derive/1.0.228  [MIT OR Apache-2.0]  LICENSE-MIT
-serde_derive_internals 0.29.1  https://crates.io/crates/serde_derive_internals/0.29.1  [MIT OR Apache-2.0]  LICENSE-MIT
-serde_json 1.0.150  https://crates.io/crates/serde_json/1.0.150  [MIT OR Apache-2.0]  LICENSE-MIT
-serde_path_to_error 0.1.20  https://crates.io/crates/serde_path_to_error/0.1.20  [MIT OR Apache-2.0]  LICENSE-MIT
-serde_repr 0.1.20  https://crates.io/crates/serde_repr/0.1.20  [MIT OR Apache-2.0]  LICENSE-MIT
-simd_cesu8 1.2.0  https://crates.io/crates/simd_cesu8/1.2.0  [Apache-2.0 OR MIT]  LICENSE-MIT
-smol 2.0.2  https://crates.io/crates/smol/2.0.2  [Apache-2.0 OR MIT]  LICENSE-MIT
-smol_str 0.3.6  https://crates.io/crates/smol_str/0.3.6  [MIT OR Apache-2.0]  LICENSE-MIT
-syn 2.0.117  https://crates.io/crates/syn/2.0.117  [MIT OR Apache-2.0]  LICENSE-MIT
-syn 3.0.6  https://crates.io/crates/syn/3.0.6  [MIT OR Apache-2.0]  LICENSE-MIT
-thin-vec 0.2.16  https://crates.io/crates/thin-vec/0.2.16  [MIT OR Apache-2.0]  LICENSE-MIT
-thiserror 1.0.69  https://crates.io/crates/thiserror/1.0.69  [MIT OR Apache-2.0]  LICENSE-MIT
-thiserror 2.0.18  https://crates.io/crates/thiserror/2.0.18  [MIT OR Apache-2.0]  LICENSE-MIT
-thiserror-impl 1.0.69  https://crates.io/crates/thiserror-impl/1.0.69  [MIT OR Apache-2.0]  LICENSE-MIT
-thiserror-impl 2.0.18  https://crates.io/crates/thiserror-impl/2.0.18  [MIT OR Apache-2.0]  LICENSE-MIT
-typed-path 0.13.0  https://crates.io/crates/typed-path/0.13.0  [MIT OR Apache-2.0]  LICENSE-MIT
-typeid 1.0.3  https://crates.io/crates/typeid/1.0.3  [MIT OR Apache-2.0]  LICENSE-MIT
-unicode-ident 1.0.24  https://crates.io/crates/unicode-ident/1.0.24  [(MIT OR Apache-2.0) AND Unicode-3.0]  LICENSE-MIT
-utf-8 0.7.6  https://crates.io/crates/utf-8/0.7.6  [MIT OR Apache-2.0]  LICENSE-MIT
-waker-fn 1.2.0  https://crates.io/crates/waker-fn/1.2.0  [Apache-2.0 OR MIT]  LICENSE-MIT
-wasi 0.11.1+wasi-snapshot-preview1  https://crates.io/crates/wasi/0.11.1+wasi-snapshot-preview1  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
-wasm-streams 0.4.2  https://crates.io/crates/wasm-streams/0.4.2  [MIT OR Apache-2.0]  LICENSE-MIT
-wasm-streams 0.5.0  https://crates.io/crates/wasm-streams/0.5.0  [MIT OR Apache-2.0]  LICENSE-MIT
-wasm_thread 0.3.3  https://crates.io/crates/wasm_thread/0.3.3  [Apache-2.0 OR MIT]  LICENSE-MIT
-wit-bindgen 0.51.0  https://crates.io/crates/wit-bindgen/0.51.0  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
-wit-bindgen-core 0.51.0  https://crates.io/crates/wit-bindgen-core/0.51.0  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
-wit-bindgen-rust 0.51.0  https://crates.io/crates/wit-bindgen-rust/0.51.0  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
-wit-bindgen-rust-macro 0.51.0  https://crates.io/crates/wit-bindgen-rust-macro/0.51.0  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]  LICENSE-MIT
-x11 2.21.0  https://crates.io/crates/x11/2.21.0  [MIT]  LICENSE-MIT
-zbus-lockstep 0.5.2  https://crates.io/crates/zbus-lockstep/0.5.2  [MIT]  LICENSE-MIT
-zbus-lockstep-macros 0.5.2  https://crates.io/crates/zbus-lockstep-macros/0.5.2  [MIT]  LICENSE-MIT
-zed-font-kit 0.14.1-zed  https://crates.io/crates/zed-font-kit/0.14.1-zed  [MIT OR Apache-2.0]  LICENSE-MIT
-zmij 1.0.21  https://crates.io/crates/zmij/1.0.21  [MIT]  LICENSE-MIT
-zvariant_utils 3.5.0  https://crates.io/crates/zvariant_utils/3.5.0  [MIT]  LICENSE
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
 
 aead 0.6.1  https://crates.io/crates/aead/0.6.1  [MIT OR Apache-2.0]  LICENSE-APACHE
 aes 0.8.4  https://crates.io/crates/aes/0.8.4  [MIT OR Apache-2.0]  LICENSE-APACHE
@@ -2894,6 +2902,11 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 android_system_properties 0.1.5  https://crates.io/crates/android_system_properties/0.1.5  [MIT/Apache-2.0]  LICENSE-MIT
+lyon 1.0.19  https://crates.io/crates/lyon/1.0.19  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT
+lyon_algorithms 1.0.19  https://crates.io/crates/lyon_algorithms/1.0.19  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT
+lyon_geom 1.0.19  https://crates.io/crates/lyon_geom/1.0.19  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT
+lyon_path 1.0.19  https://crates.io/crates/lyon_path/1.0.19  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT
+lyon_tessellation 1.0.20  https://crates.io/crates/lyon_tessellation/1.0.20  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/nical/lyon/7fa75ea8eea36255cae2abcf709900b0c7a5c309/LICENSE-MIT
 
 The MIT License (MIT)
 
@@ -3363,8 +3376,10 @@ codespan-reporting 0.13.1  https://crates.io/crates/codespan-reporting/0.13.1  [
 ctutils 0.4.8  https://crates.io/crates/ctutils/0.4.8  [Apache-2.0 OR MIT]  LICENSE-APACHE
 encoding_rs 0.8.35  https://crates.io/crates/encoding_rs/0.8.35  [(Apache-2.0 OR MIT) AND BSD-3-Clause]  LICENSE-APACHE
 flume 0.12.0  https://crates.io/crates/flume/0.12.0  [Apache-2.0/MIT]  LICENSE-APACHE
+gl_generator 0.14.0  https://crates.io/crates/gl_generator/0.14.0  [Apache-2.0]  https://raw.githubusercontent.com/brendanzab/gl-rs/ea503e8d5fb6d73c6030e6191ce738cd3bf3433e/LICENSE
 imgref 1.12.0  https://crates.io/crates/imgref/1.12.0  [CC0-1.0 OR Apache-2.0]  LICENSE-APACHE
 iri-string 0.7.12  https://crates.io/crates/iri-string/0.7.12  [MIT OR Apache-2.0]  LICENSE-APACHE.txt
+khronos_api 3.1.0  https://crates.io/crates/khronos_api/3.1.0  [Apache-2.0]  https://raw.githubusercontent.com/brendanzab/gl-rs/f150967b1c44ae888e6676f93f639ebc82771bdc/LICENSE
 kurbo 0.11.3  https://crates.io/crates/kurbo/0.11.3  [Apache-2.0 OR MIT]  LICENSE-APACHE
 kurbo 0.13.1  https://crates.io/crates/kurbo/0.13.1  [Apache-2.0 OR MIT]  LICENSE-APACHE
 lru-slab 0.1.2  https://crates.io/crates/lru-slab/0.1.2  [MIT OR Apache-2.0 OR Zlib]  LICENSE-APACHE
@@ -3380,6 +3395,7 @@ rustls-platform-verifier 0.6.2  https://crates.io/crates/rustls-platform-verifie
 rustls-platform-verifier 0.7.1  https://crates.io/crates/rustls-platform-verifier/0.7.1  [MIT OR Apache-2.0]  LICENSE-APACHE
 self_cell 1.2.2  https://crates.io/crates/self_cell/1.2.2  [Apache-2.0 OR GPL-2.0-only]  LICENSE-APACHE
 serdect 0.4.3  https://crates.io/crates/serdect/0.4.3  [Apache-2.0 OR MIT]  LICENSE-APACHE
+spirv 0.4.0+sdk-1.4.341.0  https://crates.io/crates/spirv/0.4.0+sdk-1.4.341.0  [Apache-2.0]  https://raw.githubusercontent.com/gfx-rs/rspirv/8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4/LICENSE
 static_assertions 1.1.0  https://crates.io/crates/static_assertions/1.1.0  [MIT OR Apache-2.0]  LICENSE-APACHE
 sys-locale 0.3.2  https://crates.io/crates/sys-locale/0.3.2  [MIT OR Apache-2.0]  LICENSE-APACHE
 tinyvec 1.11.0  https://crates.io/crates/tinyvec/1.11.0  [Zlib OR Apache-2.0 OR MIT]  LICENSE-APACHE.md
@@ -3986,6 +4002,32 @@ futures-concurrency 7.7.1  https://crates.io/crates/futures-concurrency/7.7.1  [
 The MIT License (MIT)
 
 Copyright (c) 2020 Yoshua Wuyts
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+async-compression 0.4.41  https://crates.io/crates/async-compression/0.4.41  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/Nullus157/async-compression/269174b4be20e3cfcbb7e7fa4d7d9596183e287b/LICENSE-MIT
+compression-codecs 0.4.37  https://crates.io/crates/compression-codecs/0.4.37  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/Nullus157/async-compression/9d848a02f13f3a56542e4123be8947a8da06097e/LICENSE-MIT
+compression-core 0.4.31  https://crates.io/crates/compression-core/0.4.31  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/Nullus157/async-compression/2a28343998e67ea519b87005b9d295b134c00dd0/LICENSE-MIT
+
+The MIT License (MIT)
+
+Copyright (c) 2018 the rustasync developers
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -5400,6 +5442,71 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+block2 0.5.1  https://crates.io/crates/block2/0.5.1  [MIT]  https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt
+objc 0.2.7  https://crates.io/crates/objc/0.2.7  [MIT]  LICENSE.txt
+objc-sys 0.3.5  https://crates.io/crates/objc-sys/0.3.5  [MIT]  https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt
+objc2 0.5.2  https://crates.io/crates/objc2/0.5.2  [MIT]  https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt
+objc2-app-kit 0.2.2  https://crates.io/crates/objc2-app-kit/0.2.2  [MIT]  https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt
+objc2-core-data 0.2.2  https://crates.io/crates/objc2-core-data/0.2.2  [MIT]  https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt
+objc2-core-image 0.2.2  https://crates.io/crates/objc2-core-image/0.2.2  [MIT]  https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt
+objc2-foundation 0.2.2  https://crates.io/crates/objc2-foundation/0.2.2  [MIT]  https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt
+objc2-metal 0.2.2  https://crates.io/crates/objc2-metal/0.2.2  [MIT]  https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt
+objc2-quartz-core 0.2.2  https://crates.io/crates/objc2-quartz-core/0.2.2  [MIT]  https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt
+
+MIT License
+
+Copyright (c) Steven Sheldon
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+boa_ast 0.21.1  https://crates.io/crates/boa_ast/0.21.1  [Unlicense OR MIT]  https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT
+boa_engine 0.21.1  https://crates.io/crates/boa_engine/0.21.1  [Unlicense OR MIT]  https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT
+boa_gc 0.21.1  https://crates.io/crates/boa_gc/0.21.1  [Unlicense OR MIT]  https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT
+boa_interner 0.21.1  https://crates.io/crates/boa_interner/0.21.1  [Unlicense OR MIT]  https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT
+boa_macros 0.21.1  https://crates.io/crates/boa_macros/0.21.1  [Unlicense OR MIT]  https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT
+boa_parser 0.21.1  https://crates.io/crates/boa_parser/0.21.1  [Unlicense OR MIT]  https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT
+boa_string 0.21.1  https://crates.io/crates/boa_string/0.21.1  [Unlicense OR MIT]  https://raw.githubusercontent.com/boa-dev/boa/bc36c3fac0969ea21ea0570b62e7846f97389b73/LICENSE-MIT
+small_btree 0.1.0  https://crates.io/crates/small_btree/0.1.0  [Unlicense OR MIT]  https://raw.githubusercontent.com/boa-dev/boa/ad8739f5e0b51d20faf7a2cce98afa5c40121438/LICENSE-MIT
+tag_ptr 0.1.0  https://crates.io/crates/tag_ptr/0.1.0  [Unlicense OR MIT]  https://raw.githubusercontent.com/boa-dev/boa/ad8739f5e0b51d20faf7a2cce98afa5c40121438/LICENSE-MIT
+
+MIT License
+
+Copyright (c) 2019 Jason Williams
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 borsh 1.8.1  https://crates.io/crates/borsh/1.8.1  [MIT OR Apache-2.0]  LICENSE-APACHE
 
@@ -10765,6 +10872,8 @@ SOFTWARE.
 float16 0.1.5  https://crates.io/crates/float16/0.1.5  [MIT OR Apache-2.0]  LICENSE-MIT
 half 2.7.1  https://crates.io/crates/half/2.7.1  [MIT OR Apache-2.0]  LICENSE-MIT
 linebender_resource_handle 0.1.1  https://crates.io/crates/linebender_resource_handle/0.1.1  [Apache-2.0 OR MIT]  LICENSE-MIT
+ndk-context 0.1.1  https://crates.io/crates/ndk-context/0.1.1  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/rust-windowing/android-ndk-rs/10f2ba388fca20f7349996ebae26ccda7a6fda5c/LICENSE-MIT
+ndk-sys 0.6.0+11769913  https://crates.io/crates/ndk-sys/0.6.0+11769913  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/rust-mobile/ndk/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-MIT
 simdutf8 0.1.5  https://crates.io/crates/simdutf8/0.1.5  [MIT OR Apache-2.0]  LICENSE-MIT
 str_indices 0.4.4  https://crates.io/crates/str_indices/0.4.4  [MIT OR Apache-2.0]  LICENSE-MIT
 
@@ -13042,6 +13151,32 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
+harfrust 0.5.2  https://crates.io/crates/harfrust/0.5.2  [MIT]  https://raw.githubusercontent.com/harfbuzz/harfrust/efdae3142ab76a2f1524d72cff9e3dfdc5afd7ca/LICENSE
+rustybuzz 0.20.1  https://crates.io/crates/rustybuzz/0.20.1  [MIT]  LICENSE
+
+The MIT License (MIT)
+
+Copyright (c) HarfBuzz developers
+Copyright (c) 2020 Yevhenii Reizner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 hex 0.4.3  https://crates.io/crates/hex/0.4.3  [MIT OR Apache-2.0]  LICENSE-MIT
 
 Copyright (c) 2013-2014 The Rust Project Developers.
@@ -14031,6 +14166,31 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+include-zstd 0.1.0  https://crates.io/crates/include-zstd/0.1.0  [MIT]  https://raw.githubusercontent.com/fawdlstty/include-zstd/257e583491de40185169c982e201708685633904/LICENSE
+include-zstd-derive 0.1.0  https://crates.io/crates/include-zstd-derive/0.1.0  [MIT]  https://raw.githubusercontent.com/fawdlstty/include-zstd/257e583491de40185169c982e201708685633904/LICENSE
+
+MIT License
+
+Copyright (c) 2026 Fawdlstty
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 indexmap 2.14.0  https://crates.io/crates/indexmap/2.14.0  [Apache-2.0 OR MIT]  LICENSE-MIT
 
 Copyright (c) 2016--2017
@@ -14385,6 +14545,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 jni 0.21.1  https://crates.io/crates/jni/0.21.1  [MIT/Apache-2.0]  LICENSE-MIT
+jni 0.22.4  https://crates.io/crates/jni/0.22.4  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/jni-rs/jni-rs/5ae9458a4ec44c5318f37ddc7569c1d4ae8a69e7/LICENSE-MIT
+jni-macros 0.22.4  https://crates.io/crates/jni-macros/0.22.4  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/jni-rs/jni-rs/33045a124105c939d1e2cbdcb5a39e5d868ffa03/LICENSE-MIT
 
 The MIT License (MIT)
 
@@ -14410,6 +14572,7 @@ SOFTWARE.
 
 jni-sys 0.3.1  https://crates.io/crates/jni-sys/0.3.1  [MIT OR Apache-2.0]  LICENSE-MIT
 jni-sys 0.4.1  https://crates.io/crates/jni-sys/0.4.1  [MIT OR Apache-2.0]  LICENSE-MIT
+jni-sys-macros 0.4.1  https://crates.io/crates/jni-sys-macros/0.4.1  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/jni-rs/jni-sys/64d77b7a5f119d7b55b4e2c169a4668067ff59e6/LICENSE-MIT
 
 Copyright (c) 2015 The rust-jni-sys Developers
 
@@ -14535,6 +14698,7 @@ DEALINGS IN THE SOFTWARE.
 lazy_static 1.5.0  https://crates.io/crates/lazy_static/1.5.0  [MIT OR Apache-2.0]  LICENSE-MIT
 libfuzzer-sys 0.4.12  https://crates.io/crates/libfuzzer-sys/0.4.12  [(MIT OR Apache-2.0) AND NCSA]  LICENSE-MIT
 metal 0.33.0  https://crates.io/crates/metal/0.33.0  [MIT OR Apache-2.0]  LICENSE-MIT
+pathfinder_simd 0.5.5  https://crates.io/crates/pathfinder_simd/0.5.5  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/servo/pathfinder/974bc994159beee2f8bd959ddc9771519af3f729/LICENSE-MIT
 rayon 1.12.0  https://crates.io/crates/rayon/1.12.0  [MIT OR Apache-2.0]  LICENSE-MIT
 rayon-core 1.13.0  https://crates.io/crates/rayon-core/1.13.0  [MIT OR Apache-2.0]  LICENSE-MIT
 
@@ -15230,6 +15394,30 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
+mac-notification-sys 0.6.15  https://crates.io/crates/mac-notification-sys/0.6.15  [MIT/Apache-2.0]  https://raw.githubusercontent.com/h4llow3En/mac-notification-sys/deb559683962d314a7693478476bf8d052efa84e/LICENSE-MIT
+
+MIT License
+
+Copyright (c) 2017 Felix Döring
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 mach2 0.5.0  https://crates.io/crates/mach2/0.5.0  [BSD-2-Clause OR MIT OR Apache-2.0]  LICENSE-BSD
 
 Copyright (c) 2019 Nick Fitzgerald, 2021 Yuki Okushi
@@ -15364,6 +15552,30 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+mathjax-svg-rs 0.4.0  https://crates.io/crates/mathjax-svg-rs/0.4.0  [MIT]  https://raw.githubusercontent.com/sevenc-nanashi/mathjax-svg-rs/dea672fc0540562364c1c1dcb53052a6a32937b6/LICENSE
+
+MIT License
+
+Copyright (c) 2026 Nanashi. <sevenc7c.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 mathjax-svg-rs 0.4.0  https://crates.io/crates/mathjax-svg-rs/0.4.0  [MIT]  js/dist/NOTICE.txt
 
@@ -18002,30 +18214,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-objc 0.2.7  https://crates.io/crates/objc/0.2.7  [MIT]  LICENSE.txt
-
-MIT License
-
-Copyright (c) Steven Sheldon
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
 object 0.37.3  https://crates.io/crates/object/0.37.3  [Apache-2.0 OR MIT]  LICENSE-MIT
 
 Copyright (c) 2015 The Gimli Developers
@@ -19107,6 +19295,31 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+profiling 1.0.17  https://crates.io/crates/profiling/1.0.17  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/aclysma/profiling/740d74c82212f1f0584cfa5c6d884c5ab5367101/LICENSE-MIT
+profiling-procmacros 1.0.17  https://crates.io/crates/profiling-procmacros/1.0.17  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/aclysma/profiling/740d74c82212f1f0584cfa5c6d884c5ab5367101/LICENSE-MIT
+
+MIT License
+
+Copyright (c) 2020 Philip Degarmo and other contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 proptest 1.11.0  https://crates.io/crates/proptest/1.11.0  [MIT OR Apache-2.0]  LICENSE-MIT
 proptest-macro 0.5.0  https://crates.io/crates/proptest-macro/0.5.0  [MIT OR Apache-2.0]  LICENSE-MIT
@@ -20368,6 +20581,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+rig-agent 0.41.0  https://crates.io/crates/rig-agent/0.41.0  [MIT]  https://raw.githubusercontent.com/0xPlaygrounds/rig/68b4eabb8c9cf749ca73c917b9306e97fb0eda24/LICENSE
 rig-core 0.41.0  https://crates.io/crates/rig-core/0.41.0  [MIT]  LICENSE
 
 Copyright (c) 2024, Playgrounds Analytics Inc.
@@ -20961,6 +21175,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 rust-i18n 4.2.2  https://crates.io/crates/rust-i18n/4.2.2  [MIT]  LICENSE
+rust-i18n-macro 4.2.2  https://crates.io/crates/rust-i18n-macro/4.2.2  [MIT]  https://raw.githubusercontent.com/longbridge/rust-i18n/c47194deeee01c7ce75b883193ed96fc048df235/LICENSE
+rust-i18n-support 4.2.2  https://crates.io/crates/rust-i18n-support/4.2.2  [MIT]  https://raw.githubusercontent.com/longbridge/rust-i18n/c47194deeee01c7ce75b883193ed96fc048df235/LICENSE
 
 MIT License
 
@@ -21294,35 +21510,11 @@ DEALINGS IN THE SOFTWARE.
 
 rustls-platform-verifier 0.6.2  https://crates.io/crates/rustls-platform-verifier/0.6.2  [MIT OR Apache-2.0]  LICENSE-MIT
 rustls-platform-verifier 0.7.1  https://crates.io/crates/rustls-platform-verifier/0.7.1  [MIT OR Apache-2.0]  LICENSE-MIT
+rustls-platform-verifier-android 0.2.0  https://crates.io/crates/rustls-platform-verifier-android/0.2.0  [MIT OR Apache-2.0]  https://raw.githubusercontent.com/rustls/rustls-platform-verifier/252e25161a91af476cbea620e29d277592d27ec7/LICENSE-MIT
 
 MIT License
 
 Copyright (c) 2022 1Password
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-rustybuzz 0.20.1  https://crates.io/crates/rustybuzz/0.20.1  [MIT]  LICENSE
-
-The MIT License (MIT)
-
-Copyright (c) HarfBuzz developers
-Copyright (c) 2020 Yevhenii Reizner
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -22732,6 +22924,30 @@ sval_nested 2.18.0  https://crates.io/crates/sval_nested/2.18.0  [Apache-2.0 OR 
 
 ../LICENSE-MIT
 
+svg_fmt 0.4.5  https://crates.io/crates/svg_fmt/0.4.5  [MIT/Apache-2.0]  https://raw.githubusercontent.com/nical/rust_debug/93f414cd572b5c2781df93dbdc068ed13443d05a/LICENSE
+
+MIT License
+
+Copyright (c) 2019 Nicolas Silva
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 svgtypes 0.15.3  https://crates.io/crates/svgtypes/0.15.3  [Apache-2.0 OR MIT]  LICENSE-MIT
 svgtypes 0.16.1  https://crates.io/crates/svgtypes/0.16.1  [Apache-2.0 OR MIT]  LICENSE-MIT
 ttf-parser 0.25.1  https://crates.io/crates/ttf-parser/0.25.1  [MIT OR Apache-2.0]  LICENSE-MIT
@@ -22871,6 +23087,31 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+taffy 0.13.0  https://crates.io/crates/taffy/0.13.0  [MIT]  https://raw.githubusercontent.com/DioxusLabs/taffy/45a56299d366ddb383e593a1f0372158d00e8530/LICENSE
+
+MIT License
+
+Copyright (c) 2018 Visly Inc.
+Copyright (c) 2026 Taffy Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 tao-core-video-sys 0.2.0  https://crates.io/crates/tao-core-video-sys/0.2.0  [MIT]  LICENSE
 
@@ -23743,6 +23984,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 tree-sitter 0.26.13  https://crates.io/crates/tree-sitter/0.26.13  [MIT]  LICENSE
+tree-sitter-css 0.23.2  https://crates.io/crates/tree-sitter-css/0.23.2  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-css/c0d581e32d183a536731ed6c3a72758b27e20411/LICENSE
+tree-sitter-embedded-template 0.23.2  https://crates.io/crates/tree-sitter-embedded-template/0.23.2  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-embedded-template/332262529bc51abf5746317b2255ccc2fff778f8/LICENSE
 tree-sitter-language 0.1.7  https://crates.io/crates/tree-sitter-language/0.1.7  [MIT]  LICENSE
 
 The MIT License (MIT)
@@ -23767,11 +24010,65 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+tree-sitter-bash 0.23.3  https://crates.io/crates/tree-sitter-bash/0.23.3  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-bash/487734f87fd87118028a65a4599352fa99c9cde8/LICENSE
+tree-sitter-typescript 0.23.2  https://crates.io/crates/tree-sitter-typescript/0.23.2  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-typescript/f975a621f4e7f532fe322e13c4f79495e0a7b2e7/LICENSE
+
+The MIT License (MIT)
+
+Copyright (c) 2017 Max Brunsfeld
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 tree-sitter-c 0.24.1  https://crates.io/crates/tree-sitter-c/0.24.1  [MIT]  LICENSE
+tree-sitter-cpp 0.23.4  https://crates.io/crates/tree-sitter-cpp/0.23.4  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-cpp/f41e1a044c8a84ea9fa8577fdd2eab92ec96de02/LICENSE
+tree-sitter-go 0.23.4  https://crates.io/crates/tree-sitter-go/0.23.4  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-go/3c3775faa968158a8b4ac190a7fda867fd5fb748/LICENSE
+tree-sitter-html 0.23.2  https://crates.io/crates/tree-sitter-html/0.23.2  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-html/5a5ca8551a179998360b4a4ca2c0f366a35acc03/LICENSE
+tree-sitter-javascript 0.23.1  https://crates.io/crates/tree-sitter-javascript/0.23.1  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-javascript/3a837b6f3658ca3618f2022f8707e29739c91364/LICENSE
+tree-sitter-json 0.24.8  https://crates.io/crates/tree-sitter-json/0.24.8  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-json/ee35a6ebefcef0c5c416c0d1ccec7370cfca5a24/LICENSE
 
 The MIT License (MIT)
 
 Copyright (c) 2014 Max Brunsfeld
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+tree-sitter-c-sharp 0.23.1  https://crates.io/crates/tree-sitter-c-sharp/0.23.1  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-c-sharp/362a8a41b265056592a0c3771664a21d23a71392/LICENSE
+
+The MIT License (MIT)
+
+Copyright (c) 2014-2023 Max Brunsfeld, Damien Guard, Amaan Qureshi, and contributors.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -23796,6 +24093,138 @@ tree-sitter-cmake 0.7.1  https://crates.io/crates/tree-sitter-cmake/0.7.1  [MIT]
 The MIT License (MIT)
 
 Copyright (c) 2025 Uy Ha
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+tree-sitter-java 0.23.5  https://crates.io/crates/tree-sitter-java/0.23.5  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-java/94703d5a6bed02b98e438d7cad1136c01a60ba2c/LICENSE
+
+MIT License
+
+Copyright (c) 2017 Ayman Nadeem
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+tree-sitter-jsdoc 0.23.2  https://crates.io/crates/tree-sitter-jsdoc/0.23.2  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-jsdoc/b253abf68a73217b7a52c0ec254f4b6a7bb86665/LICENSE
+
+The MIT License (MIT)
+
+Copyright (c) 2018 Max Brunsfeld <maxbrunsfeld@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+tree-sitter-kotlin-sg 0.4.0  https://crates.io/crates/tree-sitter-kotlin-sg/0.4.0  [MIT]  https://raw.githubusercontent.com/fwcd/tree-sitter-kotlin/b7ad13c2bad834f9561e26d2615f173c2d70217c/LICENSE
+
+The MIT License (MIT)
+
+Copyright (c) 2019 fwcd
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+tree-sitter-lua 0.4.1  https://crates.io/crates/tree-sitter-lua/0.4.1  [MIT]  https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-lua/816840c592ab973500ae9750763c707b447e7fef/LICENSE.md
+
+The MIT License (MIT)
+
+Copyright (c) 2021 Munif Tanjim
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+tree-sitter-make 1.1.1  https://crates.io/crates/tree-sitter-make/1.1.1  [MIT]  https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-make/5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d/LICENSE
+
+MIT License
+
+Copyright (c) 2021 Alexandre A. Muller
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+tree-sitter-md 0.5.3  https://crates.io/crates/tree-sitter-md/0.5.3  [MIT]  https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-markdown/f969cd3ae3f9fbd4e43205431d0ae286014c05b5/LICENSE
+
+MIT License
+
+Copyright (c) 2021 Matthias Deiml
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -23840,6 +24269,54 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+tree-sitter-python 0.23.6  https://crates.io/crates/tree-sitter-python/0.23.6  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-python/bffb65a8cfe4e46290331dfef0dbf0ef3679de11/LICENSE
+
+The MIT License (MIT)
+
+Copyright (c) 2016 Max Brunsfeld
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+tree-sitter-ruby 0.23.1  https://crates.io/crates/tree-sitter-ruby/0.23.1  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-ruby/71bd32fb7607035768799732addba884a37a6210/LICENSE
+
+The MIT License (MIT)
+
+Copyright (c) 2016 Rob Rix
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 tree-sitter-rust 0.24.2  https://crates.io/crates/tree-sitter-rust/0.24.2  [MIT]  LICENSE
 
 The MIT License (MIT)
@@ -23864,11 +24341,108 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+tree-sitter-scala 0.23.4  https://crates.io/crates/tree-sitter-scala/0.23.4  [MIT]  https://raw.githubusercontent.com/tree-sitter/tree-sitter-scala/d3b9553b47d7ab413a146c4b6498e527265b966e/LICENSE
+
+The MIT License (MIT)
+
+Copyright (c) 2018 Max Brunsfeld and GitHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+tree-sitter-sequel 0.3.11  https://crates.io/crates/tree-sitter-sequel/0.3.11  [MIT]  https://raw.githubusercontent.com/derekstride/tree-sitter-sql/7b51ecda191d36b92f5a90a8d1bc3faef1c7b8b8/LICENSE
+
+MIT License
+
+Copyright (c) 2021 Derek Stride
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 tree-sitter-svelte-next 0.1.1  https://crates.io/crates/tree-sitter-svelte-next/0.1.1  [MIT or Apache-2.0]  LICENSE-MIT
+tree-sitter-zig 1.1.2  https://crates.io/crates/tree-sitter-zig/1.1.2  [MIT]  https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-zig/b670c8df85a1568f498aa5c8cae42f51a90473c0/LICENSE
 
 The MIT License (MIT)
 
 Copyright (c) 2024 Amaan Qureshi <amaanq12@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+tree-sitter-swift 0.7.1  https://crates.io/crates/tree-sitter-swift/0.7.1  [MIT]  https://raw.githubusercontent.com/alex-pinkus/tree-sitter-swift/41824f66157ad02f70ba26cd12c8c0c86d9e23a8/LICENSE
+
+MIT License
+
+Copyright (c) 2021 alex-pinkus
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+tree-sitter-toml-ng 0.7.0  https://crates.io/crates/tree-sitter-toml-ng/0.7.0  [MIT]  https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-toml/64b56832c2cffe41758f28e05c756a3a98d16f41/LICENSE
+
+The MIT License (MIT)
+
+Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -24863,6 +25437,34 @@ uuid 1.23.0  https://crates.io/crates/uuid/1.23.0  [Apache-2.0 OR MIT]  LICENSE-
 
 Copyright (c) 2014 The Rust Project Developers
 Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+valuable 0.1.1  https://crates.io/crates/valuable/0.1.1  [MIT]  https://raw.githubusercontent.com/tokio-rs/valuable/9efc29b6e58cef28f6566a47aa7e142a55fead77/LICENSE
+
+Copyright (c) 2021 Valuable Contributors
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -26167,6 +26769,32 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+xim-ctext 0.3.0  https://crates.io/crates/xim-ctext/0.3.0  [MIT]  https://raw.githubusercontent.com/Riey/xim-rs/65f77e44524ba487285a63aac4080faf2c05b4ed/LICENSE
+xim-parser 0.2.2  https://crates.io/crates/xim-parser/0.2.2  [MIT]  https://raw.githubusercontent.com/Riey/xim-rs/7300de35a111de2df1a694bf70454532a8419685/LICENSE
+zed-xim 0.4.0-zed  https://crates.io/crates/zed-xim/0.4.0-zed  [MIT]  LICENSE
+
+MIT License
+
+Copyright (c) 2020 Riey
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 xkbcommon 0.8.0  https://crates.io/crates/xkbcommon/0.8.0  [MIT]  LICENSE
 
 Copyright (c) 2016 Remi Thebault <remi.thebault@gmail.com>
@@ -26642,30 +27270,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-zed-xim 0.4.0-zed  https://crates.io/crates/zed-xim/0.4.0-zed  [MIT]  LICENSE
-
-MIT License
-
-Copyright (c) 2020 Riey
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
 zerocopy 0.8.48  https://crates.io/crates/zerocopy/0.8.48  [BSD-2-Clause OR Apache-2.0 OR MIT]  LICENSE-APACHE
 zerocopy-derive 0.8.48  https://crates.io/crates/zerocopy-derive/0.8.48  [BSD-2-Clause OR Apache-2.0 OR MIT]  LICENSE-APACHE
 
@@ -27059,134 +27663,54 @@ freely, subject to the following restrictions:
 
 Cargo license declarations without a root notice file
 See the linked package sources for additional terms and attribution.
-accesskit 0.24.1  https://crates.io/crates/accesskit/0.24.1  [MIT OR Apache-2.0]
-accesskit_atspi_common 0.19.1  https://crates.io/crates/accesskit_atspi_common/0.19.1  [MIT OR Apache-2.0]
-accesskit_consumer 0.38.0  https://crates.io/crates/accesskit_consumer/0.38.0  [MIT OR Apache-2.0]
-accesskit_macos 0.26.3  https://crates.io/crates/accesskit_macos/0.26.3  [MIT OR Apache-2.0]
-accesskit_unix 0.22.1  https://crates.io/crates/accesskit_unix/0.22.1  [MIT OR Apache-2.0]
-accesskit_windows 0.34.0  https://crates.io/crates/accesskit_windows/0.34.0  [MIT OR Apache-2.0]
-async-compression 0.4.41  https://crates.io/crates/async-compression/0.4.41  [MIT OR Apache-2.0]
 block 0.1.6  https://crates.io/crates/block/0.1.6  [MIT]
-block2 0.5.1  https://crates.io/crates/block2/0.5.1  [MIT]
 block2 0.6.2  https://crates.io/crates/block2/0.6.2  [MIT]
-boa_ast 0.21.1  https://crates.io/crates/boa_ast/0.21.1  [Unlicense OR MIT]
-boa_engine 0.21.1  https://crates.io/crates/boa_engine/0.21.1  [Unlicense OR MIT]
-boa_gc 0.21.1  https://crates.io/crates/boa_gc/0.21.1  [Unlicense OR MIT]
-boa_interner 0.21.1  https://crates.io/crates/boa_interner/0.21.1  [Unlicense OR MIT]
-boa_macros 0.21.1  https://crates.io/crates/boa_macros/0.21.1  [Unlicense OR MIT]
-boa_parser 0.21.1  https://crates.io/crates/boa_parser/0.21.1  [Unlicense OR MIT]
-boa_string 0.21.1  https://crates.io/crates/boa_string/0.21.1  [Unlicense OR MIT]
-compression-codecs 0.4.37  https://crates.io/crates/compression-codecs/0.4.37  [MIT OR Apache-2.0]
-compression-core 0.4.31  https://crates.io/crates/compression-core/0.4.31  [MIT OR Apache-2.0]
 dispatch 0.2.0  https://crates.io/crates/dispatch/0.2.0  [MIT]
 dispatch2 0.3.1  https://crates.io/crates/dispatch2/0.3.1  [Zlib OR Apache-2.0 OR MIT]
 eventsource-stream 0.2.3  https://crates.io/crates/eventsource-stream/0.2.3  [MIT OR Apache-2.0]
 fax 0.2.6  https://crates.io/crates/fax/0.2.6  [MIT]
 fax_derive 0.2.0  https://crates.io/crates/fax_derive/0.2.0  [MIT]
-gl_generator 0.14.0  https://crates.io/crates/gl_generator/0.14.0  [Apache-2.0]
 gloo-timers 0.2.6  https://crates.io/crates/gloo-timers/0.2.6  [MIT/Apache-2.0]
 gpu-descriptor 0.3.2  https://crates.io/crates/gpu-descriptor/0.3.2  [MIT OR Apache-2.0]
 gpu-descriptor-types 0.2.0  https://crates.io/crates/gpu-descriptor-types/0.2.0  [MIT OR Apache-2.0]
-harfrust 0.5.2  https://crates.io/crates/harfrust/0.5.2  [MIT]
 hexf-parse 0.2.1  https://crates.io/crates/hexf-parse/0.2.1  [CC0-1.0]
-include-zstd 0.1.0  https://crates.io/crates/include-zstd/0.1.0  [MIT]
-include-zstd-derive 0.1.0  https://crates.io/crates/include-zstd-derive/0.1.0  [MIT]
-jni 0.22.4  https://crates.io/crates/jni/0.22.4  [MIT OR Apache-2.0]
-jni-macros 0.22.4  https://crates.io/crates/jni-macros/0.22.4  [MIT OR Apache-2.0]
-jni-sys-macros 0.4.1  https://crates.io/crates/jni-sys-macros/0.4.1  [MIT OR Apache-2.0]
-khronos_api 3.1.0  https://crates.io/crates/khronos_api/3.1.0  [Apache-2.0]
 leak 0.1.2  https://crates.io/crates/leak/0.1.2  [Apache-2.0 OR MIT]
 leaky-cow 0.1.1  https://crates.io/crates/leaky-cow/0.1.1  [MIT / Apache-2.0]
-lyon 1.0.19  https://crates.io/crates/lyon/1.0.19  [MIT OR Apache-2.0]
-lyon_algorithms 1.0.19  https://crates.io/crates/lyon_algorithms/1.0.19  [MIT OR Apache-2.0]
-lyon_geom 1.0.19  https://crates.io/crates/lyon_geom/1.0.19  [MIT OR Apache-2.0]
-lyon_path 1.0.19  https://crates.io/crates/lyon_path/1.0.19  [MIT OR Apache-2.0]
-lyon_tessellation 1.0.20  https://crates.io/crates/lyon_tessellation/1.0.20  [MIT OR Apache-2.0]
 mac 0.1.1  https://crates.io/crates/mac/0.1.1  [MIT/Apache-2.0]
-mac-notification-sys 0.6.15  https://crates.io/crates/mac-notification-sys/0.6.15  [MIT/Apache-2.0]
 malloc_buf 0.0.6  https://crates.io/crates/malloc_buf/0.0.6  [MIT]
-mathjax-svg-rs 0.4.0  https://crates.io/crates/mathjax-svg-rs/0.4.0  [MIT]
-ndk-context 0.1.1  https://crates.io/crates/ndk-context/0.1.1  [MIT OR Apache-2.0]
-ndk-sys 0.6.0+11769913  https://crates.io/crates/ndk-sys/0.6.0+11769913  [MIT OR Apache-2.0]
 objc-foundation 0.1.1  https://crates.io/crates/objc-foundation/0.1.1  [MIT]
-objc-sys 0.3.5  https://crates.io/crates/objc-sys/0.3.5  [MIT]
-objc2 0.5.2  https://crates.io/crates/objc2/0.5.2  [MIT]
 objc2 0.6.4  https://crates.io/crates/objc2/0.6.4  [MIT]
-objc2-app-kit 0.2.2  https://crates.io/crates/objc2-app-kit/0.2.2  [MIT]
 objc2-app-kit 0.3.2  https://crates.io/crates/objc2-app-kit/0.3.2  [Zlib OR Apache-2.0 OR MIT]
 objc2-cloud-kit 0.3.2  https://crates.io/crates/objc2-cloud-kit/0.3.2  [Zlib OR Apache-2.0 OR MIT]
 objc2-core-audio 0.3.2  https://crates.io/crates/objc2-core-audio/0.3.2  [Zlib OR Apache-2.0 OR MIT]
 objc2-core-audio-types 0.3.2  https://crates.io/crates/objc2-core-audio-types/0.3.2  [Zlib OR Apache-2.0 OR MIT]
-objc2-core-data 0.2.2  https://crates.io/crates/objc2-core-data/0.2.2  [MIT]
 objc2-core-data 0.3.2  https://crates.io/crates/objc2-core-data/0.3.2  [Zlib OR Apache-2.0 OR MIT]
 objc2-core-foundation 0.3.2  https://crates.io/crates/objc2-core-foundation/0.3.2  [Zlib OR Apache-2.0 OR MIT]
 objc2-core-graphics 0.3.2  https://crates.io/crates/objc2-core-graphics/0.3.2  [Zlib OR Apache-2.0 OR MIT]
-objc2-core-image 0.2.2  https://crates.io/crates/objc2-core-image/0.2.2  [MIT]
 objc2-core-image 0.3.2  https://crates.io/crates/objc2-core-image/0.3.2  [Zlib OR Apache-2.0 OR MIT]
 objc2-core-location 0.3.2  https://crates.io/crates/objc2-core-location/0.3.2  [Zlib OR Apache-2.0 OR MIT]
 objc2-core-media 0.3.2  https://crates.io/crates/objc2-core-media/0.3.2  [Zlib OR Apache-2.0 OR MIT]
 objc2-core-text 0.3.2  https://crates.io/crates/objc2-core-text/0.3.2  [Zlib OR Apache-2.0 OR MIT]
 objc2-core-video 0.3.2  https://crates.io/crates/objc2-core-video/0.3.2  [Zlib OR Apache-2.0 OR MIT]
 objc2-encode 4.1.0  https://crates.io/crates/objc2-encode/4.1.0  [MIT]
-objc2-foundation 0.2.2  https://crates.io/crates/objc2-foundation/0.2.2  [MIT]
 objc2-foundation 0.3.2  https://crates.io/crates/objc2-foundation/0.3.2  [MIT]
 objc2-io-surface 0.3.2  https://crates.io/crates/objc2-io-surface/0.3.2  [Zlib OR Apache-2.0 OR MIT]
-objc2-metal 0.2.2  https://crates.io/crates/objc2-metal/0.2.2  [MIT]
 objc2-metal 0.3.2  https://crates.io/crates/objc2-metal/0.3.2  [Zlib OR Apache-2.0 OR MIT]
-objc2-quartz-core 0.2.2  https://crates.io/crates/objc2-quartz-core/0.2.2  [MIT]
 objc2-quartz-core 0.3.2  https://crates.io/crates/objc2-quartz-core/0.3.2  [Zlib OR Apache-2.0 OR MIT]
 objc2-screen-capture-kit 0.3.2  https://crates.io/crates/objc2-screen-capture-kit/0.3.2  [Zlib OR Apache-2.0 OR MIT]
 objc2-user-notifications 0.3.2  https://crates.io/crates/objc2-user-notifications/0.3.2  [Zlib OR Apache-2.0 OR MIT]
 objc_exception 0.1.2  https://crates.io/crates/objc_exception/0.1.2  [MIT]
 objc_id 0.1.1  https://crates.io/crates/objc_id/0.1.1  [MIT]
 pathfinder_geometry 0.5.1  https://crates.io/crates/pathfinder_geometry/0.5.1  [MIT/Apache-2.0]
-pathfinder_simd 0.5.5  https://crates.io/crates/pathfinder_simd/0.5.5  [MIT OR Apache-2.0]
-profiling 1.0.17  https://crates.io/crates/profiling/1.0.17  [MIT OR Apache-2.0]
-profiling-procmacros 1.0.17  https://crates.io/crates/profiling-procmacros/1.0.17  [MIT OR Apache-2.0]
 r-efi 5.3.0  https://crates.io/crates/r-efi/5.3.0  [MIT OR Apache-2.0 OR LGPL-2.1-or-later]
 r-efi 6.0.0  https://crates.io/crates/r-efi/6.0.0  [MIT OR Apache-2.0 OR LGPL-2.1-or-later]
-rig-agent 0.41.0  https://crates.io/crates/rig-agent/0.41.0  [MIT]
-rust-i18n-macro 4.2.2  https://crates.io/crates/rust-i18n-macro/4.2.2  [MIT]
-rust-i18n-support 4.2.2  https://crates.io/crates/rust-i18n-support/4.2.2  [MIT]
 rustls-platform-verifier-android 0.1.1  https://crates.io/crates/rustls-platform-verifier-android/0.1.1  [MIT OR Apache-2.0]
-rustls-platform-verifier-android 0.2.0  https://crates.io/crates/rustls-platform-verifier-android/0.2.0  [MIT OR Apache-2.0]
 screencapturekit 0.2.8  https://crates.io/crates/screencapturekit/0.2.8  [MIT OR Apache-2.0]
 screencapturekit-sys 0.2.8  https://crates.io/crates/screencapturekit-sys/0.2.8  [MIT OR Apache-2.0]
 seahash 4.1.0  https://crates.io/crates/seahash/4.1.0  [MIT]
 simd_helpers 0.1.0  https://crates.io/crates/simd_helpers/0.1.0  [MIT]
-small_btree 0.1.0  https://crates.io/crates/small_btree/0.1.0  [Unlicense OR MIT]
-spirv 0.4.0+sdk-1.4.341.0  https://crates.io/crates/spirv/0.4.0+sdk-1.4.341.0  [Apache-2.0]
-svg_fmt 0.4.5  https://crates.io/crates/svg_fmt/0.4.5  [MIT/Apache-2.0]
-taffy 0.13.0  https://crates.io/crates/taffy/0.13.0  [MIT]
-tag_ptr 0.1.0  https://crates.io/crates/tag_ptr/0.1.0  [Unlicense OR MIT]
-tree-sitter-bash 0.23.3  https://crates.io/crates/tree-sitter-bash/0.23.3  [MIT]
-tree-sitter-c-sharp 0.23.1  https://crates.io/crates/tree-sitter-c-sharp/0.23.1  [MIT]
-tree-sitter-cpp 0.23.4  https://crates.io/crates/tree-sitter-cpp/0.23.4  [MIT]
-tree-sitter-css 0.23.2  https://crates.io/crates/tree-sitter-css/0.23.2  [MIT]
 tree-sitter-diff 0.1.0  https://crates.io/crates/tree-sitter-diff/0.1.0  [MIT]
-tree-sitter-embedded-template 0.23.2  https://crates.io/crates/tree-sitter-embedded-template/0.23.2  [MIT]
-tree-sitter-go 0.23.4  https://crates.io/crates/tree-sitter-go/0.23.4  [MIT]
-tree-sitter-html 0.23.2  https://crates.io/crates/tree-sitter-html/0.23.2  [MIT]
-tree-sitter-java 0.23.5  https://crates.io/crates/tree-sitter-java/0.23.5  [MIT]
-tree-sitter-javascript 0.23.1  https://crates.io/crates/tree-sitter-javascript/0.23.1  [MIT]
-tree-sitter-jsdoc 0.23.2  https://crates.io/crates/tree-sitter-jsdoc/0.23.2  [MIT]
-tree-sitter-json 0.24.8  https://crates.io/crates/tree-sitter-json/0.24.8  [MIT]
-tree-sitter-kotlin-sg 0.4.0  https://crates.io/crates/tree-sitter-kotlin-sg/0.4.0  [MIT]
-tree-sitter-lua 0.4.1  https://crates.io/crates/tree-sitter-lua/0.4.1  [MIT]
-tree-sitter-make 1.1.1  https://crates.io/crates/tree-sitter-make/1.1.1  [MIT]
-tree-sitter-md 0.5.3  https://crates.io/crates/tree-sitter-md/0.5.3  [MIT]
 tree-sitter-proto 0.2.0  https://crates.io/crates/tree-sitter-proto/0.2.0  [MIT]
-tree-sitter-python 0.23.6  https://crates.io/crates/tree-sitter-python/0.23.6  [MIT]
-tree-sitter-ruby 0.23.1  https://crates.io/crates/tree-sitter-ruby/0.23.1  [MIT]
-tree-sitter-scala 0.23.4  https://crates.io/crates/tree-sitter-scala/0.23.4  [MIT]
-tree-sitter-sequel 0.3.11  https://crates.io/crates/tree-sitter-sequel/0.3.11  [MIT]
-tree-sitter-swift 0.7.1  https://crates.io/crates/tree-sitter-swift/0.7.1  [MIT]
-tree-sitter-toml-ng 0.7.0  https://crates.io/crates/tree-sitter-toml-ng/0.7.0  [MIT]
-tree-sitter-typescript 0.23.2  https://crates.io/crates/tree-sitter-typescript/0.23.2  [MIT]
-tree-sitter-zig 1.1.2  https://crates.io/crates/tree-sitter-zig/1.1.2  [MIT]
-valuable 0.1.1  https://crates.io/crates/valuable/0.1.1  [MIT]
-wasip2 1.0.2+wasi-0.2.9  https://crates.io/crates/wasip2/1.0.2+wasi-0.2.9  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]
-wasip3 0.4.0+wasi-0.3.0-rc-2026-01-06  https://crates.io/crates/wasip3/0.4.0+wasi-0.3.0-rc-2026-01-06  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]
 wasm-encoder 0.244.0  https://crates.io/crates/wasm-encoder/0.244.0  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]
 wasm-metadata 0.244.0  https://crates.io/crates/wasm-metadata/0.244.0  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]
 wasmparser 0.244.0  https://crates.io/crates/wasmparser/0.244.0  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]
@@ -27194,8 +27718,6 @@ winapi-i686-pc-windows-gnu 0.4.0  https://crates.io/crates/winapi-i686-pc-window
 winapi-x86_64-pc-windows-gnu 0.4.0  https://crates.io/crates/winapi-x86_64-pc-windows-gnu/0.4.0  [MIT/Apache-2.0]
 wit-component 0.244.0  https://crates.io/crates/wit-component/0.244.0  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]
 wit-parser 0.244.0  https://crates.io/crates/wit-parser/0.244.0  [Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT]
-xim-ctext 0.3.0  https://crates.io/crates/xim-ctext/0.3.0  [MIT]
-xim-parser 0.2.2  https://crates.io/crates/xim-parser/0.2.2  [MIT]
 zune-core 0.4.12  https://crates.io/crates/zune-core/0.4.12  [MIT OR Apache-2.0 OR Zlib]
 zune-inflate 0.2.54  https://crates.io/crates/zune-inflate/0.2.54  [MIT OR Apache-2.0 OR Zlib]
 zune-jpeg 0.4.21  https://crates.io/crates/zune-jpeg/0.4.21  [MIT OR Apache-2.0 OR Zlib]

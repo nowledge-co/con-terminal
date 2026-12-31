@@ -43,6 +43,13 @@ LICENCE, COPYING, NOTICE, COPYRIGHT or UNLICENSE. It preserves alternatives
 and extra notices, including the nested JavaScript notice in mathjax-svg-rs.
 Matching texts share a section after whitespace normalization.
 
+When a published package lacks root terms, check its repository at the exact
+commit in Cargo's archived `.cargo_vcs_info.json`. The offline
+[upstream index](upstream/index.json) maps each reviewed name and version
+to its source URL and the SHA-256 of the saved text (LF, one final newline).
+Keep a single copy for identical texts. The checker rejects changed sources,
+changed bytes and stale entries. Recheck the upstream terms on upgrades.
+
 The final section identifies packages with only a Cargo declaration at this
 level. Review those sources, nested vendored code and non-Cargo dependencies
 separately. Inventory coverage alone does not establish redistribution clearance.
