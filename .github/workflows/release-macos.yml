@@ -126,6 +126,8 @@ jobs:
         arch: [arm64, x86_64]
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - uses: actions/download-artifact@v5
         with:
@@ -197,6 +199,29 @@ jobs:
             "$CON_APP_ZIP_PATH" \
             "$CON_DMG_PATH" \
             "$CON_CHECKSUM_PATH"
+
+      # Keep the signed candidate on this runner. Run the installed programs
+      # only after removing the signing identity.
+      - name: Rehearse notarized Beta to Stable and back
+        if: github.event_name == 'workflow_dispatch' && matrix.arch == 'arm64'
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          security default-keychain -d user -s login.keychain-db
+          security delete-keychain build.keychain-db
+          find dist/macos/stable/arm64 -maxdepth 1 -type f -name 'AuthKey_*.p8' -delete
+          previous="$RUNNER_TEMP/previous"
+          mkdir "$previous"
+          image=con-Beta-0.1.0-beta.256-macos-arm64.dmg
+          curl -fsSL --retry 3 --max-time 120 --proto '=https' \
+            "https://github.com/nowledge-co/con-terminal/releases/download/v0.1.0-beta.256/$image" \
+            -o "$previous/$image"
+          printf '%s  %s\n' 679f24ab8c281f61fe8fb4505e49f8c8960200a3ee956a2ccb9d813b2175a646 "$image" \
+            > "$previous/SHA256SUMS-macos-arm64.txt"
+          (cd "$previous" && shasum -a 256 -c SHA256SUMS-macos-arm64.txt)
+          python3 scripts/macos/test-signed-roundtrip.py --install-dmgs --to-stable \
+            "$previous/$image" dist/macos/stable/arm64/con-1.0.0-macos-arm64.dmg
 
       # A public repository's workflow artifacts are downloadable. Never
       # expose a signed Stable candidate before the actual tag is approved.

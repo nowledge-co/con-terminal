@@ -138,6 +138,16 @@ class WorkflowPolicy(unittest.TestCase):
                                             GITHUB_REF_NAME=ref, GITHUB_OUTPUT=str(output)))
                     self.assertEqual(output.read_text().splitlines(),
                                      ['version=' + version, 'channel=' + channel])
+        package = jobs['package']['steps']
+        run, = [s for s in package if 'test-signed-roundtrip.py' in s.get('run', '')]
+        self.assertEqual(run['if'], "github.event_name == 'workflow_dispatch' && matrix.arch == 'arm64'")
+        self.assertNotIn('env', run)
+        self.assertNotIn('secrets.', run['run'])
+        self.assertIn('--install-dmgs --to-stable', run['run'])
+        self.assertLess(run['run'].index('security delete-keychain'), run['run'].index('curl '))
+        self.assertLess(run['run'].index('shasum '), run['run'].index('python3 '))
+        self.assertGreater(package.index(run), next(i for i, step in enumerate(package)
+                                                  if 'verify-artifacts.sh' in step.get('run', '')))
         upload, = [s for s in jobs['package']['steps']
                    if s.get('uses', '').startswith('actions/upload-artifact')]
         self.assertEqual(upload['if'], "github.event_name == 'push'")
