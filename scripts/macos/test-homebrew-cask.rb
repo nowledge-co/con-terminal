@@ -108,3 +108,8 @@ end
     end
   end
 end
+
+# The optional DMG rehearsal consumes exactly the casks loaded above.
+if ARGV.one?
+  casks.each { |name, content| File.write(File.join(ARGV.first, "#{name}.rb"), content, mode: "wx") }
+end

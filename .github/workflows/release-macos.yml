@@ -220,7 +220,9 @@ jobs:
           printf '%s  %s\n' 679f24ab8c281f61fe8fb4505e49f8c8960200a3ee956a2ccb9d813b2175a646 "$image" \
             > "$previous/SHA256SUMS-macos-arm64.txt"
           (cd "$previous" && shasum -a 256 -c SHA256SUMS-macos-arm64.txt)
-          python3 scripts/macos/test-signed-roundtrip.py --install-dmgs --to-stable \
+          python3 scripts/macos/test-signed-roundtrip.py --install-dmgs --to-stable --overlap \
+            "$previous/$image" dist/macos/stable/arm64/con-1.0.0-macos-arm64.dmg
+          python3 scripts/macos/test-homebrew-switch.py \
             "$previous/$image" dist/macos/stable/arm64/con-1.0.0-macos-arm64.dmg
 
       # A public repository's workflow artifacts are downloadable. Never
