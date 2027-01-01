@@ -2,6 +2,12 @@
 
 All notable changes to con are documented here.
 
+## `v1.0.1` - 2027-01-01
+
+### Fixed
+
+- On Linux with Niri, con now asks the compositor to manage Wayland window decorations so tiled windows can avoid the thick grey frame. Set `CON_WAYLAND_DECORATIONS=client` to keep the previous appearance. _(PR [#783](https://github.com/nowledge-co/con-terminal/pull/783) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v1.0.0` - 2027-01-01
 
 Welcome to con 1.0. New desktop installs default to Stable. Existing Beta installs keep receiving Beta updates.
