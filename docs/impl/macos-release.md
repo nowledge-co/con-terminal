@@ -537,3 +537,10 @@ development Stable fixture from 920b446d passed both orders on 30 December.
 These are separate processes terminated by the harness. This does not test
 the normal Quit path, two windows within one process, or a notarized Stable
 installation. Never substitute a user's live profile.
+
+### Finder copies and the resource seal
+
+Finder can decompose Unicode names when copying from a disk image even to APFS.
+Run `scripts/macos/resource-names.py` before signing and use its read-only
+check on both delivered bundles. An intact mounted signature and a successful
+`ditto` install alone do not cover the Finder path.

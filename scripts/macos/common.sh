@@ -34,6 +34,7 @@ package_app_zip() (
   ditto -c -k --keepParent "$app" "$archive"
   ditto -x -k "$archive" "$tmp/extracted"
   local extracted="$tmp/extracted/$(basename "$app")"
+  python3 "$SCRIPT_DIR/resource-names.py" --check "$extracted"
   codesign --verify --deep --strict "$extracted"
   if [[ "${CON_SKIP_NOTARIZATION:-0}" != "1" ]] && have_notary_credentials; then
     run_stapler validate "$extracted"
@@ -58,6 +59,7 @@ verify_packaged_app() (
   hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount_dir" "$image"
   trap 'hdiutil detach "$mount_dir" && rmdir "$mount_dir"' EXIT
   packaged="$mount_dir/$(basename "$source")"
+  python3 "$SCRIPT_DIR/resource-names.py" --check "$packaged"
   cmp "$source/Contents/MacOS/con" "$packaged/Contents/MacOS/con" || return 1
   verify_payload_pair "$3" "$packaged" || return 1
   codesign --verify --deep --strict --verbose=2 "$packaged"
@@ -407,7 +409,7 @@ package_dmg() {
   ln -s /Applications "$staging_dir/Applications"
 
   rm -f "$CON_DMG_PATH"
-  # HFS+ decomposes signed Unicode resource names and invalidates CodeResources.
+  # Preserve the exact resource names sealed at signing.
   hdiutil create \
     -volname "$CON_APP_NAME" \
     -srcfolder "$staging_dir" \
