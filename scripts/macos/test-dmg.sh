@@ -10,6 +10,13 @@ cp /usr/bin/true "$app/Contents/MacOS/con-cli"
 printf '<plist version="1.0"><dict><key>CFBundleExecutable</key><string>con</string><key>CFBundleIdentifier</key><string>co.nowledge.test</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>' >"$app/Contents/Info.plist"
 mkdir -p "$app/Contents/Resources/ghostty/themes"
 echo theme > "$app/Contents/Resources/ghostty/themes/Wixárika"
+if python3 "$SCRIPT_DIR/resource-names.py" --check "$app" 2>"$tmp/error"; then
+  fail "accepted a resource name Finder changes"
+fi
+grep -q 'Finder may rename sealed resource' "$tmp/error"
+python3 "$SCRIPT_DIR/resource-names.py" "$app"
+# Existing NFC theme references must still resolve on macOS.
+grep -qx theme "$app/Contents/Resources/ghostty/themes/Wixárika"
 codesign -fs - "$app"
 
 CON_APP_BUNDLE_PATH="$app"

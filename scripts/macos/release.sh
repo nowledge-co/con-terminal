@@ -10,6 +10,7 @@ setup_release_env
 
 require_cmd codesign
 require_cmd ditto
+require_cmd python3
 require_cmd hdiutil
 require_cmd unzip
 require_cmd cmp
@@ -120,6 +121,8 @@ sign_app_bundle() {
 mkdir -p "$CON_DIST_ROOT"
 rm -f "$CON_APP_ZIP_PATH" "$CON_DMG_PATH" "$CON_CHECKSUM_PATH"
 
+# Finder may decompose names even on APFS. Seal the spelling it copies.
+python3 "$SCRIPT_DIR/resource-names.py" "$CON_APP_BUNDLE_PATH"
 sign_app_bundle "$CON_APP_BUNDLE_PATH"
 
 package_app_zip "$CON_APP_BUNDLE_PATH" "$CON_APP_ZIP_PATH"
