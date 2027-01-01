@@ -146,6 +146,17 @@ launcher, and refreshes the app icon. You can also download the Linux tarball
 from the latest
 [Release](https://github.com/nowledge-co/con-terminal/releases).
 
+### Wayland window frames
+
+On Niri, con asks the compositor to manage the frame. Enable
+`prefer-no-csd` in Niri to make this available. To restore con’s own frame
+and caption buttons, launch with `CON_WAYLAND_DECORATIONS=client con`.
+
+Other Wayland desktops keep con’s integrated frame by default. To request
+the compositor’s frame for one launch, run `CON_WAYLAND_DECORATIONS=server con`.
+If the compositor does not support server decorations, con keeps its own
+controls. This option has no effect on X11.
+
 ### Mandara
 
 [Mandara 0.71.0](https://github.com/theHamdiz/mandara/releases/tag/v0.71.0)
