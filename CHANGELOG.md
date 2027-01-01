@@ -2,7 +2,7 @@
 
 All notable changes to con are documented here.
 
-## `v1.0.1` - 2027-01-01
+## `v1.0.2` - 2027-01-01
 
 ### Fixed
 
