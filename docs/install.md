@@ -54,15 +54,14 @@ For the native companion, [join the public TestFlight group](https://testflight.
 ## macOS with Homebrew
 
 ```sh
-brew install --cask nowledge-co/tap/con-beta
+brew install --cask nowledge-co/tap/con
 ```
 
 The [Nowledge tap](https://github.com/nowledge-co/homebrew-tap) installs
-`con Beta.app` and links `con-cli`. Run `brew update` and
-`brew upgrade --cask --greedy nowledge-co/tap/con-beta` to update through
+`con.app` and links `con-cli`. Run `brew update` and
+`brew upgrade --cask --greedy nowledge-co/tap/con` to update through
 Homebrew. Check `type -a con-cli` if you previously used the direct installer.
 
-From 1.0 onward, use `brew install --cask nowledge-co/tap/con` for Stable.
 To switch from Beta, quit con Beta, run `brew uninstall --cask con-beta`
 without `--zap`, then install the Stable cask. For the reverse direction,
 uninstall `con` and install `nowledge-co/tap/con-beta`. These casks both
