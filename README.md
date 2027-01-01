@@ -6,6 +6,7 @@
 Keep your shell, SSH and tmux workflows.<br>Ask for help with what’s on screen.</p>
 
 <p align="center">
+  <a href="https://con.nowledge.co/news/1-0/">Introducing con 1.0</a> &nbsp; · &nbsp;
   <a href="#install">Install</a> &nbsp; · &nbsp;
   <a href="https://con.nowledge.co/docs/quick-controls/">32s demo</a> &nbsp; · &nbsp;
   <a href="https://con.nowledge.co/#terminal">Try it live</a> &nbsp; · &nbsp;
@@ -23,15 +24,15 @@ Keep your shell, SSH and tmux workflows.<br>Ask for help with what’s on screen
 ## Install
 
 Each desktop installer includes the terminal and its companion CLI, `con-cli`.
-[Download the latest release](https://github.com/nowledge-co/con-terminal/releases/latest)
-or use a command below. Existing Beta installs stay on Beta until you choose
-[another channel](docs/install.md#updates).
+[Download the latest Stable release](https://github.com/nowledge-co/con-terminal/releases/latest)
+or use a command below. To move from Beta, update to beta.257 or later
+and choose **Settings → General → Updates → Preview Stable**.
+[Package managers handle channel changes separately](docs/install.md#updates).
 
 **macOS** · Homebrew
 
 ```sh
-brew install --cask nowledge-co/tap/con  # Stable from 1.0 onward
-# For Beta, use nowledge-co/tap/con-beta instead.
+brew install --cask nowledge-co/tap/con
 ```
 
 **Linux (preview) and macOS** · Shell installer

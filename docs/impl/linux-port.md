@@ -81,10 +81,13 @@ location, so the capability metadata stays intact.
 
 What that gives you:
 
-- GPUI window shell on Linux with **client-side decorations** (no
+- GPUI window shell on Linux with **client-side decorations by default** (no
   xfwm4 / mutter / kwin titlebar stacked on top of the GPUI shell);
   the in-app top bar carries the same minimize / maximize / close
-  caption cluster Windows uses
+  caption cluster Windows uses. On native Wayland, Niri defaults to
+  requesting compositor decorations. See [frame overrides](../install.md#wayland-window-frames).
+  Keep the caption and corner decisions based on the negotiated decoration
+  mode, since the compositor can decline the request.
 - tabs, sidebar, agent panel, settings, command palette
 - Unix-domain control socket at `/tmp/con.sock`
 - `con-cli` and all portable crates working

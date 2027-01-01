@@ -238,10 +238,8 @@ actions!(
     ]
 );
 
-#[cfg(target_os = "linux")]
-fn linux_uses_client_side_decorations() -> bool {
-    true
-}
+#[cfg(any(target_os = "linux", test))]
+mod linux_decorations;
 
 #[cfg(target_os = "macos")]
 fn supports_transparent_main_window() -> bool {
@@ -273,10 +271,9 @@ fn supports_transparent_main_window() -> bool {
 
 #[cfg(target_os = "linux")]
 fn supports_transparent_main_window() -> bool {
-    // Linux keeps Con's integrated client-side chrome so titlebar
-    // actions match macOS/Windows. Wayland uses the transparent GPUI
-    // surface directly; X11 additionally receives a SHAPE mask.
-    linux_uses_client_side_decorations()
+    // Keep the alpha surface available even if the compositor declines
+    // server decorations and GPUI falls back to a client frame.
+    true
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
@@ -716,10 +713,16 @@ fn default_titlebar_options(transparent: bool) -> Option<TitlebarOptions> {
 fn default_window_decorations() -> Option<WindowDecorations> {
     #[cfg(target_os = "linux")]
     {
-        if linux_uses_client_side_decorations() {
-            Some(WindowDecorations::Client)
-        } else {
+        let env = |key: &str| std::env::var(key).ok();
+        if linux_decorations::prefer_server(
+            env("WAYLAND_DISPLAY").as_deref(),
+            env("XDG_CURRENT_DESKTOP").as_deref(),
+            env("NIRI_SOCKET").as_deref(),
+            env("CON_WAYLAND_DECORATIONS").as_deref(),
+        ) {
             Some(WindowDecorations::Server)
+        } else {
+            Some(WindowDecorations::Client)
         }
     }
 

@@ -54,15 +54,14 @@ For the native companion, [join the public TestFlight group](https://testflight.
 ## macOS with Homebrew
 
 ```sh
-brew install --cask nowledge-co/tap/con-beta
+brew install --cask nowledge-co/tap/con
 ```
 
 The [Nowledge tap](https://github.com/nowledge-co/homebrew-tap) installs
-`con Beta.app` and links `con-cli`. Run `brew update` and
-`brew upgrade --cask --greedy nowledge-co/tap/con-beta` to update through
+`con.app` and links `con-cli`. Run `brew update` and
+`brew upgrade --cask --greedy nowledge-co/tap/con` to update through
 Homebrew. Check `type -a con-cli` if you previously used the direct installer.
 
-From 1.0 onward, use `brew install --cask nowledge-co/tap/con` for Stable.
 To switch from Beta, quit con Beta, run `brew uninstall --cask con-beta`
 without `--zap`, then install the Stable cask. For the reverse direction,
 uninstall `con` and install `nowledge-co/tap/con-beta`. These casks both
@@ -146,6 +145,17 @@ This installs `con` and `con-cli` into `~/.local/bin`, registers the desktop
 launcher, and refreshes the app icon. You can also download the Linux tarball
 from the latest
 [Release](https://github.com/nowledge-co/con-terminal/releases).
+
+### Wayland window frames
+
+On Niri, con asks the compositor to manage the frame. Enable
+`prefer-no-csd` in Niri to make this available. To restore con’s own frame
+and caption buttons, launch with `CON_WAYLAND_DECORATIONS=client con`.
+
+Other Wayland desktops keep con’s integrated frame by default. To request
+the compositor’s frame for one launch, run `CON_WAYLAND_DECORATIONS=server con`.
+If the compositor does not support server decorations, con keeps its own
+controls. This option has no effect on X11.
 
 ### Mandara
 
