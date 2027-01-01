@@ -2,6 +2,13 @@
 
 All notable changes to con are documented here.
 
+## `v1.0.3` - 2027-01-02
+
+### Fixed
+
+- macOS ZIP downloads now include Apple's notarization ticket so macOS can verify the app on first launch without a network connection. _(PR [#786](https://github.com/nowledge-co/con-terminal/pull/786) by [@wey-gu](https://github.com/wey-gu))_
+- On phones and tablets, terminal borders now stay connected across rows, including rounded corners and double lines. Update the paired desktop and reopen the mobile session to get the fix. _(PR [#784](https://github.com/nowledge-co/con-terminal/pull/784) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v1.0.2` - 2027-01-01
 
 ### Fixed
