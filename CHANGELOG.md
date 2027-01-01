@@ -2,6 +2,12 @@
 
 All notable changes to con are documented here.
 
+## `v1.0.5` - 2027-01-02
+
+### Changed
+
+- In **Settings → General → Updates**, turn **Beta updates** on for Beta or off for Stable. con checks for a newer version before offering the download. You choose when to install it. Automatic checks have their own switch. _(PR [#788](https://github.com/nowledge-co/con-terminal/pull/788) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v1.0.4` - 2027-01-02
 
 ### Fixed
