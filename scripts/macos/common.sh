@@ -19,7 +19,28 @@ require_cmd() {
   command -v "$cmd" >/dev/null 2>&1 || fail "missing required command: $cmd"
 }
 
-# The ZIP precedes stapling. Compare only the files that must stay identical.
+# Apple's submission ZIP predates stapling and must never be published.
+package_app_zip() (
+  local app="$1" archive="$2" tmp
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  if [[ "${CON_SKIP_NOTARIZATION:-0}" != "1" ]] && have_notary_credentials; then
+    ditto -c -k --keepParent "$app" "$tmp/submission.zip"
+    notarytool_submit "$tmp/submission.zip"
+    run_stapler staple -v "$app"
+  elif [[ "${CON_REQUIRE_NOTARIZATION:-0}" == "1" ]]; then
+    fail "Release requires app notarization"
+  fi
+  ditto -c -k --keepParent "$app" "$archive"
+  ditto -x -k "$archive" "$tmp/extracted"
+  local extracted="$tmp/extracted/$(basename "$app")"
+  codesign --verify --deep --strict "$extracted"
+  if [[ "${CON_SKIP_NOTARIZATION:-0}" != "1" ]] && have_notary_credentials; then
+    run_stapler validate "$extracted"
+  fi
+)
+
+# Compare the executable payload independently of the container signatures.
 verify_payload_pair() {
   local archive="$1" packaged="$2" relative
   for relative in MacOS/con MacOS/con-cli Info.plist; do
@@ -40,6 +61,9 @@ verify_packaged_app() (
   cmp "$source/Contents/MacOS/con" "$packaged/Contents/MacOS/con" || return 1
   verify_payload_pair "$3" "$packaged" || return 1
   codesign --verify --deep --strict --verbose=2 "$packaged"
+  if [[ "${CON_REQUIRE_NOTARIZATION:-0}" == "1" ]]; then
+    run_stapler validate "$packaged"
+  fi
 )
 
 verify_native_binary_architecture() {

@@ -515,7 +515,7 @@ macOS framework bundles (like Sparkle.framework) rely on symlinks (`Versions/Cur
 
 Sparkle's auto-updater downloads the DMG from GitHub Releases and handles installation — users never need to extract zip files.
 
-After stapling, packaging mounts the DMG read-only and compares the app executable, companion CLI and Info.plist byte for byte against the ZIP. A mismatch stops publication before checksums are generated. The ticket itself may differ because the ZIP is created before notarization.
+After stapling, packaging mounts the DMG read-only and compares the app executable, companion CLI and Info.plist byte for byte against the ZIP. A mismatch stops publication before checksums are generated. Only a temporary ZIP goes to Apple for notarization. Build the public ZIP after stapling and validate the ticket inside both the extracted ZIP and the mounted DMG. Gatekeeper can accept an unstapled bundle online, so a successful launch alone does not establish offline readiness.
 
 ### Future: Linux
 
