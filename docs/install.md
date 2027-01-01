@@ -1,12 +1,12 @@
 # Install con
 
-con is in beta. macOS is the primary supported platform today. Windows and Linux
+macOS is the primary supported platform today. Windows and Linux
 builds are available as previews.
 
 Each desktop installer includes the app and `con-cli`. The CLI is used by scripts,
 test runners, and external agent orchestrators to talk to a running con session.
 
-Use the official installer when you want the newest beta as soon as it ships.
+Use the official installer when you want the latest release as soon as it ships.
 Community packages are convenient if they already fit your system workflow, but
 they may trail the GitHub release for a short time.
 
@@ -61,7 +61,13 @@ The [Nowledge tap](https://github.com/nowledge-co/homebrew-tap) installs
 `con Beta.app` and links `con-cli`. Run `brew update` and
 `brew upgrade --cask --greedy nowledge-co/tap/con-beta` to update through
 Homebrew. Check `type -a con-cli` if you previously used the direct installer.
-Beta stays on its own cask when Stable becomes available.
+
+From 1.0 onward, use `brew install --cask nowledge-co/tap/con` for Stable.
+To switch from Beta, quit con Beta, run `brew uninstall --cask con-beta`
+without `--zap`, then install the Stable cask. For the reverse direction,
+uninstall `con` and install `nowledge-co/tap/con-beta`. These casks both
+link `con-cli`. Open a fresh shell and check `type -a con-cli` after switching.
+
 The direct installer checks Homebrew’s standard prefixes and
 `HOMEBREW_PREFIX` for a cask pointing to the destination app. If it finds
 one, update through Homebrew. To move to a direct install, quit con and
@@ -204,8 +210,20 @@ channel offers **Download Stable** or **Download Beta**. After verification,
 choose **Restart into Stable** or **Restart into Beta** to switch. **Discard**
 keeps your current channel. Recovery from an interrupted replacement keeps
 the backups and does not offer Discard. If the other channel is behind, check
-again later. No change is scheduled. macOS and package-managed installations
-only preview the other channel here.
+again later. No change is scheduled.
+
+On macOS, **con → Update Channel…** opens the same settings. Choose
+**Preview Stable**, then **Download Stable** when a newer version is available.
+Open the disk image and drag **con** to Applications. Quit **con Beta**
+before opening **con**. Keep both apps until you have checked your sessions.
+The apps share con data, but macOS may ask for permissions again.
+Sparkle updates each app separately. Check `type -a con-cli` if you use
+the CLI. To select Beta later, preview Beta and follow the same steps
+when it has a newer version.
+
+If you installed through [Homebrew](#macos-with-homebrew) or another package
+manager, switch through that manager instead. Desktop channels do not
+change your mobile updates.
 
 **Settings → General → Updates** includes **Automatically Check for Updates**.
 Turn it off to stop background checks; **Check for Updates…** remains available

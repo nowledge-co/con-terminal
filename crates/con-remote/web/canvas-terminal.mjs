@@ -426,6 +426,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     // Snap in backing pixels, not CSS pixels. Tablet fit-to-width often
     // uses a fractional scale, where two antialiased fills leave a seam.
     const rowEdge = index => Math.round(index * pixelHeight / rows) * height / pixelHeight;
+    const columnEdge = x => Math.round(x * pixelWidth / width) * width / pixelWidth;
     while (all ? api.ghostty_render_state_row_iterator_next(iterator)
       : api.ghostty_render_state_row_iterator_next_dirty(iterator, scratch)) {
       if (all) check(api.ghostty_render_state_row_get(iterator, rowKinds.VIEWPORT_Y, scratch));
@@ -479,7 +480,7 @@ export async function openCanvasTerminal(module, canvas, metrics) {
         if (has("inverse")) [ink, paper] = [paper, ink];
         if (paper !== bg || (pictures.length && paperIndex >= 0)) {
           fill(paper);
-          context.fillRect(x, y, cellWidth, rowHeight);
+          context.fillRect(columnEdge(x), y, columnEdge(x + cellWidth) - columnEdge(x), rowHeight);
         }
         if (has("invisible")) continue;
         const value = cellText(low, kind);
@@ -507,6 +508,27 @@ export async function openCanvasTerminal(module, canvas, metrics) {
           context.font = fonts[fontIndex];
         }
         fill(drawsCursor && cursor.style === cursorStyles.BLOCK && x === cursor.x * cellWidth ? bg : color);
+        // A font's bearings and line height do not define block geometry.
+        // Share pixel boundaries even at fractional tablet zoom and extra leading.
+        const cp = value.charCodeAt(0);
+        if (value.length === 1 && cp >= 0x2580 && cp <= 0x2595 && (cp < 0x2591 || cp > 0x2593)) {
+          const left = columnEdge(x);
+          const right = columnEdge(x + cellWidth);
+          const eighth = n => Math.round((y + rowHeight * n / 8) * pixelHeight / height) * height / pixelHeight;
+          if (cp === 0x2580 || cp === 0x2594) {
+            context.fillRect(left, y, right - left, eighth(cp === 0x2580 ? 4 : 1) - y);
+          } else if (cp <= 0x2588) {
+            const top = eighth(0x2588 - cp);
+            context.fillRect(left, top, right - left, y + rowHeight - top);
+          } else if (cp <= 0x258f) {
+            const end = columnEdge(x + cellWidth * (0x2590 - cp) / 8);
+            context.fillRect(left, y, end - left, rowHeight);
+          } else {
+            const start = columnEdge(x + cellWidth * (cp === 0x2590 ? 4 : 7) / 8);
+            context.fillRect(start, y, right - start, rowHeight);
+          }
+          continue;
+        }
         context.fillText(value, x, y + baseline + Math.floor((Math.round(rowHeight) - cellHeight) / 2));
       }
       if (drawsCursor && cursor.style !== cursorStyles.BLOCK) {

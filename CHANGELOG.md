@@ -2,13 +2,32 @@
 
 All notable changes to con are documented here.
 
-con is still pre-release, so entries may group related beta work while the product shape is stabilizing.
+## `v1.0.0` - 2027-01-01
 
-## `v0.1.0-beta.257` (Unreleased)
+Welcome to con 1.0. New desktop installs default to Stable. Existing Beta installs keep receiving Beta updates.
+
+### Moving from Beta
+
+- In beta.257, open **Settings → General → Updates → Preview Stable**. On macOS, download con and quit con Beta before opening it. On direct Windows and Linux installs, choose **Download Stable**, then **Restart into Stable**. For managed installs, follow the [installation guide](https://con.nowledge.co/docs/install/#updates). _(PR [#781](https://github.com/nowledge-co/con-terminal/pull/781) by [@wey-gu](https://github.com/wey-gu))_
+
+### In this release
+
+- **CJK fonts.** con looks for regional fonts for Chinese, Japanese and Korean after trying your configured fallbacks. _(PR [#755](https://github.com/nowledge-co/con-terminal/pull/755) by [@wey-gu](https://github.com/wey-gu))_
+- **Windows.** Choose direct or compatible frame transfer in Settings. Stable defaults to the compatible path. _(PR [#761](https://github.com/nowledge-co/con-terminal/pull/761) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile.** Solid blocks in terminal progress bars meet edge to edge, including at fractional zoom. Update the paired desktop to get the fix. _(PR [#781](https://github.com/nowledge-co/con-terminal/pull/781) by [@wey-gu](https://github.com/wey-gu))_
+- **Linux.** Terminal rows now follow the line height of your font, so more lines fit in a pane and spacing is closer to Ghostty. The bundled font gets tighter rows too. _(PR [#772](https://github.com/nowledge-co/con-terminal/pull/772) by [@venator](https://github.com/venator))_
+
+## `v0.1.0-beta.257` - 2027-01-01
+
+To switch to Stable once 1.0 is available, install this update, then open **Settings → General → Updates → Preview Stable**. You can keep receiving Beta updates without changing anything.
 
 ### Changed
 
+- **macOS.** Choose **con → Update Channel…** to see the other release and download its installer. If you use Homebrew, [switch casks](https://con.nowledge.co/docs/install/#macos-with-homebrew). _(PR [#781](https://github.com/nowledge-co/con-terminal/pull/781) by [@wey-gu](https://github.com/wey-gu))_
 - **Linux.** Terminal rows now follow the line height of your font, so more lines fit in a pane and spacing is closer to Ghostty. The bundled font gets tighter rows too. _(PR [#772](https://github.com/nowledge-co/con-terminal/pull/772) by [@venator](https://github.com/venator))_
+- **CJK fonts.** con looks for regional fonts for Chinese, Japanese and Korean after trying your configured fallbacks. _(PR [#755](https://github.com/nowledge-co/con-terminal/pull/755) by [@wey-gu](https://github.com/wey-gu))_
+- **Windows.** Choose direct or compatible frame transfer in Settings. Stable defaults to the compatible path. _(PR [#761](https://github.com/nowledge-co/con-terminal/pull/761) by [@wey-gu](https://github.com/wey-gu))_
+- **Mobile.** Solid blocks in terminal progress bars meet edge to edge, including at fractional zoom. Update the paired desktop to get the fix. _(PR [#781](https://github.com/nowledge-co/con-terminal/pull/781) by [@wey-gu](https://github.com/wey-gu))_
 
 ## `v0.1.0-beta.256` - 2026-12-30
 
