@@ -7,6 +7,7 @@ const [wasmPath, checkpointPath, viewportPath] = process.argv.slice(2);
 const draws = [];
 const context = {
   save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+  arc(...args) { draws.push(["arc", ...args]); }, stroke() {},
   drawImage(tile, ...args) { draws.push(["image", tile.pixels, ...args]); },
   setTransform(...transform) { draws.push(["transform", ...transform]); },
   fillRect(...rect) { draws.push(["rect", this.fillStyle, ...rect]); },
@@ -270,6 +271,40 @@ try {
   assert.ok(bounds[9][2] - bounds[9][0] < bounds[8][2] - bounds[8][0]);
   assert.ok(draws.some(d => d[0] === "glyph" && d[2] === "A"));
   assert.ok(mirror.visibleText().includes("███▌"));
+  // Rasterize the straight segments at backing resolution. A single
+  // background pixel between rows is visible on a stretched phone grid.
+  for (const [w, h] of [[800, 576], [1137, 731], [1231, 749]]) {
+    displayWidth = w;
+    displayHeight = h;
+    write("\x1b[2J\x1b[H\x1b[38;2;19;34;51m╭─┬─╮┃║│\r\n│ │ │┃║│\r\n╰─┴─╯┃║│┆|A");
+    assert.equal(draws.filter(d => d[0] === "arc").length, 4);
+    for (const literal of "┆|A") assert.ok(draws.some(d => d[0] === "glyph" && d[2] === literal));
+    assert.ok(mirror.visibleText().includes("│ │ │┃║│"));
+    const height = Math.round(canvas.height * 3 / 36);
+    const rows = Array.from({ length: height }, () => new Set());
+    function paintLines(color) {
+      for (const [kind, ink, x, y, width, height] of draws) {
+        if (kind !== "rect" || ink !== color) continue;
+        const a = px(y, canvas.height / h), b = px(y + height, canvas.height / h);
+        for (let r = a; r < b; r++) {
+          for (let col = px(x, canvas.width / 800); col < px(x + width, canvas.width / 800); col++) {
+            rows[r].add(col);
+          }
+        }
+      }
+    }
+    paintLines("#132233");
+    const middle = rows[Math.floor(height / 2)];
+    // Columns 5–7 contain a heavy stroke, two rails and a thin stroke.
+    const anchors = [...middle].filter(col => col >= 5 * canvas.width / 100);
+    assert.equal(anchors.filter(col => !middle.has(col - 1)).length, 4);
+    const continuous = () => rows.every(row => anchors.every(col => row.has(col)));
+    assert.ok(continuous());
+    for (const row of rows.slice(Math.round(canvas.height / 36), Math.round(canvas.height / 18))) row.clear();
+    write("\x1b[2;1H\x1b[38;2;68;85;102m│ │ │┃║│");
+    paintLines("#445566");
+    assert.ok(continuous(), "repainting the middle row preserves both joins");
+  }
   console.log("Canvas adapter verified against native Ghostty checkpoint and WASM dirty rows");
 } finally {
   mirror?.dispose();

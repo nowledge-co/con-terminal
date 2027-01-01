@@ -14,6 +14,74 @@ export const defaultTerminalThemes = {
   },
 };
 
+// Solid Unicode box drawing arms, ordered left, right, up, down.
+// Dashed lines and diagonals deliberately retain their font outlines.
+const boxArms = new Map();
+function registerArms(direction, light, heavy, double) {
+  for (const [weight, chars] of [light, heavy, double].entries()) {
+    for (const ch of chars) {
+      if (!boxArms.has(ch)) boxArms.set(ch, [0, 0, 0, 0]);
+      boxArms.get(ch)[direction] = weight + 1;
+    }
+  }
+}
+registerArms(0, "─┐┒┘┚┤┦┧┨┬┮┰┲┴┶┸┺┼┾╀╁╂╄╆╊╖╜╢╥╨╫╮╯╴╼", "━┑┓┙┛┥┩┪┫┭┯┱┳┵┷┹┻┽┿╃╅╇╈╉╋╸╾", "═╕╗╛╝╡╣╤╦╧╩╪╬");
+registerArms(1, "─┌┎└┖├┞┟┠┬┭┰┱┴┵┸┹┼┽╀╁╂╃╅╉╓╙╟╥╨╫╭╰╶╾", "━┍┏┕┗┝┡┢┣┮┯┲┳┶┷┺┻┾┿╄╆╇╈╊╋╺╼", "═╒╔╘╚╞╠╤╦╧╩╪╬");
+registerArms(2, "│└┕┘┙├┝┟┢┤┥┧┪┴┵┶┷┼┽┾┿╁╅╆╈╘╛╞╡╧╪╯╰╵╽", "┃┖┗┚┛┞┠┡┣┦┨┩┫┸┹┺┻╀╂╃╄╇╉╊╋╹╿", "║╙╚╜╝╟╠╢╣╨╩╫╬");
+registerArms(3, "│┌┍┐┑├┝┞┡┤┥┦┩┬┭┮┯┼┽┾┿╀╃╄╇╒╕╞╡╤╪╭╮╷╿", "┃┎┏┒┓┟┠┢┣┧┨┪┫┰┱┲┳╁╂╅╆╈╉╊╋╻╽", "║╓╔╖╗╟╠╢╣╥╦╫╬");
+
+function drawBox(ctx, ch, [left, right, up, down], x0, y0, x1, y1, sx, sy, pen) {
+  // Integer backing pixels make adjoining cells meet across dirty-row paints.
+  const x = Math.round((x0 + x1 - pen) / 2);
+  const y = Math.round((y0 + y1 - pen) / 2);
+  const rect = (l, t, r, b) => ctx.fillRect(l / sx, t / sy, (r - l) / sx, (b - t) / sy);
+  if (ch === "│") return rect(x, y0, x + pen, y1);
+  if (ch === "─") return rect(x0, y, x1, y + pen);
+  const corner = "╰╭╮╯".indexOf(ch);
+  if (corner >= 0 && Math.min(x1 - x0, y1 - y0) >= pen + 2) {
+    const radius = Math.floor((Math.min(x1 - x0, y1 - y0) - pen) / 2);
+    const cx = x + pen / 2 + (right ? radius : -radius);
+    const cy = y + pen / 2 + (down ? radius : -radius);
+    const angle = (corner + 1) * Math.PI / 2;
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = pen / sx;
+    ctx.beginPath();
+    ctx.arc(cx / sx, cy / sy, radius / sx, angle, angle + Math.PI / 2);
+    ctx.stroke();
+    rect(x, up ? y0 : Math.floor(cy), x + pen, up ? Math.ceil(cy) : y1);
+    rect(right ? Math.floor(cx) : x0, y, right ? x1 : Math.ceil(cx), y + pen);
+    return;
+  }
+  // Draw both axes with the same joining rules. At double junctions each
+  // rail turns independently, leaving the central channel clear.
+  function axis(vertical, before, after, near, far) {
+    const mid = vertical ? y : x;
+    const cross = vertical ? x : y;
+    const lo = vertical ? y0 : x0;
+    const hi = vertical ? y1 : x1;
+    for (let side = -1; side <= 1; side += 2) {
+      const weight = side < 0 ? before : after;
+      if (!weight) continue;
+      const size = weight === 2 ? pen * 2 : pen;
+      const gap = weight === 3 ? pen : 0;
+      for (let offset = -gap; offset <= gap; offset += 2 * pen) {
+        const across = offset ? (offset < 0 ? near : far) : near || far;
+        let end = mid + (side < 0 ? pen : 0);
+        if (across === 3) end += side * pen;
+        else if (!across && !(before && after) && (near || far) === 3) end -= side * pen;
+        else if (across === 2) end -= side * Math.floor(pen / 2);
+        const a = side < 0 ? lo : end;
+        const b = side < 0 ? end : hi;
+        const c = cross + offset - Math.floor((size - pen) / 2);
+        if (vertical) rect(c, a, c + size, b);
+        else rect(a, c, b, c + size);
+      }
+    }
+  }
+  axis(false, left, right, up, down);
+  axis(true, up, down, left, right);
+}
+
 // The host supplies VT state and dimensions. CSS can scale this canvas to fit
 // the available screen without changing the terminal's character grid.
 export async function openCanvasTerminal(module, canvas, metrics) {
@@ -425,6 +493,8 @@ export async function openCanvasTerminal(module, canvas, metrics) {
     context.textBaseline = "alphabetic";
     // Snap in backing pixels, not CSS pixels. Tablet fit-to-width often
     // uses a fractional scale, where two antialiased fills leave a seam.
+    const sx = pixelWidth / width, sy = pixelHeight / height;
+    const pen = Math.max(1, Math.round(cellWidth * sx / 8));
     const rowEdge = index => Math.round(index * pixelHeight / rows) * height / pixelHeight;
     const columnEdge = x => Math.round(x * pixelWidth / width) * width / pixelWidth;
     while (all ? api.ghostty_render_state_row_iterator_next(iterator)
@@ -511,6 +581,14 @@ export async function openCanvasTerminal(module, canvas, metrics) {
         // A font's bearings and line height do not define block geometry.
         // Share pixel boundaries even at fractional tablet zoom and extra leading.
         const cp = value.charCodeAt(0);
+        if (cp >= 0x2500 && cp <= 0x257f) {
+          const arms = boxArms.get(value);
+          if (arms) {
+            drawBox(context, value, arms, Math.round(x * sx), Math.round(y * sy),
+              Math.round((x + cellWidth) * sx), Math.round((y + rowHeight) * sy), sx, sy, pen);
+            continue;
+          }
+        }
         if (value.length === 1 && cp >= 0x2580 && cp <= 0x2595 && (cp < 0x2591 || cp > 0x2593)) {
           const left = columnEdge(x);
           const right = columnEdge(x + cellWidth);
