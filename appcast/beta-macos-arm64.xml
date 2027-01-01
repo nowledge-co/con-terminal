@@ -7,6 +7,68 @@
     <language>en</language>
     <item>
       <title>Version 0.1.0</title>
+      <pubDate>Fri, 01 Jan 2027 01:03:44 +0000</pubDate>
+      <sparkle:version>271</sparkle:version>
+      <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.15.7</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/nowledge-co/con-terminal/releases/download/v0.1.0-beta.257/con-Beta-0.1.0-beta.257-macos-arm64.dmg" length="81667660" type="application/octet-stream" sparkle:edSignature="cUIvQ//bJ09NZO+jDVmpZBdgVd25pSUZfa9N6ZwiM8ZSD5XJt8eqyRAXal6uaGByZxM5F08CszV95CUgh4GbDw==" />
+      <description>&lt;!doctype html&gt;
+&lt;html lang="en"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;
+&lt;meta name="viewport" content="width=device-width, initial-scale=1"&gt;
+&lt;meta name="color-scheme" content="light dark"&gt;
+&lt;meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"&gt;
+&lt;title&gt;con 0.1.0-beta.257 — What’s new&lt;/title&gt;
+&lt;style&gt;
+:root { color-scheme: light dark; --ground: #fffcf0; --ink: #100f0f;
+  --muted: #6f6e69; --link: #205ea6; --wash: rgba(16,15,15,.055); }
+@media (prefers-color-scheme: dark) {
+  :root { --ground: #100f0f; --ink: #cecdc3; --muted: #9f9d96;
+    --link: #66a0c8; --wash: rgba(206,205,195,.08); }
+}
+* { box-sizing: border-box; }
+html { background: var(--ground); color: var(--ink); }
+body { margin: 0; padding: 20px 22px 24px;
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  overflow-wrap: anywhere; }
+article { max-width: 66ch; margin: 0 auto; }
+header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; }
+h1 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 650; }
+.version { margin: 0; color: var(--muted); font-size: 12px; }
+h2 { margin: 20px 0 8px; font-size: 15px; line-height: 1.4; font-weight: 650; }
+h3 { margin: 10px 0 6px; font-size: 13px; line-height: 1.4; font-weight: 650; }
+p { margin: 8px 0; }
+ul { padding-left: 18px; margin: 6px 0 16px; }
+li { padding-left: 2px; }
+li + li { margin-top: 12px; }
+li::marker { color: var(--muted); }
+a { color: var(--link); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 2px; }
+code { font: .9em ui-monospace, Menlo, Consolas, monospace;
+  background: var(--wash); border-radius: 3px; padding: 1px 3px; }
+.credit { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }
+.credit a { color: inherit; }
+footer { margin-top: 26px; font-size: 12px; }
+::selection { background: var(--link); color: var(--ground); }
+@media (max-width: 380px) { body { padding: 16px; } h1 { font-size: 18px; } }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;article&gt;
+&lt;header&gt;&lt;h1&gt;What’s new&lt;/h1&gt;&lt;p class="version"&gt;con 0.1.0-beta.257 · 2027-01-01&lt;/p&gt;&lt;/header&gt;
+&lt;p&gt;To switch to Stable once 1.0 is available, install this update, then open &lt;strong&gt;Settings → General → Updates → Preview Stable&lt;/strong&gt;. You can keep receiving Beta updates without changing anything.&lt;/p&gt;
+&lt;h2&gt;Changed&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;macOS.&lt;/strong&gt; Choose &lt;strong&gt;con → Update Channel…&lt;/strong&gt; to see the other release and download its installer. If you use Homebrew, &lt;a href="https://con.nowledge.co/docs/install/#macos-with-homebrew"&gt;switch casks&lt;/a&gt;.&lt;span class="credit"&gt;PR &lt;a href="https://github.com/nowledge-co/con-terminal/pull/781"&gt;#781&lt;/a&gt; by &lt;a href="https://github.com/wey-gu"&gt;@wey-gu&lt;/a&gt;&lt;/span&gt;&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Linux.&lt;/strong&gt; Terminal rows now follow the line height of your font, so more lines fit in a pane and spacing is closer to Ghostty. The bundled font gets tighter rows too.&lt;span class="credit"&gt;PR &lt;a href="https://github.com/nowledge-co/con-terminal/pull/772"&gt;#772&lt;/a&gt; by &lt;a href="https://github.com/venator"&gt;@venator&lt;/a&gt;&lt;/span&gt;&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;CJK fonts.&lt;/strong&gt; con looks for regional fonts for Chinese, Japanese and Korean after trying your configured fallbacks.&lt;span class="credit"&gt;PR &lt;a href="https://github.com/nowledge-co/con-terminal/pull/755"&gt;#755&lt;/a&gt; by &lt;a href="https://github.com/wey-gu"&gt;@wey-gu&lt;/a&gt;&lt;/span&gt;&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Windows.&lt;/strong&gt; Choose direct or compatible frame transfer in Settings. Stable defaults to the compatible path.&lt;span class="credit"&gt;PR &lt;a href="https://github.com/nowledge-co/con-terminal/pull/761"&gt;#761&lt;/a&gt; by &lt;a href="https://github.com/wey-gu"&gt;@wey-gu&lt;/a&gt;&lt;/span&gt;&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Mobile.&lt;/strong&gt; Solid blocks in terminal progress bars meet edge to edge, including at fractional zoom. Update the paired desktop to get the fix.&lt;span class="credit"&gt;PR &lt;a href="https://github.com/nowledge-co/con-terminal/pull/781"&gt;#781&lt;/a&gt; by &lt;a href="https://github.com/wey-gu"&gt;@wey-gu&lt;/a&gt;&lt;/span&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;footer&gt;&lt;a href="https://con.nowledge.co/changelog/"&gt;Read the full changelog&lt;/a&gt;&lt;/footer&gt;
+&lt;/article&gt;&lt;/body&gt;&lt;/html&gt;
+</description>
+      <sparkle:fullReleaseNotesLink>https://con.nowledge.co/changelog/</sparkle:fullReleaseNotesLink>
+    </item>
+    <item>
+      <title>Version 0.1.0</title>
       <pubDate>Wed, 30 Dec 2026 09:23:02 +0000</pubDate>
       <sparkle:version>266</sparkle:version>
       <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
@@ -1170,63 +1232,6 @@ footer { margin-top: 26px; font-size: 12px; }
 &lt;h2&gt;Changed&lt;/h2&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;strong&gt;Mobile terminal input.&lt;/strong&gt; Tap near the cursor or in the empty space after it to start typing. Ctrl, Esc, Tab, arrows and Return now appear above the keyboard by default. Tap the pencil to compose or dictate, then switch back without losing your draft. Update the paired desktop to get these changes.&lt;span class="credit"&gt;PR &lt;a href="https://github.com/nowledge-co/con-terminal/pull/644"&gt;#644&lt;/a&gt; by &lt;a href="https://github.com/wey-gu"&gt;@wey-gu&lt;/a&gt;&lt;/span&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;footer&gt;&lt;a href="https://con.nowledge.co/changelog/"&gt;Read the full changelog&lt;/a&gt;&lt;/footer&gt;
-&lt;/article&gt;&lt;/body&gt;&lt;/html&gt;
-</description>
-      <sparkle:fullReleaseNotesLink>https://con.nowledge.co/changelog/</sparkle:fullReleaseNotesLink>
-    </item>
-    <item>
-      <title>Version 0.1.0</title>
-      <pubDate />
-      <sparkle:version>245</sparkle:version>
-      <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>10.15.7</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/nowledge-co/con-terminal/releases/download/v0.1.0-beta.235/con-Beta-0.1.0-beta.235-macos-arm64.dmg" length="79877806" type="application/octet-stream" sparkle:edSignature="VuYl9Dzzrylt8O83/7F6ovhoDomPFJ2x6zhpyMb+kWjdp2E8sy3q040j6UXtZ0lM7SqziWQITVNdEsjoMGE9Cg==" />
-      <description>&lt;!doctype html&gt;
-&lt;html lang="en"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;
-&lt;meta name="viewport" content="width=device-width, initial-scale=1"&gt;
-&lt;meta name="color-scheme" content="light dark"&gt;
-&lt;meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"&gt;
-&lt;title&gt;con 0.1.0-beta.235 — What’s new&lt;/title&gt;
-&lt;style&gt;
-:root { color-scheme: light dark; --ground: #fffcf0; --ink: #100f0f;
-  --muted: #6f6e69; --link: #205ea6; --wash: rgba(16,15,15,.055); }
-@media (prefers-color-scheme: dark) {
-  :root { --ground: #100f0f; --ink: #cecdc3; --muted: #9f9d96;
-    --link: #66a0c8; --wash: rgba(206,205,195,.08); }
-}
-* { box-sizing: border-box; }
-html { background: var(--ground); color: var(--ink); }
-body { margin: 0; padding: 20px 22px 24px;
-  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  overflow-wrap: anywhere; }
-article { max-width: 66ch; margin: 0 auto; }
-header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; }
-h1 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 650; }
-.version { margin: 0; color: var(--muted); font-size: 12px; }
-h2 { margin: 20px 0 8px; font-size: 15px; line-height: 1.4; font-weight: 650; }
-h3 { margin: 10px 0 6px; font-size: 13px; line-height: 1.4; font-weight: 650; }
-p { margin: 8px 0; }
-ul { padding-left: 18px; margin: 6px 0 16px; }
-li { padding-left: 2px; }
-li + li { margin-top: 12px; }
-li::marker { color: var(--muted); }
-a { color: var(--link); text-underline-offset: 3px; text-decoration-thickness: 1px; }
-a:hover { text-decoration-thickness: 2px; }
-a:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 2px; }
-code { font: .9em ui-monospace, Menlo, Consolas, monospace;
-  background: var(--wash); border-radius: 3px; padding: 1px 3px; }
-.credit { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }
-.credit a { color: inherit; }
-footer { margin-top: 26px; font-size: 12px; }
-::selection { background: var(--link); color: var(--ground); }
-@media (max-width: 380px) { body { padding: 16px; } h1 { font-size: 18px; } }
-&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;article&gt;
-&lt;header&gt;&lt;h1&gt;What’s new&lt;/h1&gt;&lt;p class="version"&gt;con 0.1.0-beta.235 · 2026-12-18&lt;/p&gt;&lt;/header&gt;
-&lt;h2&gt;Fixed&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;Agent tabs.&lt;/strong&gt; Antigravity and other agents keep their icons while working, waiting for input, paused or reporting an error. A compact indicator shows the current status.&lt;span class="credit"&gt;PR &lt;a href="https://github.com/nowledge-co/con-terminal/pull/643"&gt;#643&lt;/a&gt; by &lt;a href="https://github.com/wey-gu"&gt;@wey-gu&lt;/a&gt;&lt;/span&gt;&lt;/li&gt;
 &lt;/ul&gt;
 &lt;footer&gt;&lt;a href="https://con.nowledge.co/changelog/"&gt;Read the full changelog&lt;/a&gt;&lt;/footer&gt;
 &lt;/article&gt;&lt;/body&gt;&lt;/html&gt;

@@ -92,7 +92,31 @@ fi
 release_json="$(curl -fsSL "$release_api" 2>/dev/null)" \
   || fail "could not reach GitHub"
 
-tag="$(printf '%s' "$release_json" | grep '"tag_name"' | head -1 | sed 's/.*: *"//;s/".*//')"
+# GitHub may return a single line. Read only top-level tag_name strings,
+# ignoring nested metadata and escaped quotes in release notes.
+tag="$(printf '%s\n' "$release_json" | LC_ALL=C awk '
+  {
+    line = $0
+    while (match(line, /"([^"\\]|\\.)*"|[][{}:,]/)) {
+      token = substr(line, RSTART, RLENGTH)
+      line = substr(line, RSTART + RLENGTH)
+      if (depth == 1 && token == "\"tag_name\"" && (previous == "{" || previous == ",")) {
+        count++
+        pending = 1
+      } else if (pending == 1 && token == ":") {
+        pending = 2
+      } else if (pending) {
+        if (pending == 2 && substr(token, 1, 1) == "\"")
+          tag = substr(token, 2, length(token) - 2)
+        pending = 0
+      }
+      previous = token
+      if (token == "{" || token == "[") depth++
+      if (token == "}" || token == "]") depth--
+    }
+  }
+  END { if (count > 1) print "ambiguous"; else print tag }
+')"
 [ -n "$tag" ] || fail "could not determine release${install_version:+ for v${install_version}}"
 version="${tag#v}"
 valid_version "$version" && [ "$tag" = "v$version" ] || fail "unsupported release tag"
@@ -114,8 +138,31 @@ if [ -n "$cli_choice" ]; then
   esac
 fi
 
+# Homebrew moves the app and leaves a symlink in its versioned Caskroom.
+# Match the destination, not just the token or the first CLI on PATH.
+check_cask_owner() {
+  case "$channel" in
+    Beta) token=con-beta ;;
+    '') token=con ;;
+    *) return 0 ;;
+  esac
+  for prefix in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local; do
+    [ -n "$prefix" ] || continue
+    for receipt in "$prefix/Caskroom/$token"/*/"$app_name"; do
+      [ -L "$receipt" ] || continue
+      if [ "$receipt" -ef "$target" ] || [ "$(readlink "$receipt")" = "$target" ]; then
+        fail "Homebrew manages $app_name. Run brew upgrade --cask --greedy nowledge-co/tap/$token"
+      fi
+    done
+  done
+}
+
 base_url="https://github.com/$REPO/releases/download/$tag"
 if [ "$os" = macos ]; then
+  install_dir="/Applications"
+  app_name="con${channel:+ $channel}.app"
+  target="$install_dir/$app_name"
+  check_cask_owner
   asset="con${channel:+-$channel}-$version-macos-$art_arch.dmg"
   sums="SHA256SUMS-macos-$art_arch.txt"
 else
@@ -175,7 +222,6 @@ pass "downloaded  ${DIM}${size}${R}"
 # ── Install ─────────────────────────────────────────────────────────────────
 
 if [ "$os" = "macos" ]; then
-  install_dir="/Applications"
   printf "   ${DIM}·${R}  installing"
 
   mkdir -p "$tmpdir/con-volume"
@@ -183,9 +229,7 @@ if [ "$os" = "macos" ]; then
     || fail "could not mount disk image"
   mount_point="$tmpdir/con-volume"
 
-  app_name="con${channel:+ $channel}.app"
   app_src="$mount_point/$app_name"
-  target="$install_dir/$app_name"
   bundle_id=co.nowledge.con
   case "$channel" in
     Beta) bundle_id=co.nowledge.con.beta ;;
@@ -195,6 +239,7 @@ if [ "$os" = "macos" ]; then
     [ -x "$1/Contents/MacOS/con" ] && [ -x "$1/Contents/MacOS/con-cli" ] &&
       codesign --verify --deep --strict "-R=anchor apple generic and certificate leaf[subject.OU] = JMU55RJW2K and identifier \"$bundle_id\"" "$1"
   }
+  check_cask_owner
   verify_bundle "$app_src" || fail "unexpected or incomplete $app_name"
   [ ! -L "$target" ] || fail "existing app is a symlink. Use its original installer."
   if [ -e "$target" ]; then
