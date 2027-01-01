@@ -2,10 +2,11 @@
 
 All notable changes to con are documented here.
 
-## `v1.0.3` - 2027-01-02
+## `v1.0.4` - 2027-01-02
 
 ### Fixed
 
+- Fixed a macOS installation failure that could make con appear damaged after copying it from the disk image into Applications with Finder. Replace the affected app with the new copy. _(PR [#787](https://github.com/nowledge-co/con-terminal/pull/787) by [@wey-gu](https://github.com/wey-gu))_
 - macOS ZIP downloads now include Apple's notarization ticket so macOS can verify the app on first launch without a network connection. _(PR [#786](https://github.com/nowledge-co/con-terminal/pull/786) by [@wey-gu](https://github.com/wey-gu))_
 - On phones and tablets, terminal borders now stay connected across rows, including rounded corners and double lines. Update the paired desktop and reopen the mobile session to get the fix. _(PR [#784](https://github.com/nowledge-co/con-terminal/pull/784) by [@wey-gu](https://github.com/wey-gu))_
 
