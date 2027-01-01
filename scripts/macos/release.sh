@@ -122,14 +122,7 @@ rm -f "$CON_APP_ZIP_PATH" "$CON_DMG_PATH" "$CON_CHECKSUM_PATH"
 
 sign_app_bundle "$CON_APP_BUNDLE_PATH"
 
-ditto -c -k --keepParent "$CON_APP_BUNDLE_PATH" "$CON_APP_ZIP_PATH"
-notarytool_submit "$CON_APP_ZIP_PATH"
-
-if [[ "${CON_SKIP_NOTARIZATION:-0}" != "1" ]] && have_notary_credentials; then
-  log "Stapling app bundle"
-  run_stapler staple -v "$CON_APP_BUNDLE_PATH"
-fi
-
+package_app_zip "$CON_APP_BUNDLE_PATH" "$CON_APP_ZIP_PATH"
 package_dmg
 sign_container "$CON_DMG_PATH"
 notarytool_submit "$CON_DMG_PATH"

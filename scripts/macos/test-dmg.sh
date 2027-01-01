@@ -17,7 +17,22 @@ CON_DIST_ROOT="$tmp"
 CON_APP_NAME="con Beta"
 CON_DMG_PATH="$tmp/test.dmg"
 archive="$tmp/test.zip"
-ditto -c -k --keepParent "$app" "$archive"
+# Simulate a ticket added only after submission. Validate the extracted
+# artifact, not the original bundle that always has the ticket.
+(
+  fixture="$tmp"
+  have_notary_credentials() { return 0; }
+  notarytool_submit() { [[ "$1" != "$archive" && -f "$1" ]]; }
+  run_stapler() {
+    case "$1" in
+      staple) touch "$3/Contents/CodeResources" ;;
+      validate) [[ "$2" != "$app" && -f "$2/Contents/CodeResources" ]] && touch "$fixture/verified" ;;
+    esac
+  }
+  CON_SKIP_NOTARIZATION=0
+  package_app_zip "$app" "$archive"
+  [[ -f "$tmp/verified" ]]
+)
 package_dmg
 verify_packaged_app "$CON_DMG_PATH" "$app" "$archive"
 
