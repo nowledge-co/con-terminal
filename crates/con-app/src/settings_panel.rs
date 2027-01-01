@@ -3589,6 +3589,14 @@ impl SettingsPanel {
         if show_updates {
             let updater_status = crate::updater::status();
             let latest_state = crate::updater::latest_check();
+            let show_status = !matches!(
+                (&latest_state, updater_status),
+                (
+                    crate::updater::CheckState::Idle,
+                    crate::updater::UpdaterStatus::Active
+                )
+            );
+            let installed = format!("{} {}", channel.display_name(), con_update::BUILD_VERSION);
             let selection = crate::updater::portable::switch_selection();
             let discard_selection = selection.clone();
             let recovering = crate::updater::portable::recovering();
@@ -3609,111 +3617,25 @@ impl SettingsPanel {
                             .child(
                                 div()
                                     .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap(px(12.0))
                                     .px(rems(1.0))
                                     .py(px(14.0))
-                                    .flex_col()
-                                    .gap(px(12.0))
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_start()
-                                            .justify_between()
-                                            .gap(px(16.0))
-                                            .child(
-                                                div()
-                                                    .flex()
-                                                    .flex_col()
-                                                    .gap(px(8.0))
-                                                    .child(
-                                                        div()
-                                                            .text_size(ui_px(theme, 12.0))
-                                                            .font_weight(FontWeight::MEDIUM)
-                                                            .text_color(
-                                                                theme
-                                                                    .muted_foreground,
-                                                            )
-                                                            .child("Installed channel"),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .text_size(ui_px(theme, 13.0))
-                                                            .line_height(ui_px(theme, 18.0))
-                                                            .font_weight(FontWeight::MEDIUM)
-                                                            .child(match channel {
-                                                                con_core::release_channel::ReleaseChannel::Stable => "Stable",
-                                                                con_core::release_channel::ReleaseChannel::Beta => "Beta",
-                                                                _ => channel.display_name(),
-                                                            }),
-                                                    ),
-                                            )
-                                            .child(
-                                                div()
-                                                    .flex()
-                                                    .flex_col()
-                                                    .items_end()
-                                    .flex_wrap()
-                                                    .gap(px(8.0))
-                                                    .child(
-                                                        div()
-                                                            .text_size(ui_px(theme, 12.0))
-                                                            .font_weight(FontWeight::MEDIUM)
-                                                            .text_color(
-                                                                theme
-                                                                    .muted_foreground,
-                                                            )
-                                                            .child("Version"),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .text_size(ui_px(theme, 12.0))
-                                                            .line_height(ui_px(theme, 18.0))
-                                                            .font_family(
-                                                                theme.mono_font_family.clone(),
-                                                            )
-                                                            .text_color(
-                                                                theme
-                                                                    .muted_foreground,
-                                                            )
-                                                            .child(format!(
-                                                                "{} ({})",
-                                                                crate::app_display_version(),
-                                                                crate::app_build_number()
-                                                            )),
-                                                    ),
-                                            ),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .mx(rems(1.0))
-                                    .h(px(1.0))
-                                    .bg(theme.muted.opacity(0.10)),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_end()
-                                    .justify_between()
-                                    .gap(px(16.0))
-                                    .px(rems(1.0))
-                                    .pb(px(14.0))
                                     .child(
                                         div()
                                             .flex()
                                             .flex_col()
+                                            .min_w_0()
+                                            .flex_1()
                                             .gap(px(3.0))
-                                            .max_w(px(420.0))
                                             .child(
                                                 div()
-                                                    .text_size(ui_px(theme, 12.0))
+                                                    .text_sm()
                                                     .font_weight(FontWeight::MEDIUM)
-                                                    .text_color(
-                                                        theme
-                                                            .muted_foreground,
-                                                    )
-                                                    .child("Status"),
+                                                    .child(installed),
                                             )
-                                            .child({
+                                            .when(show_status, |col| col.child({
                                                 let (summary, detail) =
                                                     update_summary_and_detail(
                                                         &latest_state,
@@ -3763,7 +3685,7 @@ impl SettingsPanel {
                                                     );
                                                 }
                                                 col
-                                            }),
+                                            })),
                                     )
                                     .child({
                                         let actions = div().flex().flex_wrap().justify_end().items_center().gap(px(6.0));
@@ -3807,9 +3729,9 @@ impl SettingsPanel {
                             )
                             .when(!matches!(&latest_state, crate::updater::CheckState::Downloading { .. } | crate::updater::CheckState::Ready { .. } | crate::updater::CheckState::Installing), |card| card.child(self.channel_row(channel,cx)))
                             .child(toggle_row(
-                                "Automatically Check for Updates",
-                                "Check for new releases in the background.",
-                                Switch::new("automatic-update-checks").small()
+                                "Check automatically",
+                                "Check in the background. You choose when to install.",
+                                Switch::new("automatic-update-checks").accessibility_label("Check automatically").small()
                                     .checked(crate::updater::automatic_checks_enabled().unwrap_or(false))
                                     .disabled(crate::updater::automatic_checks_enabled().is_none())
                                     .on_click(cx.listener(|this, checked: &bool, _, cx| {
@@ -3817,7 +3739,7 @@ impl SettingsPanel {
                                             .err().map(|error| error.to_string());
                                         cx.refresh_windows();
                                         cx.notify();
-                                    })), theme, mobile,
+                                    })), theme, false,
                             ))
                             .children(self.update_preference_error.as_ref().map(|error| div()
                                 .px(rems(1.0)).pb(px(12.0)).text_size(ui_px(theme, 12.0))

@@ -208,34 +208,26 @@ current limits and fixes.
 
 ## Updates
 
-In **Settings → General → Updates**, **Installed channel** shows whether you
-are running Stable or Beta. Choose **Preview Stable** or **Preview Beta** to
-check the other channel for your platform and read its release notes. If no
-release is available yet or the other version is older, con tells you.
-Previewing never changes your channel, downloads an installer or schedules a
-restart. You can cancel a check while it runs.
+In **Settings → General → Updates**, turn **Beta updates** on for Beta or
+off for Stable. The version at the top shows the app you’re running.
+The switch checks for a newer release on the selected channel. If none is
+available, it returns to the current channel. Toggle back to cancel a pending
+switch. On older builds, choose **Preview Stable** or **Preview Beta**.
 
-On direct per-user Windows and Linux installs, a newer release on the other
-channel offers **Download Stable** or **Download Beta**. After verification,
-choose **Restart into Stable** or **Restart into Beta** to switch. **Discard**
-keeps your current channel. Recovery from an interrupted replacement keeps
-the backups and does not offer Discard. If the other channel is behind, check
-again later. No change is scheduled.
-
-On macOS, **con → Update Channel…** opens the same settings. Choose
-**Preview Stable**, then **Download Stable** when a newer version is available.
-Open the disk image and drag **con** to Applications. Quit **con Beta**
-before opening **con**. Keep both apps until you have checked your sessions.
-The apps share con data, but macOS may ask for permissions again.
-Sparkle updates each app separately. Check `type -a con-cli` if you use
-the CLI. To select Beta later, preview Beta and follow the same steps
-when it has a newer version.
+- **macOS** — Choose **Download Stable** or **Download Beta**, then drag
+  the app into Applications. Quit the current app and open **con** for Stable
+  or **con Beta** for Beta. Each app updates separately. Both share your
+  con data. Check `type -a con-cli` if you use the CLI.
+- **Direct Windows and Linux installs** — Download the offered release and
+  confirm the restart to switch. **Discard** keeps your current channel.
+  During recovery from an interrupted installation, con keeps the backups
+  and hides Discard.
 
 If you installed through [Homebrew](#macos-with-homebrew) or another package
 manager, switch through that manager instead. Desktop channels do not
 change your mobile updates.
 
-**Settings → General → Updates** includes **Automatically Check for Updates**.
+**Check automatically** controls background checks independently of your channel.
 Turn it off to stop background checks; **Check for Updates…** remains available
 when you want to check manually. This preference applies immediately and survives
 restarting con. Checks are enabled by default, but do not authorize installation.

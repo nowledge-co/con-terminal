@@ -1,6 +1,6 @@
 use super::*;
 use con_core::release_channel::{ReleaseChannel, host_arch, host_platform};
-use con_update::{ChannelPreview, NoteBlock};
+use con_update::ChannelPreview;
 
 #[derive(Default)]
 pub(super) enum Preview {
@@ -47,7 +47,43 @@ async fn fetch(target: ReleaseChannel) -> anyhow::Result<Preview> {
     Ok(Preview::Ready(preview, selected))
 }
 
+impl Preview {
+    // A switch may show a requested channel only while a check or actionable
+    // handoff is pending. Never present a rejected change as installed.
+    fn requested(&self) -> bool {
+        matches!(self, Self::Loading { .. }) || matches!(self, Self::Ready(info, _) if info.newer)
+    }
+}
+
 impl SettingsPanel {
+    fn request_channel(&mut self, target: ReleaseChannel, cx: &mut Context<Self>) {
+        if self.channel_preview.requested() {
+            if let Preview::Loading { _abort, .. } = &self.channel_preview {
+                _abort.abort();
+            }
+            self.channel_preview = Preview::Closed;
+        } else {
+            let request = self.oauth_runtime.spawn(fetch(target));
+            let abort = request.abort_handle();
+            let task = cx.spawn(async move |this, cx| {
+                let result = request
+                    .await
+                    .ok()
+                    .and_then(|r| r.ok())
+                    .unwrap_or(Preview::Failed);
+                let _ = this.update(cx, |panel, cx| {
+                    panel.channel_preview = result;
+                    cx.notify();
+                });
+            });
+            self.channel_preview = Preview::Loading {
+                _task: task,
+                _abort: abort,
+            };
+        }
+        cx.notify();
+    }
+
     pub(super) fn channel_row(&self, channel: ReleaseChannel, cx: &Context<Self>) -> Div {
         let theme = cx.theme();
         let (target, name) = match channel {
@@ -55,165 +91,137 @@ impl SettingsPanel {
             ReleaseChannel::Stable => (ReleaseChannel::Beta, "Beta"),
             ReleaseChannel::Dev => return div(),
         };
-        let (detail, action) = match &self.channel_preview {
-            Preview::Closed => (
-                format!(
-                    "Considering {name}? Check the version and release notes before switching."
+        let managed =
+            crate::updater::portable::enabled() && crate::updater::portable::managed().is_some();
+        let current_beta = channel == ReleaseChannel::Beta;
+        let hint = if managed {
+            "Switch channels through your package manager.".to_string()
+        } else {
+            match &self.channel_preview {
+                Preview::Closed if current_beta => "Turn off to switch to Stable.".to_string(),
+                Preview::Closed => "Try new features before they reach Stable.".to_string(),
+                Preview::Loading { .. } => format!("Checking for {name} releases…"),
+                Preview::Failed => format!("Couldn’t check {name}. Toggle again to retry."),
+                Preview::Unpublished => format!("No {name} release is available yet."),
+                Preview::Ready(info, _) if !info.newer => format!(
+                    "{name} {} is older. Your version is unchanged.",
+                    info.version
                 ),
-                format!("Preview {name}"),
-            ),
-            Preview::Loading { .. } => (format!("Checking {name}…"), "Cancel preview".to_owned()),
-            Preview::Unpublished => (
-                format!("No {name} release is published for this device yet."),
-                "Done".to_owned(),
-            ),
-            Preview::Failed => (
-                format!("Couldn’t verify the {name} release. Your channel hasn’t changed."),
-                "Done".to_owned(),
-            ),
-            Preview::Ready(info, _) => {
-                let message = if info.macos_dmg.is_some() {
-                    "The two apps install separately. Sparkle keeps updating each on its own channel."
-                } else if info.newer && !crate::updater::portable::can_select_channel() {
-                    "For managed installations, switch through your package manager."
-                } else if info.newer {
-                    "Switching requires a restart."
-                } else {
-                    "This release is older than your installed version."
-                };
-                (
-                    format!("{name} {}. {message}", info.version),
-                    "Done".to_owned(),
-                )
+                Preview::Ready(info, _) if info.macos_dmg.is_some() => format!(
+                    "Install {} {} in Applications, then quit {} and open {}.",
+                    target.display_name(),
+                    info.version,
+                    channel.display_name(),
+                    target.display_name()
+                ),
+                Preview::Ready(info, _) => format!(
+                    "Download {name} {} and restart to finish switching.",
+                    info.version
+                ),
             }
         };
-        let mut row = div()
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .px(rems(1.))
-            .pb(px(14.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(12.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .text_size(ui_px(theme, 12.))
-                            .line_height(ui_px(theme, 17.))
-                            .text_color(theme.muted_foreground)
-                            .child(detail),
-                    )
-                    .child(
-                        Button::new("preview-channel")
-                            .small()
-                            .ghost()
-                            .label(action)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if matches!(this.channel_preview, Preview::Closed) {
-                                    let runtime = this.oauth_runtime.clone();
-                                    let request = runtime.spawn(fetch(target));
-                                    let abort = request.abort_handle();
-                                    let task = cx.spawn(async move |this, cx| {
-                                        let result = request
-                                            .await
-                                            .ok()
-                                            .and_then(|r| r.ok())
-                                            .unwrap_or(Preview::Failed);
-                                        let _ = this.update(cx, |panel, cx| {
-                                            panel.channel_preview = result;
-                                            cx.notify();
-                                        });
-                                    });
-                                    this.channel_preview = Preview::Loading {
-                                        _task: task,
-                                        _abort: abort,
-                                    };
-                                } else {
-                                    if let Preview::Loading { _abort, .. } = &this.channel_preview {
-                                        _abort.abort();
-                                    }
-                                    this.channel_preview = Preview::Closed;
-                                }
-                                cx.notify();
-                            })),
-                    ),
-            );
+        let checked = current_beta ^ (!managed && self.channel_preview.requested());
+        let mut row = div().flex().flex_col().child(toggle_row(
+            "Beta updates",
+            &hint,
+            Switch::new("beta-updates")
+                .accessibility_label("Beta updates")
+                .small()
+                .checked(checked)
+                .disabled(managed)
+                .on_click(cx.listener(move |this, _, _, cx| this.request_channel(target, cx))),
+            theme,
+            false,
+        ));
+        if managed {
+            return row;
+        }
         if let Preview::Ready(info, selected) = &self.channel_preview {
-            let mut notes = div()
-                .id("preview-notes")
+            if !info.newer {
+                return row;
+            }
+            let notes_url = format!(
+                "https://github.com/nowledge-co/con-terminal/releases/tag/v{}",
+                info.version
+            );
+            let actions = div()
                 .flex()
-                .flex_col()
-                .gap(px(6.))
-                .max_h(px(176.))
-                .overflow_y_scroll();
-            for block in info.notes.iter().take(60) {
-                let (text, weight) = match block {
-                    NoteBlock::Heading(s) | NoteBlock::Subheading(s) => (s, FontWeight::SEMIBOLD),
-                    NoteBlock::Body(s) => (s, FontWeight::NORMAL),
-                    NoteBlock::Credit(_) => continue,
-                };
-                notes = notes.child(
-                    div()
-                        .text_size(ui_px(theme, 12.))
-                        .line_height(ui_px(theme, 18.))
-                        .font_weight(weight)
-                        .child(text.clone()),
+                .items_center()
+                .justify_end()
+                .flex_wrap()
+                .gap(px(8.))
+                .px(rems(1.))
+                .pb(px(12.))
+                .child(
+                    Button::new("channel-notes")
+                        .small()
+                        .ghost()
+                        .label("Release notes")
+                        .on_click(move |_, _, cx| cx.open_url(&notes_url)),
                 );
-            }
-            row = row.child(notes);
             if let Some(url) = info.macos_dmg.clone() {
-                let (app, current) = if target == ReleaseChannel::Stable {
-                    ("con", "con Beta")
-                } else {
-                    ("con Beta", "con")
-                };
-                row = row.child(div().flex().flex_col().gap(px(6.))
-                    .child(div().text_size(ui_px(theme, 12.)).line_height(ui_px(theme, 17.))
-                        .text_color(theme.muted_foreground)
-                        .child(format!("Drag {app} to Applications. Quit {current} before opening {app}. If you use Homebrew, switch casks instead.")))
-                    .child(div().flex().items_center().justify_between()
-                        .child(Button::new("homebrew-channel").small().ghost().label("Homebrew instructions")
-                            .on_click(|_,_,cx| cx.open_url("https://con.nowledge.co/docs/install/#macos-with-homebrew")))
-                        .child(Button::new("download-mac-channel").small().dialog_secondary(cx)
-                            .label(format!("Download {name}"))
-                            .on_click(move |_,_,cx| cx.open_url(&url)))));
-            }
-            if let Some(selected) = selected
+                row = row.child(
+                    actions
+                        .child(
+                            Button::new("homebrew-channel")
+                                .small()
+                                .ghost()
+                                .label("Using Homebrew?")
+                                .on_click(|_, _, cx| {
+                                    cx.open_url(
+                                        "https://con.nowledge.co/docs/install/#macos-with-homebrew",
+                                    )
+                                }),
+                        )
+                        .child(
+                            Button::new("download-mac-channel")
+                                .small()
+                                .dialog_secondary(cx)
+                                .label(format!("Download {name}"))
+                                .on_click(move |_, _, cx| cx.open_url(&url)),
+                        ),
+                );
+            } else if let Some(selected) = selected
                 .as_ref()
                 .filter(|_| crate::updater::portable::can_select_channel())
             {
                 let selected = selected.clone();
-                let action = Button::new("download-channel")
-                    .small()
-                    .dialog_secondary(cx)
-                    .label(format!("Download {name}"))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        crate::updater::portable::select_channel(selected.clone());
-                        this.channel_preview = Preview::Closed;
-                        cx.notify();
-                    }));
-                let hint = div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .text_size(ui_px(theme, 12.))
-                    .line_height(ui_px(theme, 17.))
-                    .text_color(theme.muted_foreground)
-                    .child("Your channel changes only after you confirm the restart.");
                 row = row.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(12.))
-                        .child(hint)
-                        .child(action),
+                    actions.child(
+                        Button::new("download-channel")
+                            .small()
+                            .dialog_secondary(cx)
+                            .label(format!("Download {name}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                crate::updater::portable::select_channel(selected.clone());
+                                this.channel_preview = Preview::Closed;
+                                cx.notify();
+                            })),
+                    ),
                 );
             }
         }
         row
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChannelPreview, Preview};
+
+    #[test]
+    fn only_an_available_upgrade_can_leave_the_switch_pending() {
+        for state in [Preview::Closed, Preview::Failed, Preview::Unpublished] {
+            assert!(!state.requested());
+        }
+        for newer in [false, true] {
+            let info = ChannelPreview {
+                macos_dmg: newer.then(|| "https://example.org/con.dmg".into()),
+                version: "1.0.4".into(),
+                newer,
+                notes: vec![],
+            };
+            assert_eq!(Preview::Ready(info, None).requested(), newer);
+        }
     }
 }
