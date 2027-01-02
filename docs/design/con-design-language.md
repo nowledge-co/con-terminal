@@ -228,7 +228,7 @@ user-authored tab labels; only abbreviate path-shaped generated headings.
   for terminal-facing 1px edges. On macOS, the canvas gutter replaces sidebar
   rules; there is no rule beneath the titlebar. Decorative edges remain separate from
   native presentation synchronization and transient seam covers. Window Chrome
-  controls this shared material; Terminal Glass controls terminal surfaces
+  controls this shared material; Window Opacity controls terminal surfaces
   independently. Do not use terminal opacity for some auxiliary regions and
   UI opacity for others.
 - Show each tab once. Expanded vertical tabs use the full sidebar width, with

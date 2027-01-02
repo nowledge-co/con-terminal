@@ -30,7 +30,7 @@ terminal, command input, and the agent panel without changing context.
 When two panes share the same edge, focus goes to the one with the longest
 overlap. At the outer edge, focus stays put. Resize moves the divider in the
 arrow’s direction by five percent of its split. Both commands leave a zoomed
-pane alone. Remap individual directions in **Settings → Keys** if your window
+pane alone. Remap individual directions in **Settings → Shortcuts** if your window
 manager or shell uses the same keys.
 
 ## Input modes
@@ -58,7 +58,7 @@ to the next action.
 ## Quick Terminal on macOS
 
 Quick Terminal is an optional macOS-only drop-down terminal. Enable it in
-Settings -> Keys, then use the shortcut to slide down a dedicated Con window
+Settings → Shortcuts, then use the shortcut to slide down a dedicated Con window
 from the top of the active screen, even when another app is frontmost.
 
 While Con is frontmost, you can also open Quick Terminal from the command

@@ -179,7 +179,7 @@ impl SettingsPanel {
                     let path = Config::config_path();
                     std::fs::create_dir_all(
                         path.parent()
-                            .ok_or_else(|| anyhow::anyhow!("Missing config directory"))?,
+                            .ok_or_else(|| anyhow::anyhow!("Configuration folder not found"))?,
                     )?;
                     let mut options = std::fs::OpenOptions::new();
                     options.write(true).create_new(true);
@@ -223,69 +223,75 @@ impl SettingsPanel {
             .and_then(|s| s.backup.clone());
         let muted = cx.theme().muted_foreground;
         let warning = cx.theme().warning;
+        let theme = cx.theme();
         let page = section_content(
             "Configuration",
-            "Open your active file or import terminal settings from Ghostty.",
+            "Manage the file con reads when it starts.",
             cx.theme(),
         )
         .w_full()
         .min_w_0()
         .whitespace_normal()
         .child(
-            card(cx.theme(), self.card_opacity())
-                .p(px(16.0))
-                .w_full()
-                .min_w_0()
-                .gap_3()
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(group_label("Configuration File", theme))
                 .child(
-                    div()
-                        .font_weight(FontWeight::MEDIUM)
-                        .child("Current configuration"),
-                )
-                .child(
-                    div()
+                    card(theme, self.card_opacity())
+                        .p(px(16.0))
                         .w_full()
                         .min_w_0()
-                        .text_xs()
-                        .text_color(muted)
-                        .child(Config::config_path().display().to_string()),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_2()
+                        .gap_3()
                         .child(
-                            crate::dialog_style::action_button(
-                                Button::new("configuration-open"),
-                                cx,
-                                true,
-                            )
-                            .small()
-                            .label("Open File")
-                            .on_click(
-                                cx.listener(|this, _, _, cx| this.open_configuration_file(cx)),
-                            ),
+                            div()
+                                .w_full()
+                                .min_w_0()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(Config::config_path().display().to_string()),
                         )
                         .child(
-                            crate::dialog_style::action_button(
-                                Button::new("configuration-folder"),
-                                cx,
-                                false,
-                            )
-                            .small()
-                            .label("Open Folder")
-                            .on_click(|_, _, cx| {
-                                cx.reveal_path(&con_paths::app_config_dir());
-                            }),
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .gap_2()
+                                .child(
+                                    crate::dialog_style::action_button(
+                                        Button::new("configuration-open"),
+                                        cx,
+                                        true,
+                                    )
+                                    .small()
+                                    .label("Open File")
+                                    .on_click(cx.listener(
+                                        |this, _, _, cx| this.open_configuration_file(cx),
+                                    )),
+                                )
+                                .child(
+                                    crate::dialog_style::action_button(
+                                        Button::new("configuration-folder"),
+                                        cx,
+                                        false,
+                                    )
+                                    .small()
+                                    .label("Open Folder")
+                                    .on_click(|_, _, cx| {
+                                        cx.reveal_path(&con_paths::app_config_dir());
+                                    }),
+                                ),
                         ),
                 ),
         );
-        let mut content = card(cx.theme(), self.card_opacity())
+        let import = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(group_label("Import from Ghostty", theme));
+        let mut content = card(theme, self.card_opacity())
             .p(px(16.0)).w_full().min_w_0().gap_3()
-            .child(div().flex().flex_col().gap_2()
-                .child(div().font_weight(FontWeight::MEDIUM).child("Import from Ghostty"))
-                .child(div().text_sm().text_color(muted).child("Replace terminal settings. Keep con’s AI, app shortcuts, and other con-specific settings. Ghostty files stay unchanged.")));
+            .child(div().text_sm().text_color(muted).child("Import terminal settings without changing your shortcuts, AI settings, or the original Ghostty files."));
 
         if restart {
             content = content.child(div().text_color(warning).child("Imported. Restart con to use the new configuration. Existing terminal sessions have not changed."));
@@ -314,11 +320,11 @@ impl SettingsPanel {
                         }
                     }).detach();
                 })));
-            return page.child(content);
+            return page.child(import.child(content));
         }
 
         if !cfg!(target_os = "macos") {
-            return page.child(content.child(div().text_sm().text_color(muted).child("Settings import is currently available on macOS. Other platforms support a portable subset of Ghostty settings.")));
+            return page.child(import.child(card(theme, self.card_opacity()).p(px(16.)).child(div().text_sm().text_color(muted).child("Import is available on macOS. On this system, add supported Ghostty settings directly to the configuration file."))));
         }
         if !matches!(self.configuration_import, ConfigurationImport::Ready { .. }) {
             if let Some(sources) = &self.configuration_sources {
@@ -346,7 +352,7 @@ impl SettingsPanel {
                                 Button::new(("configuration-source", index))
                                     .dialog_primary(cx)
                                     .small()
-                                    .label("Import This File")
+                                    .label("Review File")
                                     .disabled(blocked)
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.prepare_configuration_import(source.clone(), cx)
@@ -389,15 +395,25 @@ impl SettingsPanel {
         match &self.configuration_import {
             ConfigurationImport::Idle => {}
             ConfigurationImport::Preparing => {
-                content = content.child("Preparing and validating configuration…");
+                content = content.child("Checking the configuration file…");
             }
             ConfigurationImport::Applying => {
                 content = content.child("Saving configuration…");
             }
             ConfigurationImport::Error(error) => {
-                content = content.child(div().flex().flex_col().gap_2()
-                    .child(div().text_sm().text_color(warning).child(error.clone()))
-                    .child(div().text_sm().text_color(muted).child("Resolve the reported issue and retry, or choose another configuration file.")));
+                content = content.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(div().text_sm().text_color(warning).child(error.clone()))
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(muted)
+                                .child("Fix the problem and try again, or choose another file."),
+                        ),
+                );
             }
             ConfigurationImport::Ready { source, prepared } => {
                 let includes = prepared
@@ -440,6 +456,6 @@ impl SettingsPanel {
                 );
             }
         }
-        page.child(content)
+        page.child(import.child(content))
     }
 }

@@ -433,7 +433,7 @@ normally. Check for **Native conversation linked** before quitting. Starting
 a CLI alone may leave nothing to resume.
 
 con resumes linked conversations by default. To keep the layout and resume
-manually, turn off **Settings → General → Continuity → Resume Agent Sessions**.
+manually, turn off **Settings → General → Session Recovery → Resume Agent Sessions**.
 An explicit opt-out survives upgrades. See [native agent sessions](native-agent-sessions.md)
 for supported agents, privacy boundaries and the `surfaces resume-agent` and
 `surfaces forget-agent` commands.

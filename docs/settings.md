@@ -59,15 +59,21 @@ the setting and restarting Con affects new panes; existing shells are left
 alone.
 
 If you prefer con not to save terminal text between launches, turn off
-**Restore Terminal Text** in General. Layout profiles never include terminal
+**Restore Terminal Output** in General. Layout profiles never include terminal
 text. To wipe terminal text already saved on disk, run **Clear Restored Terminal
 History** from Command Palette.
 
-On macOS, **Continuity → Resume Agent Sessions** is on by default. When you
+On macOS, **Session Recovery → Resume Agent Sessions** is on by default. When you
 reopen con, it can relaunch a linked conversation in its original terminal.
 Turn this off and save Settings to restore the layout without starting agents.
-**Restore Terminal Text** controls screen replay separately. You can still
+**Restore Terminal Output** controls screen replay separately. You can still
 [resume a linked conversation manually](native-agent-sessions.md#choose-how-to-restore).
+
+## Configuration
+
+Open **Settings → Configuration** to find the active file. Choose **Open File**
+to edit it or **Open Folder** to see where it lives. On macOS, you can also
+review a Ghostty file before importing its terminal settings.
 
 ## Upgrading or switching channels
 
@@ -153,7 +159,7 @@ UI and terminal font sizes also scale the icons beside their text. Icon growth
 is intentionally bounded, so larger type remains balanced in narrow panes and
 compact window chrome.
 
-Use **Add Fallback** when the primary terminal font does not cover CJK, emoji,
+Use **Add Fallback Font** when the primary terminal font does not cover CJK, emoji,
 or symbols. Fallbacks are searched in the displayed order; use the arrow buttons
 to reorder them and the trash button to remove one. Con always keeps its bundled
 Nerd Font after your choices for prompt icons. Changes preview immediately in
@@ -205,8 +211,8 @@ Use the strongest model for agent work when the answer matters. Use a faster or
 cheaper model for suggestions if you want inline help without slowing down the
 terminal.
 
-Choose **Test Model** in **AI → Routing** to check the active or suggestions
-route, or in **Providers → Provider Default Model** to check that provider
+Choose **Test Model** in **AI → Models** to check the active or suggestions
+route, or in **Providers → Default Model** to check that provider
 directly. The test uses the fields as shown, including unsaved changes, and
 sends one short prompt without terminal or project context. A reply confirms
 the provider accepted that model for text completion. API keys are hidden by
@@ -329,12 +335,12 @@ For the workflow loop, see [Skills and workflows](skills-and-workflows.md).
 
 ## Shortcuts
 
-The Keys section shows editable shortcuts for app, pane, and surface actions.
+The Shortcuts section shows editable shortcuts for app, pane, and surface actions.
 It also includes the optional global Summon / Hide Con shortcut. That shortcut
 is off by default because global hotkeys can conflict with launchers and window
 managers.
 
-On macOS, Keys also includes Quick Terminal. It is off by default. When enabled,
+On macOS, Shortcuts also includes Quick Terminal. It is off by default. When enabled,
 it opens a dedicated floating Con window from anywhere, separate from the main
 window. The default shortcut is <kbd>⌘</kbd> <kbd>Backslash</kbd>, and you can
 record a different one if it conflicts with your setup.

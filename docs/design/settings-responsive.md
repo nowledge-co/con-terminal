@@ -41,7 +41,7 @@ The main constraints are:
 | `select_row` | select `w(188px)`, non-shrinking | cursor/fit/position rows become cramped |
 | `slider_row` | control area `w(260px)`, non-shrinking | sliders overflow |
 | Providers | nested provider sidebar `148–180px` | almost no width remains for form content |
-| Keys | fixed-height horizontal rows | long labels compete with keycaps |
+| Shortcuts | fixed-height horizontal rows | long labels compete with keycaps |
 | Header | text labels plus actions | action group can become crowded |
 
 ## 3. Responsive Breakpoints
@@ -52,8 +52,8 @@ Use the Settings viewport width only. These breakpoints must not be reused for t
 |---|---:|---|---|
 | `mobile` | `< 600px` | 48px icon rail (unchanged) | all form controls stack vertically |
 | `narrow` | `600–839px` | 48px icon rail | controls become flexible; stacked controls remain allowed |
-| `compact` | `840–979px` | 144px labeled rail | normal rows with flexible controls |
-| `regular` | `>= 980px` | 160px labeled rail | full desktop layout |
+| `compact` | `840–979px` | 170px scaled rail | normal rows with flexible controls |
+| `regular` | `>= 980px` | 178px scaled rail | full desktop layout |
 
 The navigation rail is identical in `mobile` and `narrow`. Only the content area changes at `< 600px`.
 
@@ -71,13 +71,13 @@ If a platform window manager refuses a 360px physical minimum, the Settings cont
 
 ```text
 +-----------------------------------------------------------------------+
-| Settings                                      [Saved] [Config] [Save] |
+| Settings                             [Open Configuration File] [Saved] |
 +------------------+----------------------------------------------------+
 | General          |                                                    |
 | Appearance       |              scrollable page content                |
 | AI               |                                                    |
 | Providers        |                                                    |
-| Keys             |                                                    |
+| Shortcuts        |                                                    |
 +------------------+----------------------------------------------------+
 ```
 
@@ -110,16 +110,9 @@ Navigation rules:
 
 ### Mobile header actions
 
-At `< 600px`, the title and action group stay on one stable row. The action
-group never shrinks; the title area absorbs the squeeze and clips before it can
-overlap the buttons. Button labels are preserved rather than hidden.
-
-```text
-regular:  Settings                 [Saved] [Config] [Save]
-mobile:   Set…                     [Saved] [Config] [Save]
-```
-
-Save remains disabled when there are no changes. The warning/saved state remains visible through the status icon and semantic color.
+Below 840px, Open Configuration File uses a file icon with a tooltip and
+an accessible name. The save action stays on the same row. Below 600px,
+the title clips before it can overlap either action.
 
 The unsaved-changes confirmation must wrap instead of forcing a single horizontal line:
 
@@ -202,7 +195,7 @@ The slider must use the full available width. The value badge stays on the label
 
 ## 6.1 General
 
-Current sections: Updates, Terminal, Continuity, Security, Skills, and Network.
+Current sections: Updates, Terminal, Session Recovery, Security, Skills, and Network.
 
 Mobile structure:
 
@@ -216,8 +209,8 @@ Mobile structure:
 | Command used by new panes...         |
 | [                                  ] |
 +--------------------------------------+
-| CONTINUITY                           |
-| Restore Terminal Text            [●] |
+| SESSION RECOVERY                     |
+| Restore Terminal Output            [●]|
 | Keep terminal text on restart...     |
 +--------------------------------------+
 | SECURITY                             |
@@ -269,11 +262,11 @@ Mobile structure:
 | [Search installed fonts...        v] |
 | UI Font                             |
 | [Search fonts...                  v] |
-| UI Size                             |
+| Interface Font Size                  |
 | [                                  ] |
 +--------------------------------------+
 | TRANSPARENCY                        |
-| Terminal Glass                 [58%]|
+| Window Opacity                 [58%] |
 | Blend terminal surface...           |
 | [slider-----------------------------]|
 | Terminal Blur                  [●]  |
@@ -305,14 +298,14 @@ Specific behavior:
 
 ## 6.3 AI
 
-Current sections: Routing and Behavior. The Behavior fields are already stacked and should remain so.
+Current sections: Models and Agent Behavior. The Behavior fields are already stacked and should remain so.
 
 ```text
 +--------------------------------------+
 | AI                                   |
 | Model selection and AI configuration.|
 +--------------------------------------+
-| ROUTING                              |
+| MODELS                               |
 | Active Provider                      |
 | Default provider for the agent...    |
 | [Select a provider...              v]|
@@ -327,8 +320,8 @@ Current sections: Routing and Behavior. The Behavior fields are already stacked 
 | Suggestions Model                   |
 | [Select a suggestion model...      v]|
 +--------------------------------------+
-| BEHAVIOR                             |
-| Max Turns                            |
+| AGENT BEHAVIOR                       |
+| Maximum Turns                        |
 | Tool-use turns before...             |
 | [                                  ] |
 | Temperature                         |
@@ -404,13 +397,13 @@ Specific behavior:
 - Provider form controls use the shared mobile stacked helpers.
 - Do not replace the provider picker with custom chips; use the existing `Select` component for search, keyboard navigation, and consistency.
 
-## 6.5 Keys
+## 6.5 Shortcuts
 
-Keys contains many repeated shortcut rows and optional global/quick-terminal sections.
+Shortcuts contains many repeated shortcut rows and optional global/quick-terminal sections.
 
 ```text
 +--------------------------------------+
-| Keys                                 |
+| Shortcuts                            |
 | Editable keyboard shortcuts.         |
 +--------------------------------------+
 | GLOBAL HOTKEY                        |
@@ -481,7 +474,7 @@ Recommended implementation order:
 2. Update shared row helpers to accept the mode and remove fixed widths in mobile mode.
 3. Update header/confirmation/error wrapping behavior.
 4. Collapse the Providers nested sidebar into a provider Select on mobile.
-5. Adjust Keys long-label and global/quick-terminal layouts.
+5. Adjust Shortcuts long-label and global/quick-terminal layouts.
 6. Add or update unit tests for pure breakpoint/width decisions.
 7. Build and visually inspect at 360, 390, 600, 840, 980, and 1200px widths.
 
@@ -502,7 +495,7 @@ Validation should specifically inspect:
 
 - Appearance selectors and sliders;
 - Providers model fetch/OAuth rows;
-- Keys long labels and recording state;
+- Shortcuts long labels and recording state;
 - unsaved confirmation and save errors;
 - theme and app-icon grids;
 - vertical scroll reachability for the bottom of every page.
