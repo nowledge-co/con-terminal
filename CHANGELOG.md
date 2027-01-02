@@ -2,6 +2,16 @@
 
 All notable changes to con are documented here.
 
+## `v1.0.7-beta.258` - 2027-01-02
+
+### Changed
+
+- Desktop Settings now uses clearer labels for shortcuts, fonts, and session recovery. Under **Configuration**, you can open the active file or review a Ghostty import separately. _(PR [#791](https://github.com/nowledge-co/con-terminal/pull/791) by [@wey-gu](https://github.com/wey-gu))_
+
+### Fixed
+
+- On phones and tablets, table lines stay connected where horizontal and vertical strokes of different weights meet. Update the paired desktop and reopen the session. _(PR [#790](https://github.com/nowledge-co/con-terminal/pull/790) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v1.0.6` - 2027-01-02
 
 ### Fixed
