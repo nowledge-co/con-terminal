@@ -65,6 +65,7 @@ impl Default for LinuxBackendConfig {
 /// One per GPUI window. Holds Linux backend configuration that future
 /// PTY and renderer setup can consume.
 pub struct LinuxGhosttyApp {
+    scrollback: Mutex<crate::vt::ScrollbackLimits>,
     config: Mutex<LinuxBackendConfig>,
     wake_generation: Arc<AtomicU64>,
     clipboard_write_policy: Arc<ClipboardWritePolicy>,
@@ -103,6 +104,7 @@ impl LinuxGhosttyApp {
         };
 
         Ok(Self {
+            scrollback: Mutex::default(),
             config: Mutex::new(LinuxBackendConfig {
                 shell_program,
                 shell_args,
@@ -118,6 +120,14 @@ impl LinuxGhosttyApp {
             clipboard_write_policy: clipboard_write_policy(clipboard_write),
             desktop_notification_policy: desktop_notification_policy(),
         })
+    }
+
+    pub fn set_scrollback_limits(&self, limits: crate::vt::ScrollbackLimits) {
+        *self.scrollback.lock() = limits;
+    }
+
+    pub fn scrollback_limits(&self) -> crate::vt::ScrollbackLimits {
+        *self.scrollback.lock()
     }
 
     pub fn tick(&self) {}
@@ -200,6 +210,7 @@ impl LinuxGhosttyApp {
             command_program,
             command_args: config.shell_args,
             wake_generation: Some(self.wake_generation.clone()),
+            scrollback: self.scrollback_limits(),
             theme: config.colors,
             clipboard_write: config.clipboard_write,
             clipboard_write_policy: self.clipboard_write_policy.clone(),

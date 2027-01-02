@@ -630,6 +630,7 @@ impl GhosttyView {
             cwd,
             initial_output,
             true,
+            self.app.scrollback_limits(),
             self.app.clipboard_write_enabled(),
             self.app.desktop_notification_policy(),
             wake,

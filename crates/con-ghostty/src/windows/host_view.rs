@@ -142,6 +142,7 @@ impl RenderSession {
         cwd: Option<PathBuf>,
         initial_output: Option<Vec<u8>>,
         enable_program_resume: bool,
+        scrollback: crate::vt::ScrollbackLimits,
         clipboard_write_enabled: bool,
         desktop_notification_policy: Arc<DesktopNotificationPolicy>,
         wake: W,
@@ -174,10 +175,11 @@ impl RenderSession {
         let accept_vt_replies = Arc::new(AtomicBool::new(false));
         let accept_vt_replies_in_callback = accept_vt_replies.clone();
         let vt = Arc::new(
-            VtScreen::new_with_write_pty(
+            VtScreen::new_with_limits(
                 cols,
                 rows,
                 renderer_config.theme.as_ref(),
+                scrollback,
                 Some(Arc::new(move |bytes, class| {
                     if !accept_vt_replies_in_callback.load(Ordering::Acquire) {
                         return Ok(());

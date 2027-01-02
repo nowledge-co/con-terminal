@@ -157,6 +157,7 @@ pub enum GhosttyTerminalData {
     KittyImageStorageLimit = 26,
     KittyGraphics = 30,
     Selection = 31,
+    ScrollbackMaxBytes = 34,
     ScrollbackMaxLines = 35,
     Mode = 37,
     CursorAtPrompt = 39,
@@ -2698,6 +2699,53 @@ fn hex_value(byte: u8) -> Option<u8> {
     }
 }
 
+/// Ghostty application defaults differ from the low-level VT library defaults.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScrollbackLimits {
+    bytes: usize,
+    lines: usize,
+}
+
+impl Default for ScrollbackLimits {
+    fn default() -> Self {
+        Self {
+            bytes: 50_000_000,
+            lines: usize::MAX,
+        }
+    }
+}
+
+impl ScrollbackLimits {
+    pub fn from_entries<'a>(entries: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        let mut limits = Self::default();
+        for (key, raw) in entries {
+            let (slot, default) = match key {
+                "scrollback-limit" | "scrollback-limit-bytes" => {
+                    (&mut limits.bytes, Self::default().bytes)
+                }
+                "scrollback-limit-lines" => (&mut limits.lines, Self::default().lines),
+                _ => continue,
+            };
+            let raw = raw.trim();
+            let value = raw
+                .strip_prefix('"')
+                .and_then(|v| v.strip_suffix('"'))
+                .unwrap_or(raw);
+            match value {
+                "" => *slot = default,
+                "unlimited" => *slot = usize::MAX,
+                _ => match value.parse::<usize>() {
+                    Ok(n) => *slot = n,
+                    Err(_) => {
+                        log::warn!("Ignoring invalid {key}: expected an integer or unlimited")
+                    }
+                },
+            }
+        }
+        limits
+    }
+}
+
 impl VtScreen {
     pub fn new(cols: u16, rows: u16, theme: Option<&ThemeColors>) -> anyhow::Result<Self> {
         Self::new_with_write_pty(cols, rows, theme, None)
@@ -2707,6 +2755,16 @@ impl VtScreen {
         cols: u16,
         rows: u16,
         theme: Option<&ThemeColors>,
+        write_pty: Option<PtyWriteCallback>,
+    ) -> anyhow::Result<Self> {
+        Self::new_with_limits(cols, rows, theme, ScrollbackLimits::default(), write_pty)
+    }
+
+    pub(crate) fn new_with_limits(
+        cols: u16,
+        rows: u16,
+        theme: Option<&ThemeColors>,
+        limits: ScrollbackLimits,
         write_pty: Option<PtyWriteCallback>,
     ) -> anyhow::Result<Self> {
         install_ghostty_sys_services()?;
@@ -2737,17 +2795,18 @@ impl VtScreen {
             }
         }
 
-        let max_scrollback_lines = 10_000_usize;
-        let rc = unsafe {
-            ghostty_terminal_set(
-                terminal,
-                GhosttyTerminalOption::ScrollbackMaxLines,
-                &max_scrollback_lines as *const _ as *const c_void,
-            )
-        };
-        if rc != 0 {
-            unsafe { ghostty_terminal_free(terminal) };
-            anyhow::bail!("ghostty_terminal_set(SCROLLBACK_MAX_LINES) failed: rc={rc}");
+        for (option, limit) in [
+            (GhosttyTerminalOption::ScrollbackMaxBytes, limits.bytes),
+            (GhosttyTerminalOption::ScrollbackMaxLines, limits.lines),
+        ] {
+            // SAFETY: both options copy a size_t synchronously from this live value.
+            let rc = unsafe {
+                ghostty_terminal_set(terminal, option, &limit as *const usize as *const c_void)
+            };
+            if rc != 0 {
+                unsafe { ghostty_terminal_free(terminal) };
+                anyhow::bail!("ghostty_terminal_set({option:?}) failed: rc={rc}");
+            }
         }
 
         let rc = unsafe {
@@ -9463,20 +9522,75 @@ mod tests {
     }
 
     #[test]
-    fn vt_screen_configures_line_scrollback_limit() {
-        let screen = VtScreen::new(80, 24, None).expect("create vt screen");
-        let inner = screen.inner.lock();
-        let mut max_lines = 0_usize;
-        let rc = unsafe {
-            ghostty_terminal_get(
-                inner.terminal,
-                GhosttyTerminalData::ScrollbackMaxLines,
-                &mut max_lines as *mut _ as *mut c_void,
-            )
-        };
+    fn scrollback_limits_follow_ghostty_entries() {
+        let limits = ScrollbackLimits::from_entries([
+            ("scrollback-limit", "128"),
+            ("scrollback-limit-bytes", "200000000"),
+            ("scrollback-limit-lines", "75"),
+            ("scrollback-limit-lines", "-1"),
+        ]);
+        assert_eq!(
+            limits,
+            ScrollbackLimits {
+                bytes: 200_000_000,
+                lines: 75
+            }
+        );
+        assert_eq!(
+            ScrollbackLimits::from_entries([
+                ("scrollback-limit", "0"),
+                ("scrollback-limit-bytes", ""),
+                ("scrollback-limit-lines", "unlimited")
+            ]),
+            ScrollbackLimits::default()
+        );
+        for limits in [limits, ScrollbackLimits::default()] {
+            let screen = VtScreen::new_with_limits(80, 24, None, limits, None).unwrap();
+            let inner = screen.inner.lock();
+            for (field, expected) in [
+                (GhosttyTerminalData::ScrollbackMaxBytes, limits.bytes),
+                (GhosttyTerminalData::ScrollbackMaxLines, limits.lines),
+            ] {
+                let mut value = 0usize;
+                let rc = unsafe {
+                    ghostty_terminal_get(
+                        inner.terminal,
+                        field,
+                        &mut value as *mut usize as *mut c_void,
+                    )
+                };
+                if expected == usize::MAX {
+                    assert_eq!(rc, GHOSTTY_NO_VALUE);
+                } else {
+                    assert_eq!(rc, GHOSTTY_SUCCESS);
+                    assert_eq!(value, expected);
+                }
+            }
+        }
+    }
 
-        assert_eq!(rc, 0);
-        assert_eq!(max_lines, 10_000);
+    #[test]
+    fn scrollback_retains_long_history_and_honors_zero_and_line_limits() {
+        let output = "text\r\n".repeat(12_000);
+        for (bytes, lines) in [
+            ("200000000", "unlimited"),
+            ("0", "unlimited"),
+            ("unlimited", "80"),
+        ] {
+            let limits = ScrollbackLimits::from_entries([
+                ("scrollback-limit-bytes", bytes),
+                ("scrollback-limit-lines", lines),
+            ]);
+            let screen = VtScreen::new_with_limits(80, 24, None, limits, None).unwrap();
+            screen.feed(output.as_bytes());
+            let bar = screen.scrollbar().unwrap();
+            let retained = bar.total - bar.len;
+            match bytes {
+                "0" => assert_eq!(retained, 0),
+                "unlimited" => assert!((80..1000).contains(&retained), "{retained}"),
+                _ => assert!(retained > 11_000, "{retained}"),
+            }
+        }
     }
 
     #[test]

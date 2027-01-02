@@ -32,6 +32,7 @@ fn clamp_opacity(v: f32) -> f32 {
 
 /// One per GPUI window. Holds shared, app-wide terminal config.
 pub struct WindowsGhosttyApp {
+    scrollback: Mutex<crate::vt::ScrollbackLimits>,
     config: Mutex<RendererConfig>,
     clipboard_write_enabled: AtomicBool,
     clipboard_write_policy: Arc<ClipboardWritePolicy>,
@@ -75,12 +76,21 @@ impl WindowsGhosttyApp {
             config.background_opacity = clamp_opacity(op);
         }
         Ok(Self {
+            scrollback: Mutex::default(),
             config: Mutex::new(config),
             clipboard_write_enabled: AtomicBool::new(clipboard_write_enabled),
             clipboard_write_policy: clipboard_write_policy(clipboard_write_enabled),
             desktop_notification_policy: desktop_notification_policy(),
             shell: shell.map(ToOwned::to_owned),
         })
+    }
+
+    pub fn set_scrollback_limits(&self, limits: crate::vt::ScrollbackLimits) {
+        *self.scrollback.lock() = limits;
+    }
+
+    pub fn scrollback_limits(&self) -> crate::vt::ScrollbackLimits {
+        *self.scrollback.lock()
     }
 
     pub fn tick(&self) {}

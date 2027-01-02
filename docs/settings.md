@@ -85,6 +85,22 @@ place. A malformed file stops the lookup.
 have their own version. Save new layouts as `.con/workspace.ghostty` (v2).
 con can still open a legacy `.con/workspace.toml` (v1) without rewriting it.
 
+## Terminal scrollback
+
+To retain up to 200 MB of history per terminal, add this line to the
+configuration file and open a new terminal after reloading settings.
+
+```ini
+scrollback-limit-bytes = 200000000
+```
+
+The default is 50,000,000 bytes per surface. You can also set
+`scrollback-limit-lines = 10000` to limit physical lines, including wrapped
+rows. The first limit reached applies. Ghostty trims history in pages, so
+the exact line count varies. The line limit defaults to `unlimited`.
+Zero disables history. Existing terminals keep their original limits.
+Programs such as tmux can manage their own history separately.
+
 ## Command Palette
 
 Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>P</kbd> on macOS, or
