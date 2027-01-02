@@ -93,6 +93,7 @@ impl From<io::Error> for LinuxPtySpawnError {
 
 #[derive(Clone)]
 pub struct LinuxPtyOptions {
+    pub scrollback: crate::vt::ScrollbackLimits,
     pub cwd: Option<PathBuf>,
     pub program: Option<String>,
     pub command_program: Option<OsString>,
@@ -114,6 +115,7 @@ pub struct LinuxPtyOptions {
 impl Default for LinuxPtyOptions {
     fn default() -> Self {
         Self {
+            scrollback: Default::default(),
             cwd: None,
             program: None,
             command_program: None,
@@ -1094,10 +1096,11 @@ fn spawn_local(
     let input = LinuxPtyInput::Local(input_queue);
     let theme_owned = options.theme.as_ref().map(theme_colors_to_vt);
     let screen = Arc::new(
-        VtScreen::new_with_write_pty(
+        VtScreen::new_with_limits(
             options.size.columns.max(1),
             options.size.rows.max(1),
             theme_owned.as_ref(),
+            options.scrollback,
             Some({
                 let input = input.clone();
                 Arc::new(move |data: &[u8], priority| input.write_data(data, priority))
@@ -1445,10 +1448,11 @@ fn spawn_host_bridge(
 
     let theme_owned = options.theme.as_ref().map(theme_colors_to_vt);
     let screen = Arc::new(
-        VtScreen::new_with_write_pty(
+        VtScreen::new_with_limits(
             options.size.columns.max(1),
             options.size.rows.max(1),
             theme_owned.as_ref(),
+            options.scrollback,
             Some({
                 let input = input.clone();
                 Arc::new(move |data: &[u8], priority| input.write_data(data, priority))

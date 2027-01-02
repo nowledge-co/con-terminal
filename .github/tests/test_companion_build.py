@@ -90,9 +90,10 @@ class CompanionBuild(unittest.TestCase):
             ("v0.1.0-beta.251", ["version=0.1.0", "build=251"]),
             ("v0.1.0-beta.252", ["version=0.1.0"]),
             ("v0.1.0-dev.9", []),
-            ("v1.0.0", []),
+            ("v1.0.0", ["version=1.0.0", "build=252"]),
+            ("v1.0.0", ["version=1.0.0", "build=252"]),
             ("v1.0.0-rc.1", []),
-            ("v0.1.0-beta.253", ["version=0.1.0", "build=252"]),
+            ("v0.1.0-beta.253", ["version=0.1.0", "build=253"]),
         ]:
             out = a / "outputs"
             out.write_text("")
@@ -103,3 +104,28 @@ class CompanionBuild(unittest.TestCase):
                 env=dict(os.environ, TAG=tag, SHA=sha, GITHUB_OUTPUT=str(out)),
             )
             self.assertEqual(out.read_text().splitlines(), expected, tag)
+
+    def test_stable_compares_deliveries_not_reservations(self):
+        a = self.repos[0]
+        git(a, "tag", "companions-delivered-9")
+        for path, expected in [
+            ("mobile/README.md", False), ("crates/con-remote/web/index.js", False),
+            ("mobile/ios/app.swift", True), ("mobile/android/app.gradle", True),
+            ("assets/icons/agents/icon.svg", True), ("crates/con-remote/web/icon.png", True),
+        ]:
+            file = a / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+            git(a, "add", path)
+            git(a, "commit", "-m", path)
+            sha = git(a, "rev-parse", "HEAD")
+            out = a / "outputs"
+            out.write_text("")
+            key = f"v1.0.{len(git(a, 'log', '--oneline').splitlines())}"
+            subprocess.run(["python3", SCRIPT], cwd=a, check=True,
+                           env=dict(os.environ, SOURCE_SHA=sha, RELEASE_KEY=key, GITHUB_OUTPUT=str(out)))
+            self.assertEqual(bool(out.read_text()), expected, path)
+            if expected:
+                number = out.read_text().strip().split("=")[1]
+                self.assertEqual(self.run_script(a, key, sha), int(number))
+                git(a, "tag", "companions-delivered-" + number)

@@ -209,6 +209,13 @@ impl ConWorkspace {
         )
         .map(std::sync::Arc::new)
         .unwrap_or_else(|e| panic!("Fatal: failed to initialize Ghostty: {}", e));
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        ghostty_app.set_scrollback_limits(con_ghostty::vt::ScrollbackLimits::from_entries(
+            config
+                .native_entries()
+                .iter()
+                .map(|e| (e.key.as_str(), e.value.as_str())),
+        ));
         #[cfg(target_os = "macos")]
         let (terminal_theme, font_size, terminal_opacity) = {
             let native_text = native_config_for_app(

@@ -2,6 +2,12 @@
 
 All notable changes to con are documented here.
 
+## `v1.0.6` - 2027-01-02
+
+### Fixed
+
+- Linux and Windows now honor `scrollback-limit-bytes` and `scrollback-limit-lines` for new terminals. History defaults to 50 MB per surface. Open a new terminal after changing the limits. _(PR [#789](https://github.com/nowledge-co/con-terminal/pull/789) by [@wey-gu](https://github.com/wey-gu))_
+
 ## `v1.0.5` - 2027-01-02
 
 ### Changed

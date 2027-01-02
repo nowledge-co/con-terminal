@@ -10,8 +10,30 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
+def stable_needs_build(sha):
+    # A reservation alone does not mean either store received a build.
+    tags = git("tag", "--sort=-version:refname", "--list", "companions-delivered-*")
+    for tag in tags.splitlines():
+        if not re.fullmatch(r"companions-delivered-[1-9]\d*", tag):
+            continue
+        base = git("rev-parse", f"refs/tags/{tag}^{{commit}}")
+        # Reject late reconciliation of an older desktop release.
+        if git("merge-base", base, sha) != base:
+            print("Skipping an older or diverged Stable release")
+            return False
+        # Keep in sync with mobile/scripts/bundle-terminal-assets.py.
+        return bool(git(
+            "diff", "--name-only", base, sha, "--",
+            "mobile/ios", "mobile/android", "mobile/scripts",
+            "assets/fonts/openmono", "assets/icons/agents", "assets/icons/phosphor",
+            "assets/icons/providers/LICENSE.lobehub.txt",
+            "crates/con-remote/web/*.png", "crates/con-remote/web/*.webp",
+        ))
+    return True
+
+
 def reserve(key, sha):
-    if not re.fullmatch(r"(?:v\d+\.\d+\.\d+-beta\.\d+|manual-\d+)", key):
+    if not re.fullmatch(r"(?:v\d+\.\d+\.\d+(?:-beta\.\d+)?|manual-\d+)", key):
         raise ValueError("invalid mobile release key")
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("expected a commit SHA")
@@ -66,6 +88,10 @@ def reserve(key, sha):
 
 
 if __name__ == "__main__":
-    number = reserve(os.environ["RELEASE_KEY"], os.environ["SOURCE_SHA"])
+    key, sha = os.environ["RELEASE_KEY"], os.environ["SOURCE_SHA"]
+    if re.fullmatch(r"v\d+\.\d+\.\d+", key) and not stable_needs_build(sha):
+        print("No new native companion inputs to publish")
+        raise SystemExit(0)
+    number = reserve(key, sha)
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
         print(f"build={number}", file=out)

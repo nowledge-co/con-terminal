@@ -1009,6 +1009,14 @@ impl ConWorkspace {
         // apply_to_env() is unsafe (requires single-threaded startup context)
         // and must not be called here while background threads are active.
 
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        self.ghostty_app
+            .set_scrollback_limits(con_ghostty::vt::ScrollbackLimits::from_entries(
+                full_config
+                    .native_entries()
+                    .iter()
+                    .map(|e| (e.key.as_str(), e.value.as_str())),
+            ));
         let term_config = full_config.terminal.clone();
         let appearance_config = full_config.appearance.clone();
         #[cfg(not(target_os = "macos"))]

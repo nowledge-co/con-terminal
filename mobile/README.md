@@ -15,8 +15,9 @@ On iPhone or iPad, scan the desktop QR code or paste the invitation. On Android,
 
 | Release | How to start it |
 | --- | --- |
+| Stable | After desktop publication, CI compares the native apps, packaging scripts and bundled assets with the latest successful joint delivery. Changed inputs ship to both platforms with the Stable version. Desktop-served UI changes alone need no store upload. |
 | Desktop beta and both companions | Publish the desktop beta as usual. After validation the finalizer uses the same commit and marketing version for both stores. |
-| Desktop beta only | Before pushing the beta tag, push a permanent `desktop-only-<tag>` marker at the same commit, for example `desktop-only-v0.1.0-beta.252`. A mismatched marker fails the companion step. |
+| Desktop only | Before pushing the release tag, push a permanent `desktop-only-<tag>` marker at the same commit, for example `desktop-only-v0.1.0-beta.252`. A mismatched marker fails the companion step. |
 | Mobile only | Dispatch **Mobile companions** on main. Choose **both**, **android** or **testflight**. Supply a numeric marketing version and include update notes for Android. Desktop feeds stay unchanged. |
 | Verification only | Choose **verify**. No number is reserved and nothing is published. |
 
@@ -30,7 +31,11 @@ Use the workflows for all uploads. The allocator sees Android release tags
 and CI reservations, not uploads made directly to Apple. Finish or cancel
 older publications before starting a new one to keep delivery in order.
 Existing beta tags through beta.251 retain their original numbers on retry.
-Dev, RC and stable tags do not automatically publish companions.
+Dev and RC tags do not publish companions. A successful Android publication
+and TestFlight submission together create a permanent `companions-delivered-N`
+tag on the source commit. A reservation or a single-platform upload does not
+advance this baseline. Apple may still need to approve the external build.
+For a mobile-only release, enter the current marketing version explicitly.
 
 ## Android distribution
 
@@ -44,7 +49,7 @@ The app checks when it enters the foreground, including inside a terminal. Autom
 
 Register `co.nowledge.terminal.mobile` on the intended Apple Developer team and create its iOS App Store Connect record. Configure the `mobile-testflight` environment with the team ID variable `APPLE_TEAM_ID` and secrets `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_API_KEY_BASE64`. Keep the matching distribution identity and app-specific profile in the same environment as `IOS_DISTRIBUTION_P12` (base64), `IOS_DISTRIBUTION_PASSWORD` and `IOS_DISTRIBUTION_PROFILE` (base64). The profile must include the production push entitlement. The runner signs with this identity and uses the App Store Connect key for upload. Complete Apple's required account agreements using the account holder's login.
 
-Dispatch **Mobile companions → testflight** on main with a numeric marketing version such as `0.1.0`. The job archives, signs and uploads a build eligible for internal and external testing. After Apple processes the upload, a separate job adds the build to the public-link-enabled **Public Beta** group, supplies What to Test when needed, enables automatic tester notifications, and submits it to TestFlight App Review. Apple controls when the approved build becomes available to external testers. The App Store Connect key must have permission to manage builds, beta groups, and beta review submissions. The distribution job allows up to 110 minutes for processing and external availability, including the period when a build is listed as valid but Apple still returns a build-specific 404 for group assignment. It rechecks membership and review state before repeating either write. If the job exhausts its retry budget, rerun the failed job with the same build number. Distribution credentials are scoped to the respective release environments.
+Dispatch **Mobile companions → testflight** on main with a numeric marketing version such as `1.0.5`. The job archives, signs and uploads a build eligible for internal and external testing. After Apple processes the upload, a separate job adds the build to the public-link-enabled **Public Beta** group, supplies What to Test when needed, enables automatic tester notifications, and submits it to TestFlight App Review. Apple controls when the approved build becomes available to external testers. The App Store Connect key must have permission to manage builds, beta groups, and beta review submissions. The distribution job allows up to 110 minutes for processing and external availability, including the period when a build is listed as valid but Apple still returns a build-specific 404 for group assignment. It rechecks membership and review state before repeating either write. If the job exhausts its retry budget, rerun the failed job with the same build number. Distribution credentials are scoped to the respective release environments.
 
 [Desktop setup and pairing](../docs/mobile-access.md) · [Android system updates](https://developer.android.com/reference/android/content/pm/PackageInstaller) · [Apple TestFlight](https://developer.apple.com/testflight/)
 
