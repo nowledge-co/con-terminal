@@ -38,7 +38,7 @@ reported status when available, and independently verify their results. The
 For app or machine restarts, use [native agent session recovery](native-agent-sessions.md)
 to retain exact conversation identities. This is separate from worker completion
 and cross-agent handoff. On macOS, automatic recovery is on by default.
-Turn it off in **Settings → General → Continuity → Resume Agent Sessions**.
+Turn it off in **Settings → General → Session Recovery → Resume Agent Sessions**.
 
 ## Why skills fit con
 

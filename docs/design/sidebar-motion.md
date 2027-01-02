@@ -32,7 +32,7 @@ frame. Real content, theme, and size changes still invalidate the view.
 Terminal reservation and sidebar viewport derive from the same progress.
 macOS native terminal geometry continues to request frame-scoped presentation
 synchronization. No opaque full-terminal animation cover is introduced and
-Terminal Glass remains independent of Window Chrome. The bottom input bar uses
+Window Opacity remains independent of Window Chrome. The bottom input bar uses
 the same spring for its visible height, with full-height cached content behind
 the clip. Its text does not fade or reflow during reveal. Focus, pane-picker
 reveal, and the visibility toggle resolve to the same authoritative intent.

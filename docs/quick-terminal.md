@@ -11,7 +11,7 @@ open a terminal over the app you are using.
 ## Turn It On
 
 1. Open **Settings**.
-2. Go to **Keys**.
+2. Go to **Shortcuts**.
 3. Enable **Quick Terminal**.
 4. Use the default <kbd>⌘</kbd> <kbd>Backslash</kbd> shortcut, or record a
    different shortcut if that conflicts with your setup.
@@ -80,7 +80,7 @@ window managers, and other terminal apps.
 ## If the Shortcut Does Nothing
 
 - Make sure Con is running.
-- Make sure **Settings -> Keys -> Quick Terminal** is enabled.
+- Make sure **Settings → Shortcuts -> Quick Terminal** is enabled.
 - Try a different shortcut if another app already owns
   <kbd>⌘</kbd> <kbd>Backslash</kbd>.
 - If you are recording a shortcut in Settings, Con temporarily suspends its

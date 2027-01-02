@@ -210,7 +210,7 @@ impl ResponsiveMode {
     fn columns(self, theme: &gpui_component::Theme) -> (Pixels, Pixels) {
         match self {
             Self::Mobile | Self::Narrow => (px(48.), px(14.)),
-            Self::Compact => (ui_px(theme, 158.).min(px(218.)), px(18.)),
+            Self::Compact => (ui_px(theme, 170.).min(px(234.)), px(18.)),
             Self::Regular => (ui_px(theme, 178.).min(px(240.)), px(24.)),
         }
     }
@@ -240,9 +240,9 @@ impl SettingsSection {
             Self::Appearance => "Appearance",
             Self::Ai => "AI",
             Self::Providers => "Providers",
-            Self::Keys => "Keys",
+            Self::Keys => "Shortcuts",
             Self::Experimental => "Experimental",
-            Self::Configuration => "Config",
+            Self::Configuration => "Configuration",
         }
     }
 
@@ -648,9 +648,9 @@ impl SettingsPanel {
     fn provider_api_key_placeholder(provider: &ProviderKind) -> &'static str {
         match provider {
             ProviderKind::ChatGPT | ProviderKind::GitHubCopilot => "Override for advanced setups",
-            ProviderKind::OpenAICompatible => "Optional, or OPENAI_API_KEY",
-            ProviderKind::Magpie => "Optional, or MAGPIE_API_KEY",
-            _ => "sk-.. or OPENAI_API_KEY",
+            ProviderKind::OpenAICompatible | ProviderKind::Ollama => "Optional API key",
+            ProviderKind::Magpie => "Optional API key",
+            _ => "API key or environment variable",
         }
     }
 
@@ -667,12 +667,12 @@ impl SettingsPanel {
             ProviderKind::ChatGPT => "Leave blank for ChatGPT OAuth.",
             ProviderKind::GitHubCopilot => "Leave blank for GitHub OAuth.",
             ProviderKind::Magpie => {
-                "Leave blank locally; remote gateways need a gateway key or env var."
+                "Leave blank for local use. For a remote gateway, enter its key or the name of an environment variable."
             }
-            ProviderKind::OpenAICompatible => {
-                "Optional for local endpoints; use a key or env var when required."
+            ProviderKind::OpenAICompatible | ProviderKind::Ollama => {
+                "For endpoints that require authentication, enter an API key or the name of an environment variable."
             }
-            _ => "Key or env var name",
+            _ => "Enter an API key or the name of an environment variable.",
         }
     }
 
@@ -1004,11 +1004,9 @@ impl SettingsPanel {
 
     fn provider_base_url_hint(provider: &ProviderKind) -> &'static str {
         if *provider == ProviderKind::Magpie {
-            "Blank for http://127.0.0.1:3425/v1"
-        } else if Self::provider_endpoint_presets(provider).is_empty() {
-            "Blank for the default"
+            "Leave blank to use http://127.0.0.1:3425/v1."
         } else {
-            "Blank for provider default"
+            "Leave blank to use the provider’s default URL."
         }
     }
 
@@ -1616,9 +1614,9 @@ impl SettingsPanel {
             let mut s = InputState::new(window, cx);
             s.set_placeholder(
                 if cfg!(target_os = "windows") {
-                    "Auto (Windows Terminal default)"
+                    "Automatic (Windows Terminal default)"
                 } else {
-                    "Auto ($SHELL)"
+                    "Automatic ($SHELL)"
                 },
                 window,
                 cx,
@@ -1720,7 +1718,7 @@ impl SettingsPanel {
         );
         let custom_theme_name_input = cx.new(|cx| {
             let mut s = InputState::new(window, cx);
-            s.set_placeholder("Save as, e.g. flexoki-amber", window, cx);
+            s.set_placeholder("Enter a theme name", window, cx);
             s
         });
         #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
@@ -2988,7 +2986,7 @@ impl SettingsPanel {
         };
         let Some(parsed_ui_font_size) = parsed_ui_font_size else {
             return Err(format!(
-                "UI Size must be a number between {:.1} and {:.1}.",
+                "Interface Font Size must be a number between {:.1} and {:.1}.",
                 MIN_UI_FONT_SIZE, MAX_UI_FONT_SIZE
             ));
         };
@@ -3488,7 +3486,7 @@ impl SettingsPanel {
         let theme = cx.theme();
         section_content(
             "Experimental",
-            "In-progress features. Behavior may change between releases.",
+            "Try features that may change in future releases.",
             theme,
         )
         .child(
@@ -3581,7 +3579,7 @@ impl SettingsPanel {
         )]
         let mut container = section_content(
             "General",
-            "Terminal defaults and shared app behavior.",
+            "Choose how con starts, restores sessions, and checks for updates.",
             theme,
         );
 
@@ -3655,7 +3653,7 @@ impl SettingsPanel {
                                                             )
                                                             .child(summary),
                                                     )
-                                                    .child(
+                                                    .when(!detail.is_empty(), |col| col.child(
                                                         div()
                                                             .text_size(ui_px(theme, 12.0))
                                                             .line_height(ui_px(theme, 17.0))
@@ -3664,7 +3662,7 @@ impl SettingsPanel {
                                                                     .muted_foreground,
                                                             )
                                                             .child(detail),
-                                                    );
+                                                    ));
                                                 if let Some(url) =
                                                     update_download_url(&latest_state)
                                                 {
@@ -3730,7 +3728,7 @@ impl SettingsPanel {
                             .when(!matches!(&latest_state, crate::updater::CheckState::Downloading { .. } | crate::updater::CheckState::Ready { .. } | crate::updater::CheckState::Installing), |card| card.child(self.channel_row(channel,cx)))
                             .child(toggle_row(
                                 "Check automatically",
-                                "Check in the background. You choose when to install.",
+                                "Check for updates in the background. Ask before installing.",
                                 Switch::new("automatic-update-checks").accessibility_label("Check automatically").small()
                                     .checked(crate::updater::automatic_checks_enabled().unwrap_or(false))
                                     .disabled(crate::updater::automatic_checks_enabled().is_none())
@@ -3832,7 +3830,7 @@ impl SettingsPanel {
                         .when(!self.profile_choices.is_empty(), |card| {
                             card.child(select_row(
                                 "Default Profile",
-                                "For a single tab or split, search Profiles in the command palette.",
+                                "To use a different profile once, search for Profiles in the command palette.",
                                 &self.profile_select,
                                 theme,
                                 mobile,
@@ -3841,9 +3839,9 @@ impl SettingsPanel {
                         .child(row_input_with_hint(
                             if self.profile_choices.is_empty() { "Default Shell" } else { "Automatic Shell" },
                             if self.profile_choices.is_empty() {
-                                "Command used by new panes after restarting con. Leave blank for automatic detection."
+                                "Leave blank to use your system shell. Restart con to apply changes."
                             } else {
-                                "Used with Automatic. Leave blank for system detection. Restart to apply shell changes."
+                                "Used when the profile is Automatic. Leave blank for the system shell. Restart con to apply changes."
                             },
                             &self.shell_input,
                             theme,
@@ -3851,16 +3849,16 @@ impl SettingsPanel {
                         )),
                 ),
         )
-        // Continuity
+        // Session Recovery
         .child(
             div()
                 .flex()
                 .flex_col()
                 .gap(px(8.0))
-                .child(group_label("Continuity", theme))
+                .child(group_label("Session Recovery", theme))
                 .child(card(theme, card_opacity).child(toggle_row(
-                    "Restore Terminal Text",
-                    "Keep terminal output when you reopen con.",
+                    "Restore Terminal Output",
+                    "Show previous output when you reopen con.",
                     Switch::new("restore-terminal-text-toggle")
                         .checked(self.config.appearance.restore_terminal_text)
                         .small()
@@ -3870,7 +3868,7 @@ impl SettingsPanel {
                     theme,
                 mobile)).when(cfg!(target_os = "macos"), |card| card.child(toggle_row(
                     "Resume Agent Sessions",
-                    "Continue native agent conversations when you reopen con.",
+                    "Resume supported agents in their original panes when con reopens.",
                     Switch::new("resume-agent-sessions-toggle")
                         .checked(self.config.appearance.resume_agent_sessions)
                         .small()
@@ -3893,8 +3891,8 @@ impl SettingsPanel {
                 .gap(px(8.0))
                 .child(group_label("Security", theme))
                 .child(card(theme, card_opacity).child(toggle_row(
-                    "Clipboard Writes",
-                    "Allow terminal programs to copy plain text to the system clipboard.",
+                    "Allow Clipboard Writes",
+                    "Terminal programs can replace the contents of your clipboard with plain text.",
                     Switch::new("clipboard-write-toggle")
                         .checked(self.config.terminal.clipboard_write)
                         .small()
@@ -3934,7 +3932,7 @@ impl SettingsPanel {
                                         .text_size(ui_px(theme, 12.0))
                                         .line_height(ui_px(theme, 18.0))
                                         .text_color(theme.muted_foreground)
-                                        .child("con scans these folders for slash-command skills. Project paths follow the active working directory; global paths are always available."),
+                                        .child("Type / to use skills from these folders. Project paths are relative to the current directory. Global paths apply everywhere."),
                                 ),
                         )
                         .child(row_separator(theme))
@@ -4266,7 +4264,7 @@ impl SettingsPanel {
             .then(|| crate::terminal_fonts::regional(terminal, cx))
             .flatten();
         let cjk_hint = if included {
-            "Font order is managed by your Ghostty include.".to_owned()
+            "An included Ghostty file sets the font order.".to_owned()
         } else if let Some(family) = region {
             format!("{family} follows your preferred fonts and bundled icons.")
         } else {
@@ -4423,7 +4421,7 @@ impl SettingsPanel {
                     .text_size(ui_px(theme, 12.0))
                     .line_height(ui_px(theme, 18.0))
                     .text_color(theme.muted_foreground)
-                    .child("Browse community Ghostty themes, copy, and paste here."),
+                    .child("Paste a Ghostty theme here to preview it."),
             )
             // Name input
             .child(
@@ -4505,7 +4503,7 @@ impl SettingsPanel {
                     .text_size(ui_px(theme, 12.0))
                     .text_color(theme.muted_foreground)
                     .mb(px(10.0))
-                    .child("You can also import community-maintained Ghostty styles."),
+                    .child("Import a Ghostty theme or choose one below."),
             )
             .child(builtin_grid);
 
@@ -4556,7 +4554,7 @@ impl SettingsPanel {
                     card(theme, card_opacity)
                         .child(font_select_row(
                             "Terminal Font",
-                            "Terminal and mono UI like code blocks.",
+                            "Used for terminal text and code blocks.",
                             &terminal_font_select,
                             "Search fonts…",
                             theme,
@@ -4564,8 +4562,8 @@ impl SettingsPanel {
                         ))
                         .child(row_separator(theme))
                         .child(searchable_select_row(
-                            "Add Fallback",
-                            "Preferred fonts for missing CJK, symbols, and other glyphs.",
+                            "Add Fallback Font",
+                            "Try these fonts in order when the terminal font lacks a character.",
                             &terminal_fallback_select,
                             "Search installed fonts…",
                             theme,
@@ -4598,17 +4596,21 @@ impl SettingsPanel {
                         })
                         .child(row_separator(theme))
                         .child(font_select_row(
-                            "UI Font",
-                            "Settings, prose, and other UI.",
+                            "Interface Font",
+                            "Used for settings, menus, and messages.",
                             &ui_font_select,
                             "Search fonts…",
                             theme,
                             cx,
                         ))
                         .child(row_separator(theme))
-                        .child(row_field("UI Size", &ui_font_size_input, mobile))
+                        .child(row_field(
+                            "Interface Font Size",
+                            &ui_font_size_input,
+                            mobile,
+                        ))
                         .child(row_separator(theme))
-                        .child(row_field("Terminal Size", &font_size_input, mobile)),
+                        .child(row_field("Terminal Font Size", &font_size_input, mobile)),
                 ),
         );
 
@@ -4638,19 +4640,20 @@ impl SettingsPanel {
                 .child(
                     card(theme, card_opacity)
                         .child(slider_row(
-                            "Terminal Glass",
-                            "Shared opacity for the terminal, tab bar, sidebar, and input bar.",
+                            "Window Opacity",
+                            "Applies to the terminal, tabs, sidebar, and input bar.",
                             &terminal_opacity_slider,
                             terminal_opacity,
                             theme,
-                        mobile))
+                            mobile,
+                        ))
                         .child(row_separator(theme))
                         .child(toggle_row(
-                            "Terminal Blur",
+                            "Background Blur",
                             if cfg!(target_os = "linux") {
-                                "Disabled on Linux until rounded compositor blur regions are available."
+                                "Background blur is unavailable on Linux."
                             } else {
-                                "Blur the desktop behind the terminal and window chrome."
+                                "Blur the desktop behind the window."
                             },
                             {
                                 let terminal_blur_supported = Self::terminal_blur_supported();
@@ -4673,15 +4676,17 @@ impl SettingsPanel {
                                 toggle
                             },
                             theme,
-                        mobile))
+                            mobile,
+                        ))
                         .child(row_separator(theme))
                         .child(slider_row(
                             "Panels and Popups",
-                            "Independent opacity for agent panels, popups, and selection surfaces.",
+                            "Adjust the opacity of agent panels, menus, and popovers.",
                             &ui_opacity_slider,
                             ui_opacity,
                             theme,
-                        mobile)),
+                            mobile,
+                        )),
                 ),
         );
 
@@ -4690,7 +4695,7 @@ impl SettingsPanel {
                 .flex()
                 .flex_col()
                 .gap(px(8.0))
-                .child(group_label("Pane", theme))
+                .child(group_label("Tabs and Panes", theme))
                 .child(
                     card(theme, card_opacity)
                         .child(toggle_row(
@@ -4712,7 +4717,8 @@ impl SettingsPanel {
                                     cx.notify();
                                 })),
                             theme,
-                        mobile))
+                            mobile,
+                        ))
                         .child(row_separator(theme))
                         .child(toggle_row(
                             "Hide Pane Title Bar",
@@ -4746,11 +4752,12 @@ impl SettingsPanel {
                                     cx.notify();
                                 })),
                             theme,
-                        mobile))
+                            mobile,
+                        ))
                         .child(row_separator(theme))
                         .child(toggle_row(
-                            "Quit on Last Tab Close",
-                            "Close the window when the last tab is closed. When off, a fresh tab opens instead.",
+                            "Close Window with Last Tab",
+                            "When off, closing the last tab opens a new one.",
                             Switch::new("close-to-quit-toggle")
                                 .checked(self.close_to_quit)
                                 .small()
@@ -4761,9 +4768,7 @@ impl SettingsPanel {
                                     if let Err(err) = this.persist_config(cx) {
                                         this.close_to_quit = previous;
                                         this.config.appearance.close_to_quit = previous;
-                                        log::warn!(
-                                            "settings: persist close_to_quit failed: {err}"
-                                        );
+                                        log::warn!("settings: persist close_to_quit failed: {err}");
                                         this.save_error = Some(err.to_string());
                                         this.save_error_kind = Some(SettingsSaveErrorKind::Other);
                                         cx.notify();
@@ -4780,23 +4785,26 @@ impl SettingsPanel {
                                     cx.notify();
                                 })),
                             theme,
-                        mobile))
+                            mobile,
+                        ))
                         .child(row_separator(theme))
                         .child(slider_row(
-                            "Inactive Accent",
-                            "Accent strength for inactive tabs and unfocused pane titles.",
+                            "Inactive Tab Color",
+                            "Adjust the tint of inactive tabs and pane titles.",
                             &tab_accent_inactive_alpha_slider,
                             tab_accent_inactive_alpha,
                             theme,
-                        mobile))
+                            mobile,
+                        ))
                         .child(row_separator(theme))
                         .child(slider_row(
-                            "Hover Accent",
-                            "Accent strength when hovering inactive tabs.",
+                            "Tab Color on Hover",
+                            "Adjust the tint when the pointer is over an inactive tab.",
                             &tab_accent_inactive_hover_alpha_slider,
                             tab_accent_inactive_hover_alpha,
                             theme,
-                        mobile)),
+                            mobile,
+                        )),
                 ),
         );
 
@@ -4874,7 +4882,7 @@ impl SettingsPanel {
                                 .child(
                                     select_row(
                                         "Position",
-                                        "Anchor if not filling the full surface.",
+                                        "Place the image within the terminal.",
                                         &background_image_position_select,
                                         theme,
                                     mobile),
@@ -4884,15 +4892,15 @@ impl SettingsPanel {
                         .child(
                             toggle_row(
                                 "Repeat",
-                                "Tile if the fit leaves empty space around it.",
+                                "Repeat the image to fill empty space.",
                                 image_repeat_toggle,
                                 theme,
                             mobile),
                         )
                         .child(row_separator(theme))
                         .child(slider_row(
-                            "Image Strength",
-                            "Blend more softly or let come forward.",
+                            "Image Opacity",
+                            "Adjust how much of the image shows behind the text.",
                             &background_image_opacity_slider,
                             background_image_opacity,
                             theme,
@@ -5242,61 +5250,66 @@ impl SettingsPanel {
         let theme = cx.theme();
         let routing_card = card(theme, card_opacity)
             .child(searchable_select_row(
-                    "Active Provider",
-                    "Default provider for the agent panel, command palette actions, and AI fallback suggestions.",
-                    &active_provider_select,
-                    "Select a provider…",
-                    theme,
-                mobile))
+                "Active Provider",
+                "Used by the agent panel and AI actions in the command palette.",
+                &active_provider_select,
+                "Select a provider…",
+                theme,
+                mobile,
+            ))
             .child(searchable_select_row(
-                    "Active Model",
-                    "Model override for the currently active provider.",
-                    &active_model_select,
-                    "Select a model…",
-                    theme,
-                mobile))
+                "Active Model",
+                "Leave blank to use the provider’s default model.",
+                &active_model_select,
+                "Select a model…",
+                theme,
+                mobile,
+            ))
             .child(div().px(rems(1.0)).pb(px(10.0)).child(active_test))
             .child(row_separator(theme))
             .child(toggle_row(
-                    "AI Command Suggestions",
-                    "Use the suggestion provider only when local command history has no strong match.",
-                    Switch::new("ai-suggestion-toggle")
-                        .checked(self.suggestion_enabled)
-                        .small()
-                        .on_click(cx.listener(|this, checked: &bool, _, cx| {
-                            this.suggestion_enabled = *checked;
-                            cx.notify();
-                        })),
-                    theme,
-                mobile))
+                "AI Command Suggestions",
+                "Suggest commands when your history has no close match.",
+                Switch::new("ai-suggestion-toggle")
+                    .checked(self.suggestion_enabled)
+                    .small()
+                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                        this.suggestion_enabled = *checked;
+                        cx.notify();
+                    })),
+                theme,
+                mobile,
+            ))
             .child(
-                    div()
-                        .opacity(if self.suggestion_enabled { 1.0 } else { 0.55 })
-                        .child(searchable_select_row(
-                            "Suggestions Provider",
-                            "Route inline command completion to the active provider or a faster secondary host.",
-                            &suggestion_provider_select,
-                            "Select a provider…",
-                            theme,
-                        mobile)),
-                )
+                div()
+                    .opacity(if self.suggestion_enabled { 1.0 } else { 0.55 })
+                    .child(searchable_select_row(
+                        "Suggestions Provider",
+                        "Use the active provider or choose another for suggestions.",
+                        &suggestion_provider_select,
+                        "Select a provider…",
+                        theme,
+                        mobile,
+                    )),
+            )
             .child(
-                    div()
-                        .opacity(if self.suggestion_enabled { 1.0 } else { 0.55 })
-                        .child(searchable_select_row(
-                            "Suggestions Model",
-                            "Choose a faster or cheaper model for command completion when history has no strong match.",
-                            &suggestion_model_select,
-                            "Select a suggestion model…",
-                            theme,
-                        mobile)),
-                )
+                div()
+                    .opacity(if self.suggestion_enabled { 1.0 } else { 0.55 })
+                    .child(searchable_select_row(
+                        "Suggestions Model",
+                        "A lightweight model can return suggestions faster.",
+                        &suggestion_model_select,
+                        "Select a suggestion model…",
+                        theme,
+                        mobile,
+                    )),
+            )
             .child(div().px(rems(1.0)).pb(px(10.0)).child(suggestions_test));
 
         let behavior_card = card(theme, card_opacity)
             .child(toggle_row(
                 "Auto-Approve Tools",
-                "Allow the agent to run tools without per-action approval.",
+                "Let the agent run tools without asking each time.",
                 Switch::new("auto-approve-toggle")
                     .checked(self.auto_approve)
                     .small()
@@ -5309,8 +5322,8 @@ impl SettingsPanel {
             ))
             .child(row_separator(theme))
             .child(row_input_with_hint(
-                "Max Turns",
-                "Tool-use turns before the session is forced to stop.",
+                "Maximum Turns",
+                "Limit how many turns the agent can spend using tools.",
                 &max_turns_input,
                 theme,
                 mobile,
@@ -5318,7 +5331,7 @@ impl SettingsPanel {
             .child(row_separator(theme))
             .child(row_input_with_hint(
                 "Temperature",
-                "Blank for provider default.",
+                "Leave blank to use the provider’s default.",
                 &temperature_input,
                 theme,
                 mobile,
@@ -5334,7 +5347,7 @@ impl SettingsPanel {
                     .flex()
                     .flex_col()
                     .gap(px(8.0))
-                    .child(group_label("Routing", theme))
+                    .child(group_label("Models", theme))
                     .child(routing_card),
             )
             .child(
@@ -5342,12 +5355,16 @@ impl SettingsPanel {
                     .flex()
                     .flex_col()
                     .gap(px(8.0))
-                    .child(group_label("Behavior", theme))
+                    .child(group_label("Agent Behavior", theme))
                     .child(behavior_card),
             );
 
-        section_content("AI", "Model selection and AI harness configuration.", theme)
-            .child(ai_layout)
+        section_content(
+            "AI",
+            "Choose models for the agent and command suggestions.",
+            theme,
+        )
+        .child(ai_layout)
     }
 
     fn render_providers(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -5536,7 +5553,7 @@ impl SettingsPanel {
                             div()
                                 .text_sm()
                                 .font_weight(FontWeight::MEDIUM)
-                                .child("Provider Default Model"),
+                                .child("Default Model"),
                         )
                         .child(
                             div()
@@ -5604,13 +5621,13 @@ impl SettingsPanel {
                                 .child(
                                     self.provider_model_status.clone().unwrap_or_else(|| {
                                         if is_codex_local {
-                                            "Leave the model blank to use Codex's configured default. Fetch available models from the local app-server.".to_string()
+                                            "Leave blank to use the default model in Codex. Fetch models to see local options.".to_string()
                                         } else if self.selected_provider == ProviderKind::Magpie {
                                             "Start Magpie, then fetch models or enter an exact model or group ID.".to_string()
                                         } else if self.selected_provider == ProviderKind::ChatGPT {
-                                            "Fetch the current ChatGPT Subscription model list after OAuth sign-in. Or enter the model ID.".to_string()
+                                            "Sign in to load models from your ChatGPT subscription, or enter a model ID.".to_string()
                                         } else if self.selected_provider == ProviderKind::OpenAICompatible {
-                                            "Fetch /models from this endpoint, or enter a model ID.".to_string()
+                                            "Load models from this endpoint or enter a model ID.".to_string()
                                         } else {
                                             "Refresh the models.dev catalog, or enter a model ID.".to_string()
                                         }
@@ -5678,7 +5695,7 @@ impl SettingsPanel {
                                                         .text_xs()
                                                         .text_color(theme.muted_foreground)
                                                         .child(protocol_switch_hint.unwrap_or(
-                                                            "Choose the provider transport.",
+                                                            "Choose the API protocol this provider uses.",
                                                         )),
                                                 ),
                                         )
@@ -5914,8 +5931,8 @@ impl SettingsPanel {
                                 .child("Provider Limits"),
                         )
                         .child(stacked_input_field(
-                            "Max Tokens",
-                            "Per-provider token ceiling.",
+                            "Maximum Tokens",
+                            "Limit the number of tokens in each response.",
                             Input::new(&max_tokens_input),
                             theme,
                         )),
@@ -5976,9 +5993,9 @@ impl SettingsPanel {
             ("Close Tab", "close_tab"),
             ("Settings", "settings"),
             ("Command Palette", "command_palette"),
-            ("Toggle Agent", "toggle_agent"),
+            ("Toggle Agent Panel", "toggle_agent"),
             ("Toggle Input Bar", "toggle_input_bar"),
-            ("Toggle Input / Terminal", "focus_input"),
+            ("Switch Between Input Bar and Terminal", "focus_input"),
             ("Ask AI About Selection", "ask_ai"),
             ("Cycle Input Mode", "cycle_input_mode"),
             ("Toggle Pane Scope", "toggle_pane_scope"),
@@ -6296,7 +6313,7 @@ impl SettingsPanel {
                                 .line_height(rems(1.125))
                                 .text_color(theme.muted_foreground)
                                 .child(if global_summon_enabled {
-                                    "Use a low-conflict system shortcut. Option-Space is familiar, but may collide with launchers."
+                                    "Choose a shortcut that other apps don’t use."
                                 } else {
                                     "Off by default to avoid conflicts with other global shortcuts."
                                 }),
@@ -6387,7 +6404,7 @@ impl SettingsPanel {
                                     .text_xs()
                                     .line_height(rems(1.125))
                                     .text_color(theme.muted_foreground)
-                                    .child("Show a dedicated floating con window that slides down from the top of the screen."),
+                                    .child("Open a floating terminal from the top of the screen."),
                             ),
                     )
                     .child(
@@ -6400,7 +6417,8 @@ impl SettingsPanel {
                                     if *checked
                                         && this.config.keybindings.quick_terminal.trim().is_empty()
                                     {
-                                        this.config.keybindings.quick_terminal = "cmd-\\".to_string();
+                                        this.config.keybindings.quick_terminal =
+                                            "cmd-\\".to_string();
                                     }
                                     sync_keybinding_conflict_error(
                                         &mut this.save_error,
@@ -6431,9 +6449,13 @@ impl SettingsPanel {
                         div()
                             .flex()
                             .flex_col()
-                            .gap(px(3.0)).flex_1().min_w_0().when(mobile, |this| this.flex_initial().w_full())
+                            .gap(px(3.0))
+                            .flex_1()
+                            .min_w_0()
+                            .when(mobile, |this| this.flex_initial().w_full())
                             .child(
-                                div().debug_selector(|| "shortcut-quick-label".into())
+                                div()
+                                    .debug_selector(|| "shortcut-quick-label".into())
                                     .text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .child("Shortcut"),
@@ -6448,7 +6470,8 @@ impl SettingsPanel {
                     )
                     .child(
                         div()
-                            .id("key-badge-hotkey-window").flex_shrink_0()
+                            .id("key-badge-hotkey-window")
+                            .flex_shrink_0()
                             .when(!mobile, |this| this.min_w(px(112.0)).justify_end())
                             .flex()
                             .when(mobile, |this| this.w_full().flex_wrap().justify_start())
@@ -6458,12 +6481,15 @@ impl SettingsPanel {
                             .px(px(4.0))
                             .py(px(3.0))
                             .hover(|s| s.bg(theme.muted.opacity(0.08)))
-                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                                if this.config.keybindings.quick_terminal_enabled {
-                                    this.set_recording_key(Some("quick_terminal".to_string()));
-                                    cx.notify();
-                                }
-                            }))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    if this.config.keybindings.quick_terminal_enabled {
+                                        this.set_recording_key(Some("quick_terminal".to_string()));
+                                        cx.notify();
+                                    }
+                                }),
+                            )
                             .child(quick_terminal_badge),
                     ),
             );
@@ -6492,7 +6518,7 @@ impl SettingsPanel {
 
         section_content_with_trailing(
             "Keyboard Shortcuts",
-            "Click a shortcut to record a new key combination.",
+            "Select a shortcut, then press the new key combination.",
             Some(reset_all_btn.into_any_element()),
             theme,
         )
@@ -6825,13 +6851,13 @@ impl Render for SettingsPanel {
         let config_button =
             crate::dialog_style::action_button(Button::new("settings-open-config"), cx, false)
                 .small()
-                .accessibility_label("Open settings file")
+                .accessibility_label("Open configuration file")
                 .icon(
                     Icon::default()
                         .path("phosphor/file-code.svg")
                         .text_color(theme.muted_foreground),
                 )
-                .when(!mobile, |button| button.label("Config file"))
+                .when(!narrow, |button| button.label("Open Configuration File"))
                 .tooltip(format!("Open {}", con_paths::CONFIG_FILE_NAME))
                 .on_click(cx.listener(|this, _, _, cx| this.open_configuration_file(cx)));
         let (left_action, right_action) = if native_title {
@@ -7181,14 +7207,10 @@ fn update_summary_and_detail(
 ) -> (String, String) {
     use crate::updater::CheckState;
     match state {
-        CheckState::Checking => (
-            "Checking for updates…".to_string(),
-            "Fetching the release feed.".to_string(),
-        ),
-        CheckState::UpdateAvailable { version, .. } => (
-            format!("Update available: {version}"),
-            "A newer build has been published.".to_string(),
-        ),
+        CheckState::Checking => ("Checking for updates…".to_string(), String::new()),
+        CheckState::UpdateAvailable { version, .. } => {
+            (format!("Update available: {version}"), String::new())
+        }
         CheckState::Downloading {
             version,
             received,
@@ -7217,10 +7239,7 @@ fn update_summary_and_detail(
             format!("Skipped {version}"),
             "Check again to reconsider this version.".to_string(),
         ),
-        CheckState::UpToDate => (
-            "Up to date".to_string(),
-            format!("Running {}", crate::app_display_version()),
-        ),
+        CheckState::UpToDate => ("Up to date".to_string(), String::new()),
         CheckState::Error(e) => ("Update couldn’t finish".to_string(), e.clone()),
         CheckState::Idle => (status.summary().to_string(), status.detail().to_string()),
     }
@@ -8456,9 +8475,9 @@ mod tests {
                 "settings-nav-Appearance",
                 "settings-nav-AI",
                 "settings-nav-Providers",
-                "settings-nav-Keys",
+                "settings-nav-Shortcuts",
                 "settings-nav-Experimental",
-                "settings-nav-Config",
+                "settings-nav-Configuration",
             ] {
                 let bounds = view.debug_bounds(name);
                 assert_eq!(bounds.is_some(), width >= 840.0);
@@ -8486,10 +8505,10 @@ mod tests {
                 .expect("HTTPS proxy control");
 
             let clipboard_row = view
-                .debug_bounds("settings-toggle-Clipboard Writes")
+                .debug_bounds("settings-toggle-Allow Clipboard Writes")
                 .expect("clipboard row");
             let clipboard_hint = view
-                .debug_bounds("settings-toggle-Clipboard Writes-hint")
+                .debug_bounds("settings-toggle-Allow Clipboard Writes-hint")
                 .expect("clipboard hint");
             assert!(clipboard_hint.size.height > gpui::px(0.0));
             assert!(
@@ -8532,11 +8551,11 @@ mod tests {
                 );
             }
             let controls = [
-                "settings-field-UI Size-control",
-                "settings-field-Terminal Size-control",
-                "settings-control-Add Fallback",
+                "settings-field-Interface Font Size-control",
+                "settings-field-Terminal Font Size-control",
+                "settings-control-Add Fallback Font",
                 "settings-control-Cursor Style",
-                "settings-control-Terminal Glass",
+                "settings-control-Window Opacity",
             ]
             .map(|selector| view.debug_bounds(selector).expect("appearance control"));
             for control in &controls[1..] {
@@ -8551,9 +8570,9 @@ mod tests {
             }
             for (row_selector, hint_selector, control_selector) in [
                 (
-                    "settings-row-Add Fallback",
-                    "settings-hint-Add Fallback",
-                    "settings-control-Add Fallback",
+                    "settings-row-Add Fallback Font",
+                    "settings-hint-Add Fallback Font",
+                    "settings-control-Add Fallback Font",
                 ),
                 (
                     "settings-row-Cursor Style",
@@ -8561,9 +8580,9 @@ mod tests {
                     "settings-control-Cursor Style",
                 ),
                 (
-                    "settings-row-Terminal Glass",
-                    "settings-hint-Terminal Glass",
-                    "settings-control-Terminal Glass",
+                    "settings-row-Window Opacity",
+                    "settings-hint-Window Opacity",
+                    "settings-control-Window Opacity",
                 ),
             ] {
                 let row = view.debug_bounds(row_selector).expect("appearance row");
@@ -8598,7 +8617,7 @@ mod tests {
                 "settings-control-Active Model",
                 "settings-control-Suggestions Provider",
                 "settings-control-Suggestions Model",
-                "settings-field-Max Turns-control",
+                "settings-field-Maximum Turns-control",
                 "settings-field-Temperature-control",
             ]
             .map(|selector| view.debug_bounds(selector).expect("AI control"));

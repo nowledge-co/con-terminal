@@ -111,7 +111,7 @@ history. OSC 7501 activity reports and process names do not establish this link.
 
 By default, con restores the workspace and resumes valid linked conversations.
 To restore only the layout without relaunching native agents, turn off
-**Settings → General → Continuity → Resume Agent Sessions** and save Settings,
+**Settings → General → Session Recovery → Resume Agent Sessions** and save Settings,
 or set:
 
 ```ini

@@ -28,8 +28,8 @@ impl PublicConnection {
     fn label(self) -> &'static str {
         match self {
             Self::Checking => "Checking public URL…",
-            Self::Reachable => "Public URL reached con",
-            Self::AccessLogin => "Public URL requires Access sign-in",
+            Self::Reachable => "Connected to con",
+            Self::AccessLogin => "Sign in to Cloudflare Access to connect",
             Self::Gateway => "The gateway could not reach con. Check the tunnel.",
             Self::Unexpected => "Public URL did not return con. Check the tunnel route.",
             Self::Unreachable => "Public URL could not be reached from this desktop.",
@@ -95,7 +95,7 @@ impl MobileAccessFields {
             show_advanced: !settings.access_team.is_empty() || !settings.access_audience.is_empty(),
             origin: input(&settings.origin, "https://mobile.example.com"),
             team: input(&settings.access_team, "example-team.cloudflareaccess.com"),
-            audience: input(&settings.access_audience, "Application AUD tag"),
+            audience: input(&settings.access_audience, "Cloudflare Access audience tag"),
             port: input(&settings.port.to_string(), "7846"),
         }
     }
@@ -434,9 +434,9 @@ impl SettingsPanel {
                 })))
         };
         let description = if !configured {
-            "Give the setup prompt to your local agent. If you already have a tunnel, enter it in Connection settings."
+            "Copy the setup prompt into your agent on this computer. Already have a tunnel? Enter its URL in Connection settings."
         } else if saved_matches {
-            "Scan with your phone’s camera, then approve the matching code here."
+            "Choose what your phone can do, scan the QR code, then confirm the matching code here."
         } else {
             "Save your connection changes to create an invitation."
         };
@@ -755,10 +755,14 @@ impl SettingsPanel {
                             &fields.team,
                             compact,
                         ))
-                        .child(row_field("Application audience", &fields.audience, compact))
+                        .child(row_field(
+                            "Application audience (AUD)",
+                            &fields.audience,
+                            compact,
+                        ))
                         .child(row_input_with_hint(
                             "Local port",
-                            "Use this port in your tunnel’s loopback service URL.",
+                            "Point your tunnel to 127.0.0.1 on this port.",
                             &fields.port,
                             theme,
                             compact,
