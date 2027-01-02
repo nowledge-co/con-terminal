@@ -29,7 +29,7 @@ on:
         default: verify
       version:
         description: Marketing version
-        default: "0.1.0"
+        # Require an explicit version to avoid returning to the old beta train.
         required: true
       notes:
         description: Android update prompt text
@@ -163,3 +163,15 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_API_KEY_BASE64: ${{ secrets.ASC_API_KEY_BASE64 }}
         run: ruby mobile/scripts/distribute-testflight.rb
+
+  record-manual-delivery:
+    needs: [reserve, publish-android, distribute-testflight]
+    if: github.event_name == 'workflow_dispatch' && inputs.channel == 'both'
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record Android publication and TestFlight submission
+        env:
+          BUILD: ${{ needs.reserve.outputs.build }}
+        run: git push origin "HEAD:refs/tags/companions-delivered-$BUILD"
