@@ -59,6 +59,15 @@ function drawBox(ctx, ch, [left, right, up, down], x0, y0, x1, y1, sx, sy, pen) 
     const cross = vertical ? x : y;
     const lo = vertical ? y0 : x0;
     const hi = vertical ? y1 : x1;
+    // Give a through stroke the same uninterrupted span as │ or ─.
+    // Only split rails that turn, change weight, or end at the junction.
+    if (before === after && (before === 1 || before === 2)) {
+      const size = before * pen;
+      const c = cross - Math.floor((size - pen) / 2);
+      if (vertical) rect(c, lo, c + size, hi);
+      else rect(lo, c, hi, c + size);
+      return;
+    }
     for (let side = -1; side <= 1; side += 2) {
       const weight = side < 0 ? before : after;
       if (!weight) continue;
