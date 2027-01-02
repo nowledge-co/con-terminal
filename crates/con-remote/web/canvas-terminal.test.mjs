@@ -304,6 +304,41 @@ try {
     write("\x1b[2;1H\x1b[38;2;68;85;102m│ │ │┃║│");
     paintLines("#445566");
     assert.ok(continuous(), "repainting the middle row preserves both joins");
+
+    // A single rail crossing a double line runs through the gap. Two
+    // double lines turn at the intersection, leaving the center open.
+    write("\x1b[2J\x1b[H\x1b[38;2;19;34;51m│ ║ ║\r\n╪─╫─╬\r\n│ ║ ║");
+    for (const row of rows) row.clear();
+    paintLines("#132233");
+    const center = col => Math.floor((px(col, canvas.width / 100) +
+      px(col + 1, canvas.width / 100)) / 2);
+    const midRow = Math.floor((px(1, canvas.height / 36) + px(2, canvas.height / 36)) / 2);
+    assert.ok(rows.every(row => row.has(center(0))), "╪ keeps its vertical stroke");
+    for (let x = center(1); x <= center(3); x++) {
+      assert.ok(rows[midRow].has(x), "╫ keeps its horizontal stroke");
+    }
+    assert.ok(!rows[midRow].has(center(4)), "╬ keeps its central gap");
+
+    // Replace only the dividing row, as a TUI does when a table changes.
+    write("\x1b[2J\x1b[H\x1b[38;2;19;34;51m│   │   │\r\n│   │   │\r\n│   │   │");
+    for (const row of rows) row.clear();
+    paintLines("#132233");
+    const top = px(1, canvas.height / 36), bottom = px(2, canvas.height / 36);
+    const rails = [...rows[0]];
+    assert.ok(rails.length >= 3);
+    for (const divider of ["├───┼───┤", "┝━━━┿━━━┥", "╞═══╪═══╡", "│   │   │"]) {
+      for (const row of rows.slice(top, bottom)) row.clear();
+      write("\x1b[2;1H\x1b[38;2;68;85;102m" + divider);
+      paintLines("#445566");
+      assert.ok(rows.every(row => rails.every(x => row.has(x))),
+        divider + " must preserve every pixel of all three vertical rules");
+      if (divider.startsWith("│")) continue;
+      const bars = rows.slice(top, bottom).filter(row => row.has(center(2)));
+      assert.ok(bars.length > 0);
+      for (const bar of bars) {
+        for (let x = center(0); x <= center(8); x++) assert.ok(bar.has(x), divider);
+      }
+    }
   }
   console.log("Canvas adapter verified against native Ghostty checkpoint and WASM dirty rows");
 } finally {
